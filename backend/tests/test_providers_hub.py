@@ -192,14 +192,23 @@ async def test_all_five_providers_and_multimodal_vision_against_twins(
 ) -> None:
     """Every LLM + multimodal vision path speaks real wire JSON & lazy DPAPI credentials."""
     monkeypatch.setenv("AUTOMATIONAI_DATA_DIR", str(tmp_path))
-    creds.store_api_key("openai-cred", "sk-openai-twin")
-    creds.store_api_key("deepseek-cred", "sk-deepseek-twin")
-    creds.store_api_key("anthropic-cred", "sk-ant-twin")
-    creds.store_api_key("gemini-cred", "gm-twin-secret")
+    import sys
+
+    twin_keys = {
+        "openai-cred": "sk-openai-twin",
+        "deepseek-cred": "sk-deepseek-twin",
+        "anthropic-cred": "sk-ant-twin",
+        "gemini-cred": "gm-twin-secret",
+    }
+    if sys.platform == "win32":
+        for k, v in twin_keys.items():
+            creds.store_api_key(k, v)
+    else:
+        monkeypatch.setattr(creds, "load_api_key", lambda name: twin_keys[name])
 
     state = TwinState()
     twin = _create_provider_twin(state)
-    transport = httpx.ASGITransport(app=twin)
+    transport = httpx.ASGITransport(app=twin)  # type: ignore[arg-type]
     png_bytes = b"\x89PNG\r\n\x1a\nfake-schematic-bytes"
     sample_image = VisionImage(data=png_bytes, mime_type="image/png")
 
@@ -285,10 +294,15 @@ async def test_embedding_client_openai_and_gemini_twins(
 ) -> None:
     """EmbeddingClient embeds batches for Ollama/OpenAI and Gemini via DPAPI + httpx."""
     monkeypatch.setenv("AUTOMATIONAI_DATA_DIR", str(tmp_path))
-    creds.store_api_key("gemini-embed", "gm-embed-secret")
+    import sys
+
+    if sys.platform == "win32":
+        creds.store_api_key("gemini-embed", "gm-embed-secret")
+    else:
+        monkeypatch.setattr(creds, "load_api_key", lambda name: "gm-embed-secret")
 
     state = TwinState()
-    transport = httpx.ASGITransport(app=_create_provider_twin(state))
+    transport = httpx.ASGITransport(app=_create_provider_twin(state))  # type: ignore[arg-type]
 
     ollama_embed = EmbeddingClient(
         provider="ollama",

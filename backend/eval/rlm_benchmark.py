@@ -15,6 +15,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import httpx
 from fastapi import FastAPI, Request
@@ -336,7 +337,7 @@ async def run_benchmark(
         link_cross_domain_edges(store)
 
         twin_app = _create_eval_twins({c.id: c for c in BENCHMARK_CASES})
-        transport = httpx.ASGITransport(app=twin_app)
+        transport = httpx.ASGITransport(app=twin_app)  # type: ignore[arg-type]
         embed_client = EmbeddingClient(
             provider="ollama",
             model="nomic-embed-text",
@@ -441,14 +442,14 @@ async def run_benchmark(
         os.chdir(prev_cwd)
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
-    def _agg(rows: list[dict[str, object]]) -> dict[str, float]:
+    def _agg(rows: list[dict[str, Any]]) -> dict[str, float]:
         n = max(1, len(rows))
         return {
-            "mean_fact_recall": round(sum(float(r["fact_recall"]) for r in rows) / n, 4),  # type: ignore[arg-type]
-            "mean_citation_recall": round(sum(float(r["citation_recall"]) for r in rows) / n, 4),  # type: ignore[arg-type]
-            "max_peak_single_call_tokens": max(int(r["peak_tokens"]) for r in rows),  # type: ignore[arg-type]
-            "mean_peak_single_call_tokens": round(sum(float(r["peak_tokens"]) for r in rows) / n, 1),  # type: ignore[arg-type]
-            "mean_elapsed_ms": round(sum(float(r["elapsed_ms"]) for r in rows) / n, 2),  # type: ignore[arg-type]
+            "mean_fact_recall": round(sum(float(r["fact_recall"]) for r in rows) / n, 4),
+            "mean_citation_recall": round(sum(float(r["citation_recall"]) for r in rows) / n, 4),
+            "max_peak_single_call_tokens": float(max(int(r["peak_tokens"]) for r in rows)),
+            "mean_peak_single_call_tokens": round(sum(float(r["peak_tokens"]) for r in rows) / n, 1),
+            "mean_elapsed_ms": round(sum(float(r["elapsed_ms"]) for r in rows) / n, 2),
         }
 
     return {

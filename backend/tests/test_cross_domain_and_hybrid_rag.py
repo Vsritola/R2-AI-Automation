@@ -208,7 +208,7 @@ async def test_cross_domain_links_pagerank_and_trimodal_hybrid_rrf(
             provider="ollama",
             model="nomic-embed-text",
             endpoint="http://twin/v1",
-            transport=httpx.ASGITransport(app=_create_embedding_twin(twin_state)),
+            transport=httpx.ASGITransport(app=_create_embedding_twin(twin_state)),  # type: ignore[arg-type]
         )
         tri_retriever = TriModalHybridRetriever(store, embedding_client=embed_client)
         indexed_nodes, indexed_chunks = await tri_retriever.index_missing_vectors()

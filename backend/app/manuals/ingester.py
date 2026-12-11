@@ -7,6 +7,7 @@ import importlib.util
 import re
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import Any
 
 from backend.app.llm.provider import LLMProvider, VisionImage
 from backend.app.manuals.models import (
@@ -122,7 +123,7 @@ def build_hierarchy_from_pages(
     if not numbered_lines:
         numbered_lines.append((1, 1, "empty", f"# {title}\n"))
 
-    sections_raw: list[dict[str, object]] = []
+    sections_raw: list[dict[str, Any]] = []
     parent_stack: list[tuple[int, str]] = []
     auto_counters = [0, 0, 0, 0]
 
@@ -133,7 +134,7 @@ def build_hierarchy_from_pages(
         explicit_num: str | None,
         page_no: int,
         line_no: int,
-    ) -> dict[str, object]:
+    ) -> dict[str, Any]:
         clamped = max(1, min(level, 4))
         while parent_stack and parent_stack[-1][0] >= clamped:
             parent_stack.pop()
@@ -150,7 +151,7 @@ def build_hierarchy_from_pages(
         sec_id = f"{manual_id}:sec:{ord_idx}"
         parent_id = parent_stack[-1][1] if parent_stack else None
         parent_stack.append((clamped, sec_id))
-        rec: dict[str, object] = {
+        rec: dict[str, Any] = {
             "id": sec_id,
             "parent_section_id": parent_id,
             "section_number": sec_num,
@@ -166,7 +167,7 @@ def build_hierarchy_from_pages(
         sections_raw.append(rec)
         return rec
 
-    current_sec: dict[str, object] | None = None
+    current_sec: dict[str, Any] | None = None
     in_code_fence = False
 
     for page_no, line_no, tier, line in numbered_lines:
@@ -223,7 +224,7 @@ def build_hierarchy_from_pages(
                 line_no=line_no,
             )
 
-        current_sec["page_end"] = max(int(current_sec["page_end"]), page_no)  # type: ignore[arg-type]
+        current_sec["page_end"] = max(int(current_sec["page_end"]), page_no)
         tiers_set = current_sec["tiers"]
         assert isinstance(tiers_set, set)
         tiers_set.add(tier)
@@ -243,8 +244,8 @@ def build_hierarchy_from_pages(
         if not non_empty:
             non_empty = [
                 (
-                    int(rec["page_start"]),  # type: ignore[arg-type]
-                    int(rec["start_line"]),  # type: ignore[arg-type]
+                    int(rec["page_start"]),
+                    int(rec["start_line"]),
                     f"{rec['section_number']} {rec['title']}",
                 )
             ]
@@ -259,10 +260,10 @@ def build_hierarchy_from_pages(
             ),
             section_number=str(rec["section_number"]),
             title=str(rec["title"]),
-            level=int(rec["level"]),  # type: ignore[arg-type]
-            page_start=int(rec["page_start"]),  # type: ignore[arg-type]
-            page_end=int(rec["page_end"]),  # type: ignore[arg-type]
-            ord=int(rec["ord"]),  # type: ignore[arg-type]
+            level=int(rec["level"]),
+            page_start=int(rec["page_start"]),
+            page_end=int(rec["page_end"]),
+            ord=int(rec["ord"]),
             summary=summary_text,
         )
         sections_out.append(sec_model)
@@ -349,14 +350,14 @@ class FastOcrManualIngester(ManualIngester):
 
     def __init__(self, *, min_page_chars: int = _MIN_PAGE_TEXT_CHARS) -> None:
         self.min_page_chars = min_page_chars
-        self._rapidocr_engine: object | None = None
+        self._rapidocr_engine: Any = None
 
     def _run_direct_rapidocr(self, png_bytes: bytes) -> str:
-        from rapidocr_onnxruntime import RapidOCR  # type: ignore[import-not-found]
+        from rapidocr_onnxruntime import RapidOCR  # type: ignore[import-untyped]
 
         if self._rapidocr_engine is None:
             self._rapidocr_engine = RapidOCR()
-        result, _ = self._rapidocr_engine(png_bytes)  # type: ignore[misc]
+        result, _ = self._rapidocr_engine(png_bytes)
         if not result:
             return ""
         lines = [str(item[1]).strip() for item in result if len(item) >= 2 and item[1]]
@@ -387,8 +388,8 @@ class FastOcrManualIngester(ManualIngester):
         if suffix != ".pdf":
             raise ValueError(f"Unsupported manual format: {path.suffix!r}")
 
-        import pymupdf  # type: ignore[import-not-found]
-        import pymupdf4llm  # type: ignore[import-not-found]
+        import pymupdf  # type: ignore[import-untyped]
+        import pymupdf4llm  # type: ignore[import-untyped]
 
         doc = pymupdf.open(str(path))
         warnings: list[str] = []

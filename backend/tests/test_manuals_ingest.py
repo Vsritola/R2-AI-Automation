@@ -143,7 +143,12 @@ async def test_tier3_vision_fallback_triggers_on_low_yield_pdf_page(
 ) -> None:
     """When PDF text + RapidOCR yield too few chars, Tier-3 Vision LLM transcribes PNG bytes."""
     monkeypatch.setenv("AUTOMATIONAI_DATA_DIR", str(tmp_path))
-    creds.store_api_key("vision-twin", "gm-vis-secret")
+    import sys
+
+    if sys.platform == "win32":
+        creds.store_api_key("vision-twin", "gm-vis-secret")
+    else:
+        monkeypatch.setattr(creds, "load_api_key", lambda name: "gm-vis-secret")
 
     # Build a synthetic blank/diagram-only PDF page that yields 0 text without Vision.
     pdf_path = tmp_path / "schematic_only.pdf"
@@ -170,7 +175,7 @@ async def test_tier3_vision_fallback_triggers_on_low_yield_pdf_page(
             endpoint="http://twin/v1beta",
         ),
         credential_name="vision-twin",
-        transport=httpx.ASGITransport(app=_create_vision_twin(state)),
+        transport=httpx.ASGITransport(app=_create_vision_twin(state)),  # type: ignore[arg-type]
     )
 
     ingester = FastOcrManualIngester(min_page_chars=40)

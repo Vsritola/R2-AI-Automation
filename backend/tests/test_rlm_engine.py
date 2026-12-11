@@ -114,7 +114,12 @@ async def test_bounded_rlm_split_routing_depth2_and_rag_chunks_in_generate(
     monkeypatch.chdir(REPO_ROOT)
     monkeypatch.setenv("AUTOMATIONAI_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("AUTOMATIONAI_PROJECTS_DIR", str(REPO_ROOT))
-    creds.store_api_key("gemini-root", "gm-root-secret")
+    import sys
+
+    if sys.platform == "win32":
+        creds.store_api_key("gemini-root", "gm-root-secret")
+    else:
+        monkeypatch.setattr(creds, "load_api_key", lambda name: "gm-root-secret")
 
     store = GraphStore(db_path=tmp_path / "graph.db")
     store.open()
@@ -144,7 +149,7 @@ async def test_bounded_rlm_split_routing_depth2_and_rag_chunks_in_generate(
 
         # Configure Split RLM twins: Root=Gemini, Sub=Ollama
         twin_state = DualLlmTwinState()
-        transport = httpx.ASGITransport(app=_create_dual_rlm_twin(twin_state))
+        transport = httpx.ASGITransport(app=_create_dual_rlm_twin(twin_state))  # type: ignore[arg-type]
         from backend.app.llm.provider import GeminiProvider, ModelProfile, OllamaProvider
 
         root_provider = GeminiProvider(

@@ -9,6 +9,7 @@ import struct
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from backend.app.graph.store import GraphStore
 from backend.app.graph.vec_runtime import load_sqlite_vec
@@ -546,7 +547,7 @@ def _link_mentions_in_tx(
     return len(inserts)
 
 
-def _manual_from_row(row: tuple[object, ...]) -> ManualRecord:
+def _manual_from_row(row: tuple[Any, ...]) -> ManualRecord:
     return ManualRecord(
         id=str(row[0]),
         title=str(row[1]),
@@ -554,44 +555,44 @@ def _manual_from_row(row: tuple[object, ...]) -> ManualRecord:
         doc_type=str(row[3]),
         content_hash=str(row[4]),
         ingester_name=str(row[5]),
-        page_count=int(row[6]),  # type: ignore[arg-type]
-        section_count=int(row[7]),  # type: ignore[arg-type]
-        chunk_count=int(row[8]),  # type: ignore[arg-type]
-        vision_pages_used=int(row[9]),  # type: ignore[arg-type]
+        page_count=int(row[6]),
+        section_count=int(row[7]),
+        chunk_count=int(row[8]),
+        vision_pages_used=int(row[9]),
         warnings=tuple(str(w) for w in json.loads(str(row[10]))),
         ingested_at=str(row[11]),
     )
 
 
-def _section_from_row(row: tuple[object, ...]) -> ManualSection:
+def _section_from_row(row: tuple[Any, ...]) -> ManualSection:
     return ManualSection(
         id=str(row[0]),
         manual_id=str(row[1]),
         parent_section_id=str(row[2]) if row[2] is not None else None,
         section_number=str(row[3]),
         title=str(row[4]),
-        level=int(row[5]),  # type: ignore[arg-type]
-        page_start=int(row[6]),  # type: ignore[arg-type]
-        page_end=int(row[7]),  # type: ignore[arg-type]
-        ord=int(row[8]),  # type: ignore[arg-type]
+        level=int(row[5]),
+        page_start=int(row[6]),
+        page_end=int(row[7]),
+        ord=int(row[8]),
         summary=str(row[9]),
     )
 
 
-def _chunk_from_row(row: tuple[object, ...]) -> ManualChunk:
+def _chunk_from_row(row: tuple[Any, ...]) -> ManualChunk:
     return ManualChunk(
         id=str(row[0]),
         manual_id=str(row[1]),
         section_id=str(row[2]),
         section_number=str(row[3]),
         section_title=str(row[4]),
-        page_start=int(row[5]),  # type: ignore[arg-type]
-        page_end=int(row[6]),  # type: ignore[arg-type]
-        line_start=int(row[7]),  # type: ignore[arg-type]
-        line_end=int(row[8]),  # type: ignore[arg-type]
-        chunk_index=int(row[9]),  # type: ignore[arg-type]
+        page_start=int(row[5]),
+        page_end=int(row[6]),
+        line_start=int(row[7]),
+        line_end=int(row[8]),
+        chunk_index=int(row[9]),
         text=str(row[10]),
-        char_count=int(row[11]),  # type: ignore[arg-type]
+        char_count=int(row[11]),
         extraction_tier=str(row[12]),
         symbols_mentioned=tuple(str(s) for s in json.loads(str(row[13]))),
         cross_refs=tuple(str(c) for c in json.loads(str(row[14]))),
