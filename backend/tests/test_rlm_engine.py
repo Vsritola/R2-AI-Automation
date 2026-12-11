@@ -119,7 +119,10 @@ async def test_bounded_rlm_split_routing_depth2_and_rag_chunks_in_generate(
     if sys.platform == "win32":
         creds.store_api_key("gemini-root", "gm-root-secret")
     else:
+        import backend.app.llm.provider as llm_provider_mod
+
         monkeypatch.setattr(creds, "load_api_key", lambda name: "gm-root-secret")
+        monkeypatch.setattr(llm_provider_mod, "load_api_key", lambda name: "gm-root-secret")
 
     store = GraphStore(db_path=tmp_path / "graph.db")
     store.open()

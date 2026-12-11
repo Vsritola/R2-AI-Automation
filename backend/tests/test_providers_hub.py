@@ -204,7 +204,10 @@ async def test_all_five_providers_and_multimodal_vision_against_twins(
         for k, v in twin_keys.items():
             creds.store_api_key(k, v)
     else:
+        import backend.app.llm.provider as llm_provider_mod
+
         monkeypatch.setattr(creds, "load_api_key", lambda name: twin_keys[name])
+        monkeypatch.setattr(llm_provider_mod, "load_api_key", lambda name: twin_keys[name])
 
     state = TwinState()
     twin = _create_provider_twin(state)
@@ -299,7 +302,10 @@ async def test_embedding_client_openai_and_gemini_twins(
     if sys.platform == "win32":
         creds.store_api_key("gemini-embed", "gm-embed-secret")
     else:
+        import backend.app.llm.provider as llm_provider_mod
+
         monkeypatch.setattr(creds, "load_api_key", lambda name: "gm-embed-secret")
+        monkeypatch.setattr(llm_provider_mod, "load_api_key", lambda name: "gm-embed-secret")
 
     state = TwinState()
     transport = httpx.ASGITransport(app=_create_provider_twin(state))  # type: ignore[arg-type]

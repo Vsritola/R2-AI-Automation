@@ -148,7 +148,10 @@ async def test_tier3_vision_fallback_triggers_on_low_yield_pdf_page(
     if sys.platform == "win32":
         creds.store_api_key("vision-twin", "gm-vis-secret")
     else:
+        import backend.app.llm.provider as llm_provider_mod
+
         monkeypatch.setattr(creds, "load_api_key", lambda name: "gm-vis-secret")
+        monkeypatch.setattr(llm_provider_mod, "load_api_key", lambda name: "gm-vis-secret")
 
     # Build a synthetic blank/diagram-only PDF page that yields 0 text without Vision.
     pdf_path = tmp_path / "schematic_only.pdf"
