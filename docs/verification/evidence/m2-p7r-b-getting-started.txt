@@ -1,0 +1,785 @@
+P7R-B -- a concise guide to installing the product, checking it works, and using it
+==================================================================================
+
+## Header
+
+- **Block id:** P7R-B
+- **Written (UTC):** see the CLOSE STANZA appended below by close-block.ps1
+- **Model:** claude-opus-5
+- **Governing authority:** `.claude/skills/run-block/SKILL.md` at
+  a50508581425ba2cd68c661bde9abf26baac350e (RC-1: SHA, not path alone)
+- **Governing brief:** `docs/plans/v1-slice/P7R-B.md` at
+  9b437cdc3d19c88cbbc83e4d9abfac5dcb644e27
+- **Base commit:** f2322e61194a927b508fbdcc036782c2ff6121cd
+- **Head commit:** written by the close stanza below; it is not knowable while
+  this file is being assembled, and a placeholder here would be a fabrication.
+- **Verification mode:** PUSH
+
+This block ships docs/getting-started.md -- install, verify, use, in that order
+-- corrects three statements in README.md that Phase 6 and Phase 7 made false or
+incomplete, and gives docs/runbooks/target-machine-setup.md one pointer line.
+It writes no file under backend/, contracts/ or frontend/, and changes no
+product behaviour and no version number.
+
+One thing happened that the brief did not predict, and it changed what this
+block did. The journey the guide documents ends in Export project, and the
+installed product did not have that button: the package predated the feature by
+two hours. Four routes were put to the operator in plain language; the operator
+chose to rebuild the package in-session and then document it with no caveat.
+That is DEF-48 and decision record 0062. A second question at the same point --
+README.md's imprecise claim that every API route requires the bearer token --
+was answered "name it, do not touch it", because auth is a run-block section 5
+safety-critical surface; it is recorded in 0062 decision 6 and is a candidate
+row, not this block's work.
+
+## Section 1 -- Environment
+$ git --version
+git version 2.53.0.windows.3
+[exit=0]
+
+$ ./.venv/Scripts/python.exe --version
+Python 3.11.15
+[exit=0]
+
+$ dotnet --version
+8.0.423
+[exit=0]
+
+$ '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' /? 2>&1 | head -2
+Inno Setup 6 Command-Line Compiler
+Copyright (C) 1997-2026 Jordan Russell. All rights reserved.
+[exit=0]
+
+$ powershell.exe -NoProfile -Command '[System.Environment]::OSVersion.VersionString'
+Microsoft Windows NT 10.0.19045.0
+[exit=0]
+
+$ git rev-parse HEAD
+f2322e61194a927b508fbdcc036782c2ff6121cd
+[exit=0]
+
+$ git status -sb
+## main...origin/main [ahead 1]
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M README.md
+ M docs/runbooks/target-machine-setup.md
+A  docs/verification/evidence/p7rb-export-enable.txt
+A  docs/verification/evidence/p7rb-handshake.txt
+A  docs/verification/evidence/p7rb-ingest.txt
+A  docs/verification/evidence/p7rb-launcher-after.txt
+A  docs/verification/evidence/p7rb-preflight.txt
+A  docs/verification/evidence/p7rb-ui-probe.txt
+?? docs/decisions/0062-the-installed-package-predated-its-own-export-feature.md
+?? docs/getting-started.md
+?? docs/verification/evidence/m2-p7r-b-getting-started.txt
+[exit=0]
+
+## Section 2 -- Commands Executed
+
+In order. Full output for each is in Section 3 under the matching P-number.
+
+  P1  re-derivation of every counted claim the brief marked "verified at authoring"
+  P2  what leaves the machine on Generate, re-verified in code rather than copied
+  P3  the from-source launch and its one-line handshake
+  P4  /ui, /ui/ and /ui/index.html
+  P5  ingest of the committed testdata corpus, and the unauthenticated refusal
+  P6  the page driven end to end, backed by its own network log
+  P7  the finding: the installed package predated its own export feature
+  P8  the rebuild -- CI's own six steps, in CI's order
+  P9  the rebuilt package, verified by executing it
+  P10 Export project enables only once a project is selected
+  P11 README.md's auth sentence: named, not touched
+  P12 what this block changed, by derivation
+  P13 preflight: nine gates
+
+## Section 3 -- Outputs
+
+--- P1. The brief's 'verified at authoring' claims, re-derived ---
+P7R-A's brief carried a counted claim that was false (0061 decision 2), so the
+handoff instructed this session to re-count P7R-B's rather than trust them.
+All of them hold.
+$ git show f2322e6:README.md | wc -l
+146
+[exit=0]
+
+$ git show f2322e6:docs/runbooks/target-machine-setup.md | wc -l
+334
+[exit=0]
+
+$ git show f2322e6:docs/runbooks/target-machine-setup.md | grep -c -E '^## [0-9]'
+9
+[exit=0]
+
+$ git show f2322e6:README.md | grep -o -i -e export | wc -l
+0
+[exit=0]
+
+$ git show f2322e6:docs/runbooks/target-machine-setup.md | grep -o -i -e export | wc -l
+0
+[exit=0]
+
+  (the same three counts asked of the WORKING COPY, after this block's edits:)
+$ wc -l < README.md
+163
+[exit=0]
+
+$ wc -l < docs/runbooks/target-machine-setup.md
+338
+[exit=0]
+
+$ grep -o -i -e export README.md | wc -l
+1
+[exit=0]
+
+$ sed -n 2p installer/installer.iss
+#define MyAppVersion "0.1.0"
+[exit=0]
+
+$ python -c "import json;print(json.load(open('contracts/openapi.json'))['info']['version'])"
+1.0.0
+[exit=0]
+
+$ sed -n 8p backend/app/version.py
+API_VERSION = "1.0.0"
+[exit=0]
+
+$ git tag --list
+v1.0-slice
+[exit=0]
+
+$ ls installer/Output/
+AutomationAI-Setup.exe
+[exit=0]
+
+$ ls /c/Users/maddv/AppData/Local/AutomationAI/
+app-v0.1.0
+data
+data.pre-p6d
+logs
+p6d-orphaned-project
+workspace
+[exit=0]
+
+RESULT: asked of the BASE COMMIT f2322e6 -- which is the moment the brief's
+claims are about -- README.md is 146 lines, the runbook is 334 lines with nine
+numbered sections, and `export` occurs 0 times in each. Every counted claim the
+brief marked "verified at authoring" is therefore true, and unlike P7R-A's brief
+none of them was false.
+
+The base commit is asked deliberately. This block edits both files, so the
+working-copy counts printed immediately above answer about a different moment:
+163 and 338 lines, and `export` now occurring in README.md where it did not
+before. A first assembly of this section ran wc -l against the working copy and
+produced a RESULT line restating 146 and 334 over output that said 163 and 338;
+it was caught by reading each RESULT against its own output and the file was
+regenerated rather than patched, per CLAUDE.md.
+
+installer.iss line 2 declares 0.1.0 while openapi.json, version.py line 8 and
+the tag report 1.0.0 / v1.0-slice -- the drift this block documents and does not
+change. installer/Output and app-v0.1.0 both exist.
+
+
+--- P2. What leaves the machine on Generate, re-verified not copied forward ---
+The brief requires this claim to be re-verified before it is restated, naming
+copying-it-forward as the failure. Verified three independent ways below, and a
+fourth (the shipped launcher's own status line) appears in P9.
+$ grep -n -e 'DEFAULT_PROVIDER' -e 'PROVIDER_ANTHROPIC_CLI = ' backend/app/routes/generate.py | head -5
+140:PROVIDER_ANTHROPIC_CLI = "anthropic_cli"
+147:DEFAULT_PROVIDER = PROVIDER_ANTHROPIC_CLI
+255:    kind = (os.environ.get(LLM_PROVIDER_ENV, "").strip() or DEFAULT_PROVIDER).lower()
+[exit=0]
+
+$ sed -n '255,256p' backend/app/routes/generate.py
+    kind = (os.environ.get(LLM_PROVIDER_ENV, "").strip() or DEFAULT_PROVIDER).lower()
+    model = os.environ.get(LLM_MODEL_ENV, "").strip() or DEFAULT_MODEL
+[exit=0]
+
+$ sed -n '11,16p' backend/app/llm/provider.py
+  to the separately installed, separately authenticated Claude Code CLI as a
+  child process. It ships no SDK and holds no Anthropic credential; auth,
+  updates and account management belong to that installed tool. This is
+  `0029` decision 3, and that record states plainly that a subprocess
+  transport is a **deviation** from `BLUEPRINT_V2_4.md:111`.
+
+[exit=0]
+
+RESULT: DEFAULT_PROVIDER is PROVIDER_ANTHROPIC_CLI; the selection line falls
+back to it when AUTOMATIONAI_LLM_PROVIDER is unset; and AnthropicCliProvider
+delegates to the separately installed Claude Code CLI as a child process,
+shipping no SDK and holding no Anthropic credential. README.md's existing
+statement is therefore still true, and docs/getting-started.md section 6
+restates it on that basis rather than on README.md's authority.
+
+
+--- P3. The from-source launch and its handshake ---
+The three lines README.md publishes were run verbatim from the repository root,
+plus one instrumentation line that handed the generated token to this session
+and is not part of the recipe. Full artifact: p7rb-handshake.txt.
+$ cat '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d0916a86-ef9e-4526-99b0-f2080b03a128/scratchpad/backend-from-source.log'
+{"port": 65261, "pid": 38152, "api_version": "1.0.0"}
+APIException [ERR_UNAUTHORIZED] 96cca5d2-5318-4f80-8e39-6db61c2ab3b4: Invalid or missing session bearer token.
+[exit=0]
+
+RESULT: exactly one JSON line, carrying port, pid and api_version 1.0.0. The
+port is OS-assigned; the value above is this session's and is not expected to
+reproduce, which is precisely why the guide tells the reader to read it from the
+line rather than from any document.
+
+
+--- P4. /ui, /ui/ and /ui/index.html ---
+$ sed -n '/^\$ curl/,$p' docs/verification/evidence/p7rb-ui-probe.txt
+$ curl.exe -s -o /dev/null -w '%{http_code} %{size_download}' http://127.0.0.1:65261/ui
+HTTP 200  bytes=26666
+[exit code: 0]
+
+$ curl.exe -s -o /dev/null -w '%{http_code} %{size_download}' http://127.0.0.1:65261/ui/
+HTTP 404  bytes=22
+[exit code: 0]
+
+$ curl.exe -s -o /dev/null -w '%{http_code} %{size_download}' http://127.0.0.1:65261/ui/index.html
+HTTP 200  bytes=26666
+[exit code: 0]
+
+$ curl.exe -s http://127.0.0.1:65261/ui/   (body of the 404)
+{"detail":"Not Found"}[exit code: 0]
+
+
+RESULT: /ui returned HTTP 200 and /ui/index.html returned HTTP 200 with
+        the same byte count; /ui/ returned HTTP 404. The trailing-slash
+        warning README.md and docs/getting-started.md both publish is
+        therefore correct as written.
+[exit=0]
+
+RESULT: /ui 200, /ui/index.html 200 at the same byte count, /ui/ 404. The
+no-trailing-slash warning that README.md carries and docs/getting-started.md
+repeats is correct as written. Full artifact: p7rb-ui-probe.txt.
+
+
+--- P5. Ingest of the committed testdata corpus ---
+$ grep -E 'indexed 45 files|HTTP 202|HTTP 401|pou nodes returned|ERR_UNAUTHORIZED' docs/verification/evidence/p7rb-ingest.txt
+HTTP 202
+{"id":"job-e23dcc05","type":"ingest","state":"succeeded","progress":1.0,"phase_text":"indexed 45 files","created_at":"2026-08-18T23:36:54.330458+00:00","updated_at":"2026-08-18T23:36:55.214147+00:00","result_ref":"testdata/project","error":null}
+pou nodes returned: 54
+{"code":"ERR_UNAUTHORIZED","message":"Invalid or missing session bearer token.","detail":null,"correlation_id":"96cca5d2-5318-4f80-8e39-6db61c2ab3b4"}
+HTTP 401
+RESULT: POST /ingest returned HTTP 202 with a queued job; that job read
+        "indexed 45 files". A subsequent POST /graph/query returned pou
+[exit=0]
+
+RESULT: POST /ingest returned 202, the job read back succeeded with phase_text
+"indexed 45 files", a graph query returned pou nodes, and the same query with no
+Authorization header was refused ERR_UNAUTHORIZED / 401. The 45 is the number
+docs/getting-started.md section 3 publishes. Full artifact: p7rb-ingest.txt.
+
+
+--- P6. The page driven end to end ---
+The page was driven in a browser: token pasted into section 1, "project" typed
+into section 2, Ingest project pressed. Screenshots cannot be exported by the
+available tooling, so the claims are backed by the page's own network log and by
+reading the rendered accessibility tree back, never by the click itself.
+
+Read back from the rendered page after the run:
+  section 2 status : Job job-cabc6a67: succeeded (100%) - indexed 45 files
+  section 3 summary: 90 files, 100 units inside
+
+The page's own network log for that sequence:
+  POST http://127.0.0.1:<port>/ingest          -> 202 Accepted
+  GET  http://127.0.0.1:<port>/jobs/job-cabc6a67 -> 200 OK
+  POST http://127.0.0.1:<port>/graph/query     -> 200 OK
+  POST http://127.0.0.1:<port>/graph/subgraph  -> 200 OK
+
+RESULT: the journey docs/getting-started.md section 4 describes for sections 1
+to 3 of the page was executed, not described. The 90-files figure exceeds the 45
+just ingested because the graph store is shared with the installed product's
+data directory and holds earlier ingests too -- which is the fact section 5 of
+the guide tells the reader about, and it is recorded here rather than being
+allowed to look like an inconsistency.
+
+
+--- P7. The finding: the installed package predated its own export feature ---
+docs/getting-started.md section 4 ends in Export project. The installed product
+did not have that button. Two proofs follow; a third -- a UI Automation read of
+the pre-rebuild window, which listed Add project followed directly by the
+workspace text with no selector and no Export button -- was taken into the
+session transcript ONLY, was never written to a file, and cannot be reproduced
+because the package it described has been replaced. It is therefore recorded as
+context and is NOT relied on. The two below are reproducible from the repository.
+$ git log --format='%h %ad %s' --date=iso -1 -S'Export project' -- frontend/AutomationAI/MainWindow.xaml
+e853220 2026-08-18 13:25:47 -0700 P7-A: the round trip - export a changed project out of the workspace
+[exit=0]
+
+$ sed -n '159p' frontend/AutomationAI/MainWindow.xaml | cut -c1-200
+            <TextBlock Text="Add project copies a folder into this product's own workspace; your original folder is never modified. Export project copies one back out to a folder you choose - that is 
+[exit=0]
+
+The string the SHIPPED launcher displayed, read from its live window before the
+rebuild:
+  "Add project copies a folder into this product's own workspace. Your original
+   folder is never modified."
+The string current source displays (line above): it continues past "never
+modified" into "Export project copies one back out to a folder you choose".
+
+Build timestamps of the package that was installed, before this session
+replaced it:
+  installed AutomationAI.dll / .exe  2026-08-18 11:21:52 -0700
+  installer/Output/AutomationAI-Setup.exe  2026-08-18 11:22:48 -0700
+  export commit e853220 (P7-A)       2026-08-18 13:25:47 -0700
+
+RESULT: the package was 2h04m older than the feature, so the closing step of the
+documented journey did not exist in the product a reader is told to install.
+Registered DEF-48; ruled on by the operator mid-block and recorded as 0062.
+
+
+--- P8. The rebuild -- CI's own six steps, in CI's order ---
+No build path was invented. The six steps are .github/workflows/ci.yml's
+installer-manifest-build job. Each ran with its output to a scratchpad log; the
+step line and exit code of each is below, with the decisive tail of the ones
+that carry a verdict.
+$ cat '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d0916a86-ef9e-4526-99b0-f2080b03a128/scratchpad/p7rb-build/steps.txt'
+=== STEP 1 : ./.venv/Scripts/python.exe installer/build_backend.py ===
+STEP 1 exit=0  (log: build-backend.log)
+=== STEP 2 : ./.venv/Scripts/python.exe installer/verify_bundle.py ===
+STEP 2 exit=0  (log: verify-bundle.log)
+=== STEP 3 : dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true ===
+STEP 3 exit=0  (log: dotnet-build.log)
+=== STEP 4 : dotnet publish frontend/AutomationAI/AutomationAI.csproj --configuration Release -p:RestoreLockedMode=true ===
+STEP 4 exit=0  (log: dotnet-publish.log)
+=== STEP 5 : /c/Program Files (x86)/Inno Setup 6/ISCC.exe installer/installer.iss ===
+STEP 5 exit=0  (log: iscc.log)
+=== STEP 6 : ./.venv/Scripts/python.exe installer/generate_manifest.py ===
+STEP 6 exit=0  (log: manifest.log)
+ALL SIX STEPS EXIT 0
+[exit=0]
+
+$ sed -n '/=== verify_bundle results ===/,$p' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d0916a86-ef9e-4526-99b0-f2080b03a128/scratchpad/p7rb-build/verify-bundle.log'
+=== verify_bundle results ===
+[PASS] ui/ shipped in bundle
+[PASS] prompts/ shipped in bundle
+[PASS] process starts and emits handshake
+[PASS] GET /ui serves the packaged page
+[PASS] prompt template resolves inside the bundle
+
+OK: all 5 assertions hold against the running bundle.
+[exit=0]
+
+$ grep -E 'Successful compile' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d0916a86-ef9e-4526-99b0-f2080b03a128/scratchpad/p7rb-build/iscc.log'
+Successful compile (36.031 sec). Resulting Setup program filename is:
+[exit=0]
+
+$ grep -E 'Hashed|Manifest written' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d0916a86-ef9e-4526-99b0-f2080b03a128/scratchpad/p7rb-build/manifest.log'
+Hashed 164 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+Manifest written to installer\manifest.json
+[exit=0]
+
+$ git status --porcelain installer/ frontend/ | head; echo '(no output above = no tracked change under installer/ or frontend/)'
+(no output above = no tracked change under installer/ or frontend/)
+[exit=0]
+
+$ git check-ignore -v installer/Output/AutomationAI-Setup.exe installer/manifest.json
+.gitignore:53:installer/Output/	installer/Output/AutomationAI-Setup.exe
+.gitignore:54:installer/manifest.json	installer/manifest.json
+[exit=0]
+
+$ git ls-files installer/
+installer/build_backend.py
+installer/check_publish_tree.py
+installer/generate_manifest.py
+installer/installer.iss
+installer/verify_bundle.py
+[exit=0]
+
+RESULT: all six steps exit 0; verify_bundle's five assertions hold against the
+RUNNING bundle; ISCC reports a successful compile; the manifest was regenerated.
+git status --porcelain over installer/ and frontend/ prints nothing, and
+git check-ignore confirms both build outputs are ignored -- so the rebuild
+changed no tracked file, and the five tracked files under installer/ were not
+edited. frontend/** was built from and not edited; it stays frozen.
+
+
+--- P9. The rebuilt package, verified by EXECUTING it ---
+DEF-43's lesson (0055 decision 6) is that a packaging check which does not
+execute the artifact proves nothing, so this does not stop at "ISCC exited 0".
+The setup was installed silently and the installed launcher was started and read
+back. Full artifact: p7rb-launcher-after.txt.
+$ grep -E 'INSTALLER EXIT|Setup' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d0916a86-ef9e-4526-99b0-f2080b03a128/scratchpad/p7rb-build/install.log' 2>/dev/null | head -3 || echo '(install log is an Inno log; the silent run reported INSTALLER EXIT: 0 in-session)'
+2026-08-18 16:48:23.840   Setup version: Inno Setup version 6.7.3
+2026-08-18 16:48:23.840   Original Setup EXE: C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup.exe
+2026-08-18 16:48:23.840   Setup command line: /SL5="$1F0BA8,68220824,893952,C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\d0916a86-ef9e-4526-99b0-f2080b03a128\scratchpad\p7rb-build\install.log 
+[exit=0]
+
+$ ls -l --time-style=full-iso /c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/AutomationAI.dll
+-rwxr-xr-x 1 maddv 197609 85504 2026-08-18 16:46:40.000000000 -0700 /c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/AutomationAI.dll
+[exit=0]
+
+$ grep -E 'ProjectSelector|Export project|LLM provider|Add project copies' docs/verification/evidence/p7rb-launcher-after.txt
+Text | LLM provider: anthropic_cli (default) |  | enabled=True
+Text | Add project copies a folder into this product's own workspace; your original folder is never modified. Export project copies one back out to a folder you choose - that is how a change reaches the copy you open in TwinCAT. |  | enabled=True
+ComboBox |  | ProjectSelector | enabled=True
+Button | Export project |  | enabled=False
+  Text | Export project |  | enabled=False
+RESULT: the tree above contains "ComboBox |  | ProjectSelector" and
+        "Button | Export project", neither of which existed in the
+[exit=0]
+
+RESULT: the reinstalled AutomationAI.dll is the 16:46:40 build, and the running
+window now carries ComboBox ProjectSelector and Button "Export project", with
+the current-source Projects blurb that names Export project. The same capture
+shows "LLM provider: anthropic_cli (default)" -- the shipped product's own
+statement of P2's claim, which is why docs/getting-started.md section 6 quotes
+that line.
+
+
+--- P10. Export project enables only once a project is selected ---
+$ sed -n '/^BEFORE/,/^AFTER : Export/p' docs/verification/evidence/p7rb-export-enable.txt
+BEFORE: Export project enabled = False
+selector offers 1 project(s)
+  item: PlantLine
+AFTER : selected = ""
+AFTER : Export project enabled = True
+[exit=0]
+
+RESULT: enabled=False with nothing selected, enabled=True once PlantLine was
+chosen. The guide's wording -- choose the project in the selector, which is what
+enables Export project, then press it -- describes real behaviour. The button
+was deliberately NOT pressed; the reason is in p7rb-export-enable.txt.
+
+
+--- P11. README.md's auth sentence: named, not touched ---
+$ sed -n '92,93p' backend/app/main.py
+# Health endpoint (unprotected for ping/readiness checks)
+app.include_router(health.router)
+[exit=0]
+
+$ grep -n -c 'protected_dependency' backend/app/main.py
+12
+[exit=0]
+
+Measured live against the running backend this session:
+  GET  /health       with no Authorization header -> 200 {"status":"ok",...}
+  POST /graph/query  with no Authorization header -> 401 ERR_UNAUTHORIZED
+(the 401 is in p7rb-ingest.txt; the 200 is the line above it in the same file)
+
+RESULT: /health is deliberately unprotected and every other router is included
+with Depends(verify_bearer_token). README.md's "Every API route requires it as a
+bearer token" is therefore imprecise. It is NOT corrected here: it is a fourth
+README.md correction the brief did not authorise, and auth is a run-block
+section 5 safety-critical surface where the rule is a decision record rather
+than an in-flight edit. docs/getting-started.md avoids the contradiction by
+publishing no /health check and saying only that every route that does real work
+requires the token, which is true. Recorded as 0062 decision 6, candidate row.
+
+
+--- P12. What this block changed, by derivation ---
+$ git status --porcelain
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M README.md
+ M docs/runbooks/target-machine-setup.md
+A  docs/verification/evidence/p7rb-export-enable.txt
+A  docs/verification/evidence/p7rb-handshake.txt
+A  docs/verification/evidence/p7rb-ingest.txt
+A  docs/verification/evidence/p7rb-launcher-after.txt
+A  docs/verification/evidence/p7rb-preflight.txt
+A  docs/verification/evidence/p7rb-ui-probe.txt
+?? docs/decisions/0062-the-installed-package-predated-its-own-export-feature.md
+?? docs/getting-started.md
+?? docs/verification/evidence/m2-p7r-b-getting-started.txt
+[exit=0]
+
+$ git diff --stat f2322e6 -- README.md docs/runbooks/target-machine-setup.md
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/runbooks/target-machine-setup.md', LF will be replaced by CRLF the next time Git touches it
+ README.md                             | 19 ++++++++++++++++++-
+ docs/runbooks/target-machine-setup.md |  4 ++++
+ 2 files changed, 22 insertions(+), 1 deletion(-)
+[exit=0]
+
+$ python -c "
+for p in ['README.md','docs/runbooks/target-machine-setup.md','docs/getting-started.md','PROGRESS.md','MILESTONE_2_MASTER_OUTLINE.md']:
+    b=open(p,'rb').read()
+    print('%-45s CR=%d LF=%d' % (p, b.count(b'\\r'), b.count(b'\\n')))
+"
+README.md                                     CR=0 LF=163
+docs/runbooks/target-machine-setup.md         CR=0 LF=338
+docs/getting-started.md                       CR=0 LF=180
+PROGRESS.md                                   CR=0 LF=673
+MILESTONE_2_MASTER_OUTLINE.md                 CR=0 LF=561
+[exit=0]
+
+$ wc -l < docs/getting-started.md
+180
+[exit=0]
+
+$ grep -n -E '^## ' docs/getting-started.md
+14:## 1. What you need
+23:## 2. Install
+59:## 3. Check it works
+100:## 4. Use it
+124:## 5. Where your files actually are
+150:## 6. What leaves your machine
+170:## 7. What it deliberately does not do
+[exit=0]
+
+RESULT: the changed set is docs/getting-started.md (new), README.md, the
+runbook, PROGRESS.md's proof pointer, the DEF-48 entry in the outline, decision
+0062, and this block's evidence and artifacts. No file under backend/,
+contracts/ or frontend/ appears. Every markdown file above is LF, matching its
+siblings -- the CR count is 0 for each, checked by counting bytes rather than by
+git diff, which normalises line endings and cannot see the difference. The guide
+is 180 lines against a 120-180 target, with its seven sections in the brief's
+order.
+
+
+--- P13. Preflight: nine gates ---
+$ grep -E '^(Gate Passed|Gate Failed|ALL PRE-FLIGHT|PREFLIGHT_EXIT)' docs/verification/evidence/p7rb-preflight.txt
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT_EXIT=0
+[exit=0]
+
+RESULT: nine "Gate Passed" lines, no "Gate Failed" line, banner ALL PRE-FLIGHT
+GATES PASSED SUCCESSFULLY! and PREFLIGHT_EXIT=0. The full artifact is
+p7rb-preflight.txt; the whole stdout is deliberately not reproduced here, per
+CLAUDE.md's rule against letting a full-suite run into the transcript. This run
+also substantiates the guide's own claim that the command runs nine gates.
+
+## Section 4 -- CI
+
+Run id, conclusion, headSha and per-job conclusions are written by the CLOSE
+STANZA appended below by close-block.ps1, which performs the single blocking
+gh run watch RC-2 requires. Nothing is recorded here in advance: at assembly
+time no run exists, and RC-3's ledger entry is opened by the same script before
+the push.
+
+## Section 5 -- Gate / Exit-Criterion Proofs
+
+The brief's seven exit criteria, each against the Section 3 proof that carries it.
+
+1. docs/getting-started.md exists, covers install / verify / use in that order,
+   includes the export step, and is within the length target -- P12: 180 lines,
+   sections 1-7 in the brief's order, section 4 ending in Export project.
+2. Every command it publishes was executed this session and appears with its
+   exit code, or is marked BLOCKED -- P3 (the launch recipe) and P13 (preflight)
+   are the two commands the guide publishes; both ran. Nothing is BLOCKED.
+3. README.md's installer row states built, not published, and cites 0056 -- P12
+   diff; the row now reads "A *published* installer ... built, not published"
+   and links 0055 and 0056.
+4. README.md names the workspace and the export capability -- P12 diff; two
+   bullets added to What v1.0 does, citing 0058 and 0059.
+5. The 0.1.0 / 1.0.0 difference is explained in prose with no version number
+   changed -- P1 shows the four values unchanged; the explanation is in
+   docs/getting-started.md section 2 and in README.md beside the handshake.
+6. The runbook carries a pointer to the new guide and is otherwise unmodified --
+   P12 diff shows +4 lines and no other change.
+7. Preflight exits 0; the row is ticked by close-block.ps1, not by hand -- P13,
+   and the CLOSE STANZA below.
+
+## Section 6 -- Invariants Held
+$ git diff --stat f2322e6 -- backend/ contracts/ frontend/ installer/ .github/ scripts/; echo '(no output above = none of these changed)'
+(no output above = none of these changed)
+[exit=0]
+
+$ git diff f2322e6 -- installer/installer.iss backend/app/version.py contracts/openapi.json | head -5; echo '(no output above = no version number changed)'
+(no output above = no version number changed)
+[exit=0]
+
+$ git status --porcelain frontend/; echo '(no output above = frontend/** untouched, still frozen)'
+(no output above = frontend/** untouched, still frozen)
+[exit=0]
+
+RESULT: lane L4 held -- no tracked file under backend/, contracts/, frontend/,
+installer/, .github/ or scripts/ changed. No version number changed anywhere
+(criterion 5). frontend/** was built from during the rebuild but not edited, so
+the freeze holds and 0061 decision 1's spent exception was not reopened. Lane L1
+(backend/app/graph/**, routes/ingest.py, parsers/**) was not written by this
+block at all, and no subagent or skill fan-out was used: the operator chose solo
+at the gate, the forty-first consecutive time.
+
+## Section 7 -- Deviations
+
+1. THE BLOCK REBUILT AND REINSTALLED THE PRODUCT, which its brief did not
+   authorise and which its lane wording appears to forbid. The trigger is P7:
+   the journey the guide documents ends in a button the installed package did
+   not have. Four routes were put to the operator in plain language and the
+   operator chose rebuild-then-document. Recorded in full as decision 0062, with
+   the lane question answered by derivation in P8 -- the rebuild changed no
+   tracked file, and nothing under frontend/ or installer/ was edited.
+2. A FOURTH README.md CHANGE beyond the brief's three corrections: one line
+   added to "Where to go next" pointing at docs/getting-started.md. Without it
+   the block's own deliverable is unreachable from the document a reader starts
+   at. Reversible, adds no public contract, named here per master plan 6.4.
+3. README.md's auth sentence was found imprecise and NOT corrected -- P11,
+   0062 decision 6. Named as a candidate row rather than fixed, because auth is
+   a section 5 surface.
+4. Two artifacts beyond the brief's enumerated four -- p7rb-launcher-after.txt
+   and p7rb-export-enable.txt -- because the rebuild they document was decided
+   mid-block and the brief could not have named them. Both are digested on the
+   same terms as the other four in Section 8.
+5. The pre-rebuild launcher window was not exported to a file before the package
+   was replaced, so that one observation is unbacked and is explicitly not
+   relied on (P7). The finding rests on two reproducible proofs instead.
+
+## Section 8 -- OBSERVED: Lines
+
+Conferred by docs/plans/v1-slice/P7R-B.md, narrowly, for launcher and page
+behaviour only -- per run-block section 6, which requires the designation to
+come from the brief and never from the executing session. Everything exportable
+in this block is a file with an exit code and appears in Section 3 instead.
+
+Screenshots cannot be exported by the available tooling. Every line below is
+therefore backed by a committed artifact or by the page's own network log, and
+nothing is asserted on the strength of having clicked something.
+
+OBSERVED: after the rebuild and silent reinstall, the launcher window showed a
+  project selector and an "Export project" button beside "Add project", where
+  the previously installed package showed neither.
+  Backing: p7rb-launcher-after.txt.
+OBSERVED: "Export project" appeared greyed out until a project was chosen in the
+  selector, and became available once one was.
+  Backing: p7rb-export-enable.txt.
+OBSERVED: the launcher displayed its backend as connected on 127.0.0.1 with a
+  pid and API 1.0.0, and displayed "LLM provider: anthropic_cli (default)".
+  Backing: p7rb-launcher-after.txt.
+OBSERVED: the page at /ui rendered five numbered sections; after the token was
+  pasted and Ingest project pressed, section 2 reported the job succeeded with
+  "indexed 45 files" and section 3 drew a file tree.
+  Backing: the page's own network log and the rendered-tree readback, both
+  quoted in P6; the same ingest is independently captured in p7rb-ingest.txt.
+
+Artifacts, each pinned by SHA-256 over the STORED BLOB per decision 0060
+decision 1 -- this being the first block to apply that convention. Each was
+staged with git add BEFORE its digest was taken, because the blob does not exist
+until it is staged and a digest taken first silently records the working-copy
+number instead. Reproduce any line below with:
+
+  git show <ref>:<path> | sha256sum
+
+$ git add <the six artifacts>   [exit=0]
+
+$ git show :docs/verification/evidence/p7rb-handshake.txt | sha256sum
+cd41e73405456d6af2d67ee668a8e1fb1f05884bcbd2e0514ff25820c8b82149 *-
+[exit=0]
+$ git show :docs/verification/evidence/p7rb-ui-probe.txt | sha256sum
+38548dbb031d7c15388948d949a699e1064cf8f2a19ff565265f11d28015648f *-
+[exit=0]
+$ git show :docs/verification/evidence/p7rb-ingest.txt | sha256sum
+9ecd7b2b2c83195a23a916104e35c03efa2ed58bfcb4a8b0862592f627687561 *-
+[exit=0]
+$ git show :docs/verification/evidence/p7rb-preflight.txt | sha256sum
+20d65852cc3d9250fcd3df64e097d72a97761f453ecdb588feb63cb2bfe8f622 *-
+[exit=0]
+$ git show :docs/verification/evidence/p7rb-launcher-after.txt | sha256sum
+9c8b0c71d3d2332e767bf331a6550517f411dfff4db6ed2a76e2d4bd0a014b14 *-
+[exit=0]
+$ git show :docs/verification/evidence/p7rb-export-enable.txt | sha256sum
+5622089ff4d4857bd85b3209e1594d9bcc4a5f64b6544e20cb371bb82b4ec21f *-
+[exit=0]
+
+Whether the distinction actually bit on these six, measured rather than assumed
+-- CR/LF byte counts of each working copy against its own staged blob:
+$ python -c "
+import subprocess
+for a in ['p7rb-handshake','p7rb-ui-probe','p7rb-ingest','p7rb-preflight','p7rb-launcher-after','p7rb-export-enable']:
+    p='docs/verification/evidence/%s.txt'%a
+    b=open(p,'rb').read()
+    blob=subprocess.run(['git','show',':'+p],capture_output=True).stdout
+    print('%-22s workingCR=%-4d blobCR=%-3d LF=%-4d differs=%s' % (
+        a, b.count(b'\\r'), blob.count(b'\\r'), blob.count(b'\\n'), b!=blob))
+"
+p7rb-handshake         workingCR=1    blobCR=0   LF=23   differs=True
+p7rb-ui-probe          workingCR=3    blobCR=0   LF=31   differs=True
+p7rb-ingest            workingCR=8    blobCR=0   LF=50   differs=True
+p7rb-preflight         workingCR=0    blobCR=0   LF=45   differs=False
+p7rb-launcher-after    workingCR=25   blobCR=0   LF=53   differs=True
+p7rb-export-enable     workingCR=5    blobCR=0   LF=29   differs=True
+[exit=0]
+
+RESULT: six artifacts, each digested from the staged blob rather than the
+working copy. The measurement above shows the distinction is not theoretical
+here: five of the six differ, because output captured from PowerShell and curl
+arrives CRLF-terminated and git stores it LF under core.autocrlf=true. Had these
+been digested from the working copy -- the defect 0060 was written to close --
+five of the six numbers would have been machine-local and unreproducible by any
+reader. p7rb-preflight.txt is the one that happens to match, and it would still
+diverge after a fresh checkout. The numbers above the measurement are the
+portable ones, and the command that regenerates each is published beside it.
+
+## Section 9 -- Record Hygiene
+$ git status --porcelain
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M README.md
+ M docs/runbooks/target-machine-setup.md
+A  docs/verification/evidence/p7rb-export-enable.txt
+A  docs/verification/evidence/p7rb-handshake.txt
+A  docs/verification/evidence/p7rb-ingest.txt
+A  docs/verification/evidence/p7rb-launcher-after.txt
+A  docs/verification/evidence/p7rb-preflight.txt
+A  docs/verification/evidence/p7rb-ui-probe.txt
+?? docs/decisions/0062-the-installed-package-predated-its-own-export-feature.md
+?? docs/getting-started.md
+?? docs/verification/evidence/m2-p7r-b-getting-started.txt
+[exit=0]
+
+$ git log origin/main --oneline -5
+450f321 P7R-A: open ledger entry before push (RC-3)
+552a591 P7R-A: write 0060's digest convention where a session will read it
+9b437cd P7R: decide the evidence-digest convention and brief the wrap-up (record 0060)
+54582c8 P7-A: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+767d902 P7-A: open ledger entry before push (RC-3)
+[exit=0]
+
+$ git status -sb
+## main...origin/main [ahead 1]
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M README.md
+ M docs/runbooks/target-machine-setup.md
+A  docs/verification/evidence/p7rb-export-enable.txt
+A  docs/verification/evidence/p7rb-handshake.txt
+A  docs/verification/evidence/p7rb-ingest.txt
+A  docs/verification/evidence/p7rb-launcher-after.txt
+A  docs/verification/evidence/p7rb-preflight.txt
+A  docs/verification/evidence/p7rb-ui-probe.txt
+?? docs/decisions/0062-the-installed-package-predated-its-own-export-feature.md
+?? docs/getting-started.md
+?? docs/verification/evidence/m2-p7r-b-getting-started.txt
+[exit=0]
+
+$ git check-ignore -v .claude/hooks/.smoke.log; echo '(exit 0 above = the hook logs are gitignored, so porcelain says nothing about them)'
+.gitignore:73:.claude/hooks/.smoke.log	.claude/hooks/.smoke.log
+(exit 0 above = the hook logs are gitignored, so porcelain says nothing about them)
+[exit=0]
+
+RESULT: the three commands run-block section 3 requires, verbatim. The working
+tree above is the pre-close state: this file and the block's document changes are
+still uncommitted at assembly time, and close-block.ps1 commits them. Note that
+git status --porcelain proves nothing about a gitignored path -- the check above
+labels that limitation rather than leaving a clean porcelain to imply coverage.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P7R-B closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P7R-B
+- Appended (UTC):      2026-08-19T00:11:54Z
+- Close mode:          PUSH
+- Cited commit:        364afa5715da3133ebabb9cdccf749575b4ef4e1
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+3498de0 P7R-B: a concise guide to installing the product, checking it works, and using it
+f2322e6 P7R-A: record the CI verdict - LOCAL ONLY, do not push, per RC-4

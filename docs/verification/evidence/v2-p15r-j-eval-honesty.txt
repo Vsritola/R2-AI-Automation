@@ -1,0 +1,860 @@
+P15R-J evidence: the flag refuses, the baseline cannot be silently destroyed, the replays are pinned, the README tells the truth
+===============================================================================
+
+Block P15R-J (docs/plans/v2/P15R-J.md, lane L2, autonomy ping). Findings
+fixed: P15H-02 (--redact accepted and silently ignored by six modes),
+P15H-03 (write_transcript overwrites unconditionally -- the only paid
+artifact with no guard), P15H-04 (two committed repair cards no longer
+replayable, no record stating the loss), P15H-05 (byte-identical replay
+CI-proven for the generation arm only), P15H-12 (README directory table
+lists six of fourteen directories; precision/recall presented as
+unmeasured beside the committed card), P15H-13 (--record help says
+"extract/verify only" where six modes accept it).
+
+Notes a reader needs, recorded here because no command below can produce
+them:
+
+- Line endings, measured live in-session BEFORE the first edit and after
+  every edit (CLAUDE.md's flipper rule): all five touched files were CR=0
+  (LF-only working copies) before the first edit and CR=0 after the last.
+  No flip was introduced. SECTION 3 records the machine state at assembly
+  time and the portable stored-blob digests (decision 0060).
+- The mutation harness's sha256 values in SECTION 5 are working-copy
+  digests used only to prove byte-identical restore within the session;
+  they are not portable. SECTION 3 carries the stored-blob digests.
+- SECTION 5 additionally records an ABSORBED mutation (M4a): appending a
+  trailing space to every reply a ReplayProvider serves left all four
+  replay pins green. That is explained, not excused: reply_bytes derives
+  from the STORED transcript entries (runner.py reply_bytes), and a
+  trailing space inside a JSON reply parses to identical content, so the
+  perturbation is invisible to every field a card stores. No real drift
+  has that shape -- real drift changes the stored file, which the pins
+  compare through reply_bytes and parsed content. M4b (replies reversed,
+  a content-visible stand-in for "the recordings are not what they were")
+  fails all four pins.
+- In-flight decisions under V1_SLICE_MASTER_PLAN.md 6.4 (reversible, no
+  public contract, each named with the test that pins it):
+  (1) X3's pin set extended by one beyond the brief's parenthetical:
+      loop-off-tasks-v1's rows still replay canonically deep-equal from
+      eval/task-repair-transcripts (measured, SECTION 6), so the P15H-04
+      drift class is closed for the task arm too. Pinned by
+      test_the_task_arm_cap0_measurement_still_replays_row_for_row; the
+      header is allowed to differ in prompt_version alone.
+  (2) repair_transcripts_for compares against the prover-off DEFAULT, so
+      a run that explicitly typed that same path with --prove is routed to
+      the prover-on directory as well. There is no run for which prover-on
+      recordings inside the prover-off baseline are the intended outcome
+      (the keys differ; such a write only destroys). Pinned by
+      test_the_prover_on_arm_defaults_into_its_own_directory.
+  (3) write_transcript's force= is a keyword parameter with no CLI wiring:
+      the command line keeps no destroy switch, and an authorised
+      re-record deletes by hand, exactly as the requirement-set idiom
+      instructs. Pinned by test_force_replaces_and_is_not_the_default.
+  (4) X4's no-longer-replays list names four cards where the brief's
+      parenthetical named two: loop-off-fixtures-v1 (measured this block,
+      SECTION 6: a cap-0 replay differs on all twelve rows) and
+      loop-on-tasks-v1 (measured: replays as a loud TranscriptMissError)
+      joined repair-loop-v1 and loop-on-fixtures-v1, because a "which
+      cards no longer replay" list that omits two measured losses would be
+      false by omission -- the criterion is "the README tells the truth".
+- The X1 refusal tests pass no --limit and no --record, so the spends gate
+  cannot fire first for the six refused modes (spends is False without
+  --record for every mode but live); under mutation M1 the six modes run
+  their full replays and return 0/1, which is what the tests catch.
+- Adversarial review (SECTION 7): five lenses over the implementation
+  commit, FOUR BLOCKING findings, all four APPLIED in the fix commit
+  (SECTION 2 prints it) rather than waived:
+  (1) correctness -- main()'s generation branch did not catch
+      FileExistsError, so the new guard escaping from a live re-record
+      died as a traceback with exit 1, the "rows failed" code. The tuple
+      now carries it; a new AST pin asserts both run-guarding try blocks
+      in main() catch it.
+  (2) pin honesty -- the acceptance-direction test could not catch an
+      unconditional --redact refusal (live's spend gate fires first
+      either way). A new end-to-end pin runs `defects --redact` for
+      nothing and asserts the on-disk card is the REDACTED rendering;
+      SECTION 5's M6 replays the exact surviving mutation and shows the
+      new pin killing it.
+  (3) docs truth -- the README's "replay ... spawns no process" sentence
+      was falsified by this block's own prover-on pins (they re-run the
+      vendored engine on the Windows leg); the sentence now says so, and
+      the census gains verify-prover-on-v1, measured to replay and pinned
+      by a new windows_engine-gated test.
+  (4) docs truth -- the defects/ table row and layout block omitted
+      requirements.json (present in all 12 fixture directories since
+      P13-F); both now list it. Also trued in the same commit: the
+      check-ignore proof command needs its trailing slash (measured:
+      `git check-ignore -v eval/real` exits 1 while the directory does
+      not exist; `eval/real/` exits 0), and "row-for-row" names its
+      projection.
+  A third commit followed: the new AST pin listed a bare except's None
+  type into a list[expr], preflight's mypy gate (which covers tests)
+  refused, and the pin now skips a None handler. Two-fix budget: this
+  was fix attempt one, and the gate passed on the re-run (SECTION 8).
+  RESIDUE findings were dispositioned as candidate rows on PROGRESS.md
+  (pre-spend transcript-collision sweep for recording modes; force-free
+  call-site pin; the extract arms' torn-state window on a transcript
+  refusal; DEFAULT_REPAIR_PROVER_TRANSCRIPTS absent from
+  test_eval_task_arm.py's disjointness census; verify-prover-on-v1 was
+  unpinned -- closed by (3) instead). NOTE findings needing no change:
+  the resolver's exact-Path comparison (docstring already states it; the
+  write guard backstops the absolute-path spelling), frozen records that
+  describe the pre-guard behaviour as then-current fact (frozen surfaces,
+  reported never edited), and the module docstring's exit-code paragraph
+  (the verify paragraph beside it already carries the correction).
+- One captured line in SECTION 1 (the base blob's measured-today
+  sentence) carries the README's own UTF-8 em dash verbatim -- faithful
+  capture of the file under test, and the only non-ASCII in this record;
+  SECTION 7's extractor escapes agent prose to ASCII deliberately.
+- One review agent left a scratch probe (ci-probe/, a throwaway git repo
+  proving the check-ignore trailing-slash behaviour) in the working tree;
+  it was inspected (one non-git file, the eval/real/ ignore rule) and
+  removed. No tracked file was touched by any review agent.
+
+----- SECTION 1: F1-F3 rederives -- base blob (the defect present) vs the tree now (the defect gone) -----
+
+F1: redaction existed once, in main()'s generation path; the validation
+block was silent on --redact. Base blob:
+$ git show 5005a7a:backend/eval/__main__.py | grep -c -e redact
+4
+[exit=0]
+
+$ git show 5005a7a:backend/eval/__main__.py | grep -n -e 'redact applies'
+[exit=1]
+
+(exit 1 with empty output above IS the base defect: no refusal existed.)
+The tree now:
+$ grep -n -e '--redact applies to the live, replay and defects modes only' backend/eval/__main__.py | head -2
+1259:            "--redact applies to the live, replay and defects modes only: "
+[exit=0]
+
+
+F2: write_transcript overwrote unconditionally. Base blob:
+$ git show 5005a7a:backend/eval/transcript.py | grep -c -e FileExistsError
+0
+[exit=1]
+
+(count 0, exit 1 above IS the base defect.) The tree now:
+$ grep -n -e FileExistsError backend/eval/transcript.py
+221:        FileExistsError: the file already holds a different transcript and
+231:        raise FileExistsError(
+[exit=0]
+
+
+F3: the README presented precision/recall as unmeasured and its table
+held 6 data rows (7 lines with the header). Base blob:
+$ git show 5005a7a:eval/README.md | grep -n -e 'them are measured today'
+16:them are measured today — **task pass rate** and **tokens per task**. The other two are
+[exit=0]
+
+$ git show 5005a7a:eval/README.md | grep -c -e '^| '
+7
+[exit=0]
+
+The tree now (header + 15 data rows = 16; 14 directories that exist
+plus real/, which is gitignored and absent by design):
+$ grep -n -e 'Three of' eval/README.md | head -1
+15:**The four metrics above are the blueprint's list, not this harness's output.** Three of
+[exit=0]
+
+$ grep -c -e '^| ' eval/README.md
+16
+[exit=0]
+
+
+----- SECTION 2: the commits (base, implementation, adversarial-fix, mypy fix) -----
+
+$ git log -1 --format=%H %s 5005a7a
+5005a7ac6ad56f19c0d01483c275da6f15aa869e P15R-I: candidate - the stuck placeholder's post-submission arms, the confirmation's completion gap, and startIngest's destroy-first (pre-existing, out of scope)
+[exit=0]
+
+$ git log -1 --format=%H %s 8b0a2e3
+8b0a2e34ddd77c351bc5309fc404a210ca3f6e7e P15R-J: the flag refuses, the baseline cannot be silently destroyed, the replays are pinned, the README tells the truth
+[exit=0]
+
+$ git log -1 --format=%H %s ad6738a
+ad6738ad554e2ffe4b53928f972cfaffcc8d8fef P15R-J: the adversarial pass's four blockers - the guard exits 2 on the live path, the acceptance pin pins, the README's own new sentences trued
+[exit=0]
+
+$ git log -1 --format=%H %s 7c7ba5f
+7c7ba5f1dac4fa40b4afe5baacf5727845de2a8d P15R-J: a bare except has no type - the AST pin skips a None handler (mypy list-item)
+[exit=0]
+
+$ git diff --stat 5005a7a 7c7ba5f
+ backend/eval/__main__.py           |  93 +++++++++--
+ backend/eval/transcript.py         |  28 +++-
+ backend/tests/test_eval_defects.py |  75 +++++++++
+ backend/tests/test_eval_replay.py  | 334 +++++++++++++++++++++++++++++++++++++
+ eval/README.md                     |  77 +++++++--
+ 5 files changed, 580 insertions(+), 27 deletions(-)
+[exit=0]
+
+----- SECTION 3: line endings at assembly time, and the portable stored-blob digests (0060) -----
+
+$ ./.venv/Scripts/python.exe -c "import sys; b=open(sys.argv[1],'rb').read(); print(sys.argv[1], 'CR='+str(b.count(13)), 'LF='+str(b.count(10)))" backend/eval/__main__.py
+backend/eval/__main__.py CR=0 LF=1434
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -c "import sys; b=open(sys.argv[1],'rb').read(); print(sys.argv[1], 'CR='+str(b.count(13)), 'LF='+str(b.count(10)))" backend/eval/transcript.py
+backend/eval/transcript.py CR=0 LF=259
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -c "import sys; b=open(sys.argv[1],'rb').read(); print(sys.argv[1], 'CR='+str(b.count(13)), 'LF='+str(b.count(10)))" eval/README.md
+eval/README.md CR=0 LF=231
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -c "import sys; b=open(sys.argv[1],'rb').read(); print(sys.argv[1], 'CR='+str(b.count(13)), 'LF='+str(b.count(10)))" backend/tests/test_eval_replay.py
+backend/tests/test_eval_replay.py CR=0 LF=1026
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -c "import sys; b=open(sys.argv[1],'rb').read(); print(sys.argv[1], 'CR='+str(b.count(13)), 'LF='+str(b.count(10)))" backend/tests/test_eval_defects.py
+backend/tests/test_eval_defects.py CR=0 LF=568
+[exit=0]
+
+Stored-blob digests (regenerate with the printed command; the blob, not
+the working copy -- decision 0060):
+$ git show 7c7ba5f:backend/eval/__main__.py | sha256sum
+e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc *-
+[exit=0]
+
+$ git show 7c7ba5f:backend/eval/transcript.py | sha256sum
+550fe9bc0fa3ca33794e85e407484ebdf6fe388969d3344b2f96b9499067b344 *-
+[exit=0]
+
+$ git show 7c7ba5f:eval/README.md | sha256sum
+a9c46fe57ff7144c68e10c20314adb7e8e04e3d642eccf370c203198d7a3c848 *-
+[exit=0]
+
+$ git show 7c7ba5f:backend/tests/test_eval_replay.py | sha256sum
+6330becf37a6950904e317db9cfa5d8d15380989d8bfc5876cc135c4007bfb4d *-
+[exit=0]
+
+$ git show 7c7ba5f:backend/tests/test_eval_defects.py | sha256sum
+ca6e6748264cd941bde724dfc162e6db22618b453b6324e98c114102e4834cab *-
+[exit=0]
+
+----- SECTION 4: the touched test modules and the eval battery, run at assembly time -----
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_replay.py backend/tests/test_eval_defects.py -q 2>&1 | tail -2
+................................................................         [100%]
+64 passed in 24.59s
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_repair.py backend/tests/test_eval_verification.py backend/tests/test_eval_prover.py backend/tests/test_eval_formalize.py backend/tests/test_eval_task_arm.py backend/tests/test_eval_probes.py backend/tests/test_eval_task.py backend/tests/test_repair.py -q 2>&1 | tail -2
+............................................................             [100%]
+204 passed in 3.26s
+[exit=0]
+
+----- SECTION 5: mutate-the-pin harness transcript (in-session, byte-identical restores) -----
+
+M1: the --redact refusal condition forced False. Expect the six refusal
+tests to fail (the six modes then run their replays and return 0/1).
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/__main__.py'
+b = open(p, 'rb').read()
+print('pre-mutation sha256:', hashlib.sha256(b).hexdigest())
+old = b'if args.redact and args.mode not in REDACT_MODES:'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'if False and args.mode not in REDACT_MODES:'))
+PYEOF
+pre-mutation sha256: e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_defects.py -k redact -q 2>&1 | tail -2
+FAILED backend\tests\test_eval_defects.py::test_redact_is_refused_on_a_mode_that_cannot_redact[task-repair]
+6 failed, 8 passed, 18 deselected in 17.69s
+[exit=0]
+
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/__main__.py'
+b = open(p, 'rb').read()
+old = b'if False and args.mode not in REDACT_MODES:'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'if args.redact and args.mode not in REDACT_MODES:'))
+print('post-restore sha256:', hashlib.sha256(open(p,'rb').read()).hexdigest())
+PYEOF
+post-restore sha256: e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc
+[exit=0]
+
+
+M2: the overwrite guard's condition forced False. Expect the refusal
+test to fail.
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/transcript.py'
+b = open(p, 'rb').read()
+print('pre-mutation sha256:', hashlib.sha256(b).hexdigest())
+old = b'if not force and path.exists()'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'if False and path.exists()'))
+PYEOF
+pre-mutation sha256: 550fe9bc0fa3ca33794e85e407484ebdf6fe388969d3344b2f96b9499067b344
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_replay.py -k 'overwrite or rewrite or force_replaces' -q 2>&1 | tail -2
+FAILED backend\tests\test_eval_replay.py::test_a_differing_transcript_refuses_to_overwrite
+1 failed, 3 passed, 28 deselected in 0.81s
+[exit=0]
+
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/transcript.py'
+b = open(p, 'rb').read()
+old = b'if False and path.exists()'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'if not force and path.exists()'))
+print('post-restore sha256:', hashlib.sha256(open(p,'rb').read()).hexdigest())
+PYEOF
+post-restore sha256: 550fe9bc0fa3ca33794e85e407484ebdf6fe388969d3344b2f96b9499067b344
+[exit=0]
+
+
+M3: repair_transcripts_for's prove branch forced False. Expect the
+default-separation test to fail.
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/__main__.py'
+b = open(p, 'rb').read()
+print('pre-mutation sha256:', hashlib.sha256(b).hexdigest())
+old = b'if prove and repair_transcripts == DEFAULT_REPAIR_TRANSCRIPTS:'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'if False and repair_transcripts == DEFAULT_REPAIR_TRANSCRIPTS:'))
+PYEOF
+pre-mutation sha256: e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_replay.py -k prover_on_arm -q 2>&1 | tail -2
+FAILED backend\tests\test_eval_replay.py::test_the_prover_on_arm_defaults_into_its_own_directory
+1 failed, 31 deselected in 0.76s
+[exit=0]
+
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/__main__.py'
+b = open(p, 'rb').read()
+old = b'if False and repair_transcripts == DEFAULT_REPAIR_TRANSCRIPTS:'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'if prove and repair_transcripts == DEFAULT_REPAIR_TRANSCRIPTS:'))
+print('post-restore sha256:', hashlib.sha256(open(p,'rb').read()).hexdigest())
+PYEOF
+post-restore sha256: e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc
+[exit=0]
+
+
+M5: FileExistsError dropped from main()'s generation-branch tuple (the
+adversarial pass's blocking finding 1, replayed). Expect the AST pin
+to fail.
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/__main__.py'
+b = open(p, 'rb').read()
+print('pre-mutation sha256:', hashlib.sha256(b).hexdigest())
+old = b'        except (\n            FileExistsError,\n            FileNotFoundError,'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'        except (\n            FileNotFoundError,'))
+PYEOF
+pre-mutation sha256: e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_replay.py -k run_guarding_handler -q 2>&1 | tail -2
+FAILED backend\tests\test_eval_replay.py::test_every_run_guarding_handler_catches_the_overwrite_refusal
+1 failed, 31 deselected in 0.79s
+[exit=0]
+
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/__main__.py'
+b = open(p, 'rb').read()
+old = b'        except (\n            FileNotFoundError,'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'        except (\n            FileExistsError,\n            FileNotFoundError,'))
+print('post-restore sha256:', hashlib.sha256(open(p,'rb').read()).hexdigest())
+PYEOF
+post-restore sha256: e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc
+[exit=0]
+
+
+M6: the --redact gate made unconditional -- the EXACT mutation the
+pre-fix suite could not catch (adversarial blocking finding 2). The
+new end-to-end acceptance pin fails; the refusal tests stay green,
+which is the asymmetry that finding named.
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/__main__.py'
+b = open(p, 'rb').read()
+print('pre-mutation sha256:', hashlib.sha256(b).hexdigest())
+old = b'if args.redact and args.mode not in REDACT_MODES:'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'if args.redact:'))
+PYEOF
+pre-mutation sha256: e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_defects.py -k redact -q 2>&1 | tail -2
+FAILED backend\tests\test_eval_defects.py::test_redact_is_accepted_and_effective_on_a_mode_that_can_redact
+1 failed, 13 passed, 18 deselected in 0.78s
+[exit=0]
+
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/__main__.py'
+b = open(p, 'rb').read()
+old = b'if args.redact:'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'if args.redact and args.mode not in REDACT_MODES:'))
+print('post-restore sha256:', hashlib.sha256(open(p,'rb').read()).hexdigest())
+PYEOF
+post-restore sha256: e9134add72cf63a6a7f82da565e11a55278feda983547d8e3b48d523d08ae7dc
+[exit=0]
+
+
+M4a (ABSORBED -- see the header note): every replayed reply gets a
+trailing space. All four replay pins stay green, because no stored
+field changes. Recorded because a mutation that does not bite must be
+explained or replaced, and this one is explained:
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/transcript.py'
+b = open(p, 'rb').read()
+print('pre-mutation sha256:', hashlib.sha256(b).hexdigest())
+old = b'        self.calls += 1\n        return reply'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'        self.calls += 1\n        return reply + " "'))
+PYEOF
+pre-mutation sha256: 550fe9bc0fa3ca33794e85e407484ebdf6fe388969d3344b2f96b9499067b344
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_replay.py -k 'committed_verify_card or committed_repair_card or prover_on_repair_card or prover_on_verify_card or cap0_measurement' -q 2>&1 | tail -2
+.....                                                                    [100%]
+5 passed, 27 deselected in 10.39s
+[exit=0]
+
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/transcript.py'
+b = open(p, 'rb').read()
+old = b'        self.calls += 1\n        return reply + " "'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'        self.calls += 1\n        return reply'))
+print('post-restore sha256:', hashlib.sha256(open(p,'rb').read()).hexdigest())
+PYEOF
+post-restore sha256: 550fe9bc0fa3ca33794e85e407484ebdf6fe388969d3344b2f96b9499067b344
+[exit=0]
+
+
+M4b: every replayed reply reversed (content drift a card can see).
+Expect all four replay pins to fail.
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/transcript.py'
+b = open(p, 'rb').read()
+print('pre-mutation sha256:', hashlib.sha256(b).hexdigest())
+old = b'        self.calls += 1\n        return reply'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'        self.calls += 1\n        return reply[::-1]'))
+PYEOF
+pre-mutation sha256: 550fe9bc0fa3ca33794e85e407484ebdf6fe388969d3344b2f96b9499067b344
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_replay.py -k 'committed_verify_card or committed_repair_card or prover_on_repair_card or prover_on_verify_card or cap0_measurement' -q 2>&1 | tail -2
+FAILED backend\tests\test_eval_replay.py::test_the_task_arm_cap0_measurement_still_replays_row_for_row
+5 failed, 27 deselected in 4.36s
+[exit=0]
+
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import hashlib
+p = 'backend/eval/transcript.py'
+b = open(p, 'rb').read()
+old = b'        self.calls += 1\n        return reply[::-1]'
+assert b.count(old) == 1
+open(p, 'wb').write(b.replace(old, b'        self.calls += 1\n        return reply'))
+print('post-restore sha256:', hashlib.sha256(open(p,'rb').read()).hexdigest())
+PYEOF
+post-restore sha256: 550fe9bc0fa3ca33794e85e407484ebdf6fe388969d3344b2f96b9499067b344
+[exit=0]
+
+$ git status --porcelain backend/eval/ backend/tests/; echo status-exit=$?
+status-exit=0
+[exit=0]
+
+(empty status above proves every mutation was restored byte-identically;
+the working tree equals the committed implementation.)
+
+----- SECTION 6: the replay measurements, and the census behind the README -----
+
+The five replay pins, run at assembly time:
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_eval_replay.py -k 'committed_verify_card or committed_repair_card or prover_on_repair_card or prover_on_verify_card or cap0_measurement' -q 2>&1 | tail -2
+.....                                                                    [100%]
+5 passed, 27 deselected in 10.77s
+[exit=0]
+
+
+loop-off-fixtures-v1 no longer replays: a cap-0 replay from the current
+eval/repair-transcripts differs on every row's recorded-reply identity.
+$ ./.venv/Scripts/python.exe -m backend.eval repair --max-iterations 0 --out .p15rj-scratch-cap0 (stdout suppressed; the card is the output)
+run-exit=0
+
+$ ./.venv/Scripts/python.exe - <<'PYEOF'
+import json
+from pathlib import Path
+from backend.eval.repair import RepairCard
+replayed = RepairCard.model_validate_json(Path('.p15rj-scratch-cap0.json').read_text(encoding='utf-8'))
+committed = json.loads(Path('eval/scorecards/loop-off-fixtures-v1.json').read_text(encoding='utf-8'))
+rrows = {r.fixture_id: r for r in replayed.rows}
+mism = [row['fixture_id'] for row in committed['rows']
+        if (rrows[row['fixture_id']].provider_calls, rrows[row['fixture_id']].reply_bytes)
+        != (row.get('provider_calls'), row.get('reply_bytes'))]
+print('rows differing in (provider_calls, reply_bytes):', len(mism), 'of', len(committed['rows']))
+PYEOF
+rows differing in (provider_calls, reply_bytes): 12 of 12
+[exit=0]
+
+$ rm .p15rj-scratch-cap0.json .p15rj-scratch-cap0.txt
+[exit=0]
+
+loop-on-tasks-v1 no longer replays: its repair calls were recorded at
+repair_st v1 and the prompt is v2, so the replay is a loud miss
+(exit 2 below IS the measurement):
+$ ./.venv/Scripts/python.exe -m backend.eval task-repair --max-iterations 3
+the run could not be made: TranscriptMissError: transcript for task 'valve-travel-timeout' holds no reply for key 941c2ebf3c6d66e7d5c3e223a52bdf5ee1f8bdb02749df59212c7d800a021af4; it has 3 key(s). The replayed run assembled a different prompt from the recorded one. This is NOT a provider failure and must not be scored as one, and it is deliberately not recoverable: falling back to a live call here would spend money on the path CI runs.
+[exit=2]
+
+The directory census the rewritten table matches:
+$ ls eval/
+README.md
+defect-properties
+defects
+extract-transcripts
+formalize-transcripts
+probes
+repair-prover-on-transcripts
+repair-transcripts
+scorecards
+task-extract-transcripts
+task-repair-transcripts
+task-requirements
+tasks
+transcripts
+verify-transcripts
+[exit=0]
+
+$ ls -d eval/*/ | wc -l
+14
+[exit=0]
+
+$ grep -c -e '^| ' eval/README.md
+16
+[exit=0]
+
+(16 table lines = the header row + 15 data rows: the 14 directories
+that exist plus real/, which is gitignored and absent by design; the
+table row says so.)
+$ git check-ignore -v eval/real/
+.gitignore:103:eval/real/	eval/real/
+[exit=0]
+
+(exit 0 above: eval/real/ is ignored by rule. The trailing slash
+matters -- the rule is directory-only and the directory does not
+exist, so the slashless form exits 1; the README now says so.)
+$ git status --porcelain -- backend eval testdata; echo status-exit=$?
+status-exit=0
+[exit=0]
+
+(empty status over backend/, eval/ and testdata/: the measurements
+left no residue in any tracked or measured tree; the root-level
+scratch card was removed by the rm above, exit 0. The evidence file
+itself is untracked while this section is being assembled, which is
+why the status is scoped -- it is committed immediately after.)
+
+----- SECTION 7: five-lens adversarial review verdicts (machine-extracted from the workflow result) -----
+
+$ ./.venv/Scripts/python.exe - C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae1ceb55-d770-4f85-b64d-96b26eefa986/scratchpad/p15rj-verdicts.json <<'PYEOF'
+import json, sys
+data = json.load(open(sys.argv[1], encoding='utf-8'))
+def a(text):
+    # stdout is cp1252 when redirected on this machine; agent prose can
+    # carry unicode punctuation, which would land as lone 0x97 bytes in
+    # a UTF-8 evidence file. Escape to pure ASCII instead.
+    return str(text).encode('ascii', 'backslashreplace').decode('ascii')
+total_blocking = 0
+for lens in data:
+    total_blocking += lens['blocking_count']
+    print('lens:', a(lens['lens']), '-- blocking:', lens['blocking_count'])
+    for f in lens['findings']:
+        sev = f['severity']
+        if sev == 'CLEAN':
+            continue
+        loc = f.get('location', '-')
+        print('  [' + sev + '] ' + a(loc) + ' -- ' + a(f['claim'][:300]))
+print('TOTAL BLOCKING:', total_blocking)
+PYEOF
+lens: correctness -- blocking: 1
+  [BLOCKING] backend/eval/runner.py:304 (surfaces at backend/eval/__main__.py:1399) -- Live mode is the one caller of write_transcript left outside a FileExistsError handler, so the new refusal escapes as an unhandled traceback with the wrong exit code. run_suite's per-task write (runner.py:304, no force) is reached only when the provider is a RecordingProvider, i.e. exactly live mode
+  [RESIDUE] backend/eval/transcript.py:208-238 (guard), backend/eval/__main__.py:1026 et al. (call sites) -- The overwrite refusal fires per file at write time, which is after the colliding task's model calls are already spent: a --record run pointed at a populated directory pays for the first task's full loop, then exits 2 and discards that paid reply (the error text itself says 'This task's calls are alr
+  [NOTE] backend/eval/__main__.py:219-233 (repair_transcripts_for) -- The resolver's equality test is exact-Path: a prover-on run that spells the prover-off directory differently (an absolute path, e.g. --repair-transcripts C:/Users/.../eval/repair-transcripts --prove) escapes the rewrite and targets the prover-off baseline. The docstring is honest about this ('typed 
+lens: spend safety \u2014 BLOCKING-COUNT: 0 -- blocking: 0
+  [RESIDUE] backend/eval/transcript.py:230-238 vs backend/eval/__main__.py:356-373 -- Hunt (a), spend half: the guard protects the paid ARTIFACT but not the NEW spend \u2014 a --record run pointed at a directory already holding a differing transcript for a selected task spends that task's full loop (at repair cap 3 that is several live calls across two agents) before the per-task write ra
+  [NOTE] backend/eval/__main__.py:220-233, help text at 1110-1118 -- Hunt (c): yes \u2014 repair_transcripts_for redirects even an EXPLICITLY typed '--repair-transcripts eval/repair-transcripts' under --prove (argparse cannot distinguish a typed default from an untouched one, and the comparison at __main__.py:231 is against the default Path value), with no runtime notice 
+lens: do the new pins pin (P15R-J, commit 8b0a2e3) -- blocking: 1
+  [BLOCKING] backend/tests/test_eval_defects.py:531-543 (test_redact_is_not_refused_on_a_mode_that_can_redact) -- The acceptance-direction pin does not pin acceptance: mutating the gate at backend/eval/__main__.py:1257 from `args.mode not in REDACT_MODES` to unconditionally-true (refuse --redact on EVERY mode, including the three capable ones) leaves the entire new test set green. The six-mode refusal tests sti
+  [NOTE] hunt 2 -- backend/tests/test_eval_replay.py:723-733 (test_an_identical_rewrite_is_allowed) vs backend/eval/transcript.py:229 -- The identical-content branch is exercised only against the writer's OWN canonical serialization: both writes in the test go through write_transcript, so the equality at transcript.py:229 (`path.read_text(encoding='utf-8') != text + '\n'`) is never tested against a byte-different-but-semantically-ide
+  [RESIDUE] hunt 2 adjacent -- backend/eval/__main__.py:386,526,686,806,895,1026 and backend/eval/runner.py:304 (write_transcript call sites) -- The overwrite guard is pinned at the function level only; nothing pins that production call sites stay force-free. Today all seven recording call sites pass no `force=`, so the guard binds every path -- but a later `force=True` at, say, the repair recorder (__main__.py:1026) would resurrect exactly 
+lens: documentation truth -- blocking: 2
+  [BLOCKING] C:\Users\maddv\Projects\R2-AI\eval\README.md:60-61 -- The sentence "`replay` makes no network call, spawns no process and reads no credential. It is what CI runs, through backend/tests/test_eval_replay.py" is falsified by this block's own deliverable: the same commit added test_the_committed_prover_on_repair_card_replays_with_the_vendored_engine (backe
+  [BLOCKING] C:\Users\maddv\Projects\R2-AI\eval\README.md:48 (also 153-155) -- The defects/ table row enumerates fixture-directory contents as "one directory per fixture, fixture.json plus .st files", and the seeded-defects section's layout block repeats the two-entry layout \u2014 but every one of the 12 fixture directories also holds requirements.json, the APPROVED fixture-side r
+  [RESIDUE] C:\Users\maddv\Projects\R2-AI\eval\README.md:102-121 (census section) -- verify-prover-on-v1 \u2014 a committed, transcript-backed card (header stamps mode: replay, prover: true, engine: vendor/nusmv/NuSMV.exe) \u2014 appears in neither census list and has no CI pin, so the section written to end undocumented replay status (P15H-04's class) is silent on one of the fourteen committ
+  [NOTE] C:\Users\maddv\Projects\R2-AI\eval\README.md:107 -- "verify-precision-v1 row-for-row" under the heading "Replays, and CI pins it" overstates the pin: test_eval_replay.py:852-875 compares a 5-field projection per row (passed, failed, unknown, requirements, reply_bytes) and excludes true_positives/false_positives/false_negatives \u2014 the precision card's 
+  [NOTE] C:\Users\maddv\Projects\R2-AI\eval\README.md:213 -- The proof command the README prescribes, `git check-ignore -v eval/real`, exits 1 with no output on the committed tree \u2014 reading as NOT ignored \u2014 because the directory does not exist and .gitignore:103's trailing-slash pattern (eval/real/) matches only directories. The gitignored claim itself is tru
+  [NOTE] C:\Users\maddv\Projects\R2-AI\backend\eval\__main__.py:49-52 -- The module docstring's exit-code paragraph ("Exit codes: 0 every task passed, 1 at least one did not") is stale for the six agent modes, where 1 means a row was not SCORED, never that a verdict/repair failed (run_verify returns at line 720, run_task_repair at 931, run_repair at 1064: "0 if all(row.s
+lens: regression and hidden coupling \u2014 commit 8b0a2e3 (P15R-J) -- blocking: 0
+  [RESIDUE] backend/eval/__main__.py:385 -- The new overwrite refusal creates a torn-state window in the two extract arms that run_formalize does not have. In run_extract's record loop (backend/eval/__main__.py:385-388) and run_task_extract's (~:813-818), write_fixture_requirements / write_requirements_at replaces the unapproved draft BEFORE 
+  [RESIDUE] backend/tests/test_eval_task_arm.py:177 -- DEFAULT_REPAIR_PROVER_TRANSCRIPTS did not join the six-directory disjointness pin at backend/tests/test_eval_task_arm.py:177 (which asserts 7 paths: 4 paid + 3 task-side). The commit compensates with its own 8-way pin at backend/tests/test_eval_replay.py:790-800 (adds REPAIR_PROVER and FORMALIZE), b
+  [NOTE] docs/verification/review-p15/FINDINGS.md:2042 -- Three frozen records state the pre-commit overwrite behavior as fact and could now be misread as current: docs/verification/review-p15/FINDINGS.md:2042 and docs/verification/evidence/v2-p15h-review-eval.txt:269 ('Seen: write_transcript overwrites unconditionally' \u2014 the review finding this commit fix
+TOTAL BLOCKING: 4
+[exit=0]
+
+----- SECTION 8: preflight (run detached in this session; transcript tail and exit marker) -----
+
+$ tail -12 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae1ceb55-d770-4f85-b64d-96b26eefa986/scratchpad/p15rj-preflight3.txt
+  PASS  24  empty conclusion on a FINISHED run   -> still DEF-55 Unavailable
+  PASS  25  a result with NO status field at all -> DEF-55 Unavailable, unchanged
+  PASS  26  the DEFAULTS are the bounds record 0090 decision 8 names
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 26 of 26 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT_EXIT=0
+[exit=0]
+
+----- SECTION 9: staged-check for the implementation set (re-run over the committed set via a throwaway index) -----
+
+The index is pointed at the implementation commit's parent, so the
+cached diff against HEAD (= the fix commit) is exactly the combined
+set of both commits; brief_check then re-judges it against the brief.
+$ GIT_INDEX_FILE=.git/p15rj-throwaway-index git read-tree 5005a7a && GIT_INDEX_FILE=.git/p15rj-throwaway-index ./.venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P15R-J.md 2>&1 | tail -9; rm -f .git/p15rj-throwaway-index
+  write_set: backend/eval/__main__.py, backend/eval/transcript.py, eval/README.md, backend/tests/test_eval_replay.py, backend/tests/test_eval_defects.py, docs/verification/evidence/v2-p15r-j-eval-honesty.txt
+  forbidden: backend/app/, eval/transcripts/, eval/repair-transcripts/, eval/repair-prover-on-transcripts/, eval/verify-transcripts/, eval/formalize-transcripts/, eval/scorecards/, contracts/, frontend/, scripts/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P15R-J.md
+  OK       backend/eval/__main__.py  -- via 'backend/eval/__main__.py'
+  OK       backend/eval/transcript.py  -- via 'backend/eval/transcript.py'
+  OK       backend/tests/test_eval_defects.py  -- via 'backend/tests/test_eval_defects.py'
+  OK       backend/tests/test_eval_replay.py  -- via 'backend/tests/test_eval_replay.py'
+  OK       eval/README.md  -- via 'eval/README.md'
+staged-check: PASS -- 5 staged path(s), none forbidden, none outside write_set
+[exit=0]
+
+
+===============================================================================
+Summary RESULT lines (each restates output present verbatim above):
+RESULT: F1-F3 rederives -- base defect present, tree-now defect gone (SECTION 1)
+RESULT: commits 8b0a2e3 + ad6738a + 7c7ba5f on base 5005a7a (SECTION 2)
+RESULT: five touched files CR=0 at assembly; stored-blob digests published (SECTION 3)
+RESULT: touched modules -- 64 passed in 24.59s (SECTION 4)
+RESULT: eval battery -- 204 passed in 3.26s (SECTION 4)
+RESULT: mutations M1/M2/M3/M5/M6/M4b all bite; M4a absorbed and explained; every restore byte-identical (SECTION 5)
+RESULT: 5 replay pins green; loop-off-fixtures-v1 differs 12 of 12; loop-on-tasks-v1 misses loudly (SECTION 6)
+RESULT: adversarial review -- TOTAL BLOCKING: 4 raised, all four APPLIED in ad6738a (SECTION 7, header notes)
+RESULT: PREFLIGHT_EXIT=0 (SECTION 8)
+RESULT: staged-check: PASS -- 5 staged path(s), none forbidden, none outside write_set (SECTION 9)
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15R-J closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15R-J
+- Appended (UTC):      2026-08-30T15:04:00Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        e2cced605fde84e1bc2b2465c6f42d74dec807f4
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+e2cced6 P15R-J: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6d44ee P15R-J: evidence - base-blob rederives, 7 pin mutations (one absorbed and explained), 5-lens adversarial pass with four blockers applied, replay census measured, preflight green
+7c7ba5f P15R-J: a bare except has no type - the AST pin skips a None handler (mypy list-item)
+ad6738a P15R-J: the adversarial pass's four blockers - the guard exits 2 on the live path, the acceptance pin pins, the README's own new sentences trued
+8b0a2e3 P15R-J: the flag refuses, the baseline cannot be silently destroyed, the replays are pinned, the README tells the truth
+5005a7a P15R-I: candidate - the stuck placeholder's post-submission arms, the confirmation's completion gap, and startIngest's destroy-first (pre-existing, out of scope)
+bed2920 P15R-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2351cc4 P15R-I: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+0be7dbc P15R-I: evidence - base-blob rederives, 8 pin mutations, 5-lens adversarial pass, census clean, preflight 1754 passed
+9be9f73 P15R-I: the page refuses before it destroys, and says what zero means
+417bc6d P15R-H: candidate - eval-card nulls vs the tightened schema, the 51-sites census, and the ST-text wording (pre-existing or by-mandate, out of scope)
+60268a1 P15R-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1ad9941 P15R-H: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+ceb5006 P15R-H: evidence - base-blob rederives, additive census, 7 pin mutations, 5-lens adversarial pass, preflight 1749 passed
+40da2ac P15R-H: the envelope opens once - record 0127, six items, all additive
+c57896b P15R-G: candidate - two stale spawn censuses and the eval absorb arm (pre-existing, out of scope)
+2c672b4 P15R-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77a7abb P15R-G: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6bb717 P15R-G: evidence - rederives vs the pre-block blob, 9 new tests, 7 pin mutations, 5-lens adversarial pass, census
+c4527bb P15R-G: engine observability - a crash is not a verdict, the absorb leaves a trace
+96d9458 P15R-F: candidate - a clocked TP with T#0S forces a one-scan pulse (pre-existing, out of scope)
+e3e8bc6 P15R-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aefd579 P15R-F: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+b5e11af P15R-F: evidence - rederives vs the pre-block blob, 10 engine probes both trees, 4 pin mutations, census
+9ce4994 P15R-F: translator timers - masked reads, a may-start pulse, no mid-pulse retrigger
+e2c837d P15R-E: candidate - two _word_lit wrap sites survive the block (out of its named scope)
+1f2a696 P15R-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+80c09eb P15R-E: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+22fde56 P15R-E: evidence - rederives vs the pre-block blob, 8 pin mutations, census
+a2f4651 P15R-E: translator control flow - a jump guards or poisons what runs after it
+b7b367f P15R-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+f5b4b3d P15R-D: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+5e144cb P15R-D: transport and prompt delivery - the declaration is delivered or nothing is sent
+1a7822c P15R-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+3217a7d P15R-C: the serialization gate - an ending-less block takes the container's dominant ending
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+3ceda9f P15-M: disposition gate executed - record 0122, register, board, ledger
+33b11ce P15-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+dbcde89 P15-L: evidence + proof pointer for the close
+fd5ff13 P15-L: name 0121 as the second post-scope exception in the section header
+3ae2070 P15-L: 14 records + the 3.0.0 story + the board's own claims read against the machine - 10 findings, none fixed
+0495f7d P15-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

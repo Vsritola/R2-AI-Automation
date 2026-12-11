@@ -1,0 +1,221 @@
+<Window x:Class="AutomationAI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Name="LauncherWindow"
+        Title="AutomationAI" Height="560" Width="640"
+        MinHeight="480" MinWidth="560"
+        WindowStartupLocation="CenterScreen">
+    <!--
+        The v1.0 shell is a launcher, not a client (decision 0055 decision 1).
+        Its whole job: start the backend, show the session token, open the page.
+        The five placeholder views this window used to host were deleted by P6-B
+        under 0055 decision 4 - shipping "Project Status: Active" with nothing
+        behind it invites feedback on a fiction.
+
+        The token is displayed and copyable (0055 decision 3) and deliberately
+        does NOT travel in the URL below: the Open action builds an address from
+        the port alone, so there is no code path that can put a live credential
+        into browser history.
+    -->
+    <Window.Resources>
+        <!--
+            DEF-44. This converter has to be declared HERE, not in
+            App.xaml's <Application.Resources>, because under this project's
+            RuntimeIdentifier=win-x64 build the generated RID-specific
+            App.g.cs contains no InitializeComponent() at all and its Main()
+            calls only app.Run(). App.xaml is therefore never loaded, and
+            Application.Current.Resources is empty at the moment this window
+            is parsed - so {StaticResource BooleanToVisibility} threw
+            "Cannot find resource named 'BooleanToVisibility'" and the
+            process died before showing a window. Compare, in obj/:
+              net8.0-windows/App.g.cs         - HAS InitializeComponent
+              net8.0-windows/win-x64/App.g.cs - does NOT
+            A window's own resources are loaded by the window's own
+            InitializeComponent, which does run, so this scope is safe
+            whichever way the SDK generates the application class.
+        -->
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="AutomationAI" FontSize="24" FontWeight="SemiBold"/>
+            <TextBlock Text="Runs entirely on this machine. Start the backend, copy the session token, open the page."
+                       Foreground="#555555"
+                       TextWrapping="Wrap"
+                       Margin="0,2,0,0"/>
+        </StackPanel>
+
+        <!-- Backend state. Always visible: a launcher that does not say whether
+             the thing it launched is running has failed at its only job. -->
+        <Border Grid.Row="1"
+                Background="#F4F6F8"
+                BorderBrush="#D9DEE3"
+                BorderThickness="1"
+                Padding="12"
+                Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Backend" FontWeight="Bold" Foreground="#333333"/>
+                <TextBlock Text="{Binding Connection.StatusText}"
+                           Margin="0,4,0,0"
+                           TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ProviderText, ElementName=LauncherWindow}"
+                           Margin="0,4,0,0"
+                           Foreground="#555555"
+                           TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Failure banner. Shown while retrying and while failed, so an
+             unreachable local endpoint is stated plainly instead of the shell
+             silently pretending to be ready (DEF-01/blueprint section 8). -->
+        <Border Grid.Row="2"
+                Background="#FFF6E5"
+                BorderBrush="#FFC04D"
+                BorderThickness="1"
+                Padding="10,8,10,8"
+                Margin="0,0,0,10"
+                Visibility="{Binding Connection.IsBannerVisible, Converter={StaticResource BooleanToVisibility}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="{Binding Connection.StatusText}"
+                               FontWeight="Bold"
+                               TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Connection.DetailText}"
+                               Margin="0,4,0,0"
+                               TextWrapping="Wrap"
+                               Foreground="#553300"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Retry"
+                            MinWidth="80"
+                            Margin="8,0,0,0"
+                            Padding="8,2,8,2"
+                            Command="{Binding Connection.RetryCommand}"/>
+                    <Button Content="Exit"
+                            MinWidth="80"
+                            Margin="8,0,0,0"
+                            Padding="8,2,8,2"
+                            Command="{Binding Connection.ExitCommand}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Session token. Read-only and selectable so the user can still copy
+             it by hand if the clipboard call fails. -->
+        <StackPanel Grid.Row="3" Margin="0,0,0,12">
+            <TextBlock Text="Session token" FontWeight="Bold" Foreground="#333333"/>
+            <TextBlock Text="Paste this into the page's &quot;Session token&quot; field. It is new every launch."
+                       Foreground="#555555"
+                       TextWrapping="Wrap"
+                       Margin="0,2,0,6"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         x:Name="TokenBox"
+                         Text="{Binding SessionToken, ElementName=LauncherWindow, Mode=OneWay}"
+                         IsReadOnly="True"
+                         FontFamily="Consolas"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         VerticalContentAlignment="Center"
+                         Padding="6,4,6,4"/>
+                <Button Grid.Column="1"
+                        Content="Copy token"
+                        MinWidth="100"
+                        Margin="8,0,0,0"
+                        Padding="8,4,8,4"
+                        Click="OnCopyToken"
+                        IsEnabled="{Binding HasToken, ElementName=LauncherWindow}"/>
+            </Grid>
+        </StackPanel>
+
+        <!-- Projects (DEF-45 / 0058). The product keeps its own copy of a
+             project in a per-user workspace; the engineer's own folder is only
+             ever read. Before this existed the installed product could not
+             ingest anything at all, because the projects root was an
+             environment variable and the launcher is what starts the backend. -->
+        <StackPanel Grid.Row="4" Margin="0,0,0,12">
+            <TextBlock Text="Projects" FontWeight="Bold" Foreground="#333333"/>
+            <TextBlock Text="Add project copies a folder into this product's own workspace; your original folder is never modified. Export project copies one back out to a folder you choose - that is how a change reaches the copy you open in TwinCAT."
+                       Foreground="#555555"
+                       TextWrapping="Wrap"
+                       Margin="0,2,0,6"/>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Add project"
+                        MinWidth="120"
+                        Padding="10,4,10,4"
+                        Click="OnAddProject"/>
+                <ComboBox x:Name="ProjectSelector"
+                          MinWidth="150"
+                          Margin="12,0,0,0"
+                          Padding="6,4,6,4"
+                          VerticalContentAlignment="Center"
+                          ItemsSource="{Binding WorkspaceProjects, ElementName=LauncherWindow}"
+                          SelectedItem="{Binding SelectedProject, ElementName=LauncherWindow}"/>
+                <Button Content="Export project"
+                        MinWidth="120"
+                        Margin="8,0,0,0"
+                        Padding="10,4,10,4"
+                        Click="OnExportProject"
+                        IsEnabled="{Binding CanExport, ElementName=LauncherWindow}"/>
+            </StackPanel>
+            <TextBlock Text="{Binding WorkspaceProjectsText, ElementName=LauncherWindow}"
+                       Margin="0,6,0,0"
+                       Foreground="#555555"
+                       TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <!-- Open the page -->
+        <StackPanel Grid.Row="5">
+            <Button Content="Open AutomationAI"
+                    HorizontalAlignment="Left"
+                    MinWidth="180"
+                    Padding="14,8,14,8"
+                    FontSize="14"
+                    Click="OnOpenUi"
+                    IsEnabled="{Binding CanOpen, ElementName=LauncherWindow}"/>
+            <TextBlock Text="{Binding UiAddressDisplay, ElementName=LauncherWindow}"
+                       Foreground="#555555"
+                       Margin="0,6,0,0"
+                       TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <!-- Result of the last Add/Copy/Export/Open click. Empty until one is
+             used. Named so P7-A's drill can read the outcome through UI
+             Automation by identity rather than by matching on its text, which
+             would make the evidence depend on the wording it is quoting. -->
+        <TextBlock Grid.Row="6"
+                   x:Name="ActionMessageText"
+                   Text="{Binding ActionMessage, ElementName=LauncherWindow}"
+                   Foreground="#1F5C2E"
+                   Margin="0,12,0,0"
+                   VerticalAlignment="Top"
+                   TextWrapping="Wrap"/>
+
+        <!-- Footer: where to look when something is wrong. -->
+        <TextBlock Grid.Row="7" Foreground="#777777" TextWrapping="Wrap" FontSize="11">
+            <Run Text="Log file:"/>
+            <Run Text="{Binding Connection.LogFilePath, Mode=OneWay}"/>
+        </TextBlock>
+    </Grid>
+</Window>

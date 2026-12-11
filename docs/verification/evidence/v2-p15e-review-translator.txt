@@ -1,0 +1,809 @@
+======================================================================
+P15-E evidence: review of the verifiable subset and ST-to-SMV translation
+Block: P15-E   Brief: docs/plans/v2/P15-E.md   Ledger: docs/verification/review-p15/FINDINGS.md
+Base commit for all line citations: 56147ff (the ledger's own base)
+Mode: read-only review. No fix applied, no product file written, no engine run.
+Probes: six read-only scripts executed against translate_pou (imports only),
+sources inlined in section 3 below, run from the session scratchpad.
+======================================================================
+
+--- SECTION 1: preconditions, F1-F3 rederived ------------------------
+
+$ wc -l backend/app/verification/smv.py backend/app/verification/subset.py backend/app/verification/spans.py
+  3927 backend/app/verification/smv.py
+  1394 backend/app/verification/subset.py
+   293 backend/app/verification/spans.py
+  5614 total
+exit=0
+
+$ wc -l backend/tests/test_smv_translation.py backend/tests/test_verifiable_subset.py
+  2183 backend/tests/test_smv_translation.py
+  1068 backend/tests/test_verifiable_subset.py
+  3251 total
+exit=0
+
+$ wc -l backend/app/verification/*.py
+    51 backend/app/verification/__init__.py
+   877 backend/app/verification/engine.py
+    69 backend/app/verification/engine_binary.py
+   369 backend/app/verification/models.py
+  3927 backend/app/verification/smv.py
+   293 backend/app/verification/spans.py
+    91 backend/app/verification/store.py
+  1394 backend/app/verification/subset.py
+   213 backend/app/verification/verify.py
+  7284 total
+exit=0
+RESULT: F1 holds (smv.py 3927, subset.py 1394, spans.py 293, total 5614);
+RESULT: F2 holds (2183 + 1068 = 3251); F3 holds (9 files, 7284 total).
+
+--- SECTION 2: surface pin, 56147ff..HEAD ----------------------------
+
+$ git diff --stat 56147ff..HEAD -- backend/app/verification/ backend/tests/test_smv_translation.py backend/tests/test_verifiable_subset.py
+exit=0
+RESULT: empty diff at exit 0 - the reviewed surface is byte-identical between
+56147ff and HEAD, so working-tree line numbers ARE 56147ff line numbers. The
+absence of output above is the passing result and is stated as such.
+
+--- SECTION 3: probe sources and verbatim output ---------------------
+Probe set 1 source (p15e_probe.py):
+----------------------------------------------------------------------
+"""P15-E read-verification probes. Read-only: imports the translator, writes nothing."""
+from backend.app.verification.smv import translate_pou
+from backend.app.verification.subset import build_environment
+
+def model_of(decl: str, impl: str, name: str = "FB_S", timer_mode: str = "abstract"):
+    units = [(name, decl, impl)]
+    env = build_environment(units)
+    blocks = [(name, "declaration", decl, 1), (name, "implementation", impl, 1)]
+    return translate_pou(name, blocks, environment=env, units=units, timer_mode=timer_mode)
+
+BAR = "=" * 70
+
+# --- Probe 1: guard-clause RETURN -----------------------------------------
+print(BAR)
+print("PROBE 1: IF bSkip THEN RETURN; END_IF; bMotor := bCmd;")
+decl = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tbSkip : BOOL;\n\tbCmd : BOOL;\nEND_VAR\n"
+    "VAR_OUTPUT\n\tbMotor : BOOL;\nEND_VAR\n"
+)
+impl = "IF bSkip THEN\n\tRETURN;\nEND_IF\nbMotor := bCmd;\n"
+m = model_of(decl, impl)
+for line in m.text.splitlines():
+    if "bMotor" in line or "RETURN" in line:
+        print("  " + line)
+print("  symbol origins mentioning RETURN:",
+      [r.origin for r in m.symbols if "RETURN" in r.origin])
+
+# --- Probe 2: EXIT nested inside IF inside FOR -----------------------------
+print(BAR)
+print("PROBE 2: FOR ... DO IF ... THEN nFound := nI; EXIT; END_IF END_FOR")
+decl2 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tnPick : INT;\nEND_VAR\n"
+    "VAR\n\tnI : INT;\nEND_VAR\nVAR_OUTPUT\n\tnFound : INT;\nEND_VAR\n"
+)
+impl2 = (
+    "nFound := 0;\n"
+    "FOR nI := 1 TO 4 DO\n"
+    "\tIF nI = nPick THEN\n\t\tnFound := nI;\n\t\tEXIT;\n\tEND_IF\nEND_FOR\n"
+)
+m2 = model_of(decl2, impl2)
+print("  origins mentioning iterations/EXIT:",
+      [r.origin for r in m2.symbols if "iterations" in r.origin or "EXIT" in r.origin])
+for line in m2.text.splitlines():
+    if line.lstrip().startswith("nFound"):
+        print("  " + line)
+
+# --- Probe 3: CASE label that is a named constant ---------------------------
+print(BAR)
+print("PROBE 3: CASE nStep OF 1: ...; NSTEP_RUN: bRun := TRUE; (VAR CONSTANT)")
+decl3 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tnStep : INT;\nEND_VAR\n"
+    "VAR CONSTANT\n\tNSTEP_RUN : INT := 7;\nEND_VAR\n"
+    "VAR_OUTPUT\n\tbRun : BOOL;\n\tbInit : BOOL;\nEND_VAR\n"
+)
+impl3 = (
+    "bRun := FALSE;\nbInit := FALSE;\n"
+    "CASE nStep OF\n\t1:\n\t\tbInit := TRUE;\n"
+    "\t2, NSTEP_RUN:\n\t\tbRun := TRUE;\nEND_CASE\n"
+)
+m3 = model_of(decl3, impl3)
+for line in m3.text.splitlines():
+    if "bRun" in line or "nd" in line and "case" in line:
+        print("  " + line)
+print("  over-approx rows:", [r.origin for r in m3.symbols if r.origin.startswith("over-approximated")])
+
+# --- Probe 4: out-of-range literal against a narrow word --------------------
+print(BAR)
+print("PROBE 4: IF nByte = 300 THEN bHit := TRUE (nByte : BYTE)")
+decl4 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tnByte : BYTE;\nEND_VAR\n"
+    "VAR_OUTPUT\n\tbHit : BOOL;\nEND_VAR\n"
+)
+impl4 = "bHit := FALSE;\nIF nByte = 300 THEN\n\tbHit := TRUE;\nEND_IF\n"
+m4 = model_of(decl4, impl4)
+for line in m4.text.splitlines():
+    if "bHit" in line:
+        print("  " + line)
+
+# --- Probe 5: timer invocation after a guard-clause RETURN ------------------
+print(BAR)
+print("PROBE 5: IF bSkip THEN RETURN; END_IF; tonX(IN := bIn, PT := T#1S);")
+decl5 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tbSkip : BOOL;\n\tbIn : BOOL;\nEND_VAR\n"
+    "VAR\n\ttonX : TON;\nEND_VAR\nVAR_OUTPUT\n\tbOut : BOOL;\nEND_VAR\n"
+)
+impl5 = "IF bSkip THEN\n\tRETURN;\nEND_IF\ntonX(IN := bIn, PT := T#1S);\nbOut := tonX.Q;\n"
+m5 = model_of(decl5, impl5)
+for line in m5.text.splitlines():
+    if "tonX" in line and not line.lstrip().startswith("--"):
+        print("  " + line)
+
+# --- Probe 6: RETURN directly followed by a timer call at the SAME level ----
+print(BAR)
+print("PROBE 6: RETURN; tonX(IN := bIn, PT := T#1S);  (same level)")
+impl6 = "RETURN;\ntonX(IN := bIn, PT := T#1S);\nbOut := tonX.Q;\n"
+m6 = model_of(decl5, impl6)
+for line in m6.text.splitlines():
+    if "tonX" in line and not line.lstrip().startswith("--"):
+        print("  " + line)
+print("  origins:", [r.origin for r in m6.symbols if "RETURN" in r.origin or "tonX" in r.smv_name])
+----------------------------------------------------------------------
+
+$ PYTHONPATH=<repo> python p15e_probe.py
+======================================================================
+PROBE 1: IF bSkip THEN RETURN; END_IF; bMotor := bCmd;
+  --   RETURN at line 2 of FB_S: the statements after it are over-approximated, because this encoder carries no control-flow variable to say whether they ran
+    bMotor := bCmd;
+  symbol origins mentioning RETURN: []
+======================================================================
+PROBE 2: FOR ... DO IF ... THEN nFound := nI; EXIT; END_IF END_FOR
+  origins mentioning iterations/EXIT: []
+    nFound__1 := 0sd16_0;
+    nFound__2 := ((0sd16_1 = nPick) ? 0sd16_1 : nFound__1);
+    nFound__3 := ((0sd16_2 = nPick) ? 0sd16_2 : nFound__2);
+    nFound__4 := ((0sd16_3 = nPick) ? 0sd16_3 : nFound__3);
+    nFound__5 := ((0sd16_4 = nPick) ? 0sd16_4 : nFound__4);
+    nFound := nFound__5;  -- FB_S.nFound
+======================================================================
+PROBE 3: CASE nStep OF 1: ...; NSTEP_RUN: bRun := TRUE; (VAR CONSTANT)
+    bRun__1 := FALSE;
+    bRun__2 := (((!((nStep = 0sd16_1))) & ((nStep = 0sd16_2))) ? TRUE : bRun__1);
+    bRun := bRun__2;  -- FB_S.bRun
+  over-approx rows: []
+======================================================================
+PROBE 4: IF nByte = 300 THEN bHit := TRUE (nByte : BYTE)
+    bHit__1 := FALSE;
+    bHit__2 := ((nByte = 0ud8_44) ? TRUE : bHit__1);
+    bHit := bHit__2;  -- FB_S.bHit
+======================================================================
+PROBE 5: IF bSkip THEN RETURN; END_IF; tonX(IN := bIn, PT := T#1S);
+    tonX : TON_abs(tonX_trig);  -- FB_S.tonX
+    tonX_trig := bIn;
+    bOut := tonX.Q;
+  FAIRNESS (!tonX_trig | tonX.Q)  -- FB_S.tonX
+======================================================================
+PROBE 6: RETURN; tonX(IN := bIn, PT := T#1S);  (same level)
+  origins: ['over-approximated: RETURN may skip this assignment']
+exit=0
+Probe set 2 source (p15e_probe2.py):
+----------------------------------------------------------------------
+"""P15-E read-verification probes, part 2. Read-only: imports the translator."""
+from backend.app.verification.smv import translate_pou, smv_name_for
+from backend.app.verification.subset import build_environment
+
+def model_of(decl, impl, name="FB_S", units_extra=(), timer_mode="abstract"):
+    units = [(name, decl, impl), *units_extra]
+    env = build_environment(units)
+    blocks = [(name, "declaration", decl, 1), (name, "implementation", impl, 1)]
+    return translate_pou(name, blocks, environment=env, units=units, timer_mode=timer_mode)
+
+BAR = "=" * 70
+
+# --- Probe 7: EXIT nested in IF inside FOR, value-divergent form ------------
+print(BAR)
+print("PROBE 7: FOR nI := 1 TO 4 DO IF bStop THEN EXIT; END_IF; nCount := nCount + 1; END_FOR")
+decl = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tbStop : BOOL;\nEND_VAR\n"
+    "VAR\n\tnI : INT;\nEND_VAR\nVAR_OUTPUT\n\tnCount : INT;\nEND_VAR\n"
+)
+impl = (
+    "nCount := 0;\nFOR nI := 1 TO 4 DO\n"
+    "\tIF bStop THEN\n\t\tEXIT;\n\tEND_IF\n\tnCount := nCount + 1;\nEND_FOR\n"
+)
+m = model_of(decl, impl)
+for line in m.text.splitlines():
+    if line.lstrip().startswith("nCount"):
+        print("  " + line)
+print("  origins mentioning iterations:",
+      [r.origin for r in m.symbols if "iterations" in r.origin])
+
+# --- Probe 8: 0116 D6 extent -- opaque callee's labeled actual row ----------
+print(BAR)
+print("PROBE 8: fbVfd(bEnable := bRun) where FB_Vfd has a REAL in its interface")
+vfd_decl = (
+    "FUNCTION_BLOCK FB_Vfd\nVAR_INPUT\n\tbEnable : BOOL;\n\trSpeed : REAL;\nEND_VAR\n"
+    "VAR_OUTPUT\n\tbReady : BOOL;\nEND_VAR\n"
+)
+decl8 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tbRun : BOOL;\nEND_VAR\n"
+    "VAR\n\tfbVfd : FB_Vfd;\nEND_VAR\n"
+)
+impl8 = "fbVfd(bEnable := bRun, rSpeed := 1);\n"
+m8 = model_of(decl8, impl8, units_extra=[("FB_Vfd", vfd_decl, "bReady := bEnable;\n")])
+rows = [(r.smv_name, r.st_symbol, r.origin) for r in m8.symbols if "bEnable" in r.smv_name or "Enable" in r.st_symbol]
+print("  symbol rows:", rows)
+print("  smv_name_for 'fbVfd.bEnable'      ->", smv_name_for(m8, "fbVfd.bEnable"))
+print("  smv_name_for 'FB_S.fbVfd.bEnable' ->", smv_name_for(m8, "FB_S.fbVfd.bEnable"))
+print("  rSpeed rows:", [(r.smv_name, r.st_symbol) for r in m8.symbols if "Speed" in r.st_symbol or "Speed" in r.smv_name])
+
+# --- Probe 9: GVL VAR_GLOBAL CONSTANT becomes a free input -------------------
+print(BAR)
+print("PROBE 9: GVL_Cfg.N_MAX (VAR_GLOBAL CONSTANT INT := 100) read in a guard")
+gvl = ("GVL_Cfg", "VAR_GLOBAL CONSTANT\n\tN_MAX : INT := 100;\nEND_VAR\n", "")
+decl9 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tnVal : INT;\nEND_VAR\n"
+    "VAR_OUTPUT\n\tbOver : BOOL;\nEND_VAR\n"
+)
+impl9 = "bOver := nVal > GVL_Cfg.N_MAX;\n"
+m9 = model_of(decl9, impl9, units_extra=[gvl])
+for line in m9.text.splitlines():
+    if "N_MAX" in line:
+        print("  " + line)
+
+# --- Probe 10: lowercase 'at %QX0.0' in a declaration ------------------------
+print(BAR)
+print("PROBE 10: 'bOut at %QX0.0 : BOOL;' (lowercase at) then bOut := bIn;")
+decl10 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tbIn : BOOL;\nEND_VAR\n"
+    "VAR\n\tbOut at %QX0.0 : BOOL;\nEND_VAR\n"
+)
+impl10 = "bOut := bIn;\n"
+m10 = model_of(decl10, impl10)
+print("  'bOut' rows:", [(r.smv_name, r.st_symbol, r.origin) for r in m10.symbols if "bOut" in r.smv_name or "bOut" in r.st_symbol])
+print("  lines mentioning bOut:", [l for l in m10.text.splitlines() if "bOut" in l and not l.startswith("--")])
+
+# --- Probe 11: ordered comparison between two enum operands ------------------
+print(BAR)
+print("PROBE 11: IF eSev >= Warning THEN ... (E_Sev enum) -- what text is emitted?")
+enum = ("E_Sev", "TYPE E_Sev : (Info, Warning, Critical);\nEND_TYPE\n", "")
+decl11 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\teSev : E_Sev;\nEND_VAR\n"
+    "VAR_OUTPUT\n\tbAlarm : BOOL;\nEND_VAR\n"
+)
+impl11 = "bAlarm := FALSE;\nIF eSev >= Warning THEN\n\tbAlarm := TRUE;\nEND_IF\n"
+m11 = model_of(decl11, impl11, units_extra=[enum])
+for line in m11.text.splitlines():
+    if "bAlarm" in line or ">=" in line:
+        print("  " + line)
+
+# --- Probe 12: timer preset via member assignment, not call actual -----------
+print(BAR)
+print("PROBE 12: tonX.PT := T#5S; tonX(IN := bIn); under clock mode")
+decl12 = (
+    "FUNCTION_BLOCK FB_S\nVAR_INPUT\n\tbIn : BOOL;\nEND_VAR\n"
+    "VAR\n\ttonX : TON;\nEND_VAR\nVAR_OUTPUT\n\tbOut : BOOL;\nEND_VAR\n"
+)
+impl12 = "tonX.PT := T#5S;\ntonX(IN := bIn);\nbOut := tonX.Q;\n"
+m12 = model_of(decl12, impl12, timer_mode="clock")
+print("  timer rows:", [(r.smv_name, r.origin) for r in m12.symbols if r.smv_name == "tonX"])
+abs_rows = [r.text for r in m12.abstractions if r.reason == "timer-abs"]
+print("  timer-abs report rows:", abs_rows)
+----------------------------------------------------------------------
+
+$ PYTHONPATH=<repo> python p15e_probe2.py
+======================================================================
+PROBE 7: FOR nI := 1 TO 4 DO IF bStop THEN EXIT; END_IF; nCount := nCount + 1; END_FOR
+    nCount__1 := 0sd16_0;
+    nCount__2 := 0sd16_1;
+    nCount__3 := 0sd16_2;
+    nCount__4 := 0sd16_3;
+    nCount__5 := 0sd16_4;
+    nCount := nCount__5;  -- FB_S.nCount
+  origins mentioning iterations: []
+======================================================================
+PROBE 8: fbVfd(bEnable := bRun) where FB_Vfd has a REAL in its interface
+  symbol rows: [('fbVfd_bEnable', 'FB_S.fbVfd.bEnable', 'actual argument translated exactly; FB_Vfd is not inlined')]
+  smv_name_for 'fbVfd.bEnable'      -> None
+  smv_name_for 'FB_S.fbVfd.bEnable' -> fbVfd_bEnable
+  rSpeed rows: []
+======================================================================
+PROBE 9: GVL_Cfg.N_MAX (VAR_GLOBAL CONSTANT INT := 100) read in a guard
+    GVL_Cfg_N_MAX : signed word[16];  -- GVL_Cfg.N_MAX
+    bOver := (nVal > GVL_Cfg_N_MAX);
+======================================================================
+PROBE 10: 'bOut at %QX0.0 : BOOL;' (lowercase at) then bOut := bIn;
+  'bOut' rows: [('bOut', 'FB_S.bOut', 'VAR')]
+  lines mentioning bOut: ['  bOut := bIn;']
+======================================================================
+PROBE 11: IF eSev >= Warning THEN ... (E_Sev enum) -- what text is emitted?
+    bAlarm__1 := FALSE;
+    bAlarm__2 := ((eSev >= Warning) ? TRUE : bAlarm__1);
+    bAlarm := bAlarm__2;  -- FB_S.bAlarm
+======================================================================
+PROBE 12: tonX.PT := T#5S; tonX(IN := bIn); under clock mode
+  timer rows: [('tonX', 'timer abstraction: the preset is not represented -- the timer is declared but never called')]
+  timer-abs report rows: ['FB_S.tonX : TON -- the timer is declared but never called']
+exit=0
+RESULT: both probe runs exited 0. PROBE 1 shows the unguarded
+bMotor := bCmd; define after a guard-clause RETURN (P15E-01). PROBE 7 shows
+nCount__5 := 0sd16_4 with no over-approximation row (P15E-02). PROBE 3 shows
+the NSTEP_RUN label absent from bRun__2 (P15E-03). PROBE 4 shows
+(nByte = 0ud8_44) for the literal 300 (P15E-04). PROBE 8 shows the
+POU-qualified-only symbol row (P15E-08). PROBE 9 shows the free-input GVL
+constant (P15E-10). PROBE 10 shows the root declared_types fallback rescuing
+a lowercase at declaration (P15E-11). PROBE 11 shows (eSev >= Warning)
+emitted over symbolic enums (P15E-15). PROBE 12 shows the false "declared
+but never called" sentence for a called timer (P15E-14). Each value above
+restates output printed verbatim earlier in this section.
+
+--- SECTION 4: the ledger section, quoted verbatim (X1) --------------
+## P15-E — subset, ST-to-SMV
+
+Method note: beside the read, six probe scripts were executed against
+`translate_pou` from the session scratchpad (imports only; nothing under
+`backend/` was written and no engine binary was run — `P15-F` owns the binary).
+The probe sources and their verbatim output are in this block's evidence file,
+and each "executed" line below names its probe.
+
+- [P15E-01] S1 bug | backend/app/verification/smv.py:2602@56147ff | safety-critical: no
+  Claim: `RETURN`/`EXIT`/`CONTINUE` inside a branch guards nothing outside that
+  branch — statements after the enclosing `END_IF` are executed unconditionally
+  and are not over-approximated, so the model deterministically performs writes
+  the PLC skips, and a property can be proved that the plant violates. The
+  guard-clause shape (`IF cond THEN RETURN; END_IF` at the top of a body) is the
+  common one in real TwinCAT code, so this is the false-"proved" class at its
+  most reachable.
+  Seen: `_execute` dispatches `_Jump` with `rest = nodes[index + 1:]` of the
+  SAME node list and returns (smv.py:2601-2603); `_execute_jump` (2817-2842)
+  over-approximates only that list's remainder. Executed: for
+  `IF bSkip THEN RETURN; END_IF bMotor := bCmd;` the model carries the
+  UNGUARDED define `bMotor := bCmd;`, no over-approximation row — and its own
+  header prints "RETURN at line 2 ... the statements after it are
+  over-approximated", a false sentence about its own content. Reality retains
+  bMotor when bSkip; the model has no run doing that, so e.g.
+  `AG (!bCmd -> !bMotor)` is proved and is false on the plant. The same shape
+  drives a timer past a guard clause: `IF bSkip THEN RETURN; END_IF
+  tonX(IN := bIn, PT := T#1S);` emits `tonX_trig := bIn` unguarded (PROBE 5).
+  The flat placement (`stmt; RETURN; stmt` in one list) IS over-approximated
+  correctly (PROBE 6).
+  Expected: the header's soundness claim (smv.py:61-63, "every real behaviour
+  is still in the model") and `_execute_jump`'s docstring ("covers both the run
+  in which the jump is taken and the run in which it is not").
+  How found: read of the dispatch; executed (evidence section 3, PROBE 1/5/6).
+  Suggested disposition: DEF-nn (fix wave: a jump must guard or poison
+  everything that executes after it at every enclosing level up to the block
+  root — e.g. carry a "terminated" condition through the walk; pin the
+  guard-clause shape).
+
+- [P15E-02] S1 bug | backend/app/verification/smv.py:2783@56147ff | safety-critical: no
+  Claim: `_body_jumps` scans only the loop body's TOP-level nodes, so an `EXIT`
+  nested inside an `IF` — the only placement that makes `EXIT` meaningful — is
+  invisible, and an exact `FOR` unroll models an early-exit loop as always
+  running every iteration.
+  Seen: `{node.word for node in body if isinstance(node, _Jump)}`
+  (smv.py:2781-2784); the over-approximation it feeds (2758-2765) never fires.
+  Executed: `FOR nI := 1 TO 4 DO IF bStop THEN EXIT; END_IF nCount := nCount +
+  1; END_FOR` emits `nCount__5 := 0sd16_4` and `nCount := nCount__5` with no
+  guard and no over-approximation row — the model says nCount = 4 on every
+  scan; the PLC says 0 when bStop. `AG (nCount = 0sd16_4)` is proved and false.
+  Expected: exactly the "how many iterations ran is not known"
+  over-approximation the top-level pin exercises
+  (test_smv_translation.py:862-868).
+  How found: read; executed (evidence section 3, PROBE 7).
+  Suggested disposition: DEF-nn (recurse the jump scan over nested nodes — the
+  walk `_leaves` already owns).
+
+- [P15E-03] S1 bug | backend/app/verification/smv.py:2677@56147ff | safety-critical: no
+  Claim: a CASE label the encoder cannot value is silently dropped from that
+  arm's match while its sibling labels stay, so the arm executes for a strict
+  subset of its real selector values and the arms after it (or ELSE) execute
+  for values that are really this arm's.
+  Seen: `_case_match` `continue`s per failing label (smv.py:2663-2677) and
+  falls back to a recorded nondet only when EVERY label fails (2680-2683);
+  `_label_value` (2686-2692) values only digit literals and enum members — a
+  named constant (local `VAR CONSTANT` or GVL constant), a negative literal and
+  a negative range all fail. Executed: `CASE nStep OF 1: ...; 2, NSTEP_RUN:
+  bRun := TRUE;` with `NSTEP_RUN : INT := 7` emits `bRun__2 := ((!((nStep =
+  0sd16_1))) & ((nStep = 0sd16_2))) ? TRUE : bRun__1);` — the NSTEP_RUN case is
+  gone with no row; at nStep=7 the model proves `!bRun` and the PLC sets it.
+  One layer down, a negative label (`-1:`) is not recognised as a label at all
+  (`_CASE_LABEL_RE`, smv.py:970-973; subset.py:959-962 shares the grammar), so
+  its statement lands in the PREVIOUS arm as the fragment `-1: x := 1`, whose
+  assignment then dies in `_ParseError` and is dropped without a row.
+  Expected: the module's own rule for the unencodable — a fresh nondet,
+  recorded (2680-2683 already does it when all labels fail).
+  How found: read; executed (evidence section 3, PROBE 3).
+  Suggested disposition: DEF-nn (one unencodable label makes the whole arm's
+  match nondet, recorded; signed-label grammar in both files).
+
+- [P15E-04] S1 bug | backend/app/verification/smv.py:2487@56147ff | safety-critical: no
+  Claim: an integer literal outside its comparand's declared range is silently
+  wrapped to the word width, turning a comparison that is constant-false on the
+  PLC into a satisfiable one in the model (and its negation from tautology into
+  contingency).
+  Seen: `_unify` coerces an untyped literal to the other side's word type via
+  `_word_lit` (smv.py:2483-2498), which wraps modulo 2^width with no range
+  check (492-501); `_coerce` (2519-2536) does the same for assignments and CASE
+  range bounds. Executed: `IF nByte = 300 THEN bHit := TRUE;` (nByte : BYTE)
+  emits `bHit__2 := ((nByte = 0ud8_44) ? TRUE : bHit__1)` — the model reaches
+  bHit at nByte=44; TwinCAT promotes the comparison to a wider ANY_INT and it
+  is never true.
+  Expected: refusal or recorded nondet — "a number in the model that no ST text
+  says" is the duration grammar's own definition of the forbidden shape
+  (smv.py:893-897).
+  How found: read; executed (evidence section 3, PROBE 4).
+  Suggested disposition: DEF-nn (refuse the unify/coerce when the constant does
+  not round-trip at the target width; the expression then over-approximates and
+  is recorded).
+
+- [P15E-05] S1 bug | backend/app/verification/smv.py:3792@56147ff | safety-critical: no
+  Claim: the abstract timer helper modules delete real PLC behaviours through
+  their DETERMINISTIC arms, so a property can be proved against
+  `TON_abs`/`TOF_abs`/`TP_abs` that the plant violates — the header's "a
+  property proved against the model is sound" does not hold for them.
+  Seen: a helper's Q is module state stepped from the PREVIOUS scan's trigger,
+  and every read of `tonX.Q` (smv.py:2244-2248) returns that state — so scan-k
+  statements read the k-1 call's output. The nondeterministic fire arms absorb
+  the shift for firing; the deterministic arms do not: (a) `TON_abs`'s latch
+  arm `Q : TRUE` (3792) forces Q=1 on the scan the input FALLS, where the real
+  TON resets Q within that scan's call — the real trace "(held, fired) then
+  (fell, Q reads 0, downstream re-asserts same scan)" is not in the model, so
+  a property of the shape "when the trip input drops, X may not re-assert that
+  scan" is provable and false. (b) `TOF_abs` (3796-3808) forces Q=0 on a
+  cold rising scan where the real TOF's Q = IN is already 1. (c) `TP_abs`'s
+  start arm `trig & !Q : TRUE` (3819) FORCES a new pulse whenever the input is
+  merely held after a pulse ends — its own comment says a pulse "MAY start";
+  the arm says MUST, and the real run "IN held, pulse over, Q low for N scans"
+  does not exist in the model.
+  Expected: smv.py:61-63 ("every real behaviour is still in the model, plus
+  behaviours that are not"); TON_abs's comment "Q clears while the input is
+  low" (it clears one scan later).
+  How found: read of the module bodies (3775-3848) against Beckhoff TON/TOF/TP
+  semantics; the reachable-pair argument is the Seen paragraph above, checkable
+  arm by arm against the quoted lines. No engine run.
+  Suggested disposition: DEF-nn + record (a semantic choice: read Q through a
+  current-trigger DEFINE mask the way the _clk forms already do, and make
+  TP_abs's start arm nondeterministic; `0107` D5's fairness reasoning survives
+  both).
+
+- [P15E-06] S1 bug | backend/app/verification/smv.py:3919@56147ff | safety-critical: no
+  Claim: `TP_clk` is retriggerable in mid-pulse — a fall-and-rise of IN while
+  `et < PT` restarts the counter, extending Q beyond PT — where the real TP
+  ignores IN entirely until the pulse ends; under that input the model deletes
+  the real "Q drops at exactly PT" run, so a timing property can be proved that
+  the plant violates. Clock mode is selected exactly for `kind:timing`
+  requirements, so this lands on the mode's own use case.
+  Seen: `next(et) := case rise : 1; et < PT : et + 1; ...` with `rise := trig &
+  !previous` live during the pulse (smv.py:3906-3926). The module's own comment
+  says "NOT retriggerable: once it ends, a new one needs a new rising edge" —
+  true after the pulse, false during it. Pinned line-for-line by
+  test_smv_translation.py:1848-1951, so the pin preserves the defect.
+  Expected: IEC/Beckhoff TP — input changes during the running pulse have no
+  effect on ET or Q.
+  How found: read against the pinned CLOCK_MODULE_BODIES.
+  Suggested disposition: DEF-nn (guard the rise arm with `et >= PT`; edit the
+  line-for-line pin in the same commit).
+
+- [P15E-07] S4 test-gap | backend/tests/test_smv_translation.py:851@56147ff | safety-critical: no
+  Claim: the jump, CASE-label, literal-width and abs-timer surfaces are pinned
+  only at the placements the encoder handles, so every S1 above sits in a
+  tested-looking 2183-line file with no failing test.
+  Seen: the RETURN pin (851-859) uses the flat `stmt; RETURN; stmt` shape — the
+  one shape handled — and its docstring asserts the cover-both-runs claim
+  P15E-01 falsifies; the EXIT pin (862-868) uses a bare top-level EXIT, the one
+  placement that makes EXIT useless; no test presents a named-constant or
+  negative CASE label, an out-of-range literal, an ordered enum comparison, or
+  a member-assignment timer preset; `TON_abs`/`TOF_abs`/`TP_abs` have
+  presence-and-fairness pins only (816-838), no arm-level semantic pin — where
+  the _clk trio is pinned line-for-line (1848-1951); and no pytest feeds any
+  emitted model to NuSMV (parse validity lived in P14-D/E evidence runs only).
+  Expected: pins that assert real SMV semantics for the constructs the
+  translator claims; this gap list is `P15-J`/`P15-M` intake.
+  How found: read of the full test module beside each construct.
+  Suggested disposition: candidate (each fix-wave row for 01-06 carries its own
+  pin; the NuSMV-in-pytest question is P15-M's).
+
+- [P15E-08] S5 smell | backend/app/verification/smv.py:3280@56147ff | safety-critical: no
+  Claim: `0116` D6 verified to current state, and the mechanism is now precise:
+  the `fbVfd.bEnable`-class DEFINE DOES carry a symbol row, but only under the
+  POU-qualified spelling, and the drill's property used the local spelling — so
+  `smv_name_for` answers None and the classifier honestly reports
+  non-representation. No drift from the record.
+  Seen: `_bind_opaque` records the row (smv.py:3278-3285). Executed (PROBE 8):
+  `smv_name_for(m, "fbVfd.bEnable")` → None;
+  `smv_name_for(m, "FB_S.fbVfd.bEnable")` → `fbVfd_bEnable`. Remaining extent:
+  an unlabelled actual (3266-3267), an actual whose declared interface type is
+  not bool/word/enum (3271-3273 — the `rSpeed` case, no row at all), and one
+  whose value fails compile/coerce (3274-3277) get no define and no row; plain
+  defines carry no `-- <ST name>` comment (3677-3678), the cosmetic half the
+  record saw.
+  Expected: the record's "named, not fixed" state — confirmed.
+  How found: read; executed (evidence section 3, PROBE 8).
+  Suggested disposition: record-only (fix wave, if the answer is
+  "addressable": resolve properties against the POU-qualified spelling too —
+  the same qualified-path family as `0119` D1/`P14R-A`; else the drafting-time
+  sentence the record contemplates).
+
+- [P15E-09] S5 smell | backend/app/verification/smv.py:1928@56147ff | safety-critical: no
+  Claim: `0116` D5 verified to current state: every SMV name and symbol-map ST
+  path descends from the generated declaration's own identifier
+  (`_name_for`/`_st_for`, smv.py:1928-1933); no stabiliser exists anywhere in
+  the translator, so a property naming a generated-only symbol cannot survive
+  regeneration by construction. Stability would have to come from outside this
+  module — per-generation re-formalisation, or original-code-only symbols at
+  drafting.
+  How found: read; grep for a second source of symbol identity (none).
+  Suggested disposition: record-only (`P15-M` disposition beside the `0116` D5
+  intake item).
+
+- [P15E-10] S5 smell | backend/app/verification/smv.py:1782@56147ff | safety-critical: no
+  Claim: a `VAR_GLOBAL CONSTANT` is modelled as an unconstrained free input —
+  `external` is set for every GVL name with no CONSTANT check (1782), and a
+  never-assigned external slot is free (3625-3627) — so an interlock threshold
+  constant ranges over its whole word in the model. Sound (over-approximation;
+  spurious refutations only), and it also starves P15E-03: a GVL-constant CASE
+  label can never be valued.
+  Seen (PROBE 9): `N_MAX : INT := 100` emits `GVL_Cfg_N_MAX : signed word[16];`
+  with no init and no next.
+  Suggested disposition: candidate (CONSTANT -> FROZENVAR at its initialiser —
+  the shape `_is_frozen` already emits).
+
+- [P15E-11] S5 smell | backend/app/verification/smv.py:755@56147ff | safety-critical: no
+  Claim: smv's `_DECL_RE` matches `AT %...` case-sensitively (755; no
+  IGNORECASE) where subset.py's carries IGNORECASE (subset.py:542-546). The
+  root POU is rescued by the `declared_types` fallback (smv.py:1609-1612;
+  PROBE 10 shows a lowercase-`at` declaration surviving there); an inlined
+  callee's declarations (`_flatten_fb` -> `_declarations(held[0])`, 1851) have
+  no fallback and would silently drop to nondet — sound, silent, and asymmetric
+  between the two parsers.
+  Suggested disposition: candidate.
+
+- [P15E-12] S5 smell | backend/app/verification/smv.py:3160@56147ff | safety-critical: no
+  Claim: the timer/edge "input reads its own output" guards (3160-3166,
+  3235-3241) are dead — `trigger.deps` can never contain
+  `instance.prefix_smv`: a `.Q` read carries empty deps (2247-2248) and no slot
+  can bear an instance's name (1727 reserves it). The case they exist for is
+  real: `tonBlink(IN := NOT tonBlink.Q, PT := ...)` is the standard ST blink
+  idiom. Under `abstract` the pass-through is harmless (module-state Q breaks
+  the cycle at the transition level); under `clock`, Q is a DEFINE (3887), so
+  the emitted `tonX_trig := ... !tonX.Q` closes a define-define cycle NuSMV
+  rejects — a visible engine failure on a legal, in-subset idiom, with the dead
+  guard standing beside it.
+  Suggested disposition: candidate (delete the guards or make them see through
+  `.Q` reads; the clock case needs the module-state form or a refusal).
+
+- [P15E-13] S5 smell | backend/app/verification/smv.py:2954@56147ff | safety-critical: no
+  Claim: `_function_result`'s st expression is a dead conditional —
+  `scope.prefix_st if scope.prefix_st.endswith(name) else f"{scope.prefix_st}"`
+  yields the same string on both arms.
+  Suggested disposition: candidate.
+
+- [P15E-14] S5 smell | backend/app/verification/smv.py:2904@56147ff | safety-critical: no
+  Claim: an assignment to a standard timer/edge instance member is silently
+  dropped — `tonX.PT := T#5S;` resolves to no slot and `_execute_assignment`
+  returns with no row (2898-2908) — and under `clock` the report then says "the
+  timer is declared but never called", a false sentence (it is called, without
+  a PT actual). The timer keeps its abstraction, which is sound; the
+  preset-via-member idiom silently never clocks and the stated reason is wrong.
+  Seen (PROBE 12): symbol row origin and abstraction row both read "the timer
+  is declared but never called" for a called timer.
+  Suggested disposition: candidate (read PT member assignments as presets, or
+  report "called without a PT actual").
+
+- [P15E-15] S5 smell | backend/app/verification/smv.py:2435@56147ff | safety-critical: no
+  Claim: an ordered comparison over enum (or boolean) operands is emitted
+  verbatim — `(eSev >= Warning)` over symbolic constants — which NuSMV rejects
+  as a type error, failing the whole model visibly instead of taking the
+  module's usual nondet path; in-subset ST (`IF eSev >= Warning THEN`) thus
+  produces an INVALID model rather than an over-approximated one.
+  Seen (PROBE 11): `bAlarm__2 := ((eSev >= Warning) ? TRUE : bAlarm__1)`.
+  `_COMPARISONS` (2394) renders all six operators for any `_unify`-passing
+  pair; `_unify` passes matching enum/bool kinds (2507-2508).
+  Expected: None -> nondet, exactly as `/` already does (2439-2441).
+  Suggested disposition: candidate (restrict ordered comparisons to word
+  operands).
+
+- [P15E-16] S5 smell | backend/app/verification/spans.py:134@56147ff | safety-critical: no
+  Claim: two resolver edges, both fenced at the one call site: `str.count`
+  counts non-overlapping occurrences, so a self-overlapping quotation ("aa" in
+  "aaa") passes the exactly-once gate while occurring twice (spans.py:134,
+  232); and `text_at` validates `end_col` but never `start_col`, so a malformed
+  span silently yields truncated text (179-196). `locate_quote`'s
+  snippet-equals-quote re-read (252-256) catches both where it is used — a seam
+  note for `P15-F`'s readers, not a reachable defect here. Span coordinates are
+  container coordinates by construction (module docstring) — no
+  unwrapped-vs-original mismatch was found; the `line_map` seam this block was
+  told to watch does not pass through this module.
+  Suggested disposition: record-only.
+
+**Coverage.** Full read_set, cited at `56147ff` (the whole verification trio and
+both test files are byte-identical `56147ff..HEAD` — the diff is empty, captured
+in the evidence). Read whole: `subset.py` (1394), `smv.py` (3927), `spans.py`
+(293), the two record sections (`0116`:135-186, `0119`:46-116), the ledger.
+Tests: `test_smv_translation.py` read by construct beside each smv.py construct
+(every test name enumerated; the jump/timer/CASE/word/property/clock/symbol-map
+pins read in full); `test_verifiable_subset.py` read at its pins (unit rule,
+loops-and-jumps, TP/DT vocabulary, the report assembler noted as
+evidence-run-only). Constructs traced through the translator: declarations and
+types (elementary words, enums, arrays, structs, GVLs, TIME, aliases, opaque),
+assignments (plain, array-element, function-result), IF/ELSIF/ELSE, CASE
+(labels, ranges, ELSE, selector), FOR (exact, bounded, BY, negative step),
+WHILE/REPEAT, RETURN/EXIT/CONTINUE, FB inlining (depth, cycle, opaque,
+member-call over-approximation), user-function inlining, timers (abstract +
+clock + fairness + preset resolution: call-site literal, GVL constant, inlined
+actual, disagreement, rounding), edge detectors, bitwise calls
+(SHR/SHL/AND/OR/XOR/NOT), comparisons/arithmetic/unify/coerce/fold, literals
+(based/typed/bool/number), property plumbing (SPEC/LTLSPEC selection),
+symbol map and `smv_name_for`. NOT traced beyond the read:
+MIN/MAX/LIMIT/SEL/MUX/ABS (classifier-transparent; translator nondets them —
+sound, noted, unprobed), `_walk_members` through aliases, mixed
+signed/unsigned refusal paths (read, unprobed), `mask_comments_and_strings`
+itself (P15-A's surface, relied on). Six probe scripts were executed
+(scratchpad, imports only); no engine run, no fix, no product write.
+
+RESULT: the section above is the P15-E section of
+docs/verification/review-p15/FINDINGS.md as committed beside this file.
+
+--- SECTION 5: the status row, quoted (X2) ---------------------------
+
+$ grep -n "| P15-E |" docs/verification/review-p15/FINDINGS.md
+50:| P15-E | subset, ST-to-SMV | DONE | full read_set; 16 findings (6×S1, 1×S4, 9×S5); constructs traced named in section; six read-only probes executed, no engine run |
+exit=0
+RESULT: the P15-E status row reads DONE with the coverage summary above.
+
+--- SECTION 6: line-ending census of the files this block edited ------
+
+$ CR/LF counts: FINDINGS.md, PROGRESS.md, P15-F.md
+docs/verification/review-p15/FINDINGS.md CR=0 LF=1326
+PROGRESS.md CR=0 LF=1672
+docs/plans/v2/P15-F.md CR=0 LF=160
+exit=0
+RESULT: byte counts as printed above, taken in the session that edited the
+files. All three live under docs/ or the repo root with no -text rule and no
+gate reading their line endings; git normalises to LF in the stored blob.
+
+--- SECTION 7: staged set at commit time (X3) ------------------------
+
+$ git diff --cached --name-only
+PROGRESS.md
+docs/plans/v2/P15-F.md
+docs/verification/evidence/v2-p15e-review-translator.txt
+docs/verification/review-p15/FINDINGS.md
+exit=0
+RESULT: staged set is exactly PROGRESS.md, the ledger, the P15-F brief
+forward-append, and this evidence file (the list above; this file was
+re-staged after this append, which changes its content and no other
+file). No product surface staged.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15-E closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15-E
+- Appended (UTC):      2026-08-29T15:54:02Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        4012a71a2af95f54bd0ce16f1fa6f41154b1ddff
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

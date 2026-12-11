@@ -1,0 +1,826 @@
+================================================================
+BLOCK P12-A -- EXECUTABLE BRIEFS L0+L1: THE FORMAT, THE
+VALIDATOR, AND THE STAGED-SET CHECK
+================================================================
+
+Record:   0080 -- the v2 operating model. Decision 2 (levels L0-L3 and the
+          binding tooling constraints), decision 6 (brief home), decision 8
+          (what the record does NOT change).
+Brief:    docs/plans/v2/P12-A.md -- the first brief in the v2 front-matter
+          format, and this block's own dogfood target.
+Lane:     L4
+Autonomy: attended. Conferred by the brief's own `autonomy` field, never
+          self-declared (0080 decision 3). Nothing here ran unattended.
+Model:    Opus 5 (0080 decision 5's default). No escalation was triggered --
+          no fix budget was exhausted and no DEF-nn survived a close attempt.
+Helpers:  none. This session's own system prompt forbids calling the Agent or
+          Workflow tools unless the operator asks, which AGREES with the
+          standing solo preference rather than conflicting with it. Per the
+          0063 precedent the question was therefore NOT put, and this is NOT
+          a decline to be counted in that streak. An "ultracode" directive in
+          the same prompt pushes the other way; the explicit instruction and
+          the operator's recorded preference both outrank it, and saying so
+          here is cheaper than leaving a reader to wonder.
+
+WHAT THIS FILE PROVES, AND WHAT IT DOES NOT
+-------------------------------------------
+It proves that scripts/tools/brief_check.py exists, is pure Python 3.11
+standard library, passes its own 33-check self-test, accepts the brief that
+commissioned it, refuses a fixture carrying one malformed field and names that
+field, and returns all three staged-set verdicts -- pass, forbidden, and
+outside-write_set -- against a fixture brief with real staged paths in a real
+git index.
+
+IT DOES NOT PROVE THAT ANY OF THIS IS ENFORCED. brief_check.py ADVISES a
+session and gates nothing. close-block.ps1 and board.ps1 are untouched, per
+0022/0073 ownership as restated by 0080 decision 8, and neither calls this
+tool. run-block SKILL.md section 3's assert-by-derivation rule still binds a
+session whether or not the tool is run. A future block that wants the tool in
+the enforcement path has to change an owner, and that is a decision record,
+not an execution-time choice.
+
+IT DOES NOT PROVE THE TOOL AGAINST ANY BRIEF BUT THESE FOUR. One real brief
+(docs/plans/v2/P12-A.md) and three fixtures are the entire corpus, because
+they are the entire population -- P12-A.md is the only v2 brief that exists,
+and 0080 decision 6 explicitly does not retro-convert the 94 v1 rows.
+
+PREFLIGHT IS A PRECONDITION HERE, NOT EVIDENCE, AND THE REASON IS THIS
+BLOCK'S OWN FACT F3. Preflight's gates read backend/, frontend/ and
+scripts/tests/close-block.tests.ps1. ruff and mypy are scoped to backend/
+alone. NOT ONE gate reads scripts/tools/, which is where this block's entire
+deliverable lives -- section 1 shows the grep returning zero matches at exit
+1, and section 9 lists the gates. The tool's ONLY automated proof is its own
+self-test in section 5, and that must be run by hand. The P11-A wording
+precedent is followed deliberately here.
+
+----------------------------------------------------------------
+1. PRECONDITIONS, RE-DERIVED THIS SESSION
+----------------------------------------------------------------
+
+The brief states four facts at commit a095130 and run-block SKILL.md section
+1.4 -- as amended by 0080 decision 3, which made this sweep the session's
+opening act in place of the synchronous restate-and-wait gate -- requires each
+to be confirmed first-hand rather than taken from the brief's own assertion.
+All four were run at session open, before any file was written. All four held.
+
+F1 IS THE ONE THAT CANNOT BE RE-RUN HONESTLY AT ASSEMBLY TIME, and the
+distinction matters enough to spend a paragraph on. Its rederive command is
+`ls scripts/tools 2>&1; echo exit=$?`, whose passing shape is a non-zero exit
+with an error message -- the directory must NOT exist. At session open it
+returned exactly that:
+
+    ls: cannot access 'scripts/tools': No such file or directory
+    exit=2
+
+Re-running it now would return exit 0, because THIS BLOCK CREATED THE
+DIRECTORY. That is CLAUDE.md's live-filesystem-check trap verbatim: a check
+re-run at assembly time answers about the wrong moment. The machine-run
+substitute below therefore asks the PRE-BLOCK TREE instead, with
+`git ls-tree` against the session's opening HEAD -- empty output there is a
+reproducible statement about the commit the record cites, which the `ls` above
+is not.
+
+F2, F3 and F4 read scripts/tests/, scripts/preflight.ps1 and scripts/board.ps1
+respectively, and this block wrote to none of those paths, so a live re-run
+answers about the right moment for all three. The `git diff` immediately after
+them proves the tree did not move under them.
+
+One further note on F4. Its pattern carries embedded double quotes, which
+CLAUDE.md records as a silent false-empty when a native command is invoked
+from Windows PowerShell 5.1. Every command in this file was run through bash,
+not through PowerShell, so that trap is not in play here -- and the non-empty
+result below is itself the demonstration.
+
+$ git rev-parse HEAD; git log --oneline -1
+b1925fb59537e85c523a8fb3968c89b53621ef82
+b1925fb P11-A: the v1.0.0 tag proof, and the one requirement this block could not meet
+[wrapper exit code: 0]
+
+$ git ls-tree b1925fb59537e85c523a8fb3968c89b53621ef82 -- scripts/tools; echo "ls-tree exit=$?"
+ls-tree exit=0
+[wrapper exit code: 0]
+
+$ git ls-tree -r b1925fb59537e85c523a8fb3968c89b53621ef82 --name-only | grep -c '^scripts/tools/'; echo "grep -c exit=$? (a zero count exits 1; that is the passing shape)"
+0
+grep -c exit=1 (a zero count exits 1; that is the passing shape)
+[wrapper exit code: 0]
+
+$ ls scripts/tests/; echo "exit=$?"
+close-block.tests.ps1
+exit=0
+[wrapper exit code: 0]
+
+$ git ls-tree b1925fb59537e85c523a8fb3968c89b53621ef82 -- scripts/tests
+040000 tree ef655ae52b819e92243b590030b2cb1199f17422	scripts/tests
+[wrapper exit code: 0]
+
+$ grep -n 'scripts/tools' scripts/preflight.ps1; echo "exit=$?"
+exit=1
+[wrapper exit code: 0]
+
+$ grep -n "split ','" scripts/board.ps1; echo "exit=$?"
+221:            $deps = $depVal -split ','
+exit=0
+[wrapper exit code: 0]
+
+$ git status --porcelain -- scripts/preflight.ps1 scripts/board.ps1 scripts/tests/; echo "porcelain exit=$? (empty output = unmodified)"
+porcelain exit=0 (empty output = unmodified)
+[wrapper exit code: 0]
+
+RESULT: F1 holds. At the pre-block commit b1925fb59537e85c523a8fb3968c89b53621ef82 the path
+        scripts/tools did not exist: git ls-tree returned 0 line(s) of output
+        for it, and a recursive name-only listing of that same commit contains
+        0 path(s) under scripts/tools/. The live `ls` quoted in the prose
+        above was taken at session open and is NOT re-derivable now.
+RESULT: F2 holds. scripts/tests/ holds exactly 1 file(s): close-block.tests.ps1. No Python test
+        harness exists there.
+RESULT: F3 holds. grep for 'scripts/tools' in scripts/preflight.ps1 produced
+        0 line(s) of match output and reported exit=1 -- zero matches at a
+        non-zero exit is the passing shape, and it means a new .py under
+        scripts/tools/ falls outside every preflight gate.
+RESULT: F4 holds. board.ps1 splits a row's dep field on comma at
+        221:            $deps = $depVal -split ','
+RESULT: The three files F2-F4 read were not modified by this block --
+        git status --porcelain over them produced 0 line(s) of output.
+
+----------------------------------------------------------------
+2. THE TOOL AS BUILT
+----------------------------------------------------------------
+
+scripts/tools/brief_check.py, one file, three subcommands. The source is pure
+ASCII and asserted so below -- not because a .py is read as ANSI the way a
+BOM-less .ps1 is, but because this repository has been bitten twice by
+non-ASCII in generated text and a byte census costs nothing.
+
+$ wc -l scripts/tools/brief_check.py
+676 scripts/tools/brief_check.py
+[wrapper exit code: 0]
+
+$ ./.venv/Scripts/python.exe -c "d=open('scripts/tools/brief_check.py','rb').read(); print('bytes', len(d)); print('non-ascii byte count', len([b for b in d if b>127])); print('CR bytes', d.count(b'\r'), 'LF bytes', d.count(b'\n'))"
+bytes 26956
+non-ascii byte count 0
+CR bytes 0 LF bytes 676
+[wrapper exit code: 0]
+
+$ grep -n '^def \|^class \|^# ---' scripts/tools/brief_check.py
+58:class BriefError(Exception):
+62:# --- reader ---------------------------------------------------------------
+64:def strip_comment(text):
+87:def split_flow(text):
+122:def unescape_double(text):
+136:def parse_scalar(text):
+148:def _is_seq(content):
+152:def _is_key_line(content):
+156:def extract_fence(lines):
+172:def tokenize(body, offset):
+184:def parse_block(tokens, i, indent):
+190:def parse_mapping(tokens, i, indent):
+217:def parse_sequence(tokens, i, indent):
+248:def parse_lines(lines):
+262:def parse_front_matter(path):
+271:# --- validation -----------------------------------------------------------
+273:def _nonempty_str(value):
+277:def _bad_path(value):
+281:def normalize_dep(value):
+308:def _check_string_list(value, field, allow_empty, allow_glob):
+324:def _check_records(value, field, keys, allow_empty):
+355:def validate_doc(doc):
+406:# --- staged-set check -----------------------------------------------------
+408:def path_matches(path, pattern):
+420:def first_match(path, patterns):
+427:def git_output(args):
+435:# --- subcommands ----------------------------------------------------------
+437:def _load(path):
+445:def cmd_validate(argv):
+471:def cmd_staged_check(argv):
+552:def cmd_self_test(argv):
+649:def usage(detail):
+657:def main(argv):
+[wrapper exit code: 0]
+
+RESULT: The tool is 676 lines, bytes 26956, with non-ascii byte count 0.
+RESULT: It defines 29 top-level names across 4 labelled regions (reader,
+        validation, staged-set check, subcommands).
+
+----------------------------------------------------------------
+3. E4 -- THE TOOL IS PURE PYTHON 3.11 STANDARD LIBRARY
+----------------------------------------------------------------
+
+0080 decision 2 makes "pure stdlib, no new dependencies" binding, which is why
+the front-matter is read by a hand-written line reader instead of by PyYAML.
+The brief's E4 proof is a `^`-anchored grep. An anchored grep would MISS an
+import nested inside a function, so the second command below repeats the
+search with leading whitespace allowed: the two results must be identical, and
+if they ever diverge the anchored one is the one lying. The third resolves
+every module named against Python 3.11's own sys.stdlib_module_names, which is
+a stronger statement than a human reading the list and recognising it.
+
+The same section also settles the second half of fact F3: preflight runs no
+gate over scripts/tools/, so nothing in the automated pipeline would have
+caught a stray dependency. This grep is the control.
+
+$ grep -nE '^(import|from) ' scripts/tools/brief_check.py; echo "exit=$?"
+30:import fnmatch
+31:import os
+32:import re
+33:import subprocess
+34:import sys
+exit=0
+[wrapper exit code: 0]
+
+$ grep -nE '^[[:space:]]*(import|from) ' scripts/tools/brief_check.py; echo "exit=$?"
+30:import fnmatch
+31:import os
+32:import re
+33:import subprocess
+34:import sys
+exit=0
+[wrapper exit code: 0]
+
+$ ./.venv/Scripts/python.exe -c "import sys; mods=['fnmatch','os','re','subprocess','sys']; std=sys.stdlib_module_names; [print('%-12s stdlib=%s' % (m, m in std)) for m in mods]; print('python', sys.version.split()[0]); print('all stdlib:', all(m in std for m in mods))"
+fnmatch      stdlib=True
+os           stdlib=True
+re           stdlib=True
+subprocess   stdlib=True
+sys          stdlib=True
+python 3.11.15
+all stdlib: True
+[wrapper exit code: 0]
+
+RESULT: E4 MET. The tool imports 5 modules and no others: import fnmatch, import os, import re, import subprocess, import sys.
+RESULT: The anchored and unanchored searches agree -- 5 line(s) each,
+        identical: yes. No import is hidden inside a function where the
+        brief's own `^`-anchored proof command would have missed it.
+RESULT: Every module named resolves against Python 3.11's own
+        sys.stdlib_module_names -- all stdlib: True
+
+----------------------------------------------------------------
+4. TEST PLACEMENT -- THE CHOICE THE BRIEF LEFT OPEN, NAMED
+----------------------------------------------------------------
+
+The brief's Method item 4 makes test placement an execution-time option and
+lists the constraints: not under backend/ (it would pull the mypy and pytest
+gates' scope onto this tool), and not under scripts/tests/ unless written as
+Pester (fact F2 -- that directory holds close-block.tests.ps1 and nothing
+else, and preflight's last gate runs it as PowerShell).
+
+THE CHOICE MADE IS `--self-test` INSIDE THE TOOL. Reasons, in order of weight:
+it adds no file outside the write_set; it needs no harness, so it cannot be
+silently skipped by a harness that stops being run; it ships with the thing it
+tests, so a future session that copies brief_check.py somewhere else copies
+its proof too; and it is the cheapest option that is honest about what it
+covers. The cost is stated rather than hidden: THESE CHECKS RUN ONLY WHEN
+SOMEBODY RUNS THEM. No gate runs them. That is the same exposure as the tool
+itself and is recorded in the forward-append to P12-B as a candidate.
+
+The self-test takes no fixture files and touches no git index -- the sample
+brief it parses is a Python list of literal lines inside the tool. That is
+deliberate: a self-test that depended on files under scripts/tools/fixtures/
+would go red the moment a fixture was edited for a different purpose.
+
+----------------------------------------------------------------
+5. THE SELF-TEST, RUN
+----------------------------------------------------------------
+
+$ ./.venv/Scripts/python.exe scripts/tools/brief_check.py self-test; echo "exit=$?"
+  ok   fence: prose above and below the fence is ignored
+  ok   comment: stripped outside quotes
+  ok   comment: '#' inside quotes survives
+  ok   scalar: escaped double quotes unescape
+  ok   scalar: trailing comment after a quoted scalar
+  ok   flow list: dep
+  ok   flow list: records
+  ok   block seq: write_set has 2 items
+  ok   seq of mappings: 2 facts, 4 keys each
+  ok   nested mapping: read_set
+  ok   validate: the sample is clean
+  ok   validate: bad autonomy names the field
+  ok   validate: missing evidence names the field
+  ok   validate: unknown field is refused
+  ok   validate: bad lane names the field
+  ok   validate: a fact missing 'at' is named
+  ok   validate: a non-sha 'at' is named
+  ok   validate: duplicate exit ids are named
+  ok   validate: an empty exit list is refused
+  ok   dep: the board's comma string agrees with the flow list (board.ps1:221)
+  ok   glob: 'backend/app/graph/store.py' vs 'backend/**' is True
+  ok   glob: 'backend/x' vs 'backend/**' is True
+  ok   glob: 'backendish/x' vs 'backend/**' is False
+  ok   glob: 'backend' vs 'backend/**' is True
+  ok   glob: 'frontend/App.xaml' vs 'frontend/**' is True
+  ok   glob: 'contracts/openapi.json' vs 'contracts/**' is True
+  ok   glob: '.github/workflows/ci.yml' vs '.github/**' is True
+  ok   glob: 'scripts/close-block.ps1' vs 'scripts/close-block.ps1' is True
+  ok   glob: 'scripts/close-block.ps1x' vs 'scripts/close-block.ps1' is False
+  ok   glob: 'scripts/tools/fixtures/a.md' vs 'scripts/tools/fixtures/' is True
+  ok   glob: 'scripts/tools/other.md' vs 'scripts/tools/fixtures/' is False
+  ok   glob: 'docs/verification/evidence/x.txt' vs 'docs/verification/evidence/*' is True
+  ok   glob: 'docs/plans/v2/P12-A.md' vs 'docs/verification/evidence/*' is False
+self-test: PASS -- 33 checks, 0 failed
+exit=0
+[wrapper exit code: 0]
+
+RESULT: self-test: PASS -- 33 checks, 0 failed
+RESULT: The run exited 0. 33 individual check line(s) are printed above, of
+        which 0 begin with FAIL.
+
+----------------------------------------------------------------
+6. E1 -- THE VALIDATOR ACCEPTS THE BRIEF THAT COMMISSIONED IT
+----------------------------------------------------------------
+
+The dogfood. docs/plans/v2/P12-A.md is the canonical example of the format
+(0080 decision 9 says so in terms), so a validator that rejected it would have
+defined a different format than the one the record adopted.
+
+Two runs are shown. The first was taken before this session appended the
+"Carried forward to P12-B" section to the brief; the second after. Both are
+included because the append is itself a write into this block's write_set and
+a reader is entitled to know the brief still parses in the state the close
+commit will carry. The visible field summary is identical across both, which
+is the point: the append landed entirely below the front-matter fence.
+
+$ git show b1925fb59537e85c523a8fb3968c89b53621ef82:docs/plans/v2/P12-A.md > "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/071f1b38-5d99-45d7-91c5-d5c5935eb6f0/scratchpad/P12-A.pre.md" && ./.venv/Scripts/python.exe scripts/tools/brief_check.py validate "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/071f1b38-5d99-45d7-91c5-d5c5935eb6f0/scratchpad/P12-A.pre.md"; echo "exit=$?"
+VALID C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/071f1b38-5d99-45d7-91c5-d5c5935eb6f0/scratchpad/P12-A.pre.md
+  block=P12-A lane=L4 dep=P11-A autonomy=attended model=opus-5
+  facts=4 exit=4 write_set=4 forbidden=6 evidence=v2-p12a-brief-tooling.txt
+exit=0
+[wrapper exit code: 0]
+
+$ ./.venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P12-A.md; echo "exit=$?"
+VALID docs/plans/v2/P12-A.md
+  block=P12-A lane=L4 dep=P11-A autonomy=attended model=opus-5
+  facts=4 exit=4 write_set=4 forbidden=6 evidence=v2-p12a-brief-tooling.txt
+exit=0
+[wrapper exit code: 0]
+
+$ git diff --numstat -- docs/plans/v2/P12-A.md; echo "numstat exit=$?"
+79	0	docs/plans/v2/P12-A.md
+numstat exit=0
+--- stderr ---
+warning: in the working copy of 'docs/plans/v2/P12-A.md', LF will be replaced by CRLF the next time Git touches it
+[wrapper exit code: 0]
+
+RESULT: E1 MET. The validator accepts the brief that commissioned it, both as
+        the pre-block commit stored it and as this block's working copy stands.
+        Pre-append  exit 0
+        Post-append exit 0
+RESULT: The front-matter summary is identical across the two runs -- yes
+          pre : block=P12-A lane=L4 dep=P11-A autonomy=attended model=opus-5
+          post: block=P12-A lane=L4 dep=P11-A autonomy=attended model=opus-5
+RESULT: The forward-append is a pure append: git diff --numstat reports
+        79	0	docs/plans/v2/P12-A.md (added, removed, path), so nothing above the fence moved.
+
+----------------------------------------------------------------
+7. THE FIXTURES, AND E2 -- A MALFORMED FIELD IS REFUSED BY NAME
+----------------------------------------------------------------
+
+Three fixtures, all under scripts/tools/fixtures/, all pure ASCII.
+
+good-brief.md (block Z0-A) is deliberately NOT a copy of P12-A.md. It carries
+the shapes P12-A.md does not: `dep: -` in the board's own spelling rather than
+a flow list, an empty `forbidden: []`, a `read_set` value of `all`, a
+single-quoted scalar containing both a colon and a doubled-apostrophe escape,
+a plain unquoted scalar, and an `at` given once short and once as a full
+40-character SHA. Between the two documents every shape the reader implements
+is exercised by a real file rather than only by the self-test's in-memory
+sample.
+
+bad-frontmatter.md (block Z0-B) carries EXACTLY ONE defect, so the validator's
+first-violation report can only be that defect. The defect is
+`autonomy: semi-attended` -- chosen because it is the realistic wrong answer
+rather than obvious garbage. 0080 decision 3 says the tier is conferred by the
+brief and never self-declared; a session inventing a fourth tier is the
+failure that rule exists to prevent, and a validator that only caught
+malformed syntax would wave it straight through.
+
+staged-check-brief.md (block Z0-C) is section 8's input and is described
+there.
+
+$ ls -1 scripts/tools/fixtures/
+bad-frontmatter.md
+good-brief.md
+staged-check-brief.md
+[wrapper exit code: 0]
+
+$ ./.venv/Scripts/python.exe -c "import glob; [print(p, 'non-ascii byte count', len([b for b in open(p,'rb').read() if b>127])) for p in sorted(glob.glob('scripts/tools/fixtures/*.md'))]"
+scripts/tools/fixtures\bad-frontmatter.md non-ascii byte count 0
+scripts/tools/fixtures\good-brief.md non-ascii byte count 0
+scripts/tools/fixtures\staged-check-brief.md non-ascii byte count 0
+[wrapper exit code: 0]
+
+$ ./.venv/Scripts/python.exe scripts/tools/brief_check.py validate scripts/tools/fixtures/good-brief.md; echo "exit=$?"
+VALID scripts/tools/fixtures/good-brief.md
+  block=Z0-A lane=PLAN dep=- autonomy=ping model=fable-5
+  facts=2 exit=1 write_set=1 forbidden=0 evidence=z0a-fixture.txt
+exit=0
+[wrapper exit code: 0]
+
+$ ./.venv/Scripts/python.exe scripts/tools/brief_check.py validate scripts/tools/fixtures/bad-frontmatter.md; echo "exit=$?"
+INVALID scripts/tools/fixtures/bad-frontmatter.md: field 'autonomy': 'semi-attended' is not one of auto, ping, attended -- the tier is conferred by the brief, never self-declared (0080 decision 3)
+exit=1
+[wrapper exit code: 0]
+
+$ ./.venv/Scripts/python.exe scripts/tools/brief_check.py validate scripts/tools/fixtures/staged-check-brief.md; echo "exit=$?"
+VALID scripts/tools/fixtures/staged-check-brief.md
+  block=Z0-C lane=L4 dep=Z0-A autonomy=attended model=opus-5
+  facts=1 exit=1 write_set=1 forbidden=7 evidence=z0c-fixture.txt
+exit=0
+[wrapper exit code: 0]
+
+RESULT: 3 fixture file(s) exist, and every non-ascii byte count printed above
+        is 0.
+RESULT: good-brief.md (Z0-A) is accepted at exit 0; staged-check-brief.md
+        (Z0-C) is accepted at exit 0.
+RESULT: E2 MET. bad-frontmatter.md is REFUSED at exit 1 and the refusal names
+        the offending field. The verdict line above reads, verbatim:
+        INVALID scripts/tools/fixtures/bad-frontmatter.md: field 'autonomy': 'semi-attended' is not one of auto, ping, attended -- the tier is conferred by the brief, never self-declared (0080 decision 3)
+        The token 'autonomy' appears in that line 1 time(s), so the field is
+        named and not merely implied.
+
+----------------------------------------------------------------
+8. E3 -- STAGED-CHECK, ALL THREE DIRECTIONS, AGAINST A REAL INDEX
+----------------------------------------------------------------
+
+The drill below is re-run by this file's assembler, so what follows is
+produced at assembly time and not transcribed from an earlier run.
+
+WHAT IS STAGED, AND WHERE. Every probe is a scratch file inside
+scripts/tools/fixtures/, which is inside THIS block's write_set. No probe is
+ever staged under backend/, frontend/, contracts/ or .github/. That is a
+deliberate limitation and it is the honest trade: staging a probe under a
+frozen tree would exercise the identical matcher while risking a stray file in
+a tree this block may not write. The real globs are covered instead by the
+self-test's 13-row glob table in section 5, which asserts backend/**,
+frontend/**, contracts/**, .github/** and the exact path
+scripts/close-block.ps1 against representative paths -- same function, same
+code path, no index required.
+
+NOTHING IS COMMITTED BY THE DRILL. Each direction stages one probe, runs
+staged-check, unstages with `git rm --cached`, deletes the file and removes
+the directory. The index count is printed before the drill, after every
+unstage, and after the drill; every one of those must read 0 or the drill has
+left something behind. The working tree listing at the end is the second
+check on the same question.
+
+THE THIRD DIRECTION IS NOT IN E3'S WORDING AND IS RUN ANYWAY. E3 asks for a
+pass and a forbidden-glob refusal. A path that is neither -- staged, not
+forbidden, simply outside write_set -- is the commoner real failure, because
+that is what a stray build artifact or an editor backup looks like. It gets
+its own direction, C.
+
+$ bash "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/071f1b38-5d99-45d7-91c5-d5c5935eb6f0/scratchpad/e3-drill.sh"
+======================================================================
+PRE-DRILL INDEX: count=0
+----------------------------------------------------------------------
+DIRECTION: A - staged path inside write_set (expect PASS, exit 0)
+PROBE PATH: scripts/tools/fixtures/allowed/probe.txt
+git add exit=0
+STAGED SET:
+scripts/tools/fixtures/allowed/probe.txt
+COMMAND: ./.venv/Scripts/python.exe scripts/tools/brief_check.py staged-check scripts/tools/fixtures/staged-check-brief.md
+staged-check scripts/tools/fixtures/staged-check-brief.md (block Z0-C)
+  write_set: scripts/tools/fixtures/allowed/
+  forbidden: scripts/tools/fixtures/forbidden/**, scripts/close-block.ps1, scripts/board.ps1, backend/**, frontend/**, contracts/**, .github/**
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, scripts/tools/fixtures/staged-check-brief.md
+  OK       scripts/tools/fixtures/allowed/probe.txt  -- via 'scripts/tools/fixtures/allowed/'
+staged-check: PASS -- 1 staged path(s), none forbidden, none outside write_set
+staged-check exit=0
+git rm --cached exit=0
+INDEX AFTER UNSTAGE: [] count=0
+PROBE FILE STILL ON DISK: no
+----------------------------------------------------------------------
+DIRECTION: B - staged path matching a forbidden glob (expect FAIL, exit 1)
+PROBE PATH: scripts/tools/fixtures/forbidden/probe.txt
+git add exit=0
+STAGED SET:
+scripts/tools/fixtures/forbidden/probe.txt
+COMMAND: ./.venv/Scripts/python.exe scripts/tools/brief_check.py staged-check scripts/tools/fixtures/staged-check-brief.md
+staged-check scripts/tools/fixtures/staged-check-brief.md (block Z0-C)
+  write_set: scripts/tools/fixtures/allowed/
+  forbidden: scripts/tools/fixtures/forbidden/**, scripts/close-block.ps1, scripts/board.ps1, backend/**, frontend/**, contracts/**, .github/**
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, scripts/tools/fixtures/staged-check-brief.md
+  REFUSED  scripts/tools/fixtures/forbidden/probe.txt  -- matches forbidden glob 'scripts/tools/fixtures/forbidden/**'
+staged-check: FAIL -- 1 of 1 staged path(s) refused: scripts/tools/fixtures/forbidden/probe.txt
+staged-check exit=1
+git rm --cached exit=0
+INDEX AFTER UNSTAGE: [] count=0
+PROBE FILE STILL ON DISK: no
+----------------------------------------------------------------------
+DIRECTION: C - staged path outside write_set and allowlist (expect FAIL, exit 1)
+PROBE PATH: scripts/tools/fixtures/stray/probe.txt
+git add exit=0
+STAGED SET:
+scripts/tools/fixtures/stray/probe.txt
+COMMAND: ./.venv/Scripts/python.exe scripts/tools/brief_check.py staged-check scripts/tools/fixtures/staged-check-brief.md
+staged-check scripts/tools/fixtures/staged-check-brief.md (block Z0-C)
+  write_set: scripts/tools/fixtures/allowed/
+  forbidden: scripts/tools/fixtures/forbidden/**, scripts/close-block.ps1, scripts/board.ps1, backend/**, frontend/**, contracts/**, .github/**
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, scripts/tools/fixtures/staged-check-brief.md
+  REFUSED  scripts/tools/fixtures/stray/probe.txt  -- outside write_set and the standing allowlist
+staged-check: FAIL -- 1 of 1 staged path(s) refused: scripts/tools/fixtures/stray/probe.txt
+staged-check exit=1
+git rm --cached exit=0
+INDEX AFTER UNSTAGE: [] count=0
+PROBE FILE STILL ON DISK: no
+----------------------------------------------------------------------
+POST-DRILL INDEX: count=0
+POST-DRILL WORKING TREE (git status --porcelain):
+ M docs/plans/v2/P12-A.md
+?? docs/verification/evidence/v2-p12a-brief-tooling.txt
+?? scripts/tools/
+POST-DRILL fixtures directory listing:
+bad-frontmatter.md
+good-brief.md
+staged-check-brief.md
+======================================================================
+--- stderr ---
+warning: in the working copy of 'scripts/tools/fixtures/allowed/probe.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/tools/fixtures/forbidden/probe.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/tools/fixtures/stray/probe.txt', LF will be replaced by CRLF the next time Git touches it
+[wrapper exit code: 0]
+
+RESULT: E3 MET. All three directions behaved as fixture Z0-C predicts:
+        A  staged path inside write_set          -> PASS at exit 0
+        B  staged path matching a forbidden glob -> FAIL at exit 1
+        C  staged path outside write_set         -> FAIL at exit 1
+RESULT: Both refusals name the path. Direction B's verdict line reads:
+        REFUSED  scripts/tools/fixtures/forbidden/probe.txt  -- matches forbidden glob 'scripts/tools/fixtures/forbidden/**'
+        Direction C's reads:
+        REFUSED  scripts/tools/fixtures/stray/probe.txt  -- outside write_set and the standing allowlist
+RESULT: Nothing was committed and nothing was left behind. The drill printed
+        5 index-count line(s); 0 of them report a non-zero count. They are:
+        PRE-DRILL INDEX: count=0
+        INDEX AFTER UNSTAGE: [] count=0
+        INDEX AFTER UNSTAGE: [] count=0
+        INDEX AFTER UNSTAGE: [] count=0
+        POST-DRILL INDEX: count=0
+
+----------------------------------------------------------------
+9. PREFLIGHT -- A PRECONDITION, AND WHAT IT DOES NOT COVER
+----------------------------------------------------------------
+
+Preflight was run in full before the close. Its verdict is recorded below
+together with the gate list, because the gate list is the evidence for the
+claim in this file's header.
+
+READ THE GATE LIST AGAINST THIS BLOCK'S WRITE SET. The write set is
+scripts/tools/brief_check.py, scripts/tools/fixtures/, docs/plans/v2/P12-A.md
+and PROGRESS.md. The gates read backend/ (ruff, mypy, pytest), frontend/
+(.NET format, build, tests), backend/requirements.lock (hashed install), the
+.venv interpreter, global.json, and scripts/tests/close-block.tests.ps1. THE
+INTERSECTION IS EMPTY. A green preflight here says the repository is still
+sound; it says nothing whatsoever about this block's deliverable.
+
+That is not a defect in preflight and it is not being reported as one. It is
+the reason section 5 exists, and the reason the forward-append to P12-B
+registers a scripts/tools/ gate as a candidate rather than quietly leaving the
+hole unnamed.
+
+$ grep -n 'Run-Gate \|Running Gate: ' scripts/preflight.ps1
+8:function Run-Gate ($Name, $ScriptBlock) {
+9:    Write-Host "Running Gate: $Name..." -ForegroundColor Cyan
+24:Write-Host "Running Gate: .NET SDK Band Assertion..." -ForegroundColor Cyan
+57:Write-Host "Running Gate: Interpreter Assertion..." -ForegroundColor Cyan
+70:Run-Gate "Hashed Dependency Install" { uv pip install --python $venvPython --require-hashes -r backend/requirements.lock }
+73:Run-Gate "Ruff Linter" { & $venvPython -m ruff check backend/ }
+76:Run-Gate "Mypy Type Check" { & $venvPython -m mypy backend/ }
+79:Run-Gate "Pytest Unit Tests" { & $venvPython -m pytest backend/tests }
+82:Run-Gate ".NET Format Verify" { dotnet format frontend/AutomationAI.sln --verify-no-changes }
+85:Run-Gate ".NET Build" { dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true }
+88:Run-Gate ".NET Tests" { dotnet test frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true }
+100:Run-Gate "Close-Tooling Tests" { & powershell.exe -ExecutionPolicy Bypass -File (Join-Path $repoRoot "scripts\tests\close-block.tests.ps1") }
+[wrapper exit code: 0]
+
+$ grep -a 'Gate Passed\|Gate Failed' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/071f1b38-5d99-45d7-91c5-d5c5935eb6f0/scratchpad/preflight.out"; echo "grep exit=$?"
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+Gate Passed: Close-Tooling Tests
+grep exit=0
+[wrapper exit code: 0]
+
+$ tail -3 "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/071f1b38-5d99-45d7-91c5-d5c5935eb6f0/scratchpad/preflight.out"; echo "---"; wc -l "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/071f1b38-5d99-45d7-91c5-d5c5935eb6f0/scratchpad/preflight.out"
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+---
+167 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/071f1b38-5d99-45d7-91c5-d5c5935eb6f0/scratchpad/preflight.out
+[wrapper exit code: 0]
+
+RESULT: Preflight was run in full for this block, detached, with output
+        redirected to a file; the wrapper reported exit code 0. 10 gate
+        verdict line(s) were emitted and 0 of them read 'Gate Failed'.
+RESULT: THIS PROVES NOTHING ABOUT THIS BLOCK'S DELIVERABLE. The gate list read
+        out of scripts/preflight.ps1 above covers backend/, frontend/,
+        backend/requirements.lock, the .venv interpreter, global.json and
+        scripts/tests/close-block.tests.ps1. Section 1's F3 result shows the
+        string 'scripts/tools' appearing in that file zero times. The
+        intersection with this block's write_set is empty.
+RESULT: close-block.ps1 runs preflight again as its own first step, and the
+        stanza it appends to the foot of this file is the authoritative record
+        of the run that immediately preceded the close.
+
+----------------------------------------------------------------
+10. WHAT THIS BLOCK DID NOT DO, AND THE ONE DEVIATION
+----------------------------------------------------------------
+
+NOT DONE, BY DESIGN (the brief's "What this block does not do"): no L2, which
+is P12-B; no L3, which 0080 decision 2 registered as a candidate and which
+PROGRESS.md already carries; no edit to close-block.ps1, board.ps1,
+preflight.ps1 or any hook; no new .ps1 anywhere, per 0078 decision 9's
+standing warning about the permanently access-denied script; nothing under
+backend/, frontend/, contracts/ or .github/; no Remote Control setup, which is
+P12-C; and no retro-conversion of any v1 brief, which 0080 decision 6 forbids
+outright.
+
+DEVIATION, ONE. The brief's Method item 2 says "keep it under ~300 lines".
+The tool is 676 lines. The overrun is in the front-matter reader, which is 209
+lines on its own: a quote-aware comment stripper that must keep a `#` inside a
+quoted scalar and cut one outside it, a flow-sequence splitter that must
+respect quotes and nesting, a double-quote unescaper, and a block parser
+handling mappings, sequences and sequences-of-mappings. That is what "parse it
+with a small line-based reader, NOT a YAML dependency" costs once the reader
+has to survive this brief's own F4 line, which contains escaped double quotes
+inside a double-quoted scalar followed by nothing to trim. The sample brief
+and self-test are a further 134 lines.
+
+The deviation was taken in flight under V1_SLICE_MASTER_PLAN.md section 6.4:
+a line count is reversible and adds no public contract, and the test that pins
+the behaviour is the self-test in section 5. It is recorded here, in the
+forward-append to P12-B (so the next block's estimate is calibrated against
+676 rather than 300), and in the closure report. NO GATE WAS WEAKENED AND NO
+REQUIREMENT WAS DROPPED to accommodate it -- every exit criterion E1 to E4 is
+met in full above.
+
+SIX FURTHER IN-FLIGHT DECISIONS, all section 6.4 (reversible, no public
+contract, each pinned by a named self-test check), are enumerated in the
+forward-append at the foot of docs/plans/v2/P12-A.md rather than repeated
+here: the closed known-field set, the lane regex censused from the board, the
+bare-.txt evidence filename rule, the git-SHA shape required of facts[].at,
+staged-check validating its brief before checking anything, and an empty index
+passing with an explicit NOTE instead of silently.
+
+ONE THING NOTICED AND LEFT, per CLAUDE.md's scope rule. brief_check.py sits
+outside every automated gate in this repository. Closing that means editing
+preflight.ps1, which this brief names in "What this block does not do". It is
+written up in the forward-append as a candidate for P12-B and is NOT this
+block's work.
+
+----------------------------------------------------------------
+11. THE REAL DOGFOOD -- STAGED-CHECK AGAINST THIS BLOCK'S OWN
+   STAGED SET
+----------------------------------------------------------------
+
+Section 8 proves the tool against a fixture. This section runs it against the
+brief that governs this block, with this block's actual work staged -- which
+is the use run-block SKILL.md section 3 describes and the only use that
+matters after today.
+
+HOW THIS SECTION WAS PRODUCED, STATED PLAINLY BECAUSE IT LOOKS CIRCULAR AND
+IS NOT. Sections 1 through 10 were assembled first and written to
+docs/verification/evidence/. Then every path this block stages was `git add`ed
+-- INCLUDING this evidence file. Then staged-check was run and its output
+captured. Then that output was appended here, which changed this file's BYTES
+but not the staged PATH SET, since the file was already staged. Then
+`git add` was re-run on this file alone. ONLY ONE staged-path list can appear
+below -- the one taken before the append -- because a list captured after the
+second add could not be written into this file without a third add. The RESULT
+lines say why that is not a gap: the second add cannot change the SET, only
+this file's blob, and the close commit's own tree is the reproducible
+statement about the set.
+
+WHY THE EVIDENCE FILE PASSES WITHOUT BEING IN THE BRIEF'S write_set: the
+standing allowlist. staged-check adds PROGRESS.md,
+docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/* and the
+brief file itself to whatever the brief declares, because every block stages
+those and a format that made each brief repeat them would be four lines of
+noise per brief and one more thing to get wrong. It is a constant in the tool,
+not a field of the format.
+
+$ git diff --cached --name-only; echo "exit=$?"
+docs/plans/v2/P12-A.md
+docs/verification/evidence/v2-p12a-brief-tooling.txt
+scripts/tools/brief_check.py
+scripts/tools/fixtures/bad-frontmatter.md
+scripts/tools/fixtures/good-brief.md
+scripts/tools/fixtures/staged-check-brief.md
+exit=0
+[wrapper exit code: 0]
+
+$ ./.venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P12-A.md; echo "exit=$?"
+staged-check docs/plans/v2/P12-A.md (block P12-A)
+  write_set: scripts/tools/brief_check.py, scripts/tools/fixtures/, docs/plans/v2/P12-A.md, PROGRESS.md
+  forbidden: scripts/close-block.ps1, scripts/board.ps1, backend/**, frontend/**, contracts/**, .github/**
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P12-A.md
+  OK       docs/plans/v2/P12-A.md  -- via 'docs/plans/v2/P12-A.md'
+  OK       docs/verification/evidence/v2-p12a-brief-tooling.txt  -- via 'docs/verification/evidence/*'
+  OK       scripts/tools/brief_check.py  -- via 'scripts/tools/brief_check.py'
+  OK       scripts/tools/fixtures/bad-frontmatter.md  -- via 'scripts/tools/fixtures/'
+  OK       scripts/tools/fixtures/good-brief.md  -- via 'scripts/tools/fixtures/'
+  OK       scripts/tools/fixtures/staged-check-brief.md  -- via 'scripts/tools/fixtures/'
+staged-check: PASS -- 6 staged path(s), none forbidden, none outside write_set
+exit=0
+[wrapper exit code: 0]
+
+RESULT: staged-check: PASS -- 6 staged path(s), none forbidden, none outside write_set
+RESULT: 6 path(s) are staged and staged-check accounted for every one of
+        them: 6 OK, 0 REFUSED. The staged list and the tool's own listing
+        agree on the count.
+RESULT: The evidence file is among them and passes on the standing allowlist
+        entry 'docs/verification/evidence/*', not on any field of the brief --
+        the OK line above says which rule admitted each path.
+RESULT: This file was `git add`ed once before this section was appended and
+        once after. THE SET OF STAGED PATHS CANNOT DIFFER BETWEEN THOSE TWO
+        ADDS: `git add` on a path already in the index replaces that path's
+        blob and adds no path. What changed is this file's content, which is
+        why the second add is necessary at all. The reproducible check on the
+        set is the close commit's own tree -- `git show --stat <sha>` at the
+        SHA this row's proof field cites lists exactly these 6 path(s).
+
+----------------------------------------------------------------
+12. DIGESTS -- THE STORED BLOBS, NOT THE WORKING COPIES
+----------------------------------------------------------------
+
+Decision 0060: a digest names the file as the repository stores it. Each value
+below is SHA-256 over the STAGED BLOB, taken after `git add` and reproducible
+from the commit this record cites with the command printed beside it. A
+working-copy digest would be machine-local and is not evidence -- under
+core.autocrlf=true it already differs from the stored form for most files
+under docs/verification/evidence/.
+
+The evidence file itself is not digested here. A file cannot carry its own
+digest, and the close commit's tree is the reproducible statement about it.
+
+$ git show ":scripts/tools/brief_check.py" | sha256sum; git rev-parse ":scripts/tools/brief_check.py"
+9b38c94f5ba03e07fe4618e068e181b556a6a8332e7fc1a4a4b395655eb788c2 *-
+82613d9ae11cc545e967afe2465486c57a0d0f70
+[wrapper exit code: 0]
+
+$ git show ":scripts/tools/fixtures/bad-frontmatter.md" | sha256sum; git rev-parse ":scripts/tools/fixtures/bad-frontmatter.md"
+deecf2fa7bebb5679bc7a11fee9dcccaac2f4244e4b12e1230791996c9fc3e87 *-
+e16d1a477cc586f8696c58803bc71809117644ae
+[wrapper exit code: 0]
+
+$ git show ":scripts/tools/fixtures/good-brief.md" | sha256sum; git rev-parse ":scripts/tools/fixtures/good-brief.md"
+90e29e82fc2fd9d3dbe3760cc2914c8a98753932e47abbdb5318891bfb7da5c1 *-
+4096d5d3406a50c317f71b866620259a8b099d60
+[wrapper exit code: 0]
+
+$ git show ":scripts/tools/fixtures/staged-check-brief.md" | sha256sum; git rev-parse ":scripts/tools/fixtures/staged-check-brief.md"
+b9331e1a88ccb54e87497c62bcbe07a20a8a40fcd20d17eb60013579919e6844 *-
+db80d78e375b9d2f72da0367afc0c7caa746aefe
+[wrapper exit code: 0]
+
+$ git show ":docs/plans/v2/P12-A.md" | sha256sum; git rev-parse ":docs/plans/v2/P12-A.md"
+c6b283d301443b667d9c3db07c03d45263a2db0623008ade0ed2b1d9463669d5 *-
+01c4c2fe7a9d026b8755f9f9de56f6f115e19efc
+[wrapper exit code: 0]
+
+RESULT: SHA-256 over the staged blob of each of this block's 5 tracked
+        artifacts. Reproduce any of them from the close commit with
+        `git show <sha>:<path> | sha256sum`; the second value is git's own
+        blob id for the same bytes, from `git rev-parse <sha>:<path>`.
+        scripts/tools/brief_check.py
+          sha256 9b38c94f5ba03e07fe4618e068e181b556a6a8332e7fc1a4a4b395655eb788c2
+          blob   82613d9ae11cc545e967afe2465486c57a0d0f70
+        scripts/tools/fixtures/bad-frontmatter.md
+          sha256 deecf2fa7bebb5679bc7a11fee9dcccaac2f4244e4b12e1230791996c9fc3e87
+          blob   e16d1a477cc586f8696c58803bc71809117644ae
+        scripts/tools/fixtures/good-brief.md
+          sha256 90e29e82fc2fd9d3dbe3760cc2914c8a98753932e47abbdb5318891bfb7da5c1
+          blob   4096d5d3406a50c317f71b866620259a8b099d60
+        scripts/tools/fixtures/staged-check-brief.md
+          sha256 b9331e1a88ccb54e87497c62bcbe07a20a8a40fcd20d17eb60013579919e6844
+          blob   db80d78e375b9d2f72da0367afc0c7caa746aefe
+        docs/plans/v2/P12-A.md
+          sha256 c6b283d301443b667d9c3db07c03d45263a2db0623008ade0ed2b1d9463669d5
+          blob   01c4c2fe7a9d026b8755f9f9de56f6f115e19efc
+RESULT: These are STORED-BLOB digests, not working-copy digests. Under
+        core.autocrlf=true the two differ for any file git normalises, and a
+        working-copy number would not be reproducible from the commit this
+        record cites. Decision 0060 settles this.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P12-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P12-A
+- Appended (UTC):      2026-08-22T02:28:50Z
+- Close mode:          PUSH
+- Cited commit:        400717f3360efdb806cb3256aada6533848a8cd5
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+ea2b195 P12-A: executable briefs L0+L1 - the format, the validator, the staged-set check
+b1925fb P11-A: the v1.0.0 tag proof, and the one requirement this block could not meet
+ec19e47 P11-A: record the CI verdict - LOCAL ONLY, do not push, per RC-4

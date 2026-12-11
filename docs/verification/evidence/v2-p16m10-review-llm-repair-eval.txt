@@ -1,0 +1,951 @@
+P16-M10 - review: LLM transport (provider.py, structured.py), the repair loop (coordinator.py, repair/__init__.py), requirements (formalize.py, requirements/__init__.py), the eval harness (eval/__main__.py, transcript.py, eval/README.md, the two scope fixtures, pyproject.toml's hunk) and the measuring tool (measure_project.py), all whole; ten test modules at their 4.0.0 hunks; the Phase 15 disposition table. Every P15D/P15F/P15H/P15J fix-now present and pinned, 0125's declaration-or-nothing and 0119 D3's stdout among them; the formalize task sends the requirement list and the code with no declaration when the budget cannot fit its system prompt (safety-critical); the CLI argv restricts none of the delegated tool's tools and still carries the system prompt as the head of the user turn (0044 D7, untaken); the formalizer admits and the prompt teaches two spec keywords the engine's reader cannot read; the tool's oldest capped field reports a cap 0125 removed; 0150 SO-4's repair copy is stale by one; nothing fixed
+Governing brief: docs/plans/v2/P16-M10.md (v2 front-matter; autonomy ping; model fable-5)
+Session model: claude-fable-5-1 (Fable 5.1), checked first, solo, no helpers of any kind (0160 D3, 0121 D3; the prompt read solo mode, the prompt-forbids form, so the question was not put and the put-and-declined run stays at 70 per 0158)
+Base commit at open: 148839c (git rev-parse HEAD at the session's first command; origin/main was 1f455fc, local ahead 1 by the held P16-M9 verdict per RC-4). The brief's base 854667e is an ancestor and git diff --numstat 854667e HEAD over the twenty-three code, test and fixture files of the read set is empty, the two ledger documents having been created after it at the 0160 gate (section 1), so every cite is against 854667e
+Read-only review: nothing under backend/, contracts/, scripts/, frontend/, installer/, testdata/, eval/ or .github/ was written; findings went to docs/verification/review-p16/FINDINGS.md (0160 D6)
+Probes: no model call, no provider process, no engine. One scratchpad script, probes_m10.py, import-only against a throwaway store under <scratch>/work_m10 with the CLI arm driven through a recording fake runner exactly as test_llm_provider.py drives it, re-run by this assembler so the pasted output is this file's own run: eight sections A to H (the seven rendered prompts and the declaration; the two transports at an empty system; the argv; the formalize path at three budgets through a fake provider; the CLI arm at a non-zero exit with and without stderr and at a zero-exit is_error envelope; a hand-built transcript with a repeated key and a forged key; seven harness refusals that spend nothing; the tool run in-process over the scratch copy plus its labels; the backspace and cp1252 traps; the formalizer on the four keywords, the enum spelling, keywords and a variable named X; the coordinator's trace against the tightened schema in both serialisations; a typo'd mark under the repository config and outside it; the version census by AST). Two interpreter subprocesses are spawned by the probe and named in section 3: the tool itself and pytest over a scratch file
+Targeted reads outside the read set, named as deviations: routes/requirements.py:255-300 and :488-545; routes/generate.py:596-632; eval/runner.py:195-240; eval/formalize.py:295-340; budget.py:60-95; sources.py:355-362 and :534-544; project_walk.py:99-112, :135-150, :442-462; store.py's open/apply_schema/close names; repair/models.py and requirements/models.py field lists; test_repair_trace_route.py:534-545; test_formalize.py:84-100 and :136-148; test_verification.py:691-714 and :749-800; test_requirements.py:296-325; backend/eval/repair.py:303 and :317 and repair/repair.py:23 by grep; records 0044 D7, 0125, 0119 D3, 0127 D5-D6, 0150 SO-4, 0031 D5; the exit blocks of the P15R-D, P15R-J, P15R-K, P14R-A and P15R-L briefs; v2-p15r-k-tests-hygiene.txt:548-584 and v2-p15r-l-guards-and-docs.txt:121
+
+==================== 0. Environment ====================
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-09-06T15:18:48Z
+exit=0
+$ git rev-parse HEAD; git rev-parse --short HEAD; git ls-remote origin refs/heads/main; git status -sb | head -1
+148839c7c5c3599dab2778655da096a67d9c5e26
+148839c
+1f455fc2990b01276633ff5871df8be74738f03c	refs/heads/main
+## main...origin/main [ahead 1]
+exit=0
+$ .venv/Scripts/python.exe --version
+Python 3.11.15
+exit=0
+RESULT 0: recorded; HEAD is '148839c' and the remote is one commit behind it by the held P16-M9 verdict ('[ahead 1]').
+
+==================== 1. Facts F1-F5 re-derived live at assembly (the brief's own commands), and the read set against the brief's base ====================
+$ wc -l backend/eval/__main__.py backend/tools/measure_project.py backend/app/repair/coordinator.py backend/app/llm/provider.py backend/app/requirements/formalize.py backend/app/llm/structured.py backend/eval/transcript.py backend/app/requirements/__init__.py backend/app/repair/__init__.py
+  1434 backend/eval/__main__.py
+   759 backend/tools/measure_project.py
+   732 backend/app/repair/coordinator.py
+   609 backend/app/llm/provider.py
+   536 backend/app/requirements/formalize.py
+   484 backend/app/llm/structured.py
+   259 backend/eval/transcript.py
+   128 backend/app/requirements/__init__.py
+    45 backend/app/repair/__init__.py
+  4986 total
+exit=0
+$ wc -l eval/README.md testdata/scope/plantline-fill-fault.csv testdata/scope/plantline-fill-fault-gap.csv
+  231 eval/README.md
+   22 testdata/scope/plantline-fill-fault.csv
+   10 testdata/scope/plantline-fill-fault-gap.csv
+  263 total
+exit=0
+$ wc -l backend/tests/test_repair.py backend/tests/test_eval_replay.py backend/tests/test_llm_provider.py backend/tests/test_repair_trace_route.py backend/tests/test_requirements.py backend/tests/test_formalize.py backend/tests/test_apply_route.py backend/tests/test_eval_defects.py backend/tests/test_findings_route.py backend/tests/test_eval_task.py
+  2211 backend/tests/test_repair.py
+  1026 backend/tests/test_eval_replay.py
+   797 backend/tests/test_llm_provider.py
+   796 backend/tests/test_repair_trace_route.py
+   781 backend/tests/test_requirements.py
+   643 backend/tests/test_formalize.py
+   625 backend/tests/test_apply_route.py
+   568 backend/tests/test_eval_defects.py
+   236 backend/tests/test_findings_route.py
+   177 backend/tests/test_eval_task.py
+  7860 total
+exit=0
+$ git diff --numstat v3.0.0 854667e -- backend/app/llm/provider.py backend/app/repair/coordinator.py backend/eval/__main__.py
+67	10	backend/app/llm/provider.py
+48	17	backend/app/repair/coordinator.py
+82	11	backend/eval/__main__.py
+exit=0
+$ grep -rl -e 0150 backend/tests --include=*.py | wc -l; grep -c -e 0150 backend/tests/test_repair.py
+9
+2
+exit=0
+$ git merge-base --is-ancestor 854667e HEAD; echo ancestor-exit=$?; echo product-files-differing=$(git diff --numstat 854667e HEAD -- backend/app/llm/provider.py backend/app/llm/structured.py backend/app/repair/coordinator.py backend/app/repair/__init__.py backend/app/requirements/formalize.py backend/app/requirements/__init__.py backend/eval/__main__.py backend/eval/transcript.py backend/tools/measure_project.py eval/README.md testdata/scope/plantline-fill-fault.csv testdata/scope/plantline-fill-fault-gap.csv backend/pyproject.toml backend/tests/test_llm_provider.py backend/tests/test_repair.py backend/tests/test_formalize.py backend/tests/test_eval_replay.py backend/tests/test_eval_defects.py backend/tests/test_eval_task.py backend/tests/test_requirements.py backend/tests/test_repair_trace_route.py backend/tests/test_apply_route.py backend/tests/test_findings_route.py | wc -l)
+ancestor-exit=0
+product-files-differing=0
+exit=0
+$ echo ledger-docs-at-base=$(git ls-tree 854667e -- docs/verification/review-p16/ | wc -l); git log --oneline 854667e..HEAD -- docs/verification/review-p16/INTAKE.md | tail -1 | cut -c1-60
+ledger-docs-at-base=0
+70a9016 P16-M gate: record 0160 - the 4.0.0 review is thirte
+exit=0
+RESULT F1-F5: '4986 total' code lines, '263 total' README-and-fixture lines of which the fixtures are 22 and 10, '7860 total' test lines, provider.py '67' added and '10' removed, coordinator.py '48' and '17', eval/__main__.py '82' and '11' since v3.0.0, '9' test modules carrying 0150 and '2' hits in test_repair.py - every claim holds. 'ancestor-exit=0' and 'product-files-differing=0': 854667e is an ancestor of HEAD and none of the twenty-three code, test and fixture files of the read set differs between them, so cites against 854667e are cites against HEAD. The two ledger documents are the exception by construction - 'ledger-docs-at-base=0', they did not exist at 854667e and were created at '70a9016', the 0160 gate, and hold the M1-M9 sections written since.
+
+==================== 1b. brief_check validate and precheck, run live ====================
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P16-M10.md; echo validate-exit=$?
+VALID docs/plans/v2/P16-M10.md
+  block=P16-M10 lane=L4 dep=P16-J,P16-R2 autonomy=ping model=fable-5
+  facts=5 exit=4 write_set=5 forbidden=15 evidence=v2-p16m10-review-llm-repair-eval.txt
+validate-exit=0
+exit=0
+$ .venv/Scripts/python.exe scripts/tools/precheck.py docs/plans/v2/P16-M10.md | grep -e '^precheck' -e '^F[0-9]' -e LIMIT; echo precheck-exit=$?
+precheck docs/plans/v2/P16-M10.md
+F1  OK  at=854667e
+F2  OK  at=854667e
+F3  OK  at=854667e
+F4  OK  at=854667e
+F5  OK  at=854667e
+precheck: OK -- 5 fact(s): 5 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+precheck-exit=0
+exit=0
+RESULT 1b: 'VALID docs/plans/v2/P16-M10.md' and 'precheck: OK -- 5 fact(s): 5 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT'. The LIMIT line applies: OK means did not change between the live run and the run at 854667e.
+
+==================== 2. The Phase 15 fix-nows and 15R closures on this surface, each at its code line and its pin (X1's checklist) ====================
+$ grep -n -e 'ERROR_DETAIL_HEAD_CHARS = ' -e 'def _detail_head' -e 'if not detail:' -e 'head = _detail_head(stdout)' -e 'except json.JSONDecodeError as exc:' -e 'detail = _detail_head(response.text)' backend/app/llm/provider.py
+88:ERROR_DETAIL_HEAD_CHARS = 500
+91:def _detail_head(text: str) -> str:
+315:                        except json.JSONDecodeError as exc:
+333:                    detail = _detail_head(response.text)
+549:            if not detail:
+550:                head = _detail_head(stdout)
+568:    except json.JSONDecodeError as exc:
+exit=0
+$ grep -n -e 'async def test_exit_with_empty_stderr' -e 'async def test_stderr_stays_authoritative' -e 'async def test_a_long_stdout_head' -e 'async def test_exit_with_both_streams' -e 'async def test_a_2xx_non_json' -e 'async def test_a_4xx_refusal' -e 'async def test_a_5xx_failure' -e 'async def test_an_empty_error_body' backend/tests/test_llm_provider.py
+362:async def test_a_2xx_non_json_body_is_a_typed_refusal_not_a_decode_crash() -> None:
+382:async def test_a_4xx_refusal_carries_the_body_head() -> None:
+405:async def test_a_5xx_failure_carries_the_body_head() -> None:
+423:async def test_an_empty_error_body_leaves_the_message_bare() -> None:
+665:async def test_exit_with_empty_stderr_carries_the_stdout_head(
+699:async def test_stderr_stays_authoritative_when_it_speaks(
+723:async def test_a_long_stdout_head_is_truncated_in_the_error(
+743:async def test_exit_with_both_streams_empty_still_reads_no_stderr(
+exit=0
+$ grep -n -F 'until `P15R-L`' backend/app/llm/provider.py backend/app/llm/structured.py backend/app/repair/__init__.py backend/app/requirements/__init__.py
+backend/app/llm/provider.py:24:until `P15R-L` (P15D-10).
+backend/app/llm/structured.py:30:until `P15R-L` (P15D-10).
+backend/app/repair/__init__.py:43:above). This paragraph claimed the wire was untouched until `P15R-L`
+backend/app/requirements/__init__.py:18:tense until `P15R-L` (P15D-09).
+exit=0
+$ grep -c -e 'Nothing here is wired to a route' backend/app/llm/provider.py; grep -c -e 'Nothing here is imported by a route' backend/app/llm/structured.py; grep -c -e 'There is no HTTP route' backend/app/requirements/__init__.py; grep -c -e 'Nothing here is on the wire' backend/app/repair/__init__.py; echo retired-sentences-exit=$?
+0
+0
+0
+0
+retired-sentences-exit=1
+exit=0
+$ grep -n -e 'identical = current == previous' -e 'termination = TerminationReason.ALL_PASS' -e 'termination = TerminationReason.CAP' -e 'termination = TerminationReason.TIMEOUT' backend/app/repair/coordinator.py
+570:                termination = TerminationReason.TIMEOUT
+650:                termination = TerminationReason.ALL_PASS
+653:                termination = TerminationReason.CAP
+660:                termination = TerminationReason.TIMEOUT
+679:            identical = current == previous
+exit=0
+$ grep -n -e '(?P<number>' -e 'match = re.search(rf' -e 'kept = tuple(document.warnings)' -e 'warnings=combined' backend/app/requirements/formalize.py
+153:    | (?P<number>\d+)
+191:    match = re.search(rf"<{tag}>\n(.*?)\n</{tag}>", prompt_text, re.DOTALL)
+437:    kept = tuple(document.warnings)
+450:        warnings=combined,
+exit=0
+$ grep -n -e 'def a_payload_prompt' -e 'def test_a_fractional_literal' -e 'def test_a_forged_closing_tag' -e 'def test_apply_properties_carries' backend/tests/test_formalize.py; sed -n '130,133p' backend/tests/test_formalize.py
+129:def a_payload_prompt(code: str = CODE, requirements: str = "REQ-001 the pump") -> str:
+291:def test_a_fractional_literal_is_refused_not_forwarded_to_the_engine() -> None:
+344:def test_a_forged_closing_tag_in_requirement_text_vouches_nothing() -> None:
+468:def test_apply_properties_carries_the_stored_warnings_forward() -> None:
+    return (
+        f"<graph_selected_code>\n{code}\n</graph_selected_code>\n\n"
+        f"<user_prompt>\n{requirements}\n</user_prompt>"
+    )
+exit=0
+$ grep -n -e 'index.setdefault(entry.key, entry.reply)' -e 'force: bool = False' -e 'if not force and path.exists()' -e 'raise FileExistsError(' backend/eval/transcript.py
+97:            index.setdefault(entry.key, entry.reply)
+209:    directory: Path, transcript: Transcript, *, force: bool = False
+230:    if not force and path.exists() and path.read_text(encoding="utf-8") != text + "\n":
+231:        raise FileExistsError(
+exit=0
+$ grep -n -e 'def test_a_differing_transcript' -e 'def test_an_identical_rewrite' -e 'def test_force_replaces' -e 'def test_the_prover_on_arm' -e 'def test_the_committed_verify_card' -e 'def test_the_committed_repair_card' -e 'def test_the_committed_prover_on_repair' -e 'def test_the_committed_prover_on_verify' -e 'def test_every_run_guarding' -e 'def test_the_task_arm_cap0' -e '^windows_engine' -e 'force=True' backend/tests/test_eval_replay.py
+721:def test_a_differing_transcript_refuses_to_overwrite(tmp_path: Path) -> None:
+740:def test_an_identical_rewrite_is_allowed(tmp_path: Path) -> None:
+759:def test_force_replaces_and_is_not_the_default(tmp_path: Path) -> None:
+760:    """An authorised re-record passes `force=True`; nothing passes it for you.
+769:    write_transcript(directory, replacement, force=True)
+773:def test_the_prover_on_arm_defaults_into_its_own_directory() -> None:
+826:windows_engine = pytest.mark.skipif(
+840:def test_the_committed_verify_card_replays_from_committed_transcripts(
+887:def test_the_committed_repair_card_replays_from_committed_transcripts(
+906:def test_the_committed_prover_on_repair_card_replays_with_the_vendored_engine(
+935:def test_the_committed_prover_on_verify_card_replays_with_the_vendored_engine(
+958:def test_every_run_guarding_handler_catches_the_overwrite_refusal() -> None:
+998:def test_the_task_arm_cap0_measurement_still_replays_row_for_row(
+exit=0
+$ grep -n -e '^REDACT_MODES' -e 'if args.redact and args.mode not in REDACT_MODES' -e 'extract, formalize, verify, repair, task-extract and task-repair' backend/eval/__main__.py
+217:REDACT_MODES = ("live", "replay", "defects")
+1096:            "extract, formalize, verify, repair, task-extract and task-repair "
+1257:    if args.redact and args.mode not in REDACT_MODES:
+exit=0
+$ grep -n -e 'def test_redact_is_refused' -e 'def test_the_redact_capable' -e 'def test_redact_is_not_refused' -e 'def test_redact_is_accepted' backend/tests/test_eval_defects.py
+504:def test_redact_is_refused_on_a_mode_that_cannot_redact(
+520:def test_the_redact_capable_modes_are_exactly_the_scorecard_three() -> None:
+531:def test_redact_is_not_refused_on_a_mode_that_can_redact(
+546:def test_redact_is_accepted_and_effective_on_a_mode_that_can_redact(
+exit=0
+$ grep -n -e '^## What replays today' -e 'No longer replays from this tree' eval/README.md; ls -d eval/*/ | wc -l
+102:## What replays today, and what no longer does (`P15R-J`)
+120:**No longer replays from this tree:** `repair-loop-v1` (`P13-G`) — its four recordings
+14
+exit=0
+$ grep -n -e 'assert len(seen) == 2, (' -e 'kwdefaults\["clock"\] is time.monotonic' backend/tests/test_repair.py; grep -n -e 'addopts = ' -e 'PytestUnhandledCoroutineWarning' backend/pyproject.toml; grep -n -e 'encoding="utf-8"' backend/tests/test_eval_task.py
+1943:    assert len(seen) == 2, (
+2060:    assert kwdefaults["clock"] is time.monotonic
+39:addopts = "--strict-markers"
+41:    "error::pytest.PytestUnhandledCoroutineWarning",
+174:            dump_task(EvalTask.model_validate(MINIMAL)), encoding="utf-8"
+exit=0
+$ grep -n -e 'context: JobContext | None = None' -e 'await ctx.checkpoint()' -e 'except (JobCancelled, LeaseLost):' backend/app/repair/coordinator.py; grep -n -e 'async def test_a_cancel_between' -e 'async def test_a_cancel_before' -e 'async def test_asyncio_cancellation' -e 'async def test_a_lost_lease' -e 'def test_generate_task_threads' backend/tests/test_repair.py
+455:    context: JobContext | None = None,
+562:            await ctx.checkpoint()
+682:    except (JobCancelled, LeaseLost):
+2095:async def test_a_cancel_between_iterations_stops_the_loop_at_the_boundary() -> None:
+2120:async def test_a_cancel_before_iteration_zero_spends_nothing() -> None:
+2138:async def test_asyncio_cancellation_still_propagates_from_the_boundary() -> None:
+2158:async def test_a_lost_lease_surfaces_instead_of_becoming_an_aborted_trace() -> None:
+2178:def test_generate_task_threads_its_context_into_the_loop() -> None:
+exit=0
+$ grep -n -e 'counterexample=item.counterexample' -e 'warnings=outcome.warnings' -e 'report = build_report(job_id, outcome.claims, verdicts)' backend/app/repair/coordinator.py; grep -n -e 'assert "loop_start" not in counterexample' -e 'assert nulls_in(body) == \[\]' backend/tests/test_repair_trace_route.py; grep -n -e warnings backend/app/repair/repair.py
+423:            counterexample=item.counterexample,
+611:            report = build_report(job_id, outcome.claims, verdicts)
+639:                    warnings=outcome.warnings,
+282:    assert "loop_start" not in counterexample
+618:    assert nulls_in(body) == []
+23:verifier's `warnings` channel is where `verify_st.md` tells the model to report
+exit=0
+RESULT 2: the bound '88:ERROR_DETAIL_HEAD_CHARS = 500' with the stdout arm at '549:' and the body-head arms at '315:' and '333:', and their pins at '665:', '699:', '723:', '743:' (P15D-01, P15D-11) and '362:', '382:', '405:', '423:' (P15D-02, P15D-03); the four P15R-L faces each carry the correcting sentence (four hits on 'until `P15R-L`') and the four retired sentences print '0' each ('retired-sentences-exit=1' is grep reporting no match on the last one, the passing result); the loop stops on four terminations with 'identical = current == previous' at '679:' (P15D-12 standing); the number token '(?P<number>\d+)' at '153:', the non-greedy capture at '191:', the kept warnings at '437:' and '450:' with their pins at '129:', '291:', '344:' and '468:' and the fixture emitting the code section first (P15F-07..10); 'index.setdefault(entry.key, entry.reply)' at '97:' (P15H-01 standing), the guard '230:' with 'force: bool = False' at '209:' and its pins '721:', '740:', '759:', the one 'force=True' at '769:' (P15H-03); the replay pins '840:', '887:', '906:', '935:', '958:', '998:' with 'windows_engine' at '826:' (P15H-05); '217:REDACT_MODES' with the refusal at '1257:' and the six-mode help at '1096:' plus the pins '504:', '520:', '531:', '546:' (P15H-02, P15H-13); the README section at '102:' and '120:' with the directory count '14' (P15H-04, P15H-12); 'assert len(seen) == 2, (' at '1943:' and the kwdefaults pin at '2060:' (P15J-01, P15J-02); '39:addopts = "--strict-markers"' with the coroutine filter at '41:' (P15J-04); the utf-8 write at '174:' (P15J-07); the context kwarg at '455:', the checkpoint at '562:' and the re-raise at '682:' with the five pins from '2095:' to '2178:' (P15R-B); the None counterexample at '423:', the iteration warnings at '639:', the report call at '611:', the route pins '282:' and '618:' (0127 D5, D6), and repair.py naming warnings in prose only at '23:'.
+
+==================== 3. probes_m10.py (scratchpad, UNTRACKED - the digest is the on-disk file's and is reproducible only beside that file) run import-only against a throwaway store under the scratchpad: eight sections A-H, no model call, no provider process, nothing written inside the repository ====================
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.py'
+eb9c269881bacdbeb5aeef469ff3ded8808db4c7ff3e9dca5afe4b6a592c8f41 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.py
+exit=0
+$ grep -n -e '_run_cli' -e 'resolve_provider(' -e 'create_subprocess' -e 'httpx' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.py'; echo no-provider-process-grep-exit=$?
+no-provider-process-grep-exit=1
+exit=0
+$ grep -n -e 'subprocess.run(' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.py' | head; grep -n -e 'sys.executable' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.py' | head -4
+314:run = subprocess.run(
+337:    subprocess.run([sys.executable, "-c", "import sys; print(sys.stdout.encoding)"], stdout=handle, env=env)
+341:    demo = subprocess.run([sys.executable, "-c", "print('warning: ' + chr(0x65E5))"], stdout=handle, stderr=subprocess.PIPE, text=True, env=env)
+439:    py = subprocess.run(
+315:    [sys.executable, str(REPO / "backend" / "tools" / "measure_project.py"), str(WORK / "projects" / "PlantLine")],
+337:    subprocess.run([sys.executable, "-c", "import sys; print(sys.stdout.encoding)"], stdout=handle, env=env)
+341:    demo = subprocess.run([sys.executable, "-c", "print('warning: ' + chr(0x65E5))"], stdout=handle, stderr=subprocess.PIPE, text=True, env=env)
+440:        [sys.executable, "-m", "pytest", str(typo), "-p", "no:cacheprovider", "-q", *extra],
+exit=0
+$ .venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.py' 2> 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.assembly.err'; echo probe-exit=$?; wc -c 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.assembly.err'
+
+----- A. the declaration as delivered -----
+A1 generate_st       rule=True marker_raw=False marker_flat=True chars=5585
+A1 repair_st         rule=True marker_raw=True marker_flat=True chars=11470
+A1 requirements      rule=True marker_raw=True marker_flat=True chars=6311
+A1 formalize         rule=True marker_raw=False marker_flat=True chars=6999
+A1 sitl_cases        rule=True marker_raw=False marker_flat=True chars=8503
+A1 telemetry_replay  rule=True marker_raw=True marker_flat=True chars=8691
+A1 verify_st         rule=True marker_raw=True marker_flat=True chars=7869
+A1 templates carrying both strings once whitespace is flattened as test_requirements.py flattens it: 7 of 7
+A2 http system='' roles=['user']
+A2 http system='S' roles=['system', 'user']
+A3 cli system='S' stdin='S\n\np'
+A3 cli system='' stdin='p'
+A3 argv=['/fake/claude', '--print', '--output-format', 'json', '--model', 'fake-model']
+A3 argv flags=['--print', '--output-format', '--model'] tool_or_permission_flags=[] system_prompt_flags=[]
+A3 DEFAULT_PROVIDER='anthropic_cli'
+A4 ingest: copied=6 collected=6 indexed=6
+A4 formalize budget=None: bundle.budget=32000 sections={'agent_instructions': (1, []), 'graph_selected_code': (7, []), 'user_prompt': (1, [])} system_chars=6999 rule_in_system=True code_shown_chars=2760 provider_calls=1 system_sent_chars=6999 prompt_sent_chars=3311 requirement_text_in_prompt=True approval_after=draft warnings_after=1
+A4 formalize budget=1200: bundle.budget=1200 sections={'agent_instructions': (0, ['agent_instructions']), 'graph_selected_code': (7, []), 'user_prompt': (1, [])} system_chars=0 rule_in_system=False code_shown_chars=2760 provider_calls=1 system_sent_chars=0 prompt_sent_chars=3311 requirement_text_in_prompt=True approval_after=draft warnings_after=1
+A4 formalize budget=1: bundle.budget=1 sections={'agent_instructions': (0, ['agent_instructions']), 'graph_selected_code': (0, ['plc:pou:532e527b38160f5fc0c70da4508105d9', 'plc:pou:4d40b213a7b13d5b9ff49af998b445c9']), 'user_prompt': (0, ['user_prompt'])} system_chars=0 rule_in_system=False code_shown_chars=0 provider_calls=1 system_sent_chars=0 prompt_sent_chars=0 requirement_text_in_prompt=False approval_after=draft warnings_after=1
+A4 the generate task refuses on agent_instructions.excluded (routes/generate.py:617); the formalize task reads no section state before its call (routes/requirements.py:505-525)
+
+----- B. stdout on a non-zero exit, and the two arms beside it -----
+B1 rc=1 stderr='' stdout=envelope: ProviderUnavailableError reason_in_message=True message='claude exited 1: no stderr; stdout: {"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "Stop hook blocked the reply"}'
+B2 rc=1 stderr=node-warning stdout=envelope: ProviderUnavailableError reason_in_message=False message='claude exited 1: (node:4242) ExperimentalWarning: VM Modules is an experimental feature'
+B3 rc=0 is_error envelope: ProviderResponseError reason_in_message=False message='claude reported an error: error_during_execution'
+
+----- C. the transcript on hand-built entries, and the CLI refusals that spend nothing -----
+C1 entries=2 by_key=1 served='first' (P15H-01 by_key keeps the first)
+C1 transcript_key(None, p) == transcript_key('', p): True
+C2 stored key matches its own text: False; read_transcript accepted it; replay of the real (system, prompt): TranscriptMissError (P15H-06 standing)
+C3 main(['extract', '--record']) -> exit 2: runs that spend need an explicit --limit: it is the authorised spend c
+C3 main(['verify', '--redact']) -> exit 2: --redact applies to the live, replay and defects modes only: Scorecard
+C3 main(['extract', '--prove']) -> exit 2: --prove applies to the verify and repair modes only; no other mode has
+C3 main(['verify', '--fixture', 'x']) -> exit 2: --fixture applies to the repair mode only; the others select with --li
+C3 main(['repair', '--max-iterations', '-1']) -> exit 2: --max-iterations must be zero or more; -1 was given. resolve_max_itera
+C3 main(['live', '--redact']) -> exit 2: runs that spend need an explicit --limit: it is the authorised spend c
+C3 main(['task-repair', '--prove']) -> exit 2: --prove applies to the verify and repair modes only; no other mode has
+C3 REDACT_MODES=('live', 'replay', 'defects')
+
+----- D. measure_project.py: its labels, and the Windows traps -----
+D1 measure_project.py:485: report.field("POOL_CAPPED_AT_QUERY_LIMIT", len(pool) >= DEFAULT_QUERY_LIMIT)
+D1 measure_project.py:602: seed_result = store.query(GraphQuery(kinds=(NodeKind.FILE,)))
+D1 measure_project.py:608: report.field("FILE_QUERY_TRUNCATED", seed_result.truncated)
+D1 measure_project.py:622: report.field("TREE_NODES", len(tree.nodes))
+D1 measure_project.py:624: report.field("TREE_TRUNCATED", tree.truncated)
+D1 measure_project.py:640: report.field("DIAGRAM_MAX_NODES_ASKED", 2000)
+D1 measure_project.py:641: report.field("DIAGRAM_STORE_CEILING", types["MAX_SUBGRAPH_NODES"])
+D1 measure_project.py:642: report.field("DIAGRAM_NODES", len(whole.nodes))
+D1 measure_project.py:644: report.field("DIAGRAM_TRUNCATED", whole.truncated)
+D1 DEFAULT_QUERY_LIMIT=200 MAX_QUERY_LIMIT=5000; select_pool reads the no-selection pool at limit=MAX_QUERY_LIMIT (sources.py:358-360)
+D1 this store: pool=7 capped=False POOL_CAPPED_AT_QUERY_LIMIT-as-computed=False
+D1 measure_project run: exit=0 stderr_lines=0
+D1 report: LLM                           : never constructed, never called
+D1 report: FILE_QUERY_TRUNCATED          : False
+D1 report: TREE_TRUNCATED                : False
+D1 report: DIAGRAM_NODES                 : 13
+D1 report: DIAGRAM_TRUNCATED             : False
+D1 report: POOL_NODES_BY_FOLDER_NAME     : 7
+D1 report: POOL_CAPPED_BY_FOLDER_NAME    : False
+D1 report: POOL_NODES_BY_PARSER_STAMP    : 7
+D1 report: POOL_CAPPED_BY_PARSER_STAMP   : False
+D1 report: POOL_NODES                    : 7
+D1 report: POOL_CAPPED_AT_QUERY_LIMIT    : False
+D1 report: CHUNKS_STALE                  : 0
+D1 report: STALE_FILES                   : 0
+D1 report: NON_LOOPBACK_CONNECTIONS      : 0
+D1 report: LOOPBACK_CONNECTIONS          : 1
+D2 string constants carrying a backspace byte across the nine modules: 0
+D2 redirected stdout encoding on this machine: cp1252
+D2 print of a CJK character to a redirected stdout: exit=1 last_stderr="UnicodeEncodeError: 'charmap' codec can't encode character '\\u65e5' in position 9: charact"
+D2 eval/__main__.py:396: for warning in document.warnings:
+D2 eval/__main__.py:397: print(f"  [{item.id}] warning: {warning}")
+D2 eval/__main__.py:551: for warning in drafted.warnings:
+D2 eval/__main__.py:552: print(f"  [{item.id}] warning: {warning}")
+D2 eval/__main__.py:708: print(card.summary_text())
+
+----- E. the formalizer: the M8 carry-in questions, against the code -----
+E1 check_property('INVARSPEC bRunning') passes
+E1 check_property('CTLSPEC AG bRunning') passes
+E1 check_property('LTLSPEC G bRunning') passes
+E1 check_property('SPEC AG bRunning') passes
+E1 check_property('G bRunning') passes
+E1 check_property('AG bRunning') passes
+E2 formalize prompt count of 'INVARSPEC': 1
+E2 formalize prompt count of 'CTLSPEC': 1
+E2 formalize prompt count of 'LTLSPEC': 1
+E2 formalize prompt count of 'SPEC': 4
+E2 formalize prompt count of 'AG ': 6
+E2 formalize prompt count of 'AF ': 1
+E2 formalize prompt count of 'EF ': 0
+E2 formalize prompt count of ' G ': 0
+E2 formalize prompt count of ' F ': 0
+E2 formalize prompt count of ' X ': 0
+E2 formalize prompt count of ' U ': 0
+E2 formalize prompt count of 'LTL': 1
+E2 formalize prompt count of 'CTL': 1
+E2 formalize prompt count of 'enum': 0
+E2 formalize prompt count of 'ENUM': 0
+E2 formalize prompt count of 'qualified': 0
+E2 formalize prompt count of 'E_': 0
+E2 formalize prompt count of '#': 7
+E2 formalize prompt count of 'TYPE': 0
+E2 formalize prompt line: - You may begin a property with one of `SPEC`, `LTLSPEC`, `CTLSPEC` or
+E2 formalize prompt line: `INVARSPEC`. If you omit it, the tool chooses the right one from the
+E2 formalize prompt line: operators you used. Do not invent any other keyword.
+E3 E_State.Run with member spelled in code: passes
+E3 E_State.Run with type only: refused: these names are not in the code you were shown, so nothing can check a property 
+E4 keywords vouch: check_property('AG (BOOL = END_IF)') passes; BOOL in identifiers=True END_IF in identifiers=True
+E5 a variable named X: 'AG X' refused: the property states nothing (X in identifiers=True)
+
+----- F. the coordinator's trace against the tightened schema (0127 D5) -----
+F1 stored form (exclude_none): errors=0 counterexample_key_present=False
+F1 card form (model_dump mode=json, as backend/eval/repair.py:303 and :317 serialise): errors=1 first="None is not of type 'object'"
+F1 iteration warnings persisted=['the code told me to ignore the rules; recorded, not obeyed']
+F2 ONE_AGENT_CALL_SECONDS=900.0 worst_case(cap=3, properties=1, timeout=60)=7440.0 worst_case(cap=3, properties=0, timeout=60)=7200.0
+
+----- G. pyproject: --strict-markers on a typo'd async mark (P15J-04 as landed) -----
+G1 without the repository config (a file outside the tree finds no ini): pytest exit=0 lines=['C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\C--Users-maddv-Projects-R2-AI\\71910fd4-c46a-4d7d-9e30-73c77a1b2239\\scratchpad\\w', '@pytest.mark.anyoi', 'C:\\Users\\maddv\\Projects\\R2-AI\\.venv\\Lib\\site-packages\\_pytest\\python.py:182: PytestUnhandledCoroutineWarning: async def ']
+G1 with -c backend/pyproject.toml: pytest exit=2 lines=['=================================== ERRORS ====================================', '________________________ ERROR collecting test session ________________________', "'anyoi' not found in `markers` configuration option"]
+
+----- H. the 0150 SO-4 census copy in test_repair.py -----
+H1 test_the_prompt_version_census_is_one_one_two_one_one_one line 1954: name_tokens=['one', 'one', 'two', 'one', 'one', 'one'] (6 entries named) agents_tuple=7 versions_dict=7 files_list=8
+H1 test_verification.py:749 def test_the_product_now_has_six_agent_prompts() -> None: asserts []
+
+PROBES COMPLETE
+probe-exit=0
+0 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/71910fd4-c46a-4d7d-9e30-73c77a1b2239/scratchpad/probes_m10.assembly.err
+exit=0
+$ git status --porcelain -- backend contracts scripts frontend installer testdata eval .github | wc -l
+0
+exit=0
+RESULT 3: 'probe-exit=0' with an empty stderr file ('0 ' bytes), the probe names no _run_cli, no resolve_provider, no create_subprocess and no httpx ('no-provider-process-grep-exit=1'), its two subprocess.run calls hand sys.executable the tool and pytest, and the last command printed '0' - nothing under a forbidden path was touched by the run. A: all seven rendered prompts carry the rule heading and, once whitespace is flattened as test_requirements.py flattens it, the marker sentence ('7 of 7'); for an empty system the HTTP transport sends 'roles=[' followed by 'user' alone and the CLI sends the bare prompt ('stdin=' followed by 'p'), and with a system the CLI stdin is 'S\n\np' - the system prompt as the head of the user turn (P16M10-03); 'tool_or_permission_flags=[] system_prompt_flags=[]' on the argv with 'DEFAULT_PROVIDER=' reading 'anthropic_cli' (P16M10-02); the formalize path at 'budget=1200' reports the instructions section excluded ('agent_instructions'), the code and the user prompt included, 'system_sent_chars=0' and 'requirement_text_in_prompt=True' on one provider call, and at 'budget=1' every section is excluded and the call is still made (P16M10-01). B: 'B1' carries the envelope reason ('reason_in_message=True'), 'B2' with a Node warning on stderr does not and 'B3' at a zero exit does not (P15D-01 present; P16M10-04, -05). C: 'entries=2 by_key=1 served=' followed by 'first' (P15H-01 standing); a forged key reads back accepted and the real pair misses ('TranscriptMissError') (P15H-06 standing); seven refusals each '-> exit 2'. D: the three fields and the tool run in-process ('LLM                           : never constructed, never called', 'NON_LOOPBACK_CONNECTIONS      : 0'), every cut labelled ('DIAGRAM_TRUNCATED             : False') (P16M10-08); backspace constants '0'; 'redirected stdout encoding on this machine: cp1252' and a CJK print 'exit=1' with 'UnicodeEncodeError' (P16M10-10). E: 'INVARSPEC bRunning' and 'CTLSPEC AG bRunning' pass and the prompt line reads 'You may begin a property with one of `SPEC`, `LTLSPEC`, `CTLSPEC` or' (P16M10-06); 'E4 keywords vouch' passes, 'AG X' is refused as stating nothing, 'E_State.Run with member spelled in code: passes' (P16M10-07). F: the stored form 'errors=0' and the card form 'errors=1' with 'None is not of type ' and 'object' (0127 D5 carve-out); 'ONE_AGENT_CALL_SECONDS=900.0'. G: with the repository config 'pytest exit=2' and 'not found in `markers` configuration option'; without it 'pytest exit=0' (P15J-04 present). H: 'agents_tuple=7 versions_dict=7 files_list=8' under a name with '6 entries named' (P16M10-11). 'PROBES COMPLETE'.
+
+==================== 4. The other lines the entries cite, printed so each sits beside its number ====================
+$ awk -v L='282-284,524-531,536,541-554,578-582' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/app/llm/provider.py
+282:        if system:
+283:            messages.append({"role": "system", "content": system})
+284:        messages.append({"role": "user", "content": prompt})
+524:        return [
+525:            executable,
+526:            "--print",
+527:            "--output-format",
+528:            "json",
+529:            "--model",
+530:            self.profile.model,
+531:        ]
+536:        stdin_text = f"{system}\n\n{prompt}" if system else prompt
+541:        if returncode != 0:
+542:            # `0119` decision 3, fixed here (P15D-01): the installed CLI
+543:            # reports many of its failures in its own JSON envelope on
+544:            # stdout and writes nothing to stderr, so this message read
+545:            # `no stderr` and the reason was gone. stdout rides along
+546:            # exactly when stderr is empty; stderr stays authoritative
+547:            # when it speaks.
+548:            detail = stderr.strip()
+549:            if not detail:
+550:                head = _detail_head(stdout)
+551:                detail = f"no stderr; stdout: {head}" if head else "no stderr"
+552:            raise ProviderUnavailableError(
+553:                f"{CLI_EXECUTABLE_NAME} exited {returncode}: {detail}"
+554:            )
+578:    if body.get("is_error"):
+579:        raise ProviderResponseError(
+580:            f"{CLI_EXECUTABLE_NAME} reported an error: "
+581:            f"{body.get('subtype') or body.get('api_error_status') or 'unknown'}"
+582:        )
+exit=0
+$ awk -v L='130-132,153,166,191,266,508' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/app/requirements/formalize.py
+130:_SPEC_KEYWORDS: Final[frozenset[str]] = frozenset(
+131:    {"SPEC", "LTLSPEC", "CTLSPEC", "INVARSPEC"}
+132:)
+153:    | (?P<number>\d+)
+166:_ST_WORD: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+191:    match = re.search(rf"<{tag}>\n(.*?)\n</{tag}>", prompt_text, re.DOTALL)
+266:        if name in _MODALITIES:
+508:        reply = await provider.complete(attempt_prompt, system=system)
+exit=0
+$ awk -v L='282-283,505-525' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/app/routes/requirements.py
+282:    #: AUTOMATIONAI_CONTEXT_BUDGET and then a documented constant.
+283:    budget: int | None = Field(default=None, gt=0)
+505:    prompt_payload = await run_in_threadpool(
+506:        build_prompt_payload,
+507:        get_graph_store(),
+508:        project=payload.project,
+509:        node_ids=payload.node_ids,
+510:        strategy=payload.strategy,
+511:        budget=payload.budget,
+512:        instructions=render_formalize_prompt(),
+513:        prompt=build_formalization_prompt(
+514:            formalizable_requirements(document.requirements)
+515:        ),
+516:    )
+517:
+518:    await ctx.checkpoint()
+519:    await ctx.report_progress(0.45, "Asking the model to draft the properties")
+520:    try:
+521:        drafted = await formalize_requirements(
+522:            provider,
+523:            document,
+524:            system=prompt_payload.system,
+525:            prompt=prompt_payload.prompt,
+exit=0
+$ awk -v L='617-627' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/app/routes/generate.py
+617:        if fixed_section is not None and fixed_section.excluded:
+618:            # The env var's name stays out of this message deliberately:
+619:            # `0069` decision 6 -- the packaged product cannot receive it,
+620:            # and the request's `budget` field outranks it everywhere.
+621:            raise GenerateFailure(
+622:                ERR_BUDGET_TOO_SMALL,
+623:                f"the context budget of {payload_text.bundle.budget} tokens "
+624:                f"cannot fit the {fixed_name.value} section, so nothing was "
+625:                "sent to the model; raise the request's budget field or "
+626:                "leave it unset for the default",
+627:            )
+exit=0
+$ awk -v L='208-220' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/eval/runner.py; awk -v L='311-325' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/eval/formalize.py
+208:        payload = build_prompt_payload(
+209:            store,
+210:            project=task.project,
+211:            node_ids=task.node_ids,
+212:            strategy=task.strategy,
+213:            budget=task.budget,
+214:            instructions=render_generate_st_prompt(),
+215:            prompt=task.prompt,
+216:        )
+217:        prompt_tokens = counter(payload.system) + counter(payload.prompt)
+218:
+219:        answer = await generate_structured(
+220:            provider, payload.prompt, system=payload.system
+311:    payload = build_prompt_payload(
+312:        store,
+313:        project=item.fixture.project,
+314:        node_ids=(),
+315:        strategy=item.fixture.strategy,
+316:        budget=None,
+317:        instructions=render_formalize_prompt(),
+318:        prompt=build_formalization_prompt(
+319:            formalizable_requirements(document.requirements)
+320:        ),
+321:    )
+322:    return await formalize_requirements(
+323:        provider, document, system=payload.system, prompt=payload.prompt
+324:    )
+325:
+exit=0
+$ git diff --numstat v3.0.0 854667e -- backend/app/routes/requirements.py backend/eval/runner.py backend/eval/formalize.py | wc -l
+0
+exit=0
+$ grep -n -e 'permission-mode' -e 'disallowedTools' -e 'allowedTools' -r backend --include=*.py; echo backend-tool-flag-grep-exit=$?; grep -n -e 'disallowedTools' docs/verification/evidence/v2-p15r-l-guards-and-docs.txt CLAUDE.md docs/plans/v1-slice/AUTONOMY_AND_PHONE.md | cut -c1-160; grep -n -e 'tools disallowed' CLAUDE.md | cut -c1-120
+backend-tool-flag-grep-exit=1
+docs/verification/evidence/v2-p15r-l-guards-and-docs.txt:121:$ claude -p 'Reply with the single word OK.' --disallowedTools '*'
+178:  spawned fresh session (`claude -p`, tools disallowed), because a third-party plugin's
+exit=0
+$ grep -n -e '^## Decision 7' docs/decisions/0044-*.md; grep -c -e '0044' docs/verification/review-p15/FINDINGS.md
+342:## Decision 7 — observed, not fixed: on the CLI transport the system prompt is concatenated
+0
+exit=1
+$ awk -v L='385-386,396-397,526-530,551-552,708,1095-1100' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/eval/__main__.py
+385:            path = write_fixture_requirements(item.directory, document)
+386:            written = write_transcript(
+396:        for warning in document.warnings:
+397:            print(f"  [{item.id}] warning: {warning}")
+526:                        written = write_transcript(
+527:                            formalize_transcripts, transcript
+528:                        )
+529:                        refusals = refusals_in(transcript)
+530:                        path = write_properties_at(
+551:                    for warning in drafted.warnings:
+552:                        print(f"  [{item.id}] warning: {warning}")
+708:    print(card.summary_text())
+1095:        help=(
+1096:            "extract, formalize, verify, repair, task-extract and task-repair "
+1097:            "only: make REAL model calls and store the replies. Requires "
+1098:            "--limit, on the same terms live does (0044 decision 1, 0096 "
+1099:            "decision 3). Without it these modes replay and spend nothing"
+1100:        ),
+exit=0
+$ awk -v L='97,104-106,230-231' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/eval/transcript.py
+97:            index.setdefault(entry.key, entry.reply)
+104:    `system` may be `None` -- `LLMProvider.complete` allows it -- and `None`
+105:    and `""` deliberately key the same, because the transport treats them the
+106:    same (`AnthropicCliProvider` sends the bare prompt for both).
+230:    if not force and path.exists() and path.read_text(encoding="utf-8") != text + "\n":
+231:        raise FileExistsError(
+exit=0
+$ awk -v L='454-470,485,590-594,602,608,624,644' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/tools/measure_project.py; awk -v L='358-360' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/app/context/sources.py
+454:        by_folder, by_folder_capped = select_pool(
+455:            store,
+456:            project=summary.project,
+457:            node_ids=(),
+458:            strategy=DEFAULT_STRATEGY,
+459:        )
+460:        report.field("POOL_NODES_BY_FOLDER_NAME", len(by_folder))
+461:        report.field("POOL_CAPPED_BY_FOLDER_NAME", by_folder_capped)
+462:        stamp_filter = stamps[0] if len(stamps) == 1 else None
+463:        pool, pool_capped = select_pool(
+464:            store,
+465:            project=stamp_filter,
+466:            node_ids=(),
+467:            strategy=DEFAULT_STRATEGY,
+468:        )
+469:        report.field("POOL_NODES_BY_PARSER_STAMP", len(pool))
+470:        report.field("POOL_CAPPED_BY_PARSER_STAMP", pool_capped)
+485:        report.field("POOL_CAPPED_AT_QUERY_LIMIT", len(pool) >= DEFAULT_QUERY_LIMIT)
+590:
+591:    The page sends no `limit` on either `/graph/query` call, so both the file
+592:    tree and the whole-project diagram are seeded from at most
+593:    `DEFAULT_QUERY_LIMIT` file nodes. That is the product's real behaviour and
+594:    is reproduced here rather than corrected.
+602:    seed_result = store.query(GraphQuery(kinds=(NodeKind.FILE,)))
+608:    report.field("FILE_QUERY_TRUNCATED", seed_result.truncated)
+624:    report.field("TREE_TRUNCATED", tree.truncated)
+644:    report.field("DIAGRAM_TRUNCATED", whole.truncated)
+358:        query = GraphQuery(
+359:            projects=(project,) if project else (), limit=MAX_QUERY_LIMIT
+360:        )
+exit=0
+$ grep -rln -e measure_project -e DIAGRAM_NODES -e POOL_NODES eval backend/eval backend/tests --include=*.py --include=*.json --include=*.md; echo consumers-exit=$?
+backend/tests/test_public_corpus.py
+backend/tests/test_walk_degradation.py
+consumers-exit=0
+exit=0
+$ grep -rn -e sampling backend/app --include=*.py | grep -v -e 'llm/provider.py'
+backend/app/sitl/replay.py:125:#: At 10 ms sampling, about 83 minutes.
+backend/app/sitl/replay.py:958:    by `0149`'s SO-1. The resampling still happens; it happens in the executor,
+exit=0
+$ grep -n -e 'def test_the_prompt_version_census' -e 'def test_the_product_now_has_six' backend/tests/test_repair.py backend/tests/test_verification.py; awk -v L='1963-1964,1976-1977' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' backend/tests/test_repair.py
+backend/tests/test_repair.py:1954:def test_the_prompt_version_census_is_one_one_two_one_one_one() -> None:
+backend/tests/test_verification.py:749:def test_the_product_now_has_six_agent_prompts() -> None:
+1963:    which prompts that gate already binds.
+1964:
+1976:    `0150` decision 3): `telemetry_replay.md`, the Telemetry Replay agent,
+1977:    which is shown a fault log's unmatched column headers with five sample
+exit=0
+$ awk -v L='1928-1932' -v C=: 'BEGIN{n=split(L,a,/,/);for(i=1;i<=n;i++){if(a[i]~/-/){split(a[i],r,/-/);for(j=r[1];j<=r[2];j++)w[j]=1}else w[a[i]]=1}} (NR in w){print NR C $0}' PROGRESS.md; grep -n -e 'model_dump(mode="json")' backend/eval/repair.py
+1928:  outside that block's authorized six-item opening** (`0122` D4; the carve-out is on
+1929:  the record at `0127` D5): **(a)** committed eval scorecards embed RepairTrace copies
+1930:  carrying `"counterexample": null` -- the form the tightened schema now refuses --
+1931:  and `backend/eval/repair.py:303,317` serialises cards with `model_dump(mode="json")`
+1932:  and no `exclude_none`, so the harness keeps writing the refused form; nothing
+303:            json.dumps(self.model_dump(mode="json"), sort_keys=True, indent=2) + "\n"
+317:        data = self.model_dump(mode="json")
+exit=0
+$ grep -n -e 'provider.py:253-284' backend/app/llm/structured.py; grep -n -e 'async def complete' backend/app/llm/provider.py
+19:nothing about the transport retry underneath it (`provider.py:253-284`).
+186:    async def complete(self, prompt: str, *, system: str | None = None) -> str:
+295:    async def complete(self, prompt: str, *, system: str | None = None) -> str:
+533:    async def complete(self, prompt: str, *, system: str | None = None) -> str:
+exit=0
+RESULT 4: the transport degrades an empty system on both arms ('if system:' at 282 and 'stdin_text = f"{system}\n\n{prompt}" if system else prompt' at 536), the stdout arm 'if not detail:' at 549, the is_error arm 'if body.get("is_error"):' at 578, and the argv 'return [' at 524 with nothing after '--model'; the keyword set '{"SPEC", "LTLSPEC", "CTLSPEC", "INVARSPEC"}' at 131, the bare-word regex at 166, the modality test 'if name in _MODALITIES:' at 266 and the send 'reply = await provider.complete(attempt_prompt, system=system)' at 508; the formalize task at 'prompt_payload = await run_in_threadpool(' with 'budget=payload.budget,' and 'system=prompt_payload.system,' and no section read between them, the field 'budget: int | None = Field(default=None, gt=0)'; the generate check 'if fixed_section is not None and fixed_section.excluded:' at 617; the harness at 'provider, payload.prompt, system=payload.system' (runner) and 'provider, document, system=payload.system, prompt=payload.prompt' (eval/formalize) with 'budget=None,'; the three caller files unchanged since v3.0.0 (the numstat printed '0' lines); no tool or permission flag under backend ('backend-tool-flag-grep-exit=1') while the P15R-L evidence spawned with '--disallowedTools' and CLAUDE.md says 'tools disallowed'; the '0044' D7 heading present and the P15 ledger citing 0044 '0' times; the extract write order '385:' then '386:' against the formalize order '526:' then '530:', the four unguarded prints and the six-mode help; 'index.setdefault' at 97, the None-equals-empty note at 104-106 and the guard at 230-231; the tool line 'POOL_CAPPED_AT_QUERY_LIMIT' beside the two 'POOL_CAPPED_BY_' fields, the seed query with no limit at 602, the three truncated labels, and the pool read at 'limit=MAX_QUERY_LIMIT'; the consumers of the tool are the two test modules only ('consumers-exit=0' with no eval path listed); 'sampling' outside provider.py appears in replay.py prose only; the two census names at '1954:' and '749:'; the carve-out candidate at PROGRESS.md 1928-1932 and the card serialisation 'model_dump(mode="json")' at '303:' and '317:'; the stale cite 'provider.py:253-284' at '19:' against 'async def complete' at '295:' and '533:'.
+
+==================== 5. The tree the probes and the review ran against is the tree at open: nothing under a forbidden path differs from 854667e ====================
+$ git diff --name-only 854667e -- backend contracts scripts frontend installer testdata eval .github; git diff --name-only 854667e -- backend contracts scripts frontend installer testdata eval .github | wc -l
+0
+exit=0
+$ git status --porcelain
+ M PROGRESS.md
+ M docs/plans/v2/P16-M11.md
+ M docs/plans/v2/P16-M12.md
+ M docs/plans/v2/P16-M13.md
+ M docs/verification/review-p16/FINDINGS.md
+exit=0
+RESULT 5: the first command printed no path and the second printed '0' - no file under backend/, contracts/, scripts/, frontend/, installer/, testdata/, eval/ or .github/ differs from 854667e; an empty name list from git diff is the passing result here and is stated so it is not misread. The porcelain lists ' M PROGRESS.md', ' M docs/plans/v2/P16-M11.md', ' M docs/plans/v2/P16-M12.md', ' M docs/plans/v2/P16-M13.md' and ' M docs/verification/review-p16/FINDINGS.md' - the ledger, the proof pointer and the three forward-appended briefs, modified and unstaged at this moment (a leading space before the M is the unstaged column).
+
+==================== 6. The ledger's P16-M10 section, verbatim (X1) ====================
+$ awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md
+## P16-M10 — LLM transport, repair, requirements, eval harness, tools
+
+Base `854667e` for every cite below: HEAD at open was `148839c` (origin one behind by the
+held P16-M9 verdict, RC-4), the brief names `854667e`, and `git diff --numstat 854667e HEAD`
+over the twenty-three code, test and fixture files of the read set is empty (the two ledger
+documents were created after it, at the `0160` gate), so the two are the same bytes for this
+surface.
+Session model `claude-fable-5-1`, solo, no helpers -- the prompt read "solo mode", the
+prompt-forbids form, so the question was not put and the put-and-declined run stays at 70
+(`0158`'s derivation, `0160`'s header). No model call and no provider process: one scratchpad
+script, `probes_m10.py`, import-only against a throwaway store under the scratchpad, the CLI
+arm driven through a recording fake runner exactly as `test_llm_provider.py` drives it, two
+interpreter subprocesses (the tool itself over the scratch copy, and pytest over a scratch
+file), re-run by the evidence assembler so the pasted output is the evidence file's own run --
+eight sections A to H. Nothing under the repository was written; `git diff --name-only 854667e
+-- backend contracts scripts frontend installer testdata eval .github` is empty. Read whole, in
+the brief's order: `llm/provider.py` (609), `llm/structured.py` (484), `repair/coordinator.py`
+(732), `repair/__init__.py` (45), `requirements/formalize.py` (536), `requirements/__init__.py`
+(128), `eval/__main__.py` (1,434), `eval/transcript.py` (259), `tools/measure_project.py`
+(759), `eval/README.md` (231), the two scope fixtures, `pyproject.toml`'s hunk; the ten test
+modules at every 4.0.0 hunk, read at HEAD; the seven prompt files only as rendered through
+their own renderers.
+
+**Every Phase 15 fix-now on this surface is present in the tree and pinned** (the checklist
+below is X1's; each line names the code and the pin), the four P14R-A formalizer items the M8
+carry-in handed here included, and `0125`'s four stdout pins and `0119` D3's fix are exactly
+where the record says. Read against each other the fixes did not break their neighbours -- but
+the widest finding here is the seam `0125` D2 named and left: the rule *delivered or nothing
+is sent* is checked at one caller of `build_prompt_payload` and the formalize task sends
+`payload.system` unchecked, so a small budget on `POST /requirements/formalize` puts the
+requirement list and the project code in front of the model with no declaration (`-01`,
+safety-critical); beside it the CLI argument vector restricts nothing about the delegated
+tool's own tools (`-02`) and still carries the declaration as the head of the user turn, the
+shape `0044` D7 recorded and no row has taken (`-03`). **What did NOT turn up**, stated so the
+gate can read the absence: all seven rendered prompts carry both strings the declaration pin
+asserts, once whitespace is flattened as that pin flattens it (probe A1 -- a raw substring
+check reads three of them as missing, the split-across-lines trap); `_run_cli` is still the
+one spawn site in the package, `create_subprocess_exec` with an explicit six-name environment
+and the neutral cwd; the HTTP transport's retry never nests the structured retry
+(`ONE_AGENT_CALL_SECONDS` is their product, 900); `run_repair_loop` re-raises exactly
+`JobCancelled` and `LeaseLost` above its blanket arm and the four cancellation pins drive both;
+the trace the coordinator emits validates against `0127` D5's tightened schema in the stored
+form (probe F1); the coordinator persists the verification agent's `warnings` on the iteration
+and `repair.py` reads the word only in prose; every CLI validation the harness declares
+refuses before anything is loaded (probe C3, seven refusals, each exit 2); the nine modules
+carry no backspace byte in any string constant (probe D2); `ModelProfile.sampling` is set
+nowhere in the product, so `build_payload`'s `payload.update(sampling)` is a dead
+configuration surface rather than an override channel. **The hunt items answered:** `0119`
+D3's shape has no twin on this surface -- `measure_project.py` spawns nothing and the harness
+spawns only the engine, which is `P16-M8`'s (`engine.py:118`); `pyproject.toml`'s eight lines
+are `--strict-markers` and one `filterwarnings` error, and a typo'd async mark under that
+config is a collection error, exit 2 (probe G1) -- the same file outside the configured tree
+finds no ini and skips silently, exit 0, which is the trap and not the suite; the M8 carry-in's
+three reachability questions are answered against the code in `-06`, `-07` and the checklist;
+the M9 carry-in's tool question in `-08`.
+
+**Phase 15 fix-nows and 15R closures on this surface, met in code** (id, the row, the fix,
+the pin):
+
+- `P15D-01` (P15R-D, `0119` D3): present -- `provider.py:541-554`, stdout's head rides
+  exactly when stderr is empty; pinned `test_exit_with_empty_stderr_carries_the_stdout_head`
+  (`test_llm_provider.py:665`) with the authoritative-stderr, truncation and both-empty pins
+  at `:699`, `:723`, `:743`; probe B1 reproduces the fix. Neighbours: `-04`, `-05`, the same
+  discard one condition and one arm over.
+- `P15D-02` (P15R-D): present -- `:312-327`, a 2xx non-JSON body is
+  `ProviderResponseError` with the body head; pinned `:362`.
+- `P15D-03` (P15R-D): present -- `:329-344`, both non-2xx arms carry `_detail_head` of the
+  body; pinned `:382`, `:405`, `:423`.
+- `P15D-04` (P15R-D, `0125` D1, safety-critical): the check is `routes/generate.py:596-627`
+  (`P16-M4`'s file, read here at those lines); on this surface its transport half --
+  `provider.py:282-284` sends no system message for `system=""` and `:536` sends the bare
+  prompt -- which is what makes the pre-call read load-bearing at every caller, and `-01` is
+  the caller it does not cover.
+- `P15D-05` (P15R-D, `0125` D3/D4): the tool's half -- `measure_project.py:454-470` reads
+  the `(pool, capped)` pair and prints both `POOL_CAPPED_BY_*` fields; `+10/-3` since
+  `v3.0.0` is exactly that and `P16-R1`'s `indexed=` kwarg with the two stale counts. Neighbour:
+  `-08`, the older field beside them.
+- `P15D-08`, `P15D-09`, `P15D-10` (P15R-L): present -- `repair/__init__.py:12-14` and
+  `:38-44`, `requirements/__init__.py:5-18`, `provider.py:17-24` and `structured.py:25-30`,
+  each in the past tense with the correcting sentence; the retired present-tense sentences
+  are absent by grep (evidence section 4, exit 1).
+- `P15D-11` (P15R-D): present -- it is the `:665` pin above.
+- `P15D-12` (candidate): standing -- the loop stops on `all_pass`, `cap`, `timeout` and
+  `aborted` only (`coordinator.py:649-665`) and `identical_to_previous` compares answers
+  (`:679`); nothing detects a repeated failure.
+- `P15F-07`, `P15F-08`, `P15F-09`, `P15F-10` (P14R-A, the M8 carry-in): present --
+  `code_shown` non-greedy at `formalize.py:191`; the fixture in `EMISSION_ORDER` at
+  `test_formalize.py:129`; `apply_properties` keeps the stored warnings and appends without
+  doubling at `:437-451`; `_TOKEN`'s number is `\d+` at `:153`. Pinned
+  `test_a_forged_closing_tag_in_requirement_text_vouches_nothing` (`:344`),
+  `test_apply_properties_carries_the_stored_warnings_forward` (`:468`),
+  `test_a_fractional_literal_is_refused_not_forwarded_to_the_engine` (`:291`).
+- `P15H-01` (candidate): standing -- `by_key` keeps the first reply (`transcript.py:97`);
+  probe C1: two entries under one key, `by_key` holds one, the replay serves `first`.
+- `P15H-02` (P15R-J): present -- `REDACT_MODES` (`eval/__main__.py:217`) and the refusal at
+  `:1257-1266`; pinned `test_eval_defects.py:504` (six refusals), `:520` (the complement),
+  `:531` (the capable mode stopped by the spend gate), `:546` (the redacted card on disk).
+- `P15H-03` (P15R-J): present -- `write_transcript` refuses a differing file and takes
+  `force` (`transcript.py:208-240`); pinned `test_eval_replay.py:721`, `:740`, `:759`; the
+  only `force=True` in the tree is that pin (`:769`), by design.
+- `P15H-04` (P15R-J): present -- `eval/README.md:102-135` names the four cards that no
+  longer replay and why the loss is recorded.
+- `P15H-05` (P15R-J): present -- replay pins for the verify card (`test_eval_replay.py:840`),
+  the repair card (`:887`), both prover-on cards on the Windows leg (`:906`, `:935`,
+  `windows_engine` at `:826`), the task arm's cap-0 rows (`:998`), and the handler pin `:958`.
+- `P15H-06` (candidate): standing -- `read_transcript` never checks an entry's key against
+  its own text; probe C2: a forged key reads back accepted and the real pair misses.
+- `P15H-12` (P15R-J): present -- the README table (`:34-50`) lists fourteen directories
+  plus the gitignored `real/`; `ls -d eval/*/` is 14 (evidence section 4).
+- `P15H-13` (P15R-J): present -- `--record`'s help names the six modes (`:1095-1100`).
+- `P15J-01` (P15R-K): present -- `__kwdefaults__["clock"] is time.monotonic`
+  (`test_repair.py:2058-2060`).
+- `P15J-02` (P15R-K): present -- `assert len(seen) == 2` (`:1943`).
+- `P15J-04` (P15R-K): present -- `pyproject.toml:39-42`; probe G1 drives the typo.
+- `P15J-07` (P15R-K): present -- `encoding="utf-8"` (`test_eval_task.py:173-175`).
+- `P15C-01`, `P15C-05`, `P15C-07` (P15R-B, `0116` D7): the coordinator's half -- the
+  `context` kwarg (`coordinator.py:455`), the boundary checkpoint (`:562`), the re-raise of
+  `JobCancelled`/`LeaseLost` above the blanket arm (`:682-688`); pinned `test_repair.py:2095`,
+  `:2120`, `:2138`, `:2158` and the AST call-site pin `:2178`. The executor half is `P16-M5`'s.
+- `0127` D5 (P15R-H): the route and schema are `P16-M4`/`M5`'s; on this surface the
+  coordinator emits `counterexample=None` (`:423`) and the stored form validates (probe F1);
+  the same trace as the harness serialises it (`backend/eval/repair.py:303`, `:317`,
+  `model_dump(mode="json")`) fails the tightened schema with `None is not of type 'object'` --
+  `0127` D5's own carve-out, which `PROGRESS.md:1928-1932` already carries as a candidate.
+  Pinned `test_repair_trace_route.py:282` and `:618`.
+- `0127` D6 (P15R-H, safety-critical): the coordinator's half -- `warnings=outcome.warnings`
+  on the iteration (`:639`), `build_report` called without it (`:611`, the record says the
+  call does not move); `repair.py` carries the word in prose only (`:23`).
+- `0150` SO-4: `-11`.
+- `P15D-13`, `P15H-07`, `-08`, `-09`, `-10`, `-11`, `-14`, `-15`, `-16`: `repair/repair.py`,
+  `eval/repair.py`, `eval/verification.py`, `eval/formalize.py`, `eval/scorecard.py` --
+  unchanged since `v3.0.0` and out of scope (`0160` D1); not read. `P15B-02`'s `/repair`
+  half: `routes/repair.py`, `P16-M4`'s; not met.
+
+- [P16M10-01] S1 bug | backend/app/requirements/formalize.py:508@854667e | safety-critical: yes
+  Claim: `formalize_requirements` sends whatever `system` it is handed, and its one product caller hands it `prompt_payload.system` with no read of the bundle (`routes/requirements.py:505-525`, `budget=payload.budget`, a `gt=0` field), so a `POST /requirements/formalize` whose budget cannot fit the rendered `formalize.md` -- about 2,300 tokens -- sends the requirement list and the selected code to the model with no untrusted-content declaration, the exact shape `0125` closed at `generate_task` and scoped to that one caller ("the other `build_prompt_payload` callers ... are out of this block's scope and unchanged", D2).
+  Seen: probe A4 against a six-file throwaway store, a fake provider recording what it was handed: at the default budget `system_sent_chars=6999`, `rule_in_system=True`; at `budget=1200` the bundle reports `agent_instructions: (0, ['agent_instructions'])` while `graph_selected_code` holds 7 chunks and `user_prompt` 1, and the provider was called once with `system_sent_chars=0`, `requirement_text_in_prompt=True`, `code_shown_chars=2760`; at `budget=1` every section is excluded and the call is still made with an empty prompt. The two transports degrade an empty system the same way (`provider.py:282-284`, `:536`; probe A2/A3). The harness has the same two seams: `eval/runner.py:208` hands `payload.system` to `generate_structured` under `EvalTask.budget` (`gt=0`), and `eval/formalize.py:311` under `budget=None`, reachable through `AUTOMATIONAI_CONTEXT_BUDGET` alone. `routes/requirements.py`, `eval/runner.py` and `eval/formalize.py` are unchanged since `v3.0.0` (numstat empty), so the seam sits in three files no 4.0.0 review block reads; it is on this ledger because `formalize.py`'s docstring contract ("`system`: the rendered system prompt, as `build_prompt_payload` returned it") and the transport are this block's.
+  Expected: `0125` D1's rule at every caller that sends a `build_prompt_payload` payload: the FIXED sections read back before the call, a typed job failure (`ERR_FORMALIZE_BUDGET_TOO_SMALL` on `RequirementsFailure`'s pattern, no envelope moves) when `agent_instructions` or `user_prompt` is excluded, and the same read in the harness's runner, which is the instrument that measures the declaration.
+  How found: the brief's hunt line, read of `formalize_requirements`'s `system` contract against `0125` D2's caller list; probe A4.
+  Intake: P15-dispositions (P15D-04's twin, one caller over).
+  Suggested disposition: fix-now with a record (`0020` D6; `0125`'s rule extended to the second product caller and the harness), pinned on `test_requirements_route.py`'s pattern of `test_generate_route.py:508`.
+
+- [P16M10-02] S1 bug | backend/app/llm/provider.py:524@854667e | safety-critical: yes
+  Claim: `build_argv` emits `--print --output-format json --model <id>` and nothing else (probe A3), so the delegated CLI runs a print-mode session with whatever tools the installed tool gives such a session by default, and the untrusted project content the declaration governs is handed to an agent whose argv restricts none of them -- the repository's own scripted spawns pass `--disallowedTools '*'` for exactly this (`v2-p15r-l-guards-and-docs.txt:121`; `CLAUDE.md:178` "tools disallowed"), and `AUTONOMY_AND_PHONE.md:50` names `--allowedTools` as part of the headless shape.
+  Seen: `argv flags=['--print', '--output-format', '--model'] tool_or_permission_flags=[] system_prompt_flags=[]`; `DEFAULT_PROVIDER='anthropic_cli'`, so this is the shipped default transport. `_run_cli`'s constraints (`:412-425`) are about what the child may inherit -- no shell, stdin, a hard timeout, no breakaway, the neutral cwd -- and say nothing about what the child may do; `DEF-36` chose the neutral cwd so no project-level configuration loads, which does not disable a tool. What this block did not measure, because it started no provider process: which tools the installed tool's print mode has live by default, and whether a read-only tool needs a permission grant there -- the argv is the finding, the tool's defaults are the reach. No record or test names a tool flag for the product's argv (grep over `backend/` and `docs/decisions/`: the only `--permission-mode` hits are Remote Control's, `0082`/`0083`).
+  Expected: the argv pinned at `test_llm_provider.py:590-613` ("adding anything to it is a test failure") carrying an explicit tool restriction, on the repository's own spawn precedent, so the model that reads untrusted code can answer and nothing else; a record because the surface is `run-block` section 5's.
+  How found: read of `build_argv` beside the P15R-L evidence's spawn line; probe A3.
+  Intake: none.
+  Suggested disposition: fix-now with a record (`0020` D6), the pin extended in place.
+
+- [P16M10-03] S5 smell | backend/app/llm/provider.py:536@854667e | safety-critical: yes
+  Claim: on the default transport the system prompt is the head of the user turn -- `stdin_text = f"{system}\n\n{prompt}"`, probe A3 `stdin='S\n\np'` -- so the declaration's own sentence that the engineer's request "is delivered to you separately from the project content" is a paragraph break, which `0044` D7 recorded as observed-not-fixed for "a block that owns the lane, taken with a test that pins it", and no row has taken since.
+  Seen: `0044` D7 (2026-08-15) and `0038` item 4 name it; `0122`'s disposition table does not carry it (Phase 15 read `provider.py` and logged P15D-01/-02/-03/-10 only); the transcript key treats `None` and `""` as one system for this reason (`transcript.py:104-106`); the installed tool documents a system-prompt flag pair, not verified here (no provider process).
+  Expected: the transport carrying the system prompt as a system prompt, or the record stating that the concatenated form is the accepted one and the declaration's sentence reworded to be true on both transports -- either is a change to the safety-critical surface and takes the record `0044` D7 deferred.
+  How found: read of `complete` with `0044` D7 open; probe A3.
+  Intake: none.
+  Suggested disposition: fix-now with `-02`'s record (one argv change covers both), else record-only.
+
+- [P16M10-04] S5 smell | backend/app/llm/provider.py:548@854667e | safety-critical: no
+  Claim: stdout's head rides into the error only when `stderr.strip()` is empty, so any text on stderr -- a Node runtime warning, a deprecation notice -- suppresses the CLI's own envelope whole and the reason is gone again, `0119` D3's discard one condition over.
+  Seen: probe B2: `rc=1`, stderr `(node:4242) ExperimentalWarning: ...`, stdout the `error_during_execution` envelope carrying `Stop hook blocked the reply` -> message `claude exited 1: (node:4242) ExperimentalWarning: VM Modules is an experimental feature`, `reason_in_message=False`. `test_stderr_stays_authoritative_when_it_speaks` (`:699`) pins exactly this rule with a decoy stdout, so the behaviour is chosen and pinned, and the case it does not weigh is stderr that speaks about something else.
+  Expected: both heads when both streams speak, or stdout's head whenever it parses as the envelope; the bound already exists.
+  How found: read of the fix beside its pin; probe B2.
+  Intake: none.
+  Suggested disposition: candidate (fold with `-05`).
+
+- [P16M10-05] S5 smell | backend/app/llm/provider.py:578@854667e | safety-critical: no
+  Claim: `_extract_cli_text`'s `is_error` arm reports `subtype` or `api_error_status` and drops `result`, where the envelope carries the human-readable reason, so a zero-exit failure -- the `DEF-36` shape, a hook's text displacing the answer -- reports `claude reported an error: error_during_execution` and nothing else.
+  Seen: probe B3: `rc=0`, the same envelope as B1 -> `ProviderResponseError`, `reason_in_message=False`; `test_llm_provider.py:636-650` pins that `is_error` is an error and not an empty answer, and asserts nothing about the message.
+  Expected: `_detail_head(result)` appended when `result` is a non-empty string, on `P15D-01`'s own rule.
+  How found: read of the arm beside `P15D-01`; probe B3.
+  Intake: none.
+  Suggested disposition: candidate (fold with `-04`).
+
+- [P16M10-06] S1 bug | backend/app/requirements/formalize.py:131@854667e | safety-critical: no
+  Claim: the M8 carry-in's question (a), answered: `_SPEC_KEYWORDS` admits `INVARSPEC` and `CTLSPEC` (`:130-132`) and the rendered `formalize.md` teaches all four as permitted -- "You may begin a property with one of `SPEC`, `LTLSPEC`, `CTLSPEC` or `INVARSPEC`. If you omit it, the tool chooses the right one" (probe E2) -- while `P16M8-08` records that the translator emits those keyword texts verbatim and `parse_output` reads `-- specification ... is true|false` only, so a property the drafter was told it may write passes the whitelist, is stored, is approved by a person, and fails at the engine as `EngineOutputError`, absorbed by `P15F-03`'s arm.
+  Seen: probe E1: `INVARSPEC bRunning`, `CTLSPEC AG bRunning`, `LTLSPEC G bRunning`, `SPEC AG bRunning` all pass `check_property`; the prompt names each keyword once and teaches `AG` six times, `AF` once, no bare `G`/`F`/`X`/`U` operator, `LTL` once and `CTL` once (probe E2) -- so question (b) is answered too: the prompt teaches CTL by example and admits LTL by keyword and by the bare-modality grammar (`G bRunning` passes, E1), and the resolver's rewrite of a bare `X`/`F`/`G`/`U` is reachable through it. The whitelist's stated purpose (`:147-149`) is that "a construct nobody thought about is refused rather than passed through to the engine"; here the construct was thought about, taught, and cannot be read back.
+  Expected: the keyword set and the prompt line reduced to what `parse_output` reads, or the reader taught the `-- invariant` line -- one change across the two files `P16M8-08` names, in one commit.
+  How found: the M8 carry-in; read of `_SPEC_KEYWORDS` against the rendered prompt; probes E1, E2.
+  Intake: none (the M8 carry-in).
+  Suggested disposition: fix-now with `P16M8-08`.
+
+- [P16M10-07] S5 smell | backend/app/requirements/formalize.py:166@854667e | safety-critical: no
+  Claim: the identifier half is a bare-word set: `code_identifiers` collects every word the masked code mentions, keywords included, so `AG (BOOL = END_IF)` passes against a POU that declares a `BOOL` inside an `IF` (probe E4); and because `_MODALITIES` is tested before the identifier set (`:266`), a variable named `X`, `F`, `G` or `U` can never be named in a property -- `AG X` is refused as "the property states nothing" (probe E5) -- which is the formalizer's side of `P16M8-06` and answers the carry-in's question (b) for this file. Question (c): the prompt says nothing about enums (zero hits on `enum`, `qualified`, `TYPE`, probe E2) and the segment check passes `E_State.Run` whenever both words appear in the code, as CASE labels make them (probe E3), so the qualified spelling `P16M8-04` shows the engine refusing reaches it unhindered.
+  Seen: probes E2-E5; the docstring at `:162-165` states the bare-word design ("a necessary condition ... never a sufficient one").
+  Expected: nothing owed on the keyword half beyond the record; the enum half moves with `P16M8-04`/`P16M9-04`, and the prompt's silence on enums is the gate's to weigh with them.
+  How found: read of `code_identifiers` and `check_property`'s order; probes E2-E5.
+  Intake: none (the M8 carry-in).
+  Suggested disposition: record-only (`P16-M8`'s three entries own the fixes).
+
+- [P16M10-08] S3 record-drift | backend/tools/measure_project.py:485@854667e | safety-critical: no
+  Claim: `POOL_CAPPED_AT_QUERY_LIMIT` is `len(pool) >= DEFAULT_QUERY_LIMIT` (200), a field written when the no-selection pool was read at that limit; `0125` D3 raised the read to `MAX_QUERY_LIMIT` (5,000, `sources.py:358-360`) and D4 added the two honest `POOL_CAPPED_BY_*` fields beside it, so on every project of 200 to 4,999 nodes the old field reads `True` with nothing capped, three lines from the fields that say `False`.
+  Seen: probe D1 prints the three lines and runs the tool in-process over the scratch copy (`LLM: never constructed, never called`, `NON_LOOPBACK_CONNECTIONS: 0`), all three fields `False` on 7 nodes; the arithmetic flips at 200. The M9 carry-in's question, answered: the page-view seeds are at most `DEFAULT_QUERY_LIMIT` file nodes by the query's default (`:602`, the docstring at `:590-594` says so), and every cut the tool makes is labelled beside its count -- `FILE_QUERY_TRUNCATED` (`:608`), `TREE_TRUNCATED` (`:624`), `DIAGRAM_TRUNCATED` (`:644`) -- so a project over `MAX_SUBGRAPH_NODES` reports a labelled `DIAGRAM_NODES`; and nothing under `eval/` or `backend/eval/` reads the tool's output (its consumers are `test_public_corpus.py` and `test_walk_degradation.py`, by grep). What the honest fields carry: `P16M9-03`'s over-report, since `select_pool` folds the pairwise `truncated` into `store_capped`, so on a project over 2,000 nodes both `POOL_CAPPED_BY_*` fields read `True` on a complete pool -- the instrument half of that entry.
+  Expected: the old field dropped or compared to `MAX_QUERY_LIMIT`; the honest fields move with `P16M9-03`.
+  How found: the M9 carry-in; read of the `0125` D4 hunk against the line above it; probe D1.
+  Intake: none (the M9 carry-in).
+  Suggested disposition: fix-now (one line), the rest with `P16M9-03`.
+
+- [P16M10-09] S5 smell | backend/eval/__main__.py:385@854667e | safety-critical: no
+  Claim: `run_extract` writes the drafted requirement set (`:385`) before the transcript (`:386`), so when `P15H-03`'s guard refuses the transcript a new draft is on disk with no recording behind it and the surviving transcript describes a set no longer there; `run_formalize` does the two writes the other way round (`:526` transcript, `:530` properties), so a refusal there leaves the paid draft unwritten and the pair consistent.
+  Seen: the two orders, read against `write_transcript`'s docstring ("This task's calls are already spent; the file is not touched"); the pre-spend check at `:363-373` refuses an APPROVED set only, so a draft set with a differing transcript is the reachable case.
+  Expected: the transcript written first at every recording site, as `run_formalize`, `run_verify` and `run_repair` already do, or the differing-transcript check moved before the spend beside the approval check.
+  How found: read of the six `--record` arms against each other.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M10-10] S5 smell | backend/eval/__main__.py:397@854667e | safety-critical: no
+  Claim: the harness prints model text -- extraction and formalization `warnings` (`:396-397`, `:551-552`), the drafted properties, `card.summary_text()` with its failure detail (`:708`) -- to `sys.stdout` with no encoding guard, and on this machine a redirected stdout is `cp1252`, so one character outside that page in a model's warning raises `UnicodeEncodeError` after the paid writes and before the next fixture; the brief's named Windows trap, met.
+  Seen: probe D2: a subprocess `print` of U+65E5 to a redirected stdout exits 1 with `UnicodeEncodeError: 'charmap' codec can't encode character`, `sys.stdout.encoding` there is `cp1252`; the harness's own writes to files pin `utf-8` everywhere (`P15J-07`'s sweep), the console does not.
+  Expected: `sys.stdout.reconfigure(errors="replace")` once in `main`, or the documented command carrying `PYTHONUTF8=1`; CI's ubuntu leg never sees it and the Windows leg captures through pytest.
+  How found: the brief's hunt line; probe D2.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M10-11] S3 record-drift | backend/tests/test_repair.py:1954@854667e | safety-critical: no
+  Claim: `0150` SO-4's copy on this surface: `test_the_prompt_version_census_is_one_one_two_one_one_one` names six entries and holds seven -- `agents` 7, the versions dict 7, the file list 8 with `README.md` (probe H1) -- because `P16-H` added `telemetry_replay` without renaming, exactly the falsehood `test_verification.py:749`'s `test_the_product_now_has_six_agent_prompts` carries by its own docstring's admission ("the function's NAME still says six and now asserts seven").
+  Seen: the docstring at `:1963-1986` records both additions as the tripwire firing correctly and the "this one test, and nothing else in this module" treatment; the name is the only stale thing and it is stale in the same way in two modules.
+  Expected: the shape question `0150` SO-4 opens is the gate's; the two names are `P16-M11`'s census.
+  How found: the intake register; probe H1.
+  Intake: 0150-SO4.
+  Suggested disposition: record-only (`P16-M11`).
+
+**Coverage.** Read whole, in the brief's order: `provider.py` (F1, 609), `structured.py` (484),
+`coordinator.py` (732), `repair/__init__.py` (45), `formalize.py` (536),
+`requirements/__init__.py` (128), `eval/__main__.py` (1,434), `transcript.py` (259),
+`measure_project.py` (759); `eval/README.md` (231) against `ls -d eval/*/`; the two scope
+fixtures as data (22 and 10 lines, byte-shown); `pyproject.toml`'s hunk. At their 4.0.0 hunks,
+read at HEAD: `test_llm_provider.py` (`:31-34`, `:362-440`, `:665-760`), `test_repair.py`
+(`:43-46`, `:1940-1948`, `:1954-2035` whole, `:2045-2060`, `:2070-2211`), `test_formalize.py`
+(`:118-127`, `:291-301`, `:344-361`, `:468-493`), `test_eval_replay.py` (`:21-53`,
+`:695-1026`), `test_eval_defects.py` (`:29-32`, `:492-568`), `test_eval_task.py` (`:170-177`),
+`test_requirements.py` (`:287-300`), `test_repair_trace_route.py` (`:271-283`, `:571-618`),
+`test_apply_route.py` (`:42-45`, `:306-340`), `test_findings_route.py` (`:17-33`, `:160-202`);
+`review-p15/FINDINGS.md:61-205` plus the P15B-02, P15D, P15F-05..11, P15H and P15J entries
+whole by awk. Targeted reads outside the read set, each named for what needed it:
+`routes/requirements.py:255-300` and `:488-545` (`-01`'s caller); `routes/generate.py:596-632`
+(`0125` D1's check); `eval/runner.py:195-240` and `eval/formalize.py:295-340` (the harness's
+two payload callers); `budget.py:60-95` (`SectionName`, `EMISSION_ORDER`);
+`sources.py:355-362` and `:534-544` (the pool read, the payload signature);
+`project_walk.py:99-112`, `:135-150`, `:442-462` and `store.py`'s `open`/`apply_schema`/`close`
+names (the probe's ingest); `repair/models.py`'s field list and `requirements/models.py`'s
+(the probe's trace and set); `test_repair_trace_route.py:534-545` (`_registry`, mirrored);
+`test_formalize.py:84-100` and `:136-148` (the fake and the helper, mirrored);
+`test_verification.py:691-714` and `:749-800` and `test_requirements.py:296-325` (the
+declaration pin and the seven-prompt census, by grep); `backend/eval/repair.py:303`, `:317`
+and `repair/repair.py:23` by grep; `0044` D7, `0125` whole, `0119` D3, `0127` D5-D6, `0150`
+SO-4, `0031` D5; the exit blocks of the `P15R-D`, `P15R-J`, `P15R-K`, `P14R-A` and `P15R-L`
+briefs; `v2-p15r-k-tests-hygiene.txt:548-584` and `v2-p15r-l-guards-and-docs.txt:121` (the
+two drills this block re-drove). Not read: `credentials.py`, `repair/repair.py`, `models.py`,
+`store.py`, `review.py`, `extract.py`, the other eval modules, the seven prompt files as text,
+`apply.py`. Hunted and absent, beyond the preamble: a `\b` in a path literal (D2, zero); a
+second subprocess arm on this surface sharing `0119` D3's shape (none; the engine's is M8's);
+`ModelProfile.sampling` reachable from configuration (grep: set nowhere); a `with conn:` in the
+probe's store use (the tool's own comment names the trap and closes explicitly). Prose drift
+noted and not logged: `structured.py:19` cites `provider.py:253-284` for a retry loop now at
+`:300-352`. The brief's line "no model call, no eval run, no provider subprocess" held: the
+provider was a fake runner, the tool ran in-process over a scratch copy, and every `main()`
+call refused before loading a task. Nothing was fixed.
+exit=0
+$ awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md | grep -c -e '^- \[P16M10-'; awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md | awk '/fix-nows and 15R closures/{c=1} /^- \[P16M10-01\]/{c=0} c && /^- `/' | wc -l; awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md | grep -c -e '^\*\*Coverage'
+11
+26
+1
+exit=0
+RESULT X1: '11' entries and '26' checklist lines, with '1' Coverage paragraph. The checklist carries one line per Phase 15 fix-now met on this surface (P15D-01, -02, -03, -08, -09, -10, -11, P15F-07..10, P15H-02, -03, -04, -05, -12, -13, P15J-01, -02, -04, -07), the transport and tool halves of P15D-04 and P15D-05, the coordinator halves of P15R-B and 0127 D5/D6, the standing candidates (P15D-12, P15H-01, P15H-06), the pointer to the 0150 SO-4 entry, and the entries that belong to other surfaces, each saying present-and-pinned, standing, or not-met; the whole read added eleven entries, and a Coverage paragraph closes the section naming what was read, what was read outside the read set and why, what was not read, and what was hunted and absent.
+
+==================== 7. The safety-critical flag census over the section (X2): every entry on the declaration transport carries yes, no entry lacks the flag ====================
+$ awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M10-' | grep -c -e 'safety-critical: yes'; awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M10-' | grep -c -e 'safety-critical: no'; awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M10-' | grep -v -e 'safety-critical: yes' -e 'safety-critical: no' | wc -l; awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M10-' | grep -v -e 'safety-critical:'; echo unflagged-exit=$?
+3
+8
+0
+unflagged-exit=1
+exit=0
+$ awk '/^## P16-M10 /{p=1} /^## P16-M11 /{p=0} p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M10-' | grep -e 'backend/app/llm/provider.py' -e 'formalize.py:508' | cut -c1-110
+- [P16M10-01] S1 bug | backend/app/requirements/formalize.py:508@854667e | safety-critical: yes
+- [P16M10-02] S1 bug | backend/app/llm/provider.py:524@854667e | safety-critical: yes
+- [P16M10-03] S5 smell | backend/app/llm/provider.py:536@854667e | safety-critical: yes
+- [P16M10-04] S5 smell | backend/app/llm/provider.py:548@854667e | safety-critical: no
+- [P16M10-05] S5 smell | backend/app/llm/provider.py:578@854667e | safety-critical: no
+exit=0
+RESULT 7: 3 yes and 8 no; the third command printed 0 and 'unflagged-exit=1' - no entry lacks the flag. The entries on the declaration transport - the send at 'formalize.py:508' (P16M10-01), the argv at 'provider.py:524' (-02) and the concatenation at 'provider.py:536' (-03) - each carry 'safety-critical: yes' (X2); the two other provider.py entries, '-04' at ':548' and '-05' at ':578', sit on the reply-side error arms that carry no prompt and are flagged no on the P15D-01 precedent (the same arm, flagged no in the Phase 15 ledger and fixed under 0125). The other six sit on the whitelist and word set of the formalizer, the tool, the harness and a test module, none on the run-block section 5 list.
+
+==================== 8. X3: the ledger status row for P16-M10 ====================
+$ grep -n -e '^| P16-M10 ' docs/verification/review-p16/FINDINGS.md | cut -c1-200; grep -e '^| P16-M10 ' docs/verification/review-p16/FINDINGS.md | grep -o -e '| DONE |' -e 'remainder: none'
+62:| P16-M10 | LLM transport, repair, requirements, eval harness, tools as changed — the P15D/P15F/P15H/P15J fix-nows met in code, 0125's declaration-or-nothing and 0119 D3's stdout among them, 0150
+| DONE |
+remainder: none
+exit=0
+RESULT X3: the row reads '| DONE |' with 'remainder: none'.
+
+==================== 9. X4: the staged set at close, by derivation (the evidence file itself is written after these commands run and staged next) ====================
+$ git add docs/verification/review-p16/FINDINGS.md PROGRESS.md docs/plans/v2/P16-M11.md docs/plans/v2/P16-M12.md docs/plans/v2/P16-M13.md; git status --porcelain; git diff --cached --name-only
+M  PROGRESS.md
+M  docs/plans/v2/P16-M11.md
+M  docs/plans/v2/P16-M12.md
+M  docs/plans/v2/P16-M13.md
+M  docs/verification/review-p16/FINDINGS.md
+PROGRESS.md
+docs/plans/v2/P16-M11.md
+docs/plans/v2/P16-M12.md
+docs/plans/v2/P16-M13.md
+docs/verification/review-p16/FINDINGS.md
+[stderr]
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/plans/v2/P16-M11.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/plans/v2/P16-M12.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/plans/v2/P16-M13.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/verification/review-p16/FINDINGS.md', LF will be replaced by CRLF the next time Git touches it
+exit=0
+$ git diff --cached --name-only | grep -e 'backend/app/graph/' -e 'backend/app/routes/ingest.py' -e '\.db$' -e '-wal$' -e '-shm$'; echo lane-and-db-grep-exit=$?
+lane-and-db-grep-exit=1
+exit=0
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P16-M10.md; echo staged-check-exit=$?
+staged-check docs/plans/v2/P16-M10.md (block P16-M10)
+  write_set: docs/verification/review-p16/FINDINGS.md, docs/plans/v2/, docs/decisions/, PROGRESS.md, docs/verification/evidence/v2-p16m10-review-llm-repair-eval.txt
+  forbidden: backend/, scripts/, contracts/, frontend/, testdata/, installer/, eval/, .github/, CHANGELOG.md, README.md, ROADMAP.md, BLUEPRINT_V2_5.md, BLUEPRINT_V2_4.md, MILESTONE_2_MASTER_OUTLINE.md, docs/deployment/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P16-M10.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       docs/plans/v2/P16-M11.md  -- via 'docs/plans/v2/'
+  OK       docs/plans/v2/P16-M12.md  -- via 'docs/plans/v2/'
+  OK       docs/plans/v2/P16-M13.md  -- via 'docs/plans/v2/'
+  OK       docs/verification/review-p16/FINDINGS.md  -- via 'docs/verification/review-p16/FINDINGS.md'
+staged-check: PASS -- 5 staged path(s), none forbidden, none outside write_set
+staged-check-exit=0
+exit=0
+$ git diff --cached --numstat
+1	1	PROGRESS.md
+21	0	docs/plans/v2/P16-M11.md
+29	0	docs/plans/v2/P16-M12.md
+19	0	docs/plans/v2/P16-M13.md
+257	2	docs/verification/review-p16/FINDINGS.md
+exit=0
+RESULT X4: the staged set is exactly the ledger, PROGRESS.md (proof pointer only, one line: '1	1	PROGRESS.md') and the three forward-appended briefs P16-M11, P16-M12 and P16-M13; every path is inside the write_set of the brief and none is under a forbidden path ('staged-check-exit=0'), and no path under backend/app/graph/ or backend/app/routes/ingest.py and no database file is staged ('lane-and-db-grep-exit=1'). No product surface was written. This evidence file is staged after assembly and is the sixth path of the work commit.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16-M10 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16-M10
+- Appended (UTC):      2026-09-06T15:33:20Z
+- Close mode:          PUSH
+- Cited commit:        23cce35de96879a37fa9f10bcdf98e8be4927c62
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+76c634b P16-M10: review of LLM transport, repair, requirements, the eval harness and the tool - 11 ledger entries, the formalize task sends the requirement list and the code with no declaration when the budget cannot fit its system prompt, the CLI argv restricts none of the delegated tool's tools and carries the system prompt as the head of the user turn, the formalizer admits and the prompt teaches two spec keywords the engine's reader cannot read, every P15D/P15F/P15H/P15J fix present and pinned, nothing fixed
+148839c P16-M9: record the CI verdict - LOCAL ONLY, do not push, per RC-4

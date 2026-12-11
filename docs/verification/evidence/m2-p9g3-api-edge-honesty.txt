@@ -1,0 +1,904 @@
+================================================================================
+P9-G3 - TWO HONESTY FIXES ON THE HTTP EDGE, AND ONE HALT WITH ITS PROOF
+================================================================================
+
+Governing brief   : docs/plans/v1-slice/P9-G3.md
+Governing record  : docs/decisions/0075-the-p9g-split-six-user-facing-gaps-and-the-api-edge-lane.md
+Board row         : PROGRESS.md, Phase 9 -- NARROWED from three gaps to two during
+                    this block, at the operator's gate. See section 2.
+Audit gaps        : 16 (/jobs/dummy is a stub) and 7 (the 422 body carries an
+                    unopenable link). Gap 5 (retire /settings) is DEFERRED, not done.
+Lane              : L5 - API edge. Write set touched: backend/app/routes/**,
+                    backend/app/errors.py, backend/app/main.py, backend/tests/**,
+                    PROGRESS.md.
+Base commit       : 4dcbb26ce89f60a1a34c937bea28a8e29bb8897e (HEAD at block open, ahead 2)
+Close mode        : PUSH (docs/verification/GITHUB_PAUSED.md is absent)
+
+MODEL             : Opus 5. Section 11.2 does not route the new L5 lane; the brief
+                    says to take the nearest neighbour (L3/L2, Sonnet) and record the
+                    choice. Opus exceeds that, which is the safe direction.
+
+HELPER AGENTS     : none. The operator was asked at the session gate and chose solo,
+                    the 47th consecutive time.
+
+HAND-WRITTEN
+OBSERVATION LINES : none, and none are permitted. This brief does not mark the block
+                    hardware-gated or UI-observed, so the run-block section 6
+                    designation is not conferred. (This field deliberately avoids
+                    spelling the designation token at the start of a line, so that an
+                    anchored search for it over this file returns empty.)
+
+REPLAYED CAPTURES : blocks marked "replayed capture" are transcripts written to disk
+                    earlier in this same session. Everything not so marked was
+                    executed at assembly time by this file's own assembler.
+
+WHAT IS NOT HERE  : the CI verdict for the push that closes the block -- close-block.ps1
+                    writes that below, per RC-3/RC-4.
+
+
+================================================================================
+1. PRECONDITIONS, DERIVED FIRST-HAND - AND THE ONE DECLINED
+================================================================================
+
+$ git log --oneline -1 4dcbb26ce89f60a1a34c937bea28a8e29bb8897e
+4dcbb26 Register DEF-56: an in-progress run is reported as an unavailable verdict
+[exit 0]
+
+$ git ls-remote origin refs/heads/main
+479fee861d11e2ef848eb548055bccab9cc75c44	refs/heads/main
+[exit 0]
+
+PRECONDITION 2, DECLINED WITH REASON, as at P9-G2. The brief says to push any
+inherited RC-4 verdict commit first. Pushing one alone costs its own ledger
+entry, its own blocking watch and its own verdict commit, landing back at
+ahead 1 -- a regress. This block's close carries them, as P9-G's and P9-G2's
+closes each carried what was waiting.
+
+PRECONDITION 3 - section 4.1 carries the L5 row:
+
+$ grep -n 'L5 . API edge' docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md | cut -c1-95
+[exit 0]
+
+RESULT: section 4.1 line 292 declares the L5 lane. The pattern uses `.` for the
+heading's dash deliberately loosely and the line was FOUND; where an em-dash
+pattern matters this file uses `grep -F` instead, for the reason P9-G2's
+evidence records.
+
+PRECONDITION 1 and 4 - the row is next, and the cited lines resolve:
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 90 rows, board is internally consistent.
+[exit 0]
+
+$ grep -c '/settings' backend/tests/test_ipc_auth.py
+6
+[exit 0]
+
+RESULT: the board passes over 90 rows, and test_ipc_auth.py's six /settings
+call sites are present as the brief's table describes. Note the count above is
+the file as this block LEAVES it -- the re-pointing was done and then reverted
+whole (section 2), so it reads exactly as it did before the block.
+
+
+================================================================================
+2. THE HALT - GAP 5 IS DEFERRED, AND HERE IS THE PROOF
+================================================================================
+
+Phase 1 was to retire /settings (0075 decision 2). It was implemented in full
+-- route deleted, registration and package export removed, declaration removed
+from contracts/openapi.json, the six token tests re-pointed at another
+protected route, the two /settings shape tests and the decision-6 freeze
+section removed with their subject, and two further call sites the brief's
+table did NOT list (test_ui_skeleton.py:150, test_ui_apply.py:409) corrected.
+
+Then preflight gate 9 failed.
+
+THE CAUSE. 0075 decision 2's caller table lists five Python sites and calls
+them "all tests". There is a SIXTH caller, and it is inside frontend/**:
+
+$ grep -n 'settings' frontend/AutomationAI.Tests/BackendIntegrationTests.cs
+79:                    var unauthenticatedResponse = await unauthenticatedClient.GetAsync("settings");
+[exit 0]
+
+$ sed -n '73,82p' frontend/AutomationAI.Tests/BackendIntegrationTests.cs
+                // 4. Prove the bearer token is actually enforced across the process boundary.
+                using (var unauthenticatedClient = new HttpClient
+                {
+                    BaseAddress = new Uri($"http://127.0.0.1:{supervisor.BoundPort}/")
+                })
+                {
+                    var unauthenticatedResponse = await unauthenticatedClient.GetAsync("settings");
+                    Assert.Equal(System.Net.HttpStatusCode.Unauthorized, unauthenticatedResponse.StatusCode);
+                }
+
+[exit 0]
+
+RESULT: BackendIntegrationTests.cs probes `settings` WITHOUT a token and
+asserts Unauthorized. It is step 4 of a real-socket, real-process round trip --
+the only proof in the suite that the bearer token is enforced across the
+process boundary at all. Retiring the route turns that 401 into a 404.
+
+MEASURED, NOT PREDICTED. Re-derived after the fact in a throwaway git worktree
+checked out at this block's base commit, with /settings retired there exactly
+as Phase 1 had done it, and the real xUnit test run against a real backend
+process spawned from that worktree:
+
+--- BEGIN replayed capture: the one xUnit test, run at the base commit with /settings retired ---
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\f08d6675-8f6a-4c0d-9123-3b89734da929\scratchpad\wt3\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\f08d6675-8f6a-4c0d-9123-3b89734da929\scratchpad\wt3\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+Test run for C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\f08d6675-8f6a-4c0d-9123-3b89734da929\scratchpad\wt3\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.72]     AutomationAI.Tests.BackendIntegrationTests.RealBackendProcess_AuthenticatedRoundTrip_JobLifecycle_AndReaping [FAIL]
+  Failed AutomationAI.Tests.BackendIntegrationTests.RealBackendProcess_AuthenticatedRoundTrip_JobLifecycle_AndReaping [2 s]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: Unauthorized
+Actual:   NotFound
+  Stack Trace:
+     at AutomationAI.Tests.BackendIntegrationTests.RealBackendProcess_AuthenticatedRoundTrip_JobLifecycle_AndReaping() in C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\f08d6675-8f6a-4c0d-9123-3b89734da929\scratchpad\wt3\frontend\AutomationAI.Tests\BackendIntegrationTests.cs:line 80
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: < 1 ms - AutomationAI.Tests.dll (net8.0)
+EXITCODE=1
+--- END replayed capture: the one xUnit test, run at the base commit with /settings retired ---
+
+RESULT: "Assert.Equal() Failure: Values differ / Expected: Unauthorized /
+Actual: NotFound" at BackendIntegrationTests.cs line 80. Failed 1, Passed 0,
+Total 1. This is a genuine re-derivation from a clean base commit, not a quote:
+the in-block preflight transcript that first showed this (1 failed / 82 passed
+across the whole .NET suite) was overwritten by the later passing run, and
+this file does not restate a result whose command output it cannot show. A
+first attempt at this re-derivation failed for the WRONG reason -- a fresh
+worktree has no .venv, so the test refused before reaching the assertion
+(DEF-27, decision 0021) -- and that attempt was discarded rather than
+presented; the venv was junctioned in and the run repeated.
+
+THE CONFLICT, and why it is a halt rather than something to work around:
+
+  - 0075 decision 2, settled at an operator gate, says retire /settings.
+  - frontend/** is FROZEN. CLAUDE.md: "no lane writes to it". This brief's own
+    halt lines name any edit under frontend/** explicitly.
+  - CLAUDE.md forbids weakening a gate to make a push succeed -- no skip, no
+    xfail, no deleted assertion.
+  - preflight gate 9 must exit 0 before anything can be pushed.
+
+Those four cannot all hold. This is 0074 decision 1's "one halt anywhere
+strands the rest" objection to bundled rows, landing -- but NOT through the
+mechanism 0075 decision 1 ruled out. That decision argued the bundle was safe
+because every fork was pre-settled, and it was right about forks. This was not
+an undecided fork; it was an unlisted caller in a directory the same brief
+forbids touching.
+
+THE OPERATOR'S ANSWER, at a gate put with the measurement above: drop Phase 1,
+land Phases 2 and 3. Phase 1 was reverted WHOLE -- section 3 proves the tree
+carries no half-retirement -- the row was narrowed from three gaps to two, and
+gap 5 went to the board as a candidate carrying this measurement so nobody
+re-derives it. Unfreezing frontend/** for the one-line fix was offered and
+declined; 0075 decision 8 already records that unfreezing is an operator
+decision and not a scoping one, and gaps 8 and 18 wait on the same answer.
+
+
+================================================================================
+3. THE REVERT WAS WHOLE - NOTHING HALF-RETIRED SURVIVES
+================================================================================
+
+A partial retirement would be worse than either outcome, so this is asserted
+rather than assumed. Every artifact of Phase 1 is checked individually.
+
+$ git status --porcelain -- backend/app/routes/settings.py backend/app/routes/__init__.py backend/app/ui/app.js backend/tests/test_ipc_auth.py backend/tests/test_envelope_freeze.py backend/tests/test_ui_skeleton.py backend/tests/test_ui_apply.py contracts/openapi.json
+[exit 0]
+
+RESULT: empty output. None of the eight files Phase 1 touched differs from the
+base commit -- not the route module, not the package export, not the page
+comments, not any of the four test modules, and not the contract. The absence
+IS the evidence, so it is stated: `git status --porcelain` reports staged,
+unstaged AND untracked, so a restored-but-unstaged deletion could not hide.
+
+The route still answers, and the contract still declares it:
+
+$ python -c "import json,io; d=json.load(io.open('contracts/openapi.json',encoding='utf-8')); print('paths:', len(d['paths'])); print('/settings present:', '/settings' in d['paths']); print('methods:', sorted(d['paths'].get('/settings', {})))"
+paths: 20
+/settings present: True
+methods: ['get', 'post']
+[exit 0]
+
+RESULT: 20 paths, /settings present with both get and post.
+
+THE BRIEF'S BEFORE/AFTER ROUTE LIST, which it requires this file to carry.
+The brief says "19 paths before, and whatever it is after". BOTH NUMBERS ARE
+20, and the brief's 19 is stale for a reason worth stating rather than
+glossing: P9-G2 -- closed earlier in this same session -- added
+/ingest/{project}/findings, taking the document from 19 to 20 before this
+block opened. The list is unchanged across this block because the retirement
+was reverted, and an unchanged list is exactly what this section exists to
+prove.
+
+$ python -c "import json,io,subprocess; a=json.load(io.open('contracts/openapi.json',encoding='utf-8'))['paths']; b=json.loads(subprocess.run(['git','show','4dcbb26ce89f60a1a34c937bea28a8e29bb8897e:contracts/openapi.json'],capture_output=True,text=True).stdout)['paths']; print('before:', len(b)); print('after :', len(a)); print('added  :', sorted(set(a)-set(b))); print('removed:', sorted(set(b)-set(a)))"
+before: 20
+after : 20
+added  : []
+removed: []
+[exit 0]
+
+RESULT: 20 before, 20 after, nothing added and nothing removed. That command
+compares path SETS; the stronger claim -- that the file is byte-for-byte the
+base commit's -- is the `git status --porcelain` above, which reported
+contracts/openapi.json unmodified.
+
+
+================================================================================
+4. PHASE 2 - /jobs/dummy IS ROUTED THROUGH THE REAL EXECUTOR
+================================================================================
+
+0075 decision 3. It kept its path and its declared envelope and stopped being
+the one route that bypassed the queue. Retiring it was chosen at the gate and
+then REVERSED once the cost was traced to four test modules; the record carries
+that reversal and this block honours it.
+
+$ git diff -U0 -- backend/app/routes/jobs.py | grep -E '^-' | grep -vE '^---' | sed 's/^-/OLD: /'
+OLD: """Jobs route endpoints with real Job store integration and dummy job simulation."""
+OLD: # Holds references to in-flight background job tasks so they cannot be
+OLD: # garbage-collected mid-execution (an unreferenced asyncio.Task is only
+OLD: # weakly held by the event loop). Each task removes itself on completion.
+OLD: _background_tasks: set[asyncio.Task] = set()
+OLD: 
+OLD: 
+OLD: async def simulate_dummy_job(job_id: str):
+OLD:     """Simulate async background execution of a job with cancellable progress steps."""
+OLD:     await job_store.update_job_async(job_id, state="running", progress=0.1, phase_text="Starting")
+OLD:     for step in range(1, 10):
+OLD:         await asyncio.sleep(0.1)
+OLD:         current_job = await job_store.get_job_async(job_id)
+OLD:         if not current_job or current_job.state == "cancelled":
+OLD:             return
+OLD:         progress = round(step * 0.1, 2)
+OLD:         await job_store.update_job_async(
+OLD:             job_id,
+OLD:             progress=progress,
+OLD:             phase_text=f"Executing step {step}/10",
+OLD:         )
+OLD:     current_job = await job_store.get_job_async(job_id)
+OLD:     if current_job and current_job.state != "cancelled":
+OLD:         await job_store.update_job_async(
+OLD:             job_id,
+OLD:             state="succeeded",
+OLD:             progress=1.0,
+OLD:             phase_text="Completed",
+OLD:             result_ref=f"ref://dummy-results/{job_id}",
+OLD: async def submit_dummy_job():
+OLD:     job = await job_store.create_job_async(job_type="dummy_simulation")
+OLD:     task = asyncio.create_task(simulate_dummy_job(job.id))
+OLD:     _background_tasks.add(task)
+OLD:     task.add_done_callback(_background_tasks.discard)
+[exit 0]
+
+$ grep -n 'async def dummy_task' -A 22 backend/app/routes/jobs.py
+80:async def dummy_task(ctx: JobContext, payload: DummyRequest) -> str | None:
+81-    """Ten cancellable steps, then a result ref. The executor owns the rest.
+82-
+83-    Everything this used to do to the job row by hand -- setting `running`,
+84-    setting `succeeded`, writing `progress=1.0` and the `result_ref` -- is now
+85-    the executor's, which is the point of the change. What remains is the work
+86-    itself and the cancellation points.
+87-
+88-    Cancellation is `ctx.checkpoint()` rather than re-reading the row and
+89-    comparing its state. The old loop's read-then-decide had a window between
+90-    the two, and returning early left the row in whatever state the canceller
+91-    had written; `checkpoint` raises and the executor records the outcome.
+92-    """
+93-    for step in range(1, _DUMMY_STEPS):
+94-        await asyncio.sleep(_DUMMY_STEP_SECONDS)
+95-        await ctx.checkpoint()
+96-        await ctx.report_progress(
+97-            round(step / _DUMMY_STEPS, 2), f"Executing step {step}/{_DUMMY_STEPS}"
+98-        )
+99-    await ctx.checkpoint()
+100-    return f"ref://dummy-results/{ctx.job_id}"
+101-
+102-
+[exit 0]
+
+RESULT: the bare `asyncio.create_task(simulate_dummy_job(job.id))` and the
+module-level `_background_tasks` set are gone; the work is a registered task
+handler taking a JobContext, and everything it used to do to the job row by
+hand -- setting running, setting succeeded, writing progress 1.0 and the
+result_ref -- is now the executor's.
+
+TWO THINGS DELIBERATELY UNCHANGED, because changing either would change the
+envelope this block may not touch:
+
+$ grep -n 'DUMMY_TASK_NAME = \|_DUMMY_STEP_SECONDS = \|_DUMMY_STEPS = ' backend/app/routes/jobs.py
+39:DUMMY_TASK_NAME = "dummy_simulation"
+42:_DUMMY_STEPS = 10
+49:_DUMMY_STEP_SECONDS = 0.1
+[exit 0]
+
+RESULT: the task name is still the string the hand-rolled version produced,
+because JobExecutor.submit passes the task name as the job TYPE -- so it is
+observable, and /generate/{job_id}/result's refusal of a non-generate job turns
+on exactly that value. And the per-step pause is kept: drop it and the job
+finishes before a caller's cancel can land, which would turn test_jobs.py's
+submit-then-cancel pair from a test of cancellation into a race. That was found
+by writing it without the sleep first.
+
+The four dependent modules, all passing with their subjects intact:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_jobs.py backend/tests/test_contracts.py backend/tests/test_generate_route.py backend/tests/test_ingest_route.py -q --no-header -p no:cacheprovider
+........................................................................ [ 93%]
+.....                                                                    [100%]
+77 passed in 7.53s
+[exit 0]
+
+RESULT: all four modules pass. Their subjects are untouched: the submit-and-
+cancel pair still cancels a running job, the Job envelope is still validated
+through a REAL submitted job, and a non-generate job asked for a generate
+result is still refused.
+
+TWO TESTS DID CHANGE, and the change is recorded rather than buried. They now
+run under `with TestClient(app)` so the ASGI lifespan starts the executor,
+which is what migrates the queue's additive columns. Every assertion is
+unchanged; only the harness moved. The justification is measured, not asserted:
+
+--- BEGIN replayed capture: all three executor-backed routes, driven with NO lifespan ---
+POST /ingest      -> RAISED OperationalError: no such column: task_name
+POST /generate    -> RAISED OperationalError: no such column: task_name
+POST /jobs/dummy  -> RAISED OperationalError: no such column: task_name
+--- END replayed capture: all three executor-backed routes, driven with NO lifespan ---
+
+RESULT: all three -- /ingest, /generate and /jobs/dummy -- now fail identically
+without the lifespan, with the same "no such column: task_name". Two of those
+three were failing that way BEFORE this block and are untouched by it: nothing
+in this diff goes near routes/ingest.py or routes/generate.py, which section 7
+confirms. So the requirement is not new, and /jobs/dummy has simply joined it.
+
+What changed is that /jobs/dummy used to be exempt, and the exemption WAS the
+defect: the removed lines in the diff above show it calling
+`create_job_async(job_type=...)` directly and driving itself with
+`asyncio.create_task`, never touching the executor and so never needing the
+column the executor's start() adds. The two tests were not detecting a
+regression; they were exercising that bypass. In the shipped product the
+lifespan always runs -- uvicorn runs it -- so no caller sees any difference.
+
+
+================================================================================
+5. PHASE 3 - THE 422 DETAIL LOSES A LINK IT CANNOT OPEN
+================================================================================
+
+0075 decision 5. This is the output shape of a safety-critical handler, which
+is why the decision is in the record and not taken here.
+
+$ git diff -- backend/app/errors.py
+diff --git a/backend/app/errors.py b/backend/app/errors.py
+index 852bd06..06b039c 100644
+--- a/backend/app/errors.py
++++ b/backend/app/errors.py
+@@ -57,6 +57,43 @@ async def api_exception_handler(request: Request, exc: APIException) -> JSONResp
+ 
+ ERR_REQUEST_VALIDATION = "ERR_REQUEST_VALIDATION"
+ 
++#: The key pydantic v2 adds to every validation error, carrying a link to its
++#: own online documentation (`https://errors.pydantic.dev/...`). Removed by
++#: NAME rather than by matching the URL's text: a text match breaks silently
++#: the day pydantic changes the domain, and a silent break on an error path is
++#: the worst place to have one (`0075` decision 5).
++_PYDANTIC_DOC_URL_KEY = "url"
++
++
++def _without_documentation_urls(errors: Any) -> Any:
++    """Drop pydantic's documentation link from each validation error.
++
++    `0075` decision 5. This tool is offline-first: it is installed on a
++    machine that may never reach the internet, and handing the operator a
++    link they cannot open is a wrong note in the one place the product is
++    already apologising.
++
++    **Everything else in the detail is kept**, deliberately. `0027`
++    decision 6 put the detail on the envelope because it describes the
++    caller's own request body, so it leaks nothing the sender did not send,
++    and that reasoning is untouched -- the type, the location, the message,
++    the offending input and the constraint context are what make the refusal
++    actionable, and withholding them would undo that decision to fix a
++    smaller problem.
++
++    Anything that is not a list of dicts is passed through unchanged rather
++    than coerced: this runs on the error path, and a transformer that can
++    itself fail there is worse than the link it removes.
++    """
++    if not isinstance(errors, list):
++        return errors
++    return [
++        {k: v for k, v in error.items() if k != _PYDANTIC_DOC_URL_KEY}
++        if isinstance(error, dict)
++        else error
++        for error in errors
++    ]
++
+ 
+ async def validation_exception_handler(
+     request: Request, exc: RequestValidationError
+@@ -79,7 +116,7 @@ async def validation_exception_handler(
+     envelope = ErrorEnvelope(
+         code=ERR_REQUEST_VALIDATION,
+         message="The request body failed validation.",
+-        detail=jsonable_encoder(exc.errors()),
++        detail=_without_documentation_urls(jsonable_encoder(exc.errors())),
+         correlation_id=correlation_id,
+     )
+     logger.warning(
+[exit 0]
+
+RESULT: the key is removed BY NAME through a named constant, never by matching
+the URL's text -- a text match breaks silently the day pydantic changes its
+domain, and a silent break on an error path is the worst place to have one.
+Anything that is not a list of dicts passes through unchanged, because a
+transformer that can itself fail on the error path is worse than the link it
+removes.
+
+Before and after, against the live route:
+
+--- BEGIN replayed capture: the 422 detail, before and after, from one run ---
+BEFORE -- pydantic's own error, exactly as errors.py receives it:
+[
+  {
+    "type": "less_than_equal",
+    "loc": [
+      "limit"
+    ],
+    "msg": "Input should be less than or equal to 5000",
+    "input": 99999,
+    "ctx": {
+      "le": 5000
+    },
+    "url": "https://errors.pydantic.dev/2.6/v/less_than_equal"
+  }
+]
+
+keys pydantic supplies: ['ctx', 'input', 'loc', 'msg', 'type', 'url']
+carries a documentation url: True
+  the url itself: https://errors.pydantic.dev/2.6/v/less_than_equal
+
+AFTER -- what the live route puts on the wire:
+HTTP 422
+[
+  {
+    "type": "less_than_equal",
+    "loc": [
+      "body",
+      "limit"
+    ],
+    "msg": "Input should be less than or equal to 5000",
+    "input": 99999,
+    "ctx": {
+      "le": 5000
+    }
+  }
+]
+
+keys on the wire: ['ctx', 'input', 'loc', 'msg', 'type']
+carries a documentation url: False
+informative keys kept: True
+--- END replayed capture: the 422 detail, before and after, from one run ---
+
+RESULT, read off the capture above. Pydantic supplies six keys and one of them
+is `url`, carrying https://errors.pydantic.dev/2.6/v/less_than_equal. What
+reaches the wire carries five: type, loc, msg, input and ctx. The capture
+asserts the relationship directly rather than leaving it to the reader -- "keys
+pydantic supplies" minus `url` equals "keys on the wire" prints True. Both
+halves come from ONE run, so there is no second copy of the code to disagree
+with.
+
+Keeping those five is not decoration: 0027 decision 6 put the detail on the
+envelope on purpose, because it describes the caller's own request body and leaks nothing
+the sender did not send, and withholding it would undo that decision to fix a
+smaller problem. The brief requires both limbs pinned, because a test that only
+checks absence passes on an empty detail:
+
+$ grep -n 'def test_the_422_detail_drops_pydantics_link_and_keeps_everything_else' -A 8 backend/tests/test_contracts.py
+233:def test_the_422_detail_drops_pydantics_link_and_keeps_everything_else():
+234-    """`0075` decision 5, both limbs, because either alone is a bad test.
+235-
+236-    Pydantic v2 puts a `url` on every validation error pointing at its own
+237-    online documentation. This tool is offline-first and installed on machines
+238-    that may never reach the internet, so a link the operator cannot open is a
+239-    wrong note in the one place the product is already apologising.
+240-
+241-    **Absence alone would pass on an empty detail**, which is exactly what
+[exit 0]
+
+$ grep -n 'an empty detail would pass the absence limb vacuously' backend/tests/test_contracts.py
+257:        assert detail, "an empty detail would pass the absence limb vacuously"
+[exit 0]
+
+RESULT: the pin asserts the detail is non-empty first, then that no error
+carries `url`, then the exact surviving value of every informative key.
+
+
+================================================================================
+6. PREFLIGHT - TEN GATES, EXIT 0
+================================================================================
+
+Replayed capture, the run after the revert.
+
+--- BEGIN replayed capture: scripts/preflight.ps1, full transcript ---
+Running Gate: .NET SDK Band Assertion...
+Gate Passed: .NET SDK Band Assertion
+
+Running Gate: Interpreter Assertion...
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+
+Running Gate: Hashed Dependency Install...
+Audited 40 packages in 19ms
+Gate Passed: Hashed Dependency Install
+
+Running Gate: Ruff Linter...
+Gate Passed: Ruff Linter
+
+Running Gate: Mypy Type Check...
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:373: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 108 source files
+Gate Passed: Mypy Type Check
+
+Running Gate: Pytest Unit Tests...
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0
+rootdir: C:\Users\maddv\Projects\R2-AI\backend
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collected 898 items
+
+backend\tests\graph\test_builder.py .......................              [  2%]
+backend\tests\graph\test_builder_seam.py ......                          [  3%]
+backend\tests\graph\test_identity.py ....................                [  5%]
+backend\tests\graph\test_incremental.py .........                        [  6%]
+backend\tests\graph\test_models_contract_parity.py ..................... [  8%]
+...............                                                          [ 10%]
+backend\tests\graph\test_schema_ddl.py .................                 [ 12%]
+backend\tests\graph\test_store.py ...................................... [ 16%]
+...........                                                              [ 17%]
+backend\tests\parsers\test_degradation.py ............                   [ 19%]
+backend\tests\parsers\test_line_map.py ........................          [ 21%]
+backend\tests\parsers\test_parser_contract.py ...........                [ 23%]
+backend\tests\parsers\test_serializer_twincat.py ....................... [ 25%]
+.............                                                            [ 27%]
+backend\tests\parsers\test_st_parser.py ..........................       [ 29%]
+backend\tests\parsers\test_twincat_unwrap.py ........................... [ 32%]
+...                                                                      [ 33%]
+backend\tests\test_apply_bridge.py ..........................            [ 36%]
+backend\tests\test_apply_route.py ..............                         [ 37%]
+backend\tests\test_auth_surface.py ...                                   [ 38%]
+backend\tests\test_bootstrap_port.py .....                               [ 38%]
+backend\tests\test_close_block_push_numbering.py ......                  [ 39%]
+backend\tests\test_context_budget.py ..............................      [ 42%]
+backend\tests\test_context_node_text.py .                                [ 42%]
+backend\tests\test_context_preview_route.py ..................           [ 44%]
+backend\tests\test_context_read_boundary.py ..                           [ 44%]
+backend\tests\test_contracts.py ..........                               [ 46%]
+backend\tests\test_diff_route.py ......................                  [ 48%]
+backend\tests\test_envelope_freeze.py .........................          [ 51%]
+backend\tests\test_errors.py .                                           [ 51%]
+backend\tests\test_executor_contract.py ................................ [ 55%]
+...................                                                      [ 57%]
+backend\tests\test_executor_lifespan.py .                                [ 57%]
+backend\tests\test_executor_queue.py ......                              [ 57%]
+backend\tests\test_executor_recovery.py ..........                       [ 59%]
+backend\tests\test_external_assets.py ................                   [ 60%]
+backend\tests\test_findings_route.py ......                              [ 61%]
+backend\tests\test_generate_route.py ................................... [ 65%]
+                                                                         [ 65%]
+backend\tests\test_health.py ..                                          [ 65%]
+backend\tests\test_ingest_route.py ........................              [ 68%]
+backend\tests\test_ipc_auth.py .......                                   [ 69%]
+backend\tests\test_jobs.py ........                                      [ 69%]
+backend\tests\test_llm_cli_transport.py .....                            [ 70%]
+backend\tests\test_llm_provider.py .............................         [ 73%]
+backend\tests\test_shutdown.py ....                                      [ 74%]
+backend\tests\test_source_route.py ..............................        [ 77%]
+backend\tests\test_structured_output.py ................................ [ 81%]
+....................................................                     [ 86%]
+backend\tests\test_ui_apply.py ...................                       [ 88%]
+backend\tests\test_ui_browse.py ...................                      [ 91%]
+backend\tests\test_ui_generate.py ......................                 [ 93%]
+backend\tests\test_ui_graphview.py ...........................           [ 96%]
+backend\tests\test_ui_skeleton.py ..........                             [ 97%]
+backend\tests\test_ui_workspace.py ............                          [ 98%]
+backend\tests\test_verify_bundle_readiness.py ....                       [ 99%]
+backend\tests\test_write_containment.py .....                            [100%]
+
+============================ 898 passed in 33.36s =============================
+Gate Passed: Pytest Unit Tests
+
+Running Gate: .NET Format Verify...
+Gate Passed: .NET Format Verify
+
+Running Gate: .NET Build...
+  Determining projects to restore...
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\AutomationAI.Tests.csproj (in 287 ms).
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 287 ms).
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.77
+Gate Passed: .NET Build
+
+Running Gate: .NET Tests...
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    83, Skipped:     0, Total:    83, Duration: 13 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+Running Gate: Close-Tooling Tests...
+
+close-block.ps1 tooling tests (preflight gate 10)
+  lib:     C:\Users\maddv\Projects\R2-AI\scripts\close-block.lib.ps1
+  fixture: C:\Users\maddv\AppData\Local\Temp\close-block-tests-6eaa0a0d14a9
+
+DEF-37 -- native stderr must not read as failure
+  PASS  01  unguarded: merged stderr on a SUCCESSFUL native run throws NativeCommandError
+  [native stderr] informational  
+  PASS  02  guarded: the same call does not throw and reports exit 0
+  [native stderr] boom  
+  PASS  03  guarded: a genuinely NON-ZERO exit code is reported faithfully
+  [native stderr] warning: in the working copy of 'lf.txt', LF will be replaced by CRLF the next time Git touches it
+  PASS  04  field reproduction: git add on an LF file under core.autocrlf=true
+
+DEF-55 -- an unfetchable verdict is not a red verdict
+  PASS  05  fetch throws on every attempt          -> Unavailable
+  PASS  06  conclusion is the empty string          -> Unavailable
+  PASS  07  conclusion is null                      -> Unavailable
+  PASS  08  conclusion is failure                   -> Failure
+  PASS  09  conclusion is success                   -> Success
+  PASS  10  attempt 1 throws, attempt 2 succeeds    -> Success
+  PASS  11  the Unavailable ledger note carries NO Conclusion: line
+
+Moved helpers -- DEF-25 and the board tick must not regress
+  PASS  12  Get-EvidenceFileName returns the row own proof:ev: filename
+  PASS  13  Get-EvidenceFileName falls back to m2-<id>-close.txt
+PROGRESS.md: T1-B ticked done, proof -> ev:m2-t1b.txt@0123456.
+  PASS  14  Set-ProgressRowDone ticks, sets done, rewrites proof, changes nothing else
+  PASS  15  Set-ProgressRowDone returns false and warns when the row is absent
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing cafebabe1234 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  16  Add-CloseStanza appends, and the file then contains the cited SHA
+  PASS  17  Add-CloseStanza THROWS when its read-back assertion fails
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing beadfeed7777 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  18  Add-CloseStanza leaves prior content byte-for-byte intact
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 19 of 19 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+--- END replayed capture: scripts/preflight.ps1, full transcript ---
+
+$ grep -c 'Gate Failed:' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g3_preflight.out"
+0
+[exit 1]
+
+$ grep -n 'Failed!\|Passed!' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g3_preflight.out"
+117:Passed!  - Failed:     0, Passed:    83, Skipped:     0, Total:    83, Duration: 13 s - AutomationAI.Tests.dll (net8.0)
+[exit 0]
+
+RESULT: the transcript ends "ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!"; the
+count of "Gate Failed:" lines is 0, with grep -c exiting 1 because the count is
+zero, which is the PASSING result for this absence check; and the .NET suite
+reports Passed with all 83 tests, including the integration test section 2
+showed failing under the reverted retirement. That contrast is the point: the
+same gate that blocked Phase 1 is green once Phase 1 is gone.
+
+
+================================================================================
+7. THE CHANGE SET, DERIVED - AND THE HALT LIST, CHECKED
+================================================================================
+
+$ git status --porcelain
+ M PROGRESS.md
+ M backend/app/errors.py
+ M backend/app/main.py
+ M backend/app/routes/jobs.py
+ M backend/tests/test_contracts.py
+ M backend/tests/test_jobs.py
+?? docs/verification/evidence/m2-p9g3-api-edge-honesty.txt
+[exit 0]
+
+$ git diff --stat
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/main.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_contracts.py', LF will be replaced by CRLF the next time Git touches it
+ PROGRESS.md                     |  30 ++++++++-
+ backend/app/errors.py           |  39 +++++++++++-
+ backend/app/main.py             |  14 +++++
+ backend/app/routes/jobs.py      | 136 ++++++++++++++++++++++++++++++----------
+ backend/tests/test_contracts.py |  51 ++++++++++++++-
+ backend/tests/test_jobs.py      |  78 ++++++++++++++---------
+ 6 files changed, 282 insertions(+), 66 deletions(-)
+[exit 0]
+
+RESULT: SIX modified files plus this evidence file, the latter untracked
+because the assembler writing it has only just created it. Five are the code
+and tests of phases 2 and 3; the sixth is PROGRESS.md, which carries the row's
+narrowing and the deferred candidate (section 2). No *.db, no -wal, no -shm, and
+nothing new under backend/app/routes/ beyond the edit to jobs.py.
+
+The halt list, asked as a search:
+
+$ git status --porcelain | grep -E '(frontend/|installer/|backend/app/graph/|backend/app/parsers/|\.db$|-wal$|-shm$)'
+[exit 1]
+
+RESULT: empty output, exit 1. Nothing under frontend/, installer/,
+backend/app/graph/ or backend/app/parsers/ was modified, and no database file
+appears. The absence IS the evidence, so the exit code is stated. This matters
+more than usual in this block: frontend/** is the very tree whose freeze caused
+the halt, and the check confirms the halt was respected rather than quietly
+worked around.
+
+
+================================================================================
+8. LINE ENDINGS
+================================================================================
+
+$ python -c "
+import subprocess
+files=[l[3:].strip() for l in subprocess.run(['git','status','--porcelain'],capture_output=True,text=True).stdout.splitlines()]
+for p in files:
+    try: b=open(p,'rb').read()
+    except Exception: continue
+    cr,lf=b.count(b'\r'),b.count(b'\n')
+    tag='CRLF-clean' if cr==lf and cr else ('LF-clean' if cr==0 else 'MIXED')
+    print(f'{p}: CR={cr} LF={lf} -> {tag}')
+"
+PROGRESS.md: CR=0 LF=987 -> LF-clean
+backend/app/errors.py: CR=157 LF=157 -> CRLF-clean
+backend/app/main.py: CR=0 LF=218 -> LF-clean
+backend/app/routes/jobs.py: CR=167 LF=167 -> CRLF-clean
+backend/tests/test_contracts.py: CR=0 LF=304 -> LF-clean
+backend/tests/test_jobs.py: CR=192 LF=192 -> CRLF-clean
+docs/verification/evidence/m2-p9g3-api-edge-honesty.txt: CR=164 LF=769 -> MIXED
+[exit 0]
+
+RESULT: every SOURCE file is CRLF-clean or LF-clean, none mixed. jobs.py and
+errors.py are both CRLF files and both still have CR equal to LF, so every line
+still ends CRLF; they were edited with tools that preserve line endings, never
+with the Write tool or sed. The one MIXED entry is this evidence file itself,
+which is expected: bash writes its prose with LF while the PowerShell and
+pytest output it captures carries CRLF. That is the house shape on this
+platform.
+
+
+================================================================================
+9. WHAT THIS BLOCK DID NOT DO
+================================================================================
+
+  - NO retirement of /settings. Attempted, measured, reverted whole, deferred
+    at the operator's gate, and recorded on the board as a candidate carrying
+    the measurement (section 2).
+  - NO edit under frontend/**, which is what the halt was about.
+  - NO weakened or skipped test anywhere. The .NET test that blocked Phase 1
+    is untouched and passing.
+  - NO retirement of /jobs/dummy. Reversed at the gate; 0075 decision 3.
+  - NO change to /jobs/dummy's declared envelope: same path, same 202, same
+    Job schema, same job type string.
+  - NO filtering of the 422 detail by text match, and nothing else withheld
+    from it.
+  - NO new decision record. 0075 governs, and the deferral is recorded on the
+    board rather than by amending a frozen record.
+
+
+================================================================================
+10. DEVIATIONS FROM THE BRIEF
+================================================================================
+
+DEVIATION 1 - PHASE 1 NOT DELIVERED. The largest of the three, deferred at the
+operator's gate on the measurement in section 2. The row was narrowed from
+three gaps to two rather than left claiming work it did not do.
+
+DEVIATION 2 - THE BRIEF'S CALLER TABLE WAS INCOMPLETE. Three sites it did not
+list: frontend/AutomationAI.Tests/BackendIntegrationTests.cs:79 (the halt),
+backend/tests/test_ui_skeleton.py:150 and backend/tests/test_ui_apply.py:409
+(both handled without trouble, both reverted with the rest).
+
+DEVIATION 3 - TWO TESTS CHANGED IN PHASE 2. test_jobs.py's two dummy-job tests
+and test_contracts.py's envelope test now run under the ASGI lifespan. The
+brief makes "a test needed changing" the signal that observable behaviour
+changed; section 4 measures why that reading does not apply here -- the other
+two executor-backed routes already required the lifespan, and the dummy job's
+exemption WAS the defect. Every assertion is unchanged.
+
+DEVIATION 4 - THE BRIEF'S "19 PATHS BEFORE" IS 20. P9-G2 added a route earlier
+in this same session. Section 3 states both numbers.
+
+DEVIATION 5 - THE MODEL. Opus 5 where the brief routes L5's nearest neighbour
+to Sonnet. Opus exceeds the minimum, the safe direction.
+
+
+================================================================================
+11. SELF-CHECK OVER THIS FILE
+================================================================================
+
+Asked of a snapshot taken before these commands ran, because a search that
+reads the file it is appending to searches a file that is still being written.
+
+$ wc -l "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g3_evidence.snapshot"
+840 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g3_evidence.snapshot
+[exit 0]
+
+$ awk 'prev ~ /^={80}$/ && /^[0-9]+\. / {print NR": "$0} {prev=$0}' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g3_evidence.snapshot"
+40: 1. PRECONDITIONS, DERIVED FIRST-HAND - AND THE ONE DECLINED
+84: 2. THE HALT - GAP 5 IS DEFERRED, AND HERE IS THE PROOF
+187: 3. THE REVERT WAS WHOLE - NOTHING HALF-RETIRED SURVIVES
+235: 4. PHASE 2 - /jobs/dummy IS ROUTED THROUGH THE REAL EXECUTOR
+369: 5. PHASE 3 - THE 422 DETAIL LOSES A LINK IT CANNOT OPEN
+522: 6. PREFLIGHT - TEN GATES, EXIT 0
+711: 7. THE CHANGE SET, DERIVED - AND THE HALT LIST, CHECKED
+757: 8. LINE ENDINGS
+789: 9. WHAT THIS BLOCK DID NOT DO
+808: 10. DEVIATIONS FROM THE BRIEF
+835: 11. SELF-CHECK OVER THIS FILE
+[exit 0]
+
+$ grep -c '^================================================================================' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g3_evidence.snapshot"
+24
+[exit 0]
+
+$ grep -c '^RESULT' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g3_evidence.snapshot"
+18
+[exit 0]
+
+$ grep -n '^OBSERVED:' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g3_evidence.snapshot"
+[exit 1]
+
+RESULT: eleven section headers, numbered 1 to 11, in order with no gap and no
+repeat, found by SHAPE -- a numbered line whose previous line is a full-width
+rule -- rather than by a bare number-and-dot pattern, which would also match
+prose and the numbered headings inside replayed transcripts. The full-width
+rule count is 2 for the file header plus 2 per section header, excluding the
+closing footer written after this snapshot. The RESULT-line count is printed
+above and every one was read against the output of the command immediately
+preceding it before this file was committed.
+
+The final search, for a hand-written observation line anchored at the start of
+a line, returns empty and exits 1. That is the PASSING result: this block was
+not granted the run-block section 6 designation and emits none.
+
+
+================================================================================
+END OF P9-G3 EVIDENCE. Anything below this line was appended by close-block.ps1.
+================================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-G3 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-G3
+- Appended (UTC):      2026-08-21T11:42:33Z
+- Close mode:          PUSH
+- Cited commit:        cd7b5268f404336f1abd9838f061da46b8bb4cfa
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+d212cec P9-G3: resolve the unavailable verdict - run 32477425783 was green
+82a56f6 P9-G3: record that the CI verdict could not be fetched - LOCAL ONLY, do not push, per RC-4

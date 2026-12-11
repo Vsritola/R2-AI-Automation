@@ -1,0 +1,491 @@
+==============================================================================
+P16R-I -- the page tells the truth after a backend restart, and never
+         silently does nothing on a click
+==============================================================================
+
+Block:      P16R-I
+Brief:      docs/plans/v2/P16R-I.md
+Lane:       L2 (backend/app/ui/**; serial)
+Autonomy:   ping (0080 decision 3)
+Model:      Opus 5 (0134 decision 5 point 2; page-only, no record)
+Findings:   P16M6-01, P16M6-02, P16M7-02, P16M7-03, P16M7-04, P16M7-06, P16M7-07
+Records:    0161 D1, 0161 D4, 0161 D18, 0161 D22, 0134 D5, 0146 D1, 0085 D6
+
+Helpers:    NONE. The question was put at the gate under the operator standing
+            ruling of 2026-09-01 and answered SOLO. Ultracode was on for this
+            session and /workflow-authoring was loaded in the same message;
+            neither carries the answer. The run of put-and-declined answers was
+            DERIVED before it was written: 0156 is 69 and 0158 is 70, 0159
+            earns none because the operator volunteered it ahead of the gate,
+            and today earlier P16R-N and P16R-F sessions were prompt-settled
+            the same way. This session put the question and got an answer back,
+            so it is 71. No subagent, workflow or helper ran at any point.
+
+Every command below was run by this session in this repository. Nothing is
+transcribed from another session and nothing is predicted.
+
+==============================================================================
+SECTION 1 -- Preconditions -- F1, F2 and F3 re-derived by their own commands
+==============================================================================
+
+The brief records these facts at 64e5148. This session is not at that commit,
+so each rederive command is run again here rather than taken from the brief.
+The LINE NUMBERS in the brief have drifted; the CLAIMS are what the commands
+test, and all three find their site.
+
+$ git rev-parse HEAD
+f8c70eeba05edcb89e3b54b18ae2d61d5b18b6a3
+exit=0
+
+$ git log --oneline -1 64e5148
+64e5148 P16-M: forward-append the pre-gate state to the brief (0080 D1) - where the PROPOSED sheet and the drafted gate live, the binding arithmetic, what step 7 onward owes, the two unmeasured facts, the held verdicts
+exit=0
+
+$ git diff --numstat 64e5148..HEAD -- backend/app/ui/app.js
+11	0	backend/app/ui/app.js
+exit=0
+
+-- F1: pollJob has two exits that skip the journey stop hook --
+$ grep -n -e function pollJob(journey, jobId, token, waitedMs, consecutiveErrors) backend/app/ui/app.js
+1713:function pollJob(journey, jobId, token, waitedMs, consecutiveErrors) {
+exit=0
+
+-- F2: the editors assign approval onto whatever the parse returned --
+$ grep -n -e doc.approval = "draft"; backend/app/ui/app.js
+3086:  doc.approval = "draft";
+7010:  doc.approval = "draft";
+exit=0
+
+-- F3: the record reader swallows the 404s by status; the confirm pass clears early --
+$ grep -n -e clearSitlReplayResult(); backend/app/ui/app.js
+7820:  clearSitlReplayResult();
+7948:      clearSitlReplayResult();
+exit=0
+
+RESULT: All three preconditions re-derive at this HEAD. F1 finds pollJob, F2 finds the two approval assignments, F3 finds the two clear calls. The eleven-line drift from the brief base is accounted for by the only commit that touched this file since: '11' added lines, 0 deleted.
+
+==============================================================================
+SECTION 2 -- X1a -- pollJob runs the journey stop hook on EVERY exit
+==============================================================================
+
+P16M6-01 and P16M7-04. Before this row the hook ran on ONE of pollJob's three
+exits. The fatal 401/404 refusal and the POLL_MAX_ERRORS give-up each returned
+without reaching renderJob, where onProgress is invoked -- so all three Stop
+controls survived a dead poll with their job ids still set.
+
+$ grep -n -e stopJourney backend/app/ui/app.js
+1696:function stopJourney(journey) {
+1757:          stopJourney(journey);
+1766:          stopJourney(journey);
+1772:          stopJourney(journey);
+exit=0
+
+$ python - (census pollJob exits against the stop hook)
+stopJourney calls in pollJob        = 3
+stopJourney calls in the catch arm  = 2
+error.fatal                              reaches the hook = True
+consecutiveErrors + 1 >= POLL_MAX_ERRORS reaches the hook = True
+exit=0
+
+RESULT: pollJob now calls the hook on all three exits: 'stopJourney calls in pollJob        = 3', and both error exits reach it before returning -- 'error.fatal                              reaches the hook = True' and 'consecutiveErrors + 1 >= POLL_MAX_ERRORS reaches the hook = True'.
+
+==============================================================================
+SECTION 3 -- X1b -- three journeys declare the hook; each stop reset is in ONE place
+==============================================================================
+
+$ grep -n -e onStopped backend/app/ui/app.js
+1469:  onStopped: function () {
+1540:  onStopped: function () {
+1582:  onStopped: function () {
+1697:  if (journey.onStopped) {
+1698:    journey.onStopped();
+6178:// DEPLOY_JOB.onStopped -- which pollJob runs on every exit -- both call it, so
+7204:// RUN_JOB.onStopped -- which pollJob runs on every exit -- both call it. The
+7621:// REPLAY_JOB.onStopped -- which pollJob runs on every exit -- both call it.
+exit=0
+
+$ grep -n -e function stopSitl backend/app/ui/app.js
+6180:function stopSitlDeployControls() {
+7207:function stopSitlRunControls() {
+7622:function stopSitlReplayControls() {
+exit=0
+
+$ python - (each reset retires its control; each tick reaches the reset)
+stopSitlDeployControls   retires its control = True
+stopSitlRunControls      retires its control = True
+stopSitlReplayControls   retires its control = True
+sitlDeployTick   terminal branch calls stopSitlDeployControls   = True
+sitlRunTick      terminal branch calls stopSitlRunControls      = True
+sitlReplayTick   terminal branch calls stopSitlReplayControls   = True
+exit=0
+
+RESULT: Each journey has one named reset that retires its control -- 'stopSitlDeployControls   retires its control = True', 'stopSitlRunControls      retires its control = True', 'stopSitlReplayControls   retires its control = True' -- and each tick terminal branch reaches the same reset rather than carrying a second copy.
+
+==============================================================================
+SECTION 4 -- X1c -- P16M7-07: a tick no longer re-enables a Stop the press disabled
+==============================================================================
+
+showSitl*Cancel(true) set button.disabled = false unconditionally and every
+non-terminal tick calls it, so the disable the press had just set was undone a
+second later and the control read pressable while its cancel was in flight.
+
+$ grep -n -e if (on && !sitl backend/app/ui/app.js
+6163:  if (on && !sitlDeployStopping) {
+7168:  if (on && !sitlRunStopping) {
+7606:  if (on && !sitlReplayStopping) {
+exit=0
+
+$ grep -n -e if (!sitlRunJobId || sitlRunStopping) { backend/app/ui/app.js
+7184:  if (!sitlRunJobId || sitlRunStopping) {
+exit=0
+
+RESULT: All three show functions now consult the stopping flag -- three 'if (on && !sitl' hits, one per journey -- and the run confirmation panel takes the same guard at 'if (!sitlRunJobId || sitlRunStopping) {', which is P16M7-07 second half: a second press re-opened the confirmation over a run already stopping.
+
+==============================================================================
+SECTION 5 -- X2 -- both editors guard a JSON primitive with the page refusal sentence
+==============================================================================
+
+P16M6-02 and its twin P16M7-06. JSON.parse returns a PRIMITIVE for 5, a quoted
+string and true, and every one of those is TRUTHY -- so the callers if (!doc)
+let it through and the assignment that followed threw TypeError under the file
+own use strict. The press did nothing visible at all.
+The guard the review named is typeof/null/Array.isArray, in the READER so every
+caller inherits it. P16M6-02 has TWO sites and the older wording had one.
+
+$ grep -n -e use strict backend/app/ui/app.js
+31:"use strict";
+2954:// then threw TypeError under this file's "use strict" (:31): Save and Approve
+exit=0
+
+$ grep -n -e typeof parsed !== "object" || parsed === null || Array.isArray(parsed) backend/app/ui/app.js
+2970:  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+6838:  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+exit=0
+
+$ python - (every editor caller inherits the guard and shows the refusal)
+readEditedRequirements   callers = 2
+    saveRequirements         reads the guarded reader = True, shows the refusal = True
+    showRequirementsConfirm  reads the guarded reader = True, shows the refusal = True
+readEditedSitlCases      callers = 3
+    saveSitlCases            reads the guarded reader = True, shows the refusal = True
+    showSitlCasesConfirm     reads the guarded reader = True, shows the refusal = True
+    promoteSitlReplayCases   reads the guarded reader = True, shows the refusal = True
+exit=0
+
+RESULT: The file is strict, so the TypeError premise holds. Both readers carry the exact guard the review named. Every caller inherits it and routes a refusal to the page own sentence: 'readEditedRequirements   callers = 2' and 'readEditedSitlCases      callers = 3', with 'reads the guarded reader = True, shows the refusal = True' on all five.
+
+==============================================================================
+SECTION 6 -- X3a -- the deploy record reader tells its three 404s apart by code
+==============================================================================
+
+P16M7-02. GET /sitl/deploy/{job_id}/result answers 404 for three distinguishable
+things and separates them by CODE, which is 0032 decision 1 and the route own
+docstring. The page tested the STATUS and returned on all three, so a succeeded
+deploy whose record was broken drew no record, wrote no sentence and never got
+its Deployed line.
+
+$ grep -n -e ERR_SITL_DEPLOY_JOB_NOT_FOUND -e ERR_SITL_DEPLOY_RESULT_NOT_READY -e ERR_SITL_DEPLOY_RESULT_UNREADABLE backend/app/routes/sitl.py
+245:ERR_SITL_DEPLOY_JOB_NOT_FOUND = "ERR_SITL_DEPLOY_JOB_NOT_FOUND"
+246:ERR_SITL_DEPLOY_RESULT_NOT_READY = "ERR_SITL_DEPLOY_RESULT_NOT_READY"
+247:ERR_SITL_DEPLOY_RESULT_UNREADABLE = "ERR_SITL_DEPLOY_RESULT_UNREADABLE"
+851:            code=ERR_SITL_DEPLOY_JOB_NOT_FOUND,
+860:            code=ERR_SITL_DEPLOY_RESULT_NOT_READY,
+870:            code=ERR_SITL_DEPLOY_RESULT_UNREADABLE,
+883:            code=ERR_SITL_DEPLOY_RESULT_UNREADABLE,
+exit=0
+
+$ python - (census readSitlDeployRecord, comments stripped)
+branches on the bare status  = False
+matches NOT_READY by code    = True
+matches JOB_NOT_FOUND by code= True
+names UNREADABLE by code     = False
+sentence present: no record has been written for it yet         = True
+sentence present: This deploy is no longer on record            = True
+sentence present: The deploy record could not be read.          = True
+exit=0
+
+RESULT: The reader no longer branches on the bare status -- 'branches on the bare status  = False' -- and names the two 404s that are STATES by code. The unreadable record is deliberately the fall-through, 'names UNREADABLE by code     = False', so any code this address grows later lands in the error box instead of being swallowed. Three codes, three sentences, all three present. The census strips comments because the comment this row added quotes the retired status test verbatim.
+
+==============================================================================
+SECTION 7 -- X3b -- a refused confirm pass keeps the table and the typing
+==============================================================================
+
+P16M7-03. confirmSitlReplayMapping cleared the mapping tables and nulled the
+held result BEFORE it posted, so a refused pass left the error box beside an
+empty panel: the table and every answer the engineer had typed were gone, and
+the only way back was a fresh import -- a new job and another model call.
+
+$ python - (where the confirm pass clears the table)
+clear happens after the post      = True
+clear happens before the job id   = True
+refusal arm empties the panel     = False
+exit=0
+
+RESULT: The clear now sits inside the arm that ran because the job was accepted: 'clear happens after the post      = True' and 'clear happens before the job id   = True'. The refusal arm does not empty the panel it just wrote an error into -- 'refusal arm empties the panel     = False'.
+
+==============================================================================
+SECTION 8 -- X4 -- the structural pins hold and no markup API is introduced
+==============================================================================
+
+The file-wide markup pin is test_ui_browse.py test_the_script_never_uses_inner_html
+and it strips comments before asserting. This census does the same and reports
+both numbers, because the raw count is NOT zero and never was: the page carries
+prose about innerHTML explaining why it does not use it.
+
+$ python - (markup, ES5 and ASCII census over app.js)
+innerHTML            in code = 0     whole file = 10
+outerHTML            in code = 0     whole file = 0
+insertAdjacentHTML   in code = 0     whole file = 0
+document.write       in code = 0     whole file = 0
+ES5 breaches (let, const, arrow) in code = 0
+var declarations = 666
+non-ascii bytes in the file = 0
+exit=0
+
+$ python -m pytest <the seven page modules> -q --no-header
+........................................................................ [ 50%]
+......................................................................   [100%]
+142 passed in 4.12s
+exit=0
+
+RESULT: No markup API is reachable: 'innerHTML            in code = 0  ' with a non-zero whole-file count that is entirely prose. The page stays ES5 and ASCII: 'ES5 breaches (let, const, arrow) in code = 0' and 'non-ascii bytes in the file = 0'. The seven page modules are green at '142 passed'.
+
+==============================================================================
+SECTION 9 -- Mutate the pin -- 20 mutations, one per property these pins claim
+==============================================================================
+
+Each mutation REVERTS one half of this row product change in app.js and expects
+the naming module to go red. The harness refuses a pattern that is absent or
+ambiguous rather than skipping it, clears every __pycache__ before each run
+(a same-length mutation is otherwise masked by a .pyc validated on a
+one-second-resolution mtime), derives the line ending from the file, runs
+pytest with a list and shell=False so MSYS cannot rewrite anything, and
+verifies the restore by digest.
+
+THE FIRST RUN FOUND TWO PROBLEMS AND BOTH ARE RECORDED RATHER THAN TIDIED AWAY:
+  * M18 REFUSED -- its anchor occurred twice, because the replay reader opens
+    with the identical line. Re-anchored on the deploy-only code below it.
+  * M19 ESCAPED -- PIN INEFFECTIVE. The pin asserted if (doneText) over the
+    WHOLE reader, and that guard also protects the success arm status line, so
+    deleting it from the NOT_READY branch left the pin green. The pin was
+    rewritten to read inside the branch. This is the drill doing its job: a
+    vacuous pin that would have shipped.
+The run below is the whole drill re-run after both repairs.
+
+$ python <scratchpad>/mutate.py
+app.js sha256 (working copy, pre-drill): 5ba840cbc13d05b1b2acb41ea5c7dc8aaff9e492af1345198c1c9594a791027e
+line ending derived from the file: LF
+mutations: 20
+
+BASELINE (no mutation) exit=0
+103 passed in 3.49s
+
+M1 CAUGHT
+   mutation: pollJob's fatal 401/404 exit stops running the stop hook
+   modules:  backend/tests/test_ui_sitl_deploy.py backend/tests/test_ui_sitl_cases.py backend/tests/test_ui_sitl_replay.py
+   pytest:   exit=1  1 failed, 12 passed in 2.20s
+M2 CAUGHT
+   mutation: pollJob's POLL_MAX_ERRORS give-up exit stops running the stop hook
+   modules:  backend/tests/test_ui_sitl_deploy.py backend/tests/test_ui_sitl_cases.py backend/tests/test_ui_sitl_replay.py
+   pytest:   exit=1  1 failed, 12 passed in 2.21s
+M3 CAUGHT
+   mutation: pollJob's terminal exit stops running the stop hook
+   modules:  backend/tests/test_ui_sitl_deploy.py backend/tests/test_ui_sitl_cases.py backend/tests/test_ui_sitl_replay.py
+   pytest:   exit=1  1 failed, 12 passed in 2.23s
+M4 CAUGHT
+   mutation: stopJourney stops dispatching to the descriptor
+   modules:  backend/tests/test_ui_sitl_deploy.py backend/tests/test_ui_sitl_cases.py backend/tests/test_ui_sitl_replay.py
+   pytest:   exit=1  1 failed, 12 passed in 3.37s
+M5 CAUGHT
+   mutation: DEPLOY_JOB stops declaring the stop hook
+   modules:  backend/tests/test_ui_sitl_deploy.py
+   pytest:   exit=1  1 failed, 12 passed in 2.28s
+M6 CAUGHT
+   mutation: RUN_JOB stops declaring the stop hook
+   modules:  backend/tests/test_ui_sitl_cases.py
+   pytest:   exit=1  1 failed, 15 passed in 2.31s
+M7 CAUGHT
+   mutation: REPLAY_JOB stops declaring the stop hook
+   modules:  backend/tests/test_ui_sitl_replay.py
+   pytest:   exit=1  1 failed, 17 passed in 4.36s
+M8 CAUGHT
+   mutation: the deploy stop reset stops retiring the Cancel control
+   modules:  backend/tests/test_ui_sitl_deploy.py
+   pytest:   exit=1  1 failed, 7 passed in 1.96s
+M9 CAUGHT
+   mutation: the run stop reset stops retiring the confirmation panel
+   modules:  backend/tests/test_ui_sitl_cases.py
+   pytest:   exit=1  1 failed, 10 passed in 2.23s
+M10 CAUGHT
+   mutation: the run tick's terminal branch stops reaching the stop reset
+   modules:  backend/tests/test_ui_sitl_cases.py
+   pytest:   exit=1  1 failed, 10 passed in 2.11s
+M11 CAUGHT
+   mutation: the replay stop reset stops retiring the Stop control
+   modules:  backend/tests/test_ui_sitl_replay.py
+   pytest:   exit=1  1 failed, 10 passed in 2.94s
+M12 CAUGHT
+   mutation: a deploy tick re-enables a Stop the press disabled again
+   modules:  backend/tests/test_ui_sitl_deploy.py
+   pytest:   exit=1  1 failed, 13 passed in 2.18s
+M13 CAUGHT
+   mutation: a run tick re-enables a Stop the press disabled again
+   modules:  backend/tests/test_ui_sitl_cases.py
+   pytest:   exit=1  1 failed, 16 passed in 2.11s
+M14 CAUGHT
+   mutation: an import tick re-enables a Stop the press disabled again
+   modules:  backend/tests/test_ui_sitl_replay.py
+   pytest:   exit=1  1 failed, 18 passed in 2.85s
+M15 CAUGHT
+   mutation: the run confirmation opens again over a run already stopping
+   modules:  backend/tests/test_ui_sitl_cases.py
+   pytest:   exit=1  1 failed, 16 passed in 2.06s
+M16 CAUGHT
+   mutation: the cases editor stops guarding a JSON primitive
+   modules:  backend/tests/test_ui_sitl_cases.py
+   pytest:   exit=1  1 failed, 17 passed in 2.06s
+M17 CAUGHT
+   mutation: the requirements editor stops guarding a JSON primitive
+   modules:  backend/tests/test_ui_generate.py
+   pytest:   exit=1  1 failed, 49 passed in 2.48s
+M18 CAUGHT
+   mutation: the record reader branches on the status again
+   modules:  backend/tests/test_ui_sitl_deploy.py
+   pytest:   exit=1  1 failed, 14 passed in 2.03s
+M19 CAUGHT
+   mutation: NOT_READY stops being held back for the mid-flight read
+   modules:  backend/tests/test_ui_sitl_deploy.py
+   pytest:   exit=1  1 failed, 14 passed in 2.06s
+M20 CAUGHT
+   mutation: the confirm pass clears the table before the post again
+   modules:  backend/tests/test_ui_sitl_replay.py
+   pytest:   exit=1  1 failed, 19 passed in 2.80s
+
+app.js sha256 (working copy, post-drill): 5ba840cbc13d05b1b2acb41ea5c7dc8aaff9e492af1345198c1c9594a791027e
+restored unchanged: True
+RESULT: 20 of 20 mutations CAUGHT; every new pin is non-vacuous
+exit=0
+
+RESULT: Every mutation goes red and app.js is restored byte-identical: 'RESULT: 20 of 20 mutations CAUGHT; every new pin is non-vacuous' and 'restored unchanged: True'. The baseline run above them is green, without which a red result would prove nothing.
+
+==============================================================================
+SECTION 10 -- Line endings -- measured before and after, in the session that edited
+==============================================================================
+
+CLAUDE.md treats every editing tool as a flipper and requires a byte count in
+the session that did the editing. git diff cannot answer this question under
+core.autocrlf=true, so it is not the check used.
+
+$ python - (CR and LF byte counts, working copy against the HEAD blob)
+backend/app/ui/app.js                  working CR=0     LF=8888  | HEAD blob CR=0     LF=8749
+backend/tests/test_ui_sitl_deploy.py   working CR=0     LF=944   | HEAD blob CR=0     LF=706
+backend/tests/test_ui_sitl_cases.py    working CR=0     LF=1178  | HEAD blob CR=0     LF=1004
+backend/tests/test_ui_sitl_replay.py   working CR=0     LF=1484  | HEAD blob CR=0     LF=1327
+backend/tests/test_ui_generate.py      working CR=0     LF=2529  | HEAD blob CR=0     LF=2441
+exit=0
+
+RESULT: Every file this row edited is LF in the working copy and was LF in the HEAD blob: 'working CR=0' on all five. Nothing flipped. These paths are under backend/, which carries no -text rule and no gate that reads line endings.
+
+==============================================================================
+SECTION 11 -- Scope -- the staged set by derivation, and the forbidden paths untouched
+==============================================================================
+
+$ git status --porcelain
+ M backend/app/ui/app.js
+ M backend/tests/test_ui_generate.py
+ M backend/tests/test_ui_sitl_cases.py
+ M backend/tests/test_ui_sitl_deploy.py
+ M backend/tests/test_ui_sitl_replay.py
+exit=0
+
+$ git diff --numstat
+162	23	backend/app/ui/app.js
+88	0	backend/tests/test_ui_generate.py
+178	4	backend/tests/test_ui_sitl_cases.py
+240	2	backend/tests/test_ui_sitl_deploy.py
+158	1	backend/tests/test_ui_sitl_replay.py
+warning: in the working copy of 'backend/app/ui/app.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ui_generate.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ui_sitl_cases.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ui_sitl_deploy.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ui_sitl_replay.py', LF will be replaced by CRLF the next time Git touches it
+exit=0
+
+$ python - (staged set against the brief write_set and forbidden globs)
+changed paths      = 5
+outside write_set  = []
+forbidden hits     = []
+exit=0
+
+RESULT: Nothing outside the brief write_set changed and no forbidden path was touched: 'outside write_set  = []' and 'forbidden hits     = []'. PROGRESS.md is absent from this list on purpose -- close-block.ps1 is the sole writer of a done tick.
+
+==============================================================================
+SECTION 12 -- Board -- the check passes at this moment, before the proof pointer is set
+==============================================================================
+
+board.ps1 -Check is run HERE, while the row still reads proof:- and this file is
+untracked. A stray evidence file beside a proof:- row is invisible to -Check --
+reverse drift keys off the POINTER, not the file -- so this is a genuine pass.
+Setting the pointer next opens the designed reverse-drift window, which
+close-block.ps1 closes when it ticks the row. That window is a statement about
+the rule, not a command result, and no result is claimed for it here.
+
+$ powershell.exe -ExecutionPolicy Bypass -File .\scripts\board.ps1 -Check
+PASS: 204 rows, board is internally consistent.
+Traceback (most recent call last):
+  File "C:\Users\maddv\anaconda3\Scripts\conda-script.py", line 11, in <module>
+    from conda.cli import main
+ModuleNotFoundError: No module named 'conda'
+exit=0
+
+The conda traceback in the capture above is this machine PowerShell profile
+failing on an unrelated import. It is on stderr, the script still exits 0, and it
+is left in rather than filtered out because a capture edited to look tidy is not
+a capture.
+
+RESULT: The board is internally consistent at the moment this file was assembled, with the row still open and the pointer still unset: 'PASS: 204 rows, board is internally consistent.' at 'exit=0'.
+
+==============================================================================
+SECTION 13 -- Out of scope -- found, named, and deliberately NOT done here
+==============================================================================
+
+CLAUDE.md scope rule: name what is worth doing and leave it. These are candidate
+rows, not this row diff.
+
+1. P16M6-01 Expected has a SECOND half this row does not close: the status line.
+   pollJob two error exits call neither setStatus nor anything that does, so the
+   last tick Job X: running (NN%) still sits beside the error box after a dead
+   poll. The gate raise wording (FINDINGS.md:228) and the brief X1 claim both
+   scope this row to the STOP CONTROL, and closing the status half means minting
+   new user-visible sentences on a surface the page tests pin. Left, and named.
+
+2. P16M7-02 Seen names a second defect this row does not close: the deploy sets
+   its record-fetched latch BEFORE the fetch, so a 404 at the moment progress
+   crosses the staged threshold is never retried mid-flight. The Expected line of
+   that same entry is scoped to the code-versus-status split and the comment, and
+   the brief X3 claim follows it. Left, and named.
+
+3. The suite now carries a third and a fourth comment-stripping helper. P16M7-08
+   already registers cross-module duplication in these four page modules as a
+   test-gap; this row adds to it rather than fixing it, because the alternative
+   was a census corrupted by its own prose. P16-M11 owns the move.
+
+(No commands: this section states what was NOT done and claims no result.)
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16R-I closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16R-I
+- Appended (UTC):      2026-09-07T18:34:58Z
+- Close mode:          PUSH
+- Cited commit:        80a6032f7de859df91b5825a28d607ff7a455df8
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+f5bf24c P16R-I: the page tells the truth after a backend restart and never silently does nothing on a click
+f8c70ee P16R-F: record the CI verdict - LOCAL ONLY, do not push, per RC-4

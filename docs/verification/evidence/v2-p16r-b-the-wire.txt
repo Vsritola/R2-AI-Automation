@@ -1,0 +1,1036 @@
+P16R-B -- the wire: the codec refuses what the controller cannot hold, a REAL expectation
+is compared against what it holds, the recorder counts every controller write, and the
+allowlist follows every alias
+==============================================================================
+
+Block:      P16R-B          Lane: L4 (backend/app/sitl/ams.py, ads_client.py, run.py; the wire tests; serial)
+Brief:      docs/plans/v2/P16R-B.md (unchanged in flight)
+Records:    0163 (this row's own, safety-critical per 0020 D6), executing 0161 D1/D15/D18/D22; 0162 D3/D5/D6/SO-2; 0144 D2/D6; 0085 D6
+Model:      Fable 5.1 (claude-fable-5-1) -- checked first; matches the brief's model: fable-5 and 0161 D22
+Autonomy:   ping (0085 D6): a PushNotification at close
+Helpers:    NOT PUT, NONE USED. The operator's opening line read, verbatim, "push e47d13c, then P16R-B" -- it named
+            no helpers, and no Agent, Workflow or subagent call was made at any point, so the 0132 ruling (ask before
+            any such call) had nothing to gate. Neither the prompt-forbids form nor a decline: the put-and-declined
+            run stays at 71 (0162's header); the 72nd is unearned and must be derived before it is written.
+Operator:   one mid-session line, verbatim "prefect after that let's pause until tomorrow" -- read as: finish this
+            row, then take no further row this session.
+Base:       9246c9a (the tree before this block: the e47d13c verdict push's RC-4 commit, local and unpushed at the time)
+Work:       29b18c4 (this block: three product modules, three test modules, the record)
+
+What this block did
+-------------------
+Seven review entries on the wire. PlcType.encode is strict, so a STRING outside
+windows-1252 raises UnicodeEncodeError at the codec instead of reaching the controller
+as a question mark (C39, codec half; P16M2-01), and CODEC_ERRORS names the codec's four
+exceptions once. AdsConnection.write_symbol encodes BEFORE it takes a handle and raises
+the four as AdsClientError, so a refused value puts one lookup frame on the wire and
+nothing else (C21 at its source; P16M2-04 direction one); the base class's docstring says
+OSError at the connect is by design (direction two). A REAL expectation is compared
+against what the target holds: as_the_target_holds rounds the approved literal through
+the variable's own codec, _met normalises in both arms, and the type reaches it along
+run_case -> _expect -> _met with the batch's resolved map (P16M2-03; 0161 D15, answer 14),
+the timeline naming the held value beside the literal when they differ. The Wire
+recorder's controller_writes counts every WriteControl and every Write outside the
+handle release (C35; P16M1-05 + P16M2-02). The allowlist binds a dotted annotation,
+refuses getattr, treats an alias as a stash and lists every load of a bound name that
+is neither an attribute receiver nor an argument landing on an annotated parameter
+(C34; P16M1-04); the intake's eight-form drill leaves the unmutated control standing
+and catches the other seven, against both modules' copies, and the deploy allowlist's
+import pin covers a plain import (P16M3-15). Six pins added; thirteen mutations,
+thirteen caught on the re-aimed run, the first run's one escape a defect in the mutant
+and kept as a finding.
+
+How to read this file
+---------------------
+Every $ line was executed and its real output and exit code follow it. A RESULT line
+restates only values printed above it in its own section; the assembler refuses to write
+this file when a quoted value in a RESULT does not appear in the captured output of that
+same section. Every question about the pre-block tree is asked of commit 9246c9a, never of
+the worktree: HEAD already carries this work, so a live re-check would answer about the
+wrong moment. "zero matches, exit 1" is the passing form of every absence check below
+and is said so each time.
+
+==========================================================================
+1. Preconditions -- the brief validates, F1-F4 at open and now, the probe re-run before any edit
+==========================================================================
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P16R-B.md
+VALID docs/plans/v2/P16R-B.md
+  block=P16R-B lane=L4 dep=P16-M,P16R-A autonomy=ping model=fable-5
+  facts=4 exit=5 write_set=9 forbidden=12 evidence=v2-p16r-b-the-wire.txt
+exit=0
+
+precheck as captured at session open, BEFORE any edit (the scratch capture, pasted):
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/precheck-open.txt'
+precheck docs/plans/v2/P16R-B.md
+  block=P16R-B lane=L4 autonomy=ping model=fable-5 facts=4
+  shell:    C:\Program Files\Git\usr\bin\bash.EXE
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+F1  OK  at=64e5148
+  claim: PlcType.encode for STRING encodes with errors=replace and truncates to the declared length, so a character outside windows-1252 reaches the wire as a question mark (C39's codec half, P16M2-01)
+  cmd:   grep -n -e "raw = text.encode(STRING_ENCODING, errors=\"replace\")" backend/app/sitl/ams.py
+  live:  exit=0, 1 line(s)  |  708:            raw = text.encode(STRING_ENCODING, errors="replace")[: self.length]
+  base:  exit=0, 1 line(s)  |  708:            raw = text.encode(STRING_ENCODING, errors="replace")[: self.length]
+
+F2  DRIFT  at=64e5148
+  claim: REAL is a four-byte little-endian float, so 0.1 round-trips as 0.10000000149011612, and _met compares an untoleranced expectation with == (P16M2-03)
+  cmd:   grep -n -e "REAL = PlcType(\"REAL\", 4, \"<f\"" backend/app/sitl/ams.py; grep -n -e "return bool(observed == expected)" backend/app/sitl/run.py
+  live:  exit=0, 2 line(s)  |  728:REAL = PlcType("REAL", 4, "<f", ADST_REAL32)
+         |  978:    return bool(observed == expected)
+  base:  exit=0, 2 line(s)  |  728:REAL = PlcType("REAL", 4, "<f", ADST_REAL32)
+         |  909:    return bool(observed == expected)
+
+F3  DRIFT  at=64e5148
+  claim: the Wire recorder's variable_writes reads only Write frames to the symbol-value group (0xF005), so a WriteControl and any write to another group are invisible to the nothing-was-written assertions (C35, P16M1-05 + P16M2-02). The fix is NOT *every non-0xF005 Write*: IG_SYM_RELEASE_HANDLE (0xF006) is written by release_handle on the way out of every typed read (ads_client.py:351-352), so that rule would count a read and fail all five assertions
+  cmd:   grep -n -e "def variable_writes" backend/tests/test_sitl_run.py
+  live:  exit=0, 1 line(s)  |  365:    def variable_writes(self) -> list[tuple[int, int]]:
+  base:  exit=0, 1 line(s)  |  364:    def variable_writes(self) -> list[tuple[int, int]]:
+
+F4  DRIFT  at=64e5148
+  claim: the AST allowlist recognises a call on a connection only when the receiver is a bare ast.Name already in `bound` (test_sitl_run.py:1563-1566), so getattr, an aliased import, a stashed Name and three more forms pass it (C34, P16M1-04); names themselves are bound three ways (:1509-1514), so it is the CALL-SITE test that is narrow, not the binding; the deploy test has its own copy of the helper (P16M3-15)
+  cmd:   grep -n -e "def _connection_names" backend/tests/test_sitl_run.py; grep -n -e "def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection" backend/tests/test_sitl_deploy.py
+  live:  exit=0, 2 line(s)  |  1830:def _connection_names(tree: ast.Module) -> tuple[set[str], int]:
+         |  1589:def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection() -> None:
+  base:  exit=0, 2 line(s)  |  1507:def _connection_names(tree: ast.Module) -> tuple[set[str], int]:
+         |  1403:def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection() -> None:
+
+precheck: DRIFT -- 4 fact(s): 1 OK, 3 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  Nothing in 0080 decision 2's closed field set marks a fact load-bearing, so
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+precheck-exit=1
+exit=0
+
+precheck run now, AFTER the work commit: its live column describes the FIXED tree,
+so every fact reads DRIFT -- F1 because the lenient encode is gone, F2 because
+_met moved and its == line moved with it, F3 because the recorder property was
+renamed, F4 because the helpers were rewritten. The base column is the pre-block
+proof and holds for all four.
+
+$ .venv/Scripts/python.exe scripts/tools/precheck.py docs/plans/v2/P16R-B.md 2>&1 | tail -14
+  cmd:   grep -n -e "def _connection_names" backend/tests/test_sitl_run.py; grep -n -e "def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection" backend/tests/test_sitl_deploy.py
+  live:  exit=0, 2 line(s)  |  1980:def _connection_names(tree: ast.Module) -> tuple[set[str], int]:
+         |  1723:def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection() -> None:
+  base:  exit=0, 2 line(s)  |  1507:def _connection_names(tree: ast.Module) -> tuple[set[str], int]:
+         |  1403:def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection() -> None:
+
+precheck: DRIFT -- 4 fact(s): 0 OK, 4 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  Nothing in 0080 decision 2's closed field set marks a fact load-bearing, so
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+exit=0
+
+The three open-time drifts were LINE NUMBERS, re-derived here from the brief commit and the block base rather than recalled:
+
+$ git show 64e5148:backend/app/sitl/run.py | grep -n -F -e 'return bool(observed == expected)'
+909:    return bool(observed == expected)
+exit=0
+
+$ git show 9246c9a:backend/app/sitl/run.py | grep -n -F -e 'return bool(observed == expected)'
+978:    return bool(observed == expected)
+exit=0
+
+$ git show 64e5148:backend/tests/test_sitl_run.py | grep -n -e 'def variable_writes' -e 'def _connection_names'
+364:    def variable_writes(self) -> list[tuple[int, int]]:
+1507:def _connection_names(tree: ast.Module) -> tuple[set[str], int]:
+exit=0
+
+$ git show 9246c9a:backend/tests/test_sitl_run.py | grep -n -e 'def variable_writes' -e 'def _connection_names'
+365:    def variable_writes(self) -> list[tuple[int, int]]:
+1830:def _connection_names(tree: ast.Module) -> tuple[set[str], int]:
+exit=0
+
+$ git show 64e5148:backend/tests/test_sitl_deploy.py | grep -n -e 'def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection'
+1403:def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection() -> None:
+exit=0
+
+$ git show 9246c9a:backend/tests/test_sitl_deploy.py | grep -n -e 'def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection'
+1589:def test_hygiene_symbol_info_is_the_only_method_called_on_a_connection() -> None:
+exit=0
+
+$ git log --oneline 64e5148..9246c9a -- backend/app/sitl/ams.py backend/app/sitl/ads_client.py backend/app/sitl/run.py backend/tests/test_sitl_run.py backend/tests/test_sitl_ads_client.py backend/tests/test_ads_simulator.py backend/tests/test_sitl_deploy.py
+1a965f0 P16R-A: one read feeds both approval decisions, values are checked the way the wire checks them, and the cases route refuses a replacement during a run
+2a0a512 P16R-M: ten review entries closed in tests only - DEF-64's pin compares whole dicts, and three names stop stating a count they lost
+7bee832 P16R-F: the result readers answer by name and the file writers leave no debris
+exit=0
+
+The review's probe script, at its recorded digest, re-run against the BASE tree before any edit; its output against the review's own transcript (the diff is line cites P16R-A moved and one ephemeral port):
+
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_wire.py'
+3d038c4e171fb0678c6ce6596e2562fe2eff04abab172c82c6b0e46e6917f9ee *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_wire.py
+exit=0
+
+$ diff 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/probe_wire.out' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_wire.out'; echo diff-exit=$?
+50,51c50,51
+<   backend/tests/test_sitl_run.py:820 '<f' ok
+<   backend/tests/test_sitl_run.py:398 '<III' ok
+---
+>   backend/tests/test_sitl_run.py:876 '<f' ok
+>   backend/tests/test_sitl_run.py:399 '<III' ok
+141c141
+< connect_to_router('127.0.0.1', 57680) closed port: RAISED builtins.ConnectionRefusedError is_AdsClientError=False is_OSError=True msg='[WinError 10061] No connection could be made because the target machine actively refused 
+---
+> connect_to_router('127.0.0.1', 55576) closed port: RAISED builtins.ConnectionRefusedError is_AdsClientError=False is_OSError=True msg='[WinError 10061] No connection could be made because the target machine actively refused 
+diff-exit=1
+exit=0
+
+$ sed -n '120,134p' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_wire.out'
+---- C2. the REAL round trip against the approved literal (an == comparison) ----
+  REAL 0.5: bytes 0000003f decode 0.5 == literal: True
+  REAL 1.5: bytes 0000c03f decode 1.5 == literal: True
+  REAL 2.25: bytes 00001040 decode 2.25 == literal: True
+  REAL 0.1: bytes cdcccc3d decode 0.10000000149011612 == literal: False
+  REAL 0.2: bytes cdcc4c3e decode 0.20000000298023224 == literal: False
+  REAL 0.3: bytes 9a99993e decode 0.30000001192092896 == literal: False
+  REAL 2.3: bytes 33331340 decode 2.299999952316284 == literal: False
+  REAL 21.7: bytes 9a99ad41 decode 21.700000762939453 == literal: False
+  REAL 100.1: bytes 3333c842 decode 100.0999984741211 == literal: False
+  REAL 3.14: bytes c3f54840 decode 3.140000104904175 == literal: False
+  REAL 0.001: bytes 6f12833a decode 0.0010000000474974513 == literal: False
+  LREAL 0.1: decode 0.1 == literal: True
+  LREAL 2.3: decode 2.3 == literal: True
+  LREAL 21.7: decode 21.7 == literal: True
+exit=0
+
+$ grep -n -e 'MAIN.rReal' -e 'MAIN.sC39' -e 's20.encode(C39)' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_wire.out'
+63:s20.encode(C39) -> 3f where the character was: 61623f640000000000000000000000000000000000
+64:s20.decode(s20.encode(C39)): 'ab?d'
+135:  backend/tests/test_sitl_ads_client.py REAL fixture lines: ['757: ("REAL", 4, "<f", 4),', '758: ("LREAL", 8, "<d", 5),', '812: ("MAIN.rReal", double_symbols.REAL, 0.5, 2.25),', '813: ("MAIN.lrReal", double_symbols.LREAL, 0.25, 3.141592653589793),']
+201:  MAIN.rReal: entry type='REAL' size=4 adst=4 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (0.5) | write 0.1 then read back == approved: False (read 0.10000000149011612; table holds 0.10000000149011612)
+204:  MAIN.sC39: entry type='STRING(20)' size=21 adst=30 group=0xf005 off=0 | codec agrees=True | initial read == declared: True ('') | write "'ab\\u65e5d'" then read back == approved: False (read "'ab?d'"; table holds "'ab?d'")
+206:entries where client and simulator DISAGREE or the round trip changed the value: ['MAIN.rReal (read-back)', 'MAIN.sC39 (read-back)']
+exit=0
+
+RESULT 1: the brief is 'VALID' with 'write_set=9' and 'facts=4'. At open, precheck
+reported '1 OK, 3 DRIFT'; now it reports '0 OK, 4 DRIFT', every live column
+describing the fix as the note says. The three open-time drifts were pointers, not
+claims: the comparison in _met sat at '909' when the brief was written and at '978' at
+the block base with the same text; the recorder property moved from '364' to '365'
+and the allowlist helper from '1507' to '1830'; the deploy allowlist test from
+'1403' to '1589'. The three commits that moved them are '7bee832', '2a0a512' and
+'1a965f0'. The probe hashes to
+'3d038c4e171fb0678c6ce6596e2562fe2eff04abab172c82c6b0e46e6917f9ee', the digest the
+P16-M2 evidence records, and its pre-edit re-run differs from the review transcript
+at 'diff-exit=1' only where shown. Both intake halves reproduced before any edit:
+'REAL 0.1: bytes cdcccc3d decode 0.10000000149011612 == literal: False' and the
+C39 text encoded to '3f where the character was'.
+
+==========================================================================
+2. X1 -- the codec refuses a STRING windows-1252 cannot spell (C39 codec half, P16M2-01)
+==========================================================================
+
+Before, at the block base, and after -- the one encode line, and the census of replacement encodes in ams.py (seven at the base: the value encode, the name encode, five decodes; six now, the value encode gone):
+
+$ git show 9246c9a:backend/app/sitl/ams.py | grep -n -F -e 'raw = text.encode(STRING_ENCODING, errors="replace")[: self.length]'
+708:            raw = text.encode(STRING_ENCODING, errors="replace")[: self.length]
+exit=0
+
+$ grep -n -F -e 'raw = text.encode(STRING_ENCODING)[: self.length]' backend/app/sitl/ams.py
+738:            raw = text.encode(STRING_ENCODING)[: self.length]
+exit=0
+
+$ git show 9246c9a:backend/app/sitl/ams.py | grep -c -e 'errors="replace"'
+7
+exit=0
+
+$ grep -c -e 'errors="replace"' backend/app/sitl/ams.py
+6
+exit=0
+
+$ grep -n -e 'errors="replace"' backend/app/sitl/ams.py
+548:    name = raw_name.split(b"\x00", 1)[0].decode(STRING_ENCODING, errors="replace")
+626:    return name.encode(STRING_ENCODING, errors="replace") + b"\x00"
+689:            name=name.decode(STRING_ENCODING, errors="replace"),
+690:            type_name=type_name.decode(STRING_ENCODING, errors="replace"),
+691:            comment=comment.decode(STRING_ENCODING, errors="replace"),
+747:            return raw.split(b"\x00", 1)[0].decode(STRING_ENCODING, errors="replace")
+exit=0
+
+$ grep -n -A5 -e '^CODEC_ERRORS' backend/app/sitl/ams.py
+759:CODEC_ERRORS: tuple[type[Exception], ...] = (
+760-    struct.error,
+761-    OverflowError,
+762-    TypeError,
+763-    UnicodeEncodeError,
+764-)
+exit=0
+
+The fixed codec driven directly (a scratch script; its source is pure ASCII):
+
+$ .venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_after_fix.py'
+codec: encode(C39) -> UnicodeEncodeError at position 2
+codec: encode(cafe) -> 636166e9
+codec: CODEC_ERRORS -> ['error', 'OverflowError', 'TypeError', 'UnicodeEncodeError']
+codec: encode(x*40) length -> 21
+REAL holds 0.1 as -> 0.10000000149011612
+as_the_target_holds(REAL, 0.1) -> 0.10000000149011612
+as_the_target_holds(LREAL, 0.1) -> 0.1
+as_the_target_holds(INT, 7) -> 7
+_met(held, 0.1, REAL) -> True
+_met(held, 0.1, LREAL) -> False
+_met(held, 0.1 +/- 1e-9, REAL) -> True
+AdsClientError doc names OSError: True | names write_symbol: True
+AdsClientError doc first line: Base class for what the client raises once a connection exists.
+write_symbol wraps CODEC_ERRORS: True
+exit=0
+
+The review's own probe against the FIXED tree stops at the exact line that printed the substitution -- the traceback IS the refusal (its output is pasted whole as section 12):
+
+$ sed -n '63,66p' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_after.txt'
+s5.encode(123) (non-str is str()'d): 313233000000
+C39 text: 'ab\u65e5d'
+Traceback (most recent call last):
+  File "C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc742339-5033-41fb-928f-83b2ae00126f\scratchpad\probe_wire.py", line 490, in <module>
+exit=0
+
+$ grep -n -e 'UnicodeEncodeError' -e 'probe-after-exit' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_after.txt'
+80:UnicodeEncodeError: 'charmap' codec can't encode character '\u65e5' in position 2: character maps to <undefined>
+81:probe-after-exit=1
+exit=0
+
+$ grep -n -e '^def test_wire_the_codec_refuses_a_string_the_code_page_cannot_spell' backend/tests/test_sitl_ads_client.py
+787:def test_wire_the_codec_refuses_a_string_the_code_page_cannot_spell_instead_of_substituting() -> None:
+exit=0
+
+$ grep -n -e 'chr(0x65E5)' backend/tests/test_sitl_ads_client.py backend/tests/test_sitl_run.py
+backend/tests/test_sitl_ads_client.py:800:    approved = "ab" + chr(0x65E5) + "d"
+backend/tests/test_sitl_ads_client.py:933:                ("MAIN.sText", "ab" + chr(0x65E5) + "d", UnicodeEncodeError),
+backend/tests/test_sitl_run.py:933:    cjk = chr(0x65E5)
+backend/tests/test_sitl_run.py:958:        setup=(SitlSetupWrite(var="MAIN.sLabel", value="ab" + chr(0x65E5) + "d"),),
+exit=0
+
+RESULT 2: at the base the codec encoded the value with replacement (the git show
+line above); now it reads 'raw = text.encode(STRING_ENCODING)[: self.length]'. The
+replacement census in ams.py goes from '7' to '6' -- the six that remain are the
+symbol-NAME encode in wire_name (a candidate bullet, harmless per the review) and
+the five decodes that face the product. CODEC_ERRORS names 'UnicodeEncodeError'
+beside the three struct exceptions. Driven directly: 'encode(C39) -> UnicodeEncodeError at position 2',
+the spellable text still encodes to 'caf' plus its one byte, and a forty-character
+value still encodes to length '21'. The review probe now dies at
+'probe-after-exit=1' on that same encode. The pin is
+'test_wire_the_codec_refuses_a_string_the_code_page_cannot_spell_instead_of_substituting',
+and the fixture 'chr(0x65E5)' is shared by both test modules as the brief asked.
+
+==========================================================================
+3. X4 -- write_symbol raises the codec's four exceptions as AdsClientError, before the handle; the docstring true both ways (P16M2-04, C21)
+==========================================================================
+
+$ grep -n -B2 -A9 -e 'raw = plc_type.encode(value)' backend/app/sitl/ads_client.py
+391-        plc_type = plc_type_for(entry.type_name, entry.size)
+392-        try:
+393:            raw = plc_type.encode(value)
+394-        except CODEC_ERRORS as exc:
+395-            raise AdsClientError(
+396-                f"{name} is {plc_type.name} and cannot carry {value!r}: {exc}"
+397-            ) from exc
+398-        handle = self.get_handle(name)
+399-        try:
+400-            self.write_by_handle(handle, raw)
+401-        finally:
+402-            self._release_quietly(handle)
+exit=0
+
+The base class docstring at the block base, and now:
+
+$ git show 9246c9a:backend/app/sitl/ams.py | grep -n -A1 -e '^class AdsClientError'
+224:class AdsClientError(Exception):
+225-    """Base class for everything the client raises."""
+exit=0
+
+$ grep -n -A13 -e '^class AdsClientError' backend/app/sitl/ams.py
+224:class AdsClientError(Exception):
+225-    """Base class for what the client raises once a connection exists.
+226-
+227-    Two things a caller must know are NOT under it (`P16R-B`, closing the
+228-    review's `P16M2-04`). `connect_to_router` raises the socket's own
+229-    `OSError` -- refused, unreachable, timed out -- BY DESIGN, exactly as
+230-    the standard library does; `test_sitl_ads_client.py` pins that contract
+231-    and the run executor catches `OSError` beside this class at the connect.
+232-    And the codec's own exceptions, `CODEC_ERRORS` below, leave
+233-    `PlcType.encode` as themselves; `AdsConnection.write_symbol` raises them
+234-    as this class, so on the write path everything the client raises IS
+235-    under it, and a caller that catches this class around a write catches a
+236-    value the wire cannot carry.
+237-    """
+exit=0
+
+Direction two's pin is UNTOUCHED: the closed-port test is byte-identical at the base and now:
+
+$ git show 9246c9a:backend/tests/test_sitl_ads_client.py | grep -n -A3 -e '^def test_client_a_closed_port_raises_the_standard_librarys_error'
+1017:def test_client_a_closed_port_raises_the_standard_librarys_error(data_dir: Path) -> None:
+1018-    with pytest.raises(OSError):
+1019-        with open_ads_connection(registered(SIM), router_port=closed_port()):
+1020-            pass
+exit=0
+
+$ grep -n -A3 -e '^def test_client_a_closed_port_raises_the_standard_librarys_error' backend/tests/test_sitl_ads_client.py
+1123:def test_client_a_closed_port_raises_the_standard_librarys_error(data_dir: Path) -> None:
+1124-    with pytest.raises(OSError):
+1125-        with open_ads_connection(registered(SIM), router_port=closed_port()):
+1126-            pass
+exit=0
+
+$ git diff 9246c9a 29b18c4 -- backend/tests/test_sitl_ads_client.py | grep -c -e 'closed_port_raises'; echo closed-port-diff-exit=$?
+0
+closed-port-diff-exit=1
+exit=0
+
+$ grep -n -e '^def test_client_write_symbol_raises_the_codecs_four_exceptions' -e '^def test_wire_the_error_base_class_says_what_is_not_under_it' backend/tests/test_sitl_ads_client.py
+818:def test_wire_the_error_base_class_says_what_is_not_under_it() -> None:
+910:def test_client_write_symbol_raises_the_codecs_four_exceptions_as_ads_client_error(
+exit=0
+
+$ grep -n -e 'assert seen\[before:\] == \[0x0009\]' backend/tests/test_sitl_ads_client.py
+945:                assert seen[before:] == [0x0009], name
+exit=0
+
+RESULT 3: write_symbol encodes into raw inside 'except CODEC_ERRORS as exc:' and
+raises 'AdsClientError' before 'handle = self.get_handle(name)'. The docstring at
+the base read 'Base class for everything the client raises.' and now opens
+'Base class for what the client raises once a connection exists.', naming OSError
+and the write-path wrap. The closed-port pin appears '0' times in the diff of that
+module for this block, 'closed-port-diff-exit=1', the passing form: it is untouched.
+The two new pins are defined at the lines shown, and the frame assertion
+'assert seen[before:] == [0x0009]' is what pins the no-handle claim.
+
+==========================================================================
+4. X2 -- a REAL expectation is compared against what the target holds (P16M2-03; 0161 D15, answer 14)
+==========================================================================
+
+$ grep -n -e '^def as_the_target_holds' -e '^def _met' -e '    plc_type: PlcType,' -e '    types: dict\[str, PlcType\],' -e 'return plc_type.decode(plc_type.encode(value))' -e 'expected = as_the_target_holds(plc_type, expectation.expected_value)' backend/app/sitl/run.py
+971:def as_the_target_holds(plc_type: PlcType, value: Any) -> Any:
+985:    return plc_type.decode(plc_type.encode(value))
+988:def _met(observed: Any, expectation: SitlExpectation, plc_type: PlcType) -> bool:
+995:    expected = as_the_target_holds(plc_type, expectation.expected_value)
+1010:    plc_type: PlcType,
+1088:    types: dict[str, PlcType],
+exit=0
+
+$ grep -n -e 'connection, clock, timeline, expectation, types\[expectation.var\]' -e 'run_case, connection, case, clock, job_id, types' backend/app/sitl/run.py
+1113:                connection, clock, timeline, expectation, types[expectation.var]
+1202:                    run_case, connection, case, clock, job_id, types
+exit=0
+
+$ grep -n -e 'holds = "" if held == expected else' backend/app/sitl/run.py
+1066:    holds = "" if held == expected else f" ({held!r} as {plc_type.name} holds it)"
+exit=0
+
+At the base, the signature thread as the brief measured it (no PlcType reaches _met):
+
+$ git show 9246c9a:backend/app/sitl/run.py | grep -n -e '^def _met' -e '^def run_case' -e 'met = _met(observed, expectation)'
+969:def _met(observed: Any, expectation: SitlExpectation) -> bool:
+1013:        met = _met(observed, expectation)
+1049:def run_case(
+exit=0
+
+The comparison driven directly (from the scratch script in section 2's run, repeated here for this section's own record):
+
+$ .venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_after_fix.py' | grep -e '_met' -e 'as_the_target_holds' -e 'REAL holds'
+REAL holds 0.1 as -> 0.10000000149011612
+as_the_target_holds(REAL, 0.1) -> 0.10000000149011612
+as_the_target_holds(LREAL, 0.1) -> 0.1
+as_the_target_holds(INT, 7) -> 7
+_met(held, 0.1, REAL) -> True
+_met(held, 0.1, LREAL) -> False
+_met(held, 0.1 +/- 1e-9, REAL) -> True
+exit=0
+
+$ grep -n -e '^async def test_engine_a_real_expectation_is_compared_against_what_the_target_holds' -e '^def test_engine_met_normalises_the_approved_literal_through_the_codec' -e '^def types_of' backend/tests/test_sitl_run.py
+453:def types_of(connection: AdsConnection, *cases: SitlTestCase) -> dict[str, PlcType]:
+1156:async def test_engine_a_real_expectation_is_compared_against_what_the_target_holds(
+1219:def test_engine_met_normalises_the_approved_literal_through_the_codec() -> None:
+exit=0
+
+$ grep -c -e 'types_of(connection, case)' backend/tests/test_sitl_run.py
+4
+exit=0
+
+RESULT 4: run.py defines 'def as_the_target_holds' as one round trip,
+'return plc_type.decode(plc_type.encode(value))'; _met takes the type and opens with
+'expected = as_the_target_holds(plc_type, expectation.expected_value)'; _expect
+takes 'plc_type: PlcType,' and run_case takes 'types: dict[str, PlcType],'; the
+expectation loop passes 'connection, clock, timeline, expectation, types[expectation.var]'
+and the task passes 'run_case, connection, case, clock, job_id, types'. At the base
+the call read 'met = _met(observed, expectation)' with no type anywhere on the
+thread. Driven directly: 'REAL holds 0.1 as -> 0.10000000149011612',
+'_met(held, 0.1, REAL) -> True', '_met(held, 0.1, LREAL) -> False' and the band
+'_met(held, 0.1 +/- 1e-9, REAL) -> True'. The two pins are defined at the lines
+shown; the test helper types_of feeds the direct run_case calls on '4' sites.
+
+==========================================================================
+5. X3, the recorder -- every WriteControl and every Write outside the handle release (C35; P16M1-05 + P16M2-02)
+==========================================================================
+
+$ git show 9246c9a:backend/tests/test_sitl_run.py | grep -n -A4 -e 'if frame == (CMD_WRITE, IG_SYM_VALUE_BY_HANDLE)'
+378:            if frame == (CMD_WRITE, IG_SYM_VALUE_BY_HANDLE)
+379-        ]
+380-
+381-
+382-@pytest.fixture()
+exit=0
+
+$ grep -n -B1 -A2 -e 'if frame\[0\] == CMD_WRITE_CONTROL' backend/tests/test_sitl_run.py
+394-            for frame in self.frames
+395:            if frame[0] == CMD_WRITE_CONTROL
+396-            or (frame[0] == CMD_WRITE and frame[1] != IG_SYM_RELEASE_HANDLE)
+397-        ]
+exit=0
+
+The sites: at the brief commit, at the block base, and now. Zero matches with exit 1 is the passing form for the old name.
+
+$ git show 64e5148:backend/tests/test_sitl_run.py | grep -c -e 'wire.variable_writes'
+6
+exit=0
+
+$ git show 9246c9a:backend/tests/test_sitl_run.py | grep -c -e 'wire.variable_writes'
+9
+exit=0
+
+$ grep -c -e 'wire.controller_writes' backend/tests/test_sitl_run.py
+16
+exit=0
+
+$ grep -n -e 'variable_writes' backend/tests/test_sitl_run.py; echo old-name-exit=$?
+old-name-exit=1
+exit=0
+
+$ grep -n -e 'assert len(wire.controller_writes) == 3' backend/tests/test_sitl_run.py
+1120:    assert len(wire.controller_writes) == 3, "two setup writes and one stimulus write"
+2176:        assert len(wire.controller_writes) == 3
+exit=0
+
+$ grep -n -e '^def test_hygiene_the_recorder_counts_every_controller_write_and_excuses_only_the_release' backend/tests/test_sitl_run.py
+2143:def test_hygiene_the_recorder_counts_every_controller_write_and_excuses_only_the_release(
+exit=0
+
+RESULT 5: at the base the property kept one pair, 'if frame == (CMD_WRITE, IG_SYM_VALUE_BY_HANDLE)';
+now it keeps 'if frame[0] == CMD_WRITE_CONTROL' or a Write whose group is not the
+release. The old name occurred '6' times at the brief commit (the five == [] sites
+plus the count) and '9' at the block base (P16R-A added three); the new name occurs
+'9' times now and the old name zero, 'old-name-exit=1'. The count site still reads
+'assert len(wire.controller_writes) == 3': a run sends no WriteControl and its typed
+reads are excused. The pin is
+'test_hygiene_the_recorder_counts_every_controller_write_and_excuses_only_the_release'.
+
+==========================================================================
+6. X3, the allowlist -- the intake's eight-form drill against both new helpers (C34; P16M1-04, P16M3-15)
+==========================================================================
+
+$ grep -n -e '^def _is_connection' -e '^def _opens_a_connection' -e '^def _connection_names' -e '^def _connection_escapes' -e '^FORWARDER = ' backend/tests/test_sitl_run.py backend/tests/test_sitl_deploy.py
+backend/tests/test_sitl_run.py:1948:def _is_connection(annotation: ast.expr | None) -> bool:
+backend/tests/test_sitl_run.py:1964:def _opens_a_connection(node: ast.AST) -> bool:
+backend/tests/test_sitl_run.py:1977:FORWARDER = "run_in_threadpool"
+backend/tests/test_sitl_run.py:1980:def _connection_names(tree: ast.Module) -> tuple[set[str], int]:
+backend/tests/test_sitl_run.py:2014:def _connection_escapes(tree: ast.Module, bound: set[str]) -> list[str]:
+backend/tests/test_sitl_deploy.py:1589:def _is_connection(annotation: ast.expr | None) -> bool:
+backend/tests/test_sitl_deploy.py:1605:def _opens_a_connection(node: ast.AST) -> bool:
+backend/tests/test_sitl_deploy.py:1618:FORWARDER = "run_in_threadpool"
+backend/tests/test_sitl_deploy.py:1621:def _connection_names(tree: ast.Module) -> tuple[set[str], int]:
+backend/tests/test_sitl_deploy.py:1655:def _connection_escapes(tree: ast.Module, bound: set[str]) -> list[str]:
+exit=0
+
+$ grep -n -e 'isinstance(node, ast.Import)' -e 'plain.name.startswith("backend.app.sitl")' backend/tests/test_sitl_deploy.py
+1772:            if isinstance(node, ast.Import):
+1774:                    assert not plain.name.startswith("backend.app.sitl"), (module.name, plain.name)
+exit=0
+
+$ grep -n -e 'isinstance(node, ast.Assign | ast.AugAssign | ast.NamedExpr)' -e 'assert _connection_escapes(tree, bound) == \[\]' backend/tests/test_sitl_run.py backend/tests/test_sitl_deploy.py
+backend/tests/test_sitl_run.py:2135:        if isinstance(node, ast.Assign | ast.AugAssign | ast.NamedExpr)
+backend/tests/test_sitl_run.py:2140:    assert _connection_escapes(tree, bound) == []
+backend/tests/test_sitl_deploy.py:1752:        assert _connection_escapes(tree, bound) == [], module.name
+exit=0
+
+The drill (in memory; no repository file written), run against the fixed tree:
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/drill_c34.txt'
+== run.py through test_sitl_run.py: PERMITTED = ['read_symbol', 'symbol_info', 'write_symbol']
+  SURVIVES  control (unmutated)              forbidden=[] stashed=0 escapes=[]
+  CAUGHT    direct connection.write_control  forbidden=['write_control'] stashed=0 escapes=[]
+  CAUGHT    alias = connection               forbidden=[] stashed=1 escapes=['line 1282: connection used as Assign']
+  CAUGHT    getattr on the bound name        forbidden=[] stashed=0 escapes=['line 1282: getattr on connection']
+  CAUGHT    tuple iteration                  forbidden=[] stashed=0 escapes=['line 1282: connection used as Tuple']
+  CAUGHT    list subscript                   forbidden=[] stashed=0 escapes=['line 1282: connection used as List']
+  CAUGHT    helper, unannotated param        forbidden=[] stashed=0 escapes=['line 1286: connection used as Call']
+  CAUGHT    helper, dotted annotation        forbidden=['write_control'] stashed=0 escapes=[]
+  survivors: ['control (unmutated)']
+== deploy.py through test_sitl_deploy.py: PERMITTED = ['symbol_info']
+  SURVIVES  control (unmutated)              forbidden=[] stashed=0 escapes=[]
+  CAUGHT    direct connection.write_control  forbidden=['write_control'] stashed=0 escapes=[]
+  CAUGHT    alias = connection               forbidden=[] stashed=1 escapes=['line 473: connection used as Assign']
+  CAUGHT    getattr on the bound name        forbidden=[] stashed=0 escapes=['line 473: getattr on connection']
+  CAUGHT    tuple iteration                  forbidden=[] stashed=0 escapes=['line 473: connection used as Tuple']
+  CAUGHT    list subscript                   forbidden=[] stashed=0 escapes=['line 473: connection used as List']
+  CAUGHT    helper, unannotated param        forbidden=[] stashed=0 escapes=['line 477: connection used as Call']
+  CAUGHT    helper, dotted annotation        forbidden=['write_control'] stashed=0 escapes=[]
+  survivors: ['control (unmutated)']
+DRILL-RESULT: expected shape
+drill-exit=0
+exit=0
+
+RESULT 6: both test modules define '_connection_escapes' and '_opens_a_connection'
+beside the widened '_is_connection' and '_connection_names'; the deploy import pin
+walks 'isinstance(node, ast.Import)'. The drill prints 'DRILL-RESULT: expected shape'
+at 'drill-exit=0': for run.py the survivors list is exactly
+"survivors: ['control (unmutated)']" and the seven other forms are CAUGHT --
+the direct call and the dotted-annotation helper by the method allowlist
+("forbidden=['write_control']"), the alias by the stash pin ('stashed=1') and the
+escapes, getattr, tuple iteration, list subscript and the unannotated helper by the
+escapes alone; and the same shape for deploy.py through its own copy.
+
+==========================================================================
+7. X5 -- the decision record, its decisions and the verbatim D15 quote
+==========================================================================
+
+$ ls docs/decisions/ | grep -e '^0163'
+0163-p16r-b-the-wire-the-codec-refuses-what-the-controller-cannot-hold-a-real-is-compared-against-what-it-holds-the-recorder-counts-every-controller-write-and-the-allowlist-follows-every-alias.md
+exit=0
+
+$ grep -n -e '^## Decision' docs/decisions/0163-*.md
+72:## Decision 1 — the codec refuses a `STRING` windows-1252 cannot spell (C39, codec half; `P16M2-01`)
+104:## Decision 2 — the client raises the codec's four exceptions as `AdsClientError`, encoding before the handle (`P16M2-04`, both directions; C21 at its source)
+135:## Decision 3 — a `REAL` expectation is compared against what the controller holds (`P16M2-03`; `0161` decision 15, the operator's answer 14)
+173:## Decision 4 — the recorder counts every controller write and excuses only the handle release (C35; `P16M1-05` + `P16M2-02`)
+193:## Decision 5 — the allowlist follows a connection wherever it goes (C34; `P16M1-04`)
+219:## Decision 6 — the deploy allowlist gets the same helpers, and its import pin covers a plain `import` (`P16M3-15`)
+230:## Decision 7 — what this row did not change, and why
+exit=0
+
+$ grep -c -e 'Operator.s answer (14)' docs/decisions/0163-*.md
+1
+exit=0
+
+The answer text is line-wrapped in the record, so it is read with the newlines joined (a one-line grep cannot see a phrase split across two lines):
+
+$ cat docs/decisions/0163-*.md | tr '
+' ' ' | grep -o -e 'Compare against what the PLC can hold (Recommended)'
+Compare against what the PLC can hold (Recommended)
+exit=0
+
+$ cat docs/decisions/0163-*.md | tr '
+' ' ' | grep -c -e 'Compare against what the PLC can hold (Recommended)'
+1
+exit=0
+
+$ grep -n -e '^- \*\*Model:\*\*' -e '^- \*\*Helper agents' docs/decisions/0163-*.md
+12:- **Model:** Fable 5.1 (`claude-fable-5-1`), checked **first** on entry. The brief's
+15:- **Helper agents / workflows:** **not put, and none used.** The operator's opening line
+exit=0
+
+$ .venv/Scripts/python.exe -c "import pathlib,glob; p=glob.glob('docs/decisions/0163-*.md')[0]; b=pathlib.Path(p).read_bytes(); print('CR', b.count(b'\r'), 'LF', b.count(b'\n'))"
+CR 0 LF 281
+exit=0
+
+RESULT 7: the record exists under docs/decisions/ with seven decisions, '## Decision 1'
+through '## Decision 7'; it quotes 0161 D15 with the operator answer (14) -- the
+count of lines carrying that phrase reads '1' -- and the answer text itself,
+'Compare against what the PLC can hold (Recommended)', once. Its Model line and
+its Helper agents line are the two header lines printed above; the file is LF-only,
+'CR 0'.
+
+==========================================================================
+8. The gates -- ruff, mypy, the four-module scope before and after, the full backend suite, the never-weaken sweep
+==========================================================================
+
+$ .venv/Scripts/python.exe -m ruff check backend/ 2>&1 | tail -2; echo ruff-exit=${PIPESTATUS[0]}
+ruff-exit=0
+exit=0
+
+$ .venv/Scripts/python.exe -m mypy backend/ 2>&1 | tail -1
+Success: no issues found in 204 source files
+exit=0
+
+The four-module scope the brief names, captured this session BEFORE the patch (a genuine baseline: the run finished before any edit) and AFTER it:
+
+$ grep -e ' passed' -e 'pytest-exit=' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/narrow1.txt'
+211 passed in 41.19s
+pytest-exit=0
+exit=0
+
+$ grep -e ' passed' -e ' failed' -e 'pytest-exit=' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/narrow3.txt'
+217 passed in 41.01s
+pytest-exit=0
+exit=0
+
+The full backend suite, captured this session to a file after every edit:
+
+$ grep -e ' passed' -e ' failed' -e 'pytest-exit=' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/full.txt'
+2430 passed, 1 skipped in 198.13s (0:03:18)
+pytest-exit=0
+exit=0
+
+The never-weaken sweep over the ADDED lines of this block. Exit 1 passes:
+
+$ git diff 9246c9a 29b18c4 -U0 | grep -e '^+' | grep -v -e '^+++' | grep -n -e 'pytest.mark.skip' -e 'xfail' -e 'noqa' -e 'type: ignore'; echo weakener-exit=$?
+weakener-exit=1
+exit=0
+
+$ git diff --numstat 9246c9a 29b18c4
+21	2	backend/app/sitl/ads_client.py
+48	3	backend/app/sitl/ams.py
+57	10	backend/app/sitl/run.py
+106	0	backend/tests/test_sitl_ads_client.py
+155	16	backend/tests/test_sitl_deploy.py
+319	56	backend/tests/test_sitl_run.py
+281	0	docs/decisions/0163-p16r-b-the-wire-the-codec-refuses-what-the-controller-cannot-hold-a-real-is-compared-against-what-it-holds-the-recorder-counts-every-controller-write-and-the-allowlist-follows-every-alias.md
+exit=0
+
+RESULT 8: ruff is clean at 'ruff-exit=0'; mypy reports
+'Success: no issues found in 204 source files'. The four-module scope read
+'211 passed' before the patch and '217 passed' after it -- the six pins this row
+adds -- both at 'pytest-exit=0'; the full suite reports 'passed' with no failure
+line at 'pytest-exit=0'. The never-weaken sweep prints nothing and exits
+'weakener-exit=1', the passing form: no skip, xfail, noqa or type-ignore was added
+anywhere in this diff. The numstat shows real edits and not a whole-file rewrite.
+
+==========================================================================
+9. Mutate-the-pin -- thirteen mutations, two runs, the first run's escape kept as a finding
+==========================================================================
+
+Each mutation clears every __pycache__, applies an exact byte-level replacement
+(refusing when the anchor is absent or ambiguous), runs the named selection,
+restores the file and verifies the restore by SHA-256. A mutation that does not
+make its pin FAIL is an ESCAPE. Two of the thirteen mutate a TEST module on
+purpose -- the recorder and its excuse are test-side guards, so the thing to break
+IS the guard.
+
+FIRST RUN. M03 ESCAPED, and the escape is a defect in the mutant, not in the pin:
+it re-added an encode behind the handle while the early, refusing encode stayed in
+place, so for a refused value the mutant was equivalent to the fixed code and no
+pin could tell them apart. Kept here as the finding (record 0163 decision 2); the
+mutation was re-aimed to move the WHOLE wrap behind the handle.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/mutate.txt'
+=== P16R-B mutate-the-pin drill: 13 mutations ===
+M01  ams.py                   exit=1 CAUGHT   restored=YES  2 failed, 53 deselected in 2.27s
+      why: X1: the lenient encode RESTORED at the codec -- the question mark comes back
+M02  ads_client.py            exit=1 CAUGHT   restored=YES  1 failed, 54 deselected in 2.10s
+      why: X4: the wrap REMOVED -- the codec's exceptions escape write_symbol as themselves
+M03  ads_client.py            exit=0 ESCAPED  restored=YES  1 passed, 54 deselected in 2.01s
+      why: X4: the encode MOVED back behind the handle -- a refused value takes and releases a handle
+M04  ams.py                   exit=1 CAUGHT   restored=YES  2 failed, 53 deselected in 2.08s
+      why: X4: UnicodeEncodeError DROPPED from CODEC_ERRORS -- the strict encode escapes the wrap
+M05  run.py                   exit=1 CAUGHT   restored=YES  2 failed, 57 deselected in 2.15s
+      why: X2: the normalisation REMOVED from _met -- 0.1 is compared against the literal again
+M06  run.py                   exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 1.97s
+      why: X2: the timeline no longer names the value the target holds
+M07  test_sitl_run.py         exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 2.46s
+      why: X3 C35: the WriteControl arm DROPPED from the recorder (a TEST-side guard)
+M08  test_sitl_run.py         exit=1 CAUGHT   restored=YES  2 failed, 57 deselected in 2.08s
+      why: X3 C35: the release excuse DROPPED -- a typed read counts as a controller write
+M09  run.py                   exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 1.92s
+      why: X3 C34: an ALIAS of the connection in the product -- the stash pin and the escapes must fire
+M10  run.py                   exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 1.96s
+      why: X3 C34: the connection HANDED to an unannotated helper -- the escapes must fire
+M11  deploy.py                exit=1 CAUGHT   restored=YES  1 failed, 36 deselected in 2.00s
+      why: P16M3-15: a getattr on the deploy package's connection -- its copy of the helper must fire
+M12  run.py                   exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 2.45s
+      why: X2: the WRONG codec threaded to _expect -- a REAL literal normalised as an LREAL is not met
+M13  ads_client.py            exit=1 CAUGHT   restored=YES  1 failed, 54 deselected in 2.09s
+      why: control: an EXISTING pin -- the typed write aimed at the release group must fail the round trip
+
+MUTATIONS=13 CAUGHT=12 ESCAPED=1
+ESCAPES: M03
+mutate-exit=1
+exit=0
+
+
+SECOND RUN, M03 re-aimed:
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/mutate2.txt'
+=== P16R-B mutate-the-pin drill: 13 mutations ===
+M01  ams.py                   exit=1 CAUGHT   restored=YES  2 failed, 53 deselected in 2.07s
+      why: X1: the lenient encode RESTORED at the codec -- the question mark comes back
+M02  ads_client.py            exit=1 CAUGHT   restored=YES  1 failed, 54 deselected in 2.55s
+      why: X4: the wrap REMOVED -- the codec's exceptions escape write_symbol as themselves
+M03  ads_client.py            exit=1 CAUGHT   restored=YES  1 failed, 54 deselected in 2.23s
+      why: X4, RE-AIMED: the whole wrap MOVED behind the handle -- a refused value now takes and releases one
+M04  ams.py                   exit=1 CAUGHT   restored=YES  2 failed, 53 deselected in 2.31s
+      why: X4: UnicodeEncodeError DROPPED from CODEC_ERRORS -- the strict encode escapes the wrap
+M05  run.py                   exit=1 CAUGHT   restored=YES  2 failed, 57 deselected in 2.81s
+      why: X2: the normalisation REMOVED from _met -- 0.1 is compared against the literal again
+M06  run.py                   exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 2.37s
+      why: X2: the timeline no longer names the value the target holds
+M07  test_sitl_run.py         exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 1.92s
+      why: X3 C35: the WriteControl arm DROPPED from the recorder (a TEST-side guard)
+M08  test_sitl_run.py         exit=1 CAUGHT   restored=YES  2 failed, 57 deselected in 2.01s
+      why: X3 C35: the release excuse DROPPED -- a typed read counts as a controller write
+M09  run.py                   exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 1.89s
+      why: X3 C34: an ALIAS of the connection in the product -- the stash pin and the escapes must fire
+M10  run.py                   exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 1.91s
+      why: X3 C34: the connection HANDED to an unannotated helper -- the escapes must fire
+M11  deploy.py                exit=1 CAUGHT   restored=YES  1 failed, 36 deselected in 2.01s
+      why: P16M3-15: a getattr on the deploy package's connection -- its copy of the helper must fire
+M12  run.py                   exit=1 CAUGHT   restored=YES  1 failed, 58 deselected in 1.97s
+      why: X2: the WRONG codec threaded to _expect -- a REAL literal normalised as an LREAL is not met
+M13  ads_client.py            exit=1 CAUGHT   restored=YES  1 failed, 54 deselected in 2.20s
+      why: control: an EXISTING pin -- the typed write aimed at the release group must fail the round trip
+
+MUTATIONS=13 CAUGHT=13 ESCAPED=0
+mutate-exit=0
+exit=0
+
+RESULT 9: the first run reports 'MUTATIONS=13 CAUGHT=12 ESCAPED=1' with
+'ESCAPES: M03' and every row 'restored=YES'; the second reports
+'MUTATIONS=13 CAUGHT=13 ESCAPED=0'. Caught on both runs: the lenient encode
+restored (M01), the wrap removed (M02), UnicodeEncodeError dropped from the set
+(M04), the normalisation removed from _met (M05), the timeline no longer naming the
+held value (M06), the WriteControl arm dropped (M07), the release excuse dropped
+(M08), an alias of the connection in the product (M09), the connection handed to an
+unannotated helper (M10), a getattr on the deploy connection (M11), the wrong codec
+threaded (M12) and the control on an existing pin (M13).
+
+==========================================================================
+10. Line endings, encoding and scope -- the work commit against write_set and forbidden
+==========================================================================
+
+$ git ls-files --eol backend/app/sitl/ams.py backend/app/sitl/ads_client.py backend/app/sitl/run.py backend/tests/test_sitl_run.py backend/tests/test_sitl_ads_client.py backend/tests/test_sitl_deploy.py PROGRESS.md
+i/lf    w/lf    attr/                 	PROGRESS.md
+i/lf    w/lf    attr/                 	backend/app/sitl/ads_client.py
+i/lf    w/lf    attr/                 	backend/app/sitl/ams.py
+i/lf    w/lf    attr/                 	backend/app/sitl/run.py
+i/lf    w/lf    attr/                 	backend/tests/test_sitl_ads_client.py
+i/lf    w/lf    attr/                 	backend/tests/test_sitl_deploy.py
+i/lf    w/lf    attr/                 	backend/tests/test_sitl_run.py
+exit=0
+
+$ .venv/Scripts/python.exe -c "import pathlib
+for p in ['backend/app/sitl/ams.py','backend/app/sitl/ads_client.py','backend/app/sitl/run.py','backend/tests/test_sitl_run.py','backend/tests/test_sitl_ads_client.py','backend/tests/test_sitl_deploy.py','PROGRESS.md']:
+    b=pathlib.Path(p).read_bytes(); print(p, 'CR=%d LF=%d' % (b.count(b'\r'), b.count(b'\n')))"
+backend/app/sitl/ams.py CR=0 LF=815
+backend/app/sitl/ads_client.py CR=0 LF=440
+backend/app/sitl/run.py CR=0 LF=1279
+backend/tests/test_sitl_run.py CR=0 LF=2231
+backend/tests/test_sitl_ads_client.py CR=0 LF=1886
+backend/tests/test_sitl_deploy.py CR=0 LF=2023
+PROGRESS.md CR=0 LF=2121
+exit=0
+
+Pure ASCII where the modules pin it, as a byte census:
+
+$ .venv/Scripts/python.exe -c "import pathlib
+for p in ['backend/app/sitl/ams.py','backend/app/sitl/ads_client.py','backend/app/sitl/preflight.py','backend/app/sitl/run.py','backend/app/sitl/run_store.py','backend/app/sitl/staging.py','backend/app/sitl/deploy.py','backend/tests/test_sitl_run.py','backend/tests/test_sitl_ads_client.py','backend/tests/test_sitl_deploy.py']:
+    b=pathlib.Path(p).read_bytes(); print(p, 'bytes-over-127', sum(1 for x in b if x>127))"
+backend/app/sitl/ams.py bytes-over-127 0
+backend/app/sitl/ads_client.py bytes-over-127 0
+backend/app/sitl/preflight.py bytes-over-127 0
+backend/app/sitl/run.py bytes-over-127 0
+backend/app/sitl/run_store.py bytes-over-127 0
+backend/app/sitl/staging.py bytes-over-127 0
+backend/app/sitl/deploy.py bytes-over-127 0
+backend/tests/test_sitl_run.py bytes-over-127 0
+backend/tests/test_sitl_ads_client.py bytes-over-127 0
+backend/tests/test_sitl_deploy.py bytes-over-127 0
+exit=0
+
+The work commit against the brief -- the derivation the rule asks for (a scratch script that reads the brief's own lists):
+
+$ .venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/scope_check.py' 9246c9a 29b18c4
+changed 7
+   backend/app/sitl/ads_client.py
+   backend/app/sitl/ams.py
+   backend/app/sitl/run.py
+   backend/tests/test_sitl_ads_client.py
+   backend/tests/test_sitl_deploy.py
+   backend/tests/test_sitl_run.py
+   docs/decisions/0163-p16r-b-the-wire-the-codec-refuses-what-the-controller-cannot-hold-a-real-is-compared-against-what-it-holds-the-recorder-counts-every-controller-write-and-the-allowlist-follows-every-alias.md
+forbidden-hits []
+outside-write_set []
+exit=0
+
+$ git status --porcelain
+ M PROGRESS.md
+exit=0
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P16R-B.md 2>&1 | tail -4; echo brief-check-exit=${PIPESTATUS[0]}
+  forbidden: backend/app/sitl/replay.py, backend/app/sitl/staging.py, backend/app/sitl/cases.py, backend/app/routes/, backend/app/executor.py, backend/app/graph/, backend/app/parsers/, backend/tools/ads_simulator/, contracts/, frontend/, scripts/, .github/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P16R-B.md
+  NOTE: the index is empty -- 0 staged paths. This verdict asserts nothing about the working tree, only about what is staged right now.
+staged-check: PASS -- 0 staged path(s), none forbidden, none outside write_set
+brief-check-exit=0
+exit=0
+
+Forward-appends (0080 D1): none owed. No brief on disk after this row names the functions whose signatures changed; zero matches with exit 1 is the passing form:
+
+$ grep -n -e 'run_case' -e 'variable_writes' -e 'controller_writes' docs/plans/v2/P16R-C.md docs/plans/v2/P16R-D.md docs/plans/v2/P16R-E.md docs/plans/v2/P16R-G.md docs/plans/v2/P16R-H.md docs/plans/v2/P16R-J.md docs/plans/v2/P16R-K.md docs/plans/v2/P16R-L.md docs/plans/v2/P16R-O.md docs/plans/v2/P16R-Z.md; echo carried-in-exit=$?
+carried-in-exit=1
+exit=0
+
+RESULT 10: every index entry is 'i/lf' and every working copy reads 'CR=0', so no
+stored blob changed its line-ending form and no editing tool flipped a file. Every
+module a pin holds to ASCII reports 'bytes-over-127 0'. The work commit changes
+'changed 7' paths -- three product modules, three test modules, the record -- with
+'forbidden-hits []' and 'outside-write_set []': the staged set is the brief as
+written, unamended. The porcelain at this moment shows exactly ' M PROGRESS.md',
+the proof pointer and the one candidate bullet that ride with this file in the
+next commit; this evidence file is not listed because it does not exist yet when
+the command runs. No later brief names the changed functions, 'carried-in-exit=1',
+so no Carried-in section is owed and none was written.
+
+==========================================================================
+11. The board with the proof pointer set and this file not yet on disk
+==========================================================================
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check 2>&1 | tail -2; echo board-exit=${PIPESTATUS[0]}
+ModuleNotFoundError: No module named 'conda'
+PASS: 204 rows, board is internally consistent.
+board-exit=0
+exit=0
+
+$ ls docs/verification/evidence/v2-p16r-b-the-wire.txt; echo evidence-on-disk-exit=$?
+evidence-on-disk-exit=2
+ls: cannot access 'docs/verification/evidence/v2-p16r-b-the-wire.txt': No such file or directory
+exit=0
+
+$ git worktree list
+C:/Users/maddv/Projects/R2-AI                                                                                                      29b18c4 [main]
+C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/59b8eca9-dc04-4e47-9e73-d400d907533d/scratchpad/wt-preblock 506c614 (detached HEAD)
+C:/Users/maddv/Projects/R2-AI-v100-wt                                                                                              ec19e47 (detached HEAD)
+exit=0
+
+$ grep -n -e 'proof:ev:v2-p16r-b-the-wire.txt' PROGRESS.md | cut -c1-140
+491:- [ ] P16R-B | todo | L4 | dep:P16-M,P16R-A | spec:docs/plans/v2/P16R-B.md | proof:ev:v2-p16r-b-the-wire.txt | **The wire: codec, record
+exit=0
+
+$ grep -c -e 'named at `P16R-B`, 2026-09-09' PROGRESS.md
+1
+exit=0
+
+The board is checked here with the proof pointer ALREADY set in the working tree
+and this file NOT yet on disk -- the assembler writes it after every section has
+run. Reverse-drift fires only when a not-yet-done row names an evidence file that
+exists, so this is the last moment the check can answer PASS before the close
+ticks the row.
+
+RESULT 11: the board reads 'PASS: 204 rows' at 'board-exit=0'; the evidence file is
+absent at that moment, 'evidence-on-disk-exit=2'. The row carries
+'proof:ev:v2-p16r-b-the-wire.txt' and the board holds '1' candidate bullet named
+at this row. No throwaway worktree from this session is left behind: the two
+detached entries beside the main tree, 'wt-preblock' and 'R2-AI-v100-wt', predate
+this session, and precheck prunes its own.
+
+==========================================================================
+12. The review probe against the FIXED tree, whole -- it stops where the substitution used to print
+==========================================================================
+
+probe_wire.py unchanged (its digest is in section 1), run against the fixed modules; its own '----' banners are the script's, not this file's section banners:
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bc742339-5033-41fb-928f-83b2ae00126f/scratchpad/probe_after.txt'
+python 3.11.15
+
+---- A. struct format strings by AST (every one must begin with <) ----
+  backend/app/sitl/ams.py:72 '<HI' ok
+  backend/app/sitl/ams.py:73 '<6sH6sHHHIII' ok
+  backend/app/sitl/ams.py:74 '<H' ok
+  backend/app/sitl/ams.py:75 '<6sH' ok
+  backend/app/sitl/ams.py:464 '<I' ok
+  backend/app/sitl/ams.py:465 '<BBH16s' ok
+  backend/app/sitl/ams.py:466 '<III' ok
+  backend/app/sitl/ams.py:467 '<IIII' ok
+  backend/app/sitl/ams.py:468 '<I' ok
+  backend/app/sitl/ams.py:469 '<HH' ok
+  backend/app/sitl/ams.py:470 '<HHI' ok
+  backend/app/sitl/ams.py:471 '<I' ok
+  backend/app/sitl/ams.py:635 '<IIIIIIHHH' ok
+  backend/app/sitl/ams.py:766 '<?' ok
+  backend/app/sitl/ams.py:767 '<B' ok
+  backend/app/sitl/ams.py:768 '<h' ok
+  backend/app/sitl/ams.py:769 '<H' ok
+  backend/app/sitl/ams.py:770 '<i' ok
+  backend/app/sitl/ams.py:771 '<I' ok
+  backend/app/sitl/ams.py:772 '<q' ok
+  backend/app/sitl/ams.py:773 '<f' ok
+  backend/app/sitl/ams.py:774 '<d' ok
+  backend/app/sitl/ams.py:781 '' ok
+  backend/tools/ads_simulator/protocol.py:75 '<HI' ok
+  backend/tools/ads_simulator/protocol.py:76 '<6sH6sHHHIII' ok
+  backend/tools/ads_simulator/protocol.py:77 '<H' ok
+  backend/tools/ads_simulator/protocol.py:78 '<6sH' ok
+  backend/tools/ads_simulator/protocol.py:406 '<I' ok
+  backend/tools/ads_simulator/symbols.py:53 '<IIIIIIHHH' ok
+  backend/tools/ads_simulator/symbols.py:119 '<?' ok
+  backend/tools/ads_simulator/symbols.py:120 '<B' ok
+  backend/tools/ads_simulator/symbols.py:121 '<h' ok
+  backend/tools/ads_simulator/symbols.py:122 '<H' ok
+  backend/tools/ads_simulator/symbols.py:123 '<i' ok
+  backend/tools/ads_simulator/symbols.py:124 '<I' ok
+  backend/tools/ads_simulator/symbols.py:125 '<q' ok
+  backend/tools/ads_simulator/symbols.py:126 '<f' ok
+  backend/tools/ads_simulator/symbols.py:127 '<d' ok
+  backend/tools/ads_simulator/symbols.py:144 '' ok
+  backend/tools/ads_simulator/server.py:133 '<IBBH16s' ok
+  backend/tools/ads_simulator/server.py:134 '<III' ok
+  backend/tools/ads_simulator/server.py:135 '<IIII' ok
+  backend/tools/ads_simulator/server.py:136 '<II' ok
+  backend/tools/ads_simulator/server.py:137 '<IHH' ok
+  backend/tools/ads_simulator/server.py:138 '<HHI' ok
+  backend/tools/ads_simulator/server.py:139 '<I' ok
+  backend/tests/test_sitl_run.py:902 '<f' ok
+  backend/tests/test_sitl_run.py:1226 '<f' ok
+  backend/tests/test_sitl_run.py:1226 '<f' ok
+  backend/tests/test_sitl_run.py:417 '<III' ok
+formats counted: 50; lacking a leading <: 0 []
+
+---- B. STRING at its length, over it, C39's character, the decode mirror ----
+string_type(5).size: 6
+s5.encode('abcde') exact length: 616263646500
+s5.encode('abcdefgh') OVER length -> no error, truncated: 616263646500
+s5.decode(s5.encode('abcdefgh')): 'abcde'
+s5.encode('') : 000000000000
+s5.encode(None): 000000000000
+s5.encode(123) (non-str is str()'d): 313233000000
+C39 text: 'ab\u65e5d'
+Traceback (most recent call last):
+  File "C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc742339-5033-41fb-928f-83b2ae00126f\scratchpad\probe_wire.py", line 490, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc742339-5033-41fb-928f-83b2ae00126f\scratchpad\probe_wire.py", line 483, in main
+    section()
+  File "C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc742339-5033-41fb-928f-83b2ae00126f\scratchpad\probe_wire.py", line 159, in section_b
+    show("s20.encode(C39) -> 3f where the character was", s20.encode(c39))
+                                                          ^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\backend\app\sitl\ams.py", line 738, in encode
+    raw = text.encode(STRING_ENCODING)[: self.length]
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\encodings\cp1252.py", line 12, in encode
+    return codecs.charmap_encode(input,errors,encoding_table)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'charmap' codec can't encode character '\u65e5' in position 2: character maps to <undefined>
+probe-after-exit=1
+exit=0
+
+RESULT 12: the transcript ends in the traceback of the strict encode --
+'UnicodeEncodeError' raised from 'raw = text.encode(STRING_ENCODING)[: self.length]'
+on the C39 text, 'probe-after-exit=1' -- at the line that printed the substituted
+bytes at the review. The script was written for the lenient codec and guards no
+section against that raise; sections A and the start of B ran and print the same
+values as before, the rest did not run. That is the fix, seen from the outside.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16R-B closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16R-B
+- Appended (UTC):      2026-09-09T04:49:23Z
+- Close mode:          PUSH
+- Cited commit:        ae8dea20294acafdfff9a09a9d2db38fc19b8bec
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+cfc806f P16R-B: evidence, the proof pointer and one candidate bullet ahead of the close
+29b18c4 P16R-B: the codec refuses what the controller cannot hold, a REAL is compared against what it holds, the recorder counts every controller write, and the allowlist follows every alias
+9246c9a e47d13c verdict push: record the CI verdict - LOCAL ONLY, do not push, per RC-4

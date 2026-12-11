@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SitlConfigRequest",
+  "description": "The request body of POST /config/sitl. Generated from backend.app.sitl.interlock.SitlConfigRequest (decision 0132 decisions 1 and 2, block P16-B; host and the strict port added by decision 0136 decisions 3 and 5, block P16-D): the Production Safety Interlock's allowlist of registered simulation targets, replaced whole. targets may be empty, which denies every controller write. An entry is EXPLICIT: transport, id, ams_net_id, port and host are each required and none has a default -- the engineer types every part of the address, and the stored list holds exactly what was confirmed. transport is the discriminator (0128 decision 1); one member exists today, ads, and OPC-UA joins at 5.0.0 as a second oneOf entry. id is the name SitlDeployRequest.target_id, SitlRunRequest.target_id and SitlPreflightRequest.target_id carry. ams_net_id is TwinCAT's AMS Net ID, six dot-separated decimal octets each 0-255, validated by the model beyond the string type declared here. port is the ADS port, 1-65535, and is strict: a JSON integer only, never a numeric string, a float or a boolean. host is the IPv4 address of the AMS router that serves the target -- 127.0.0.1 when TwinCAT runs on this machine or for the simulated target, the controller's own address otherwise -- four dot-separated decimal octets in the Net ID's own canonical spelling, validated by the model beyond the string type declared here; no host name, no IPv6. Within one list id is unique and (transport, ams_net_id, port) is unique -- host is how a target is reached, not what it is, so two entries naming one AMS identity through two routers are still one controller; a duplicate of either is a 422 at the moment it is posted, never a silent overwrite. There is no add-one or remove-one operation: removing a target is posting the list without it. A list saved before host existed reads as empty, which denies every write, until it is posted again with hosts.",
+  "$defs": {
+    "AdsTarget": {
+      "additionalProperties": false,
+      "description": "One registered ADS simulation target: its name, its AMS Net ID, its port, and the address of the AMS router that serves it.",
+      "properties": {
+        "transport": {
+          "const": "ads",
+          "title": "Transport"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "ams_net_id": {
+          "title": "Ams Net Id",
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "host": {
+          "description": "the address of the AMS router that serves this target: 127.0.0.1 when TwinCAT runs on this machine, the controller's own address otherwise",
+          "title": "Host",
+          "type": "string"
+        }
+      },
+      "required": [
+        "transport",
+        "id",
+        "ams_net_id",
+        "port",
+        "host"
+      ],
+      "title": "AdsTarget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "targets": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "ads": "#/$defs/AdsTarget"
+          },
+          "propertyName": "transport"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/AdsTarget"
+          }
+        ]
+      },
+      "title": "Targets",
+      "type": "array"
+    }
+  },
+  "required": [
+    "targets"
+  ],
+  "type": "object"
+}

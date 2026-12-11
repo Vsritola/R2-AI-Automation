@@ -1,0 +1,221 @@
+W5-E — ENGINE RESOLUTION CONTRACT (O7 / decision 0016)
+=======================================================
+
+## Header
+
+- Block id:            W5-E (MILESTONE_2_MASTER_OUTLINE.md §4.1) — Plan-only (Opus)
+- Date:                2026-08-07
+- Act model + mode:    Opus 5 (1M), Act mode (S1 pairing; Architect rules)
+- Governing rules:     Cline_Rules_Act_Mode_Architect.md (Opus addendum §6 active).
+                       Hashes not re-captured this session: no rules file was read
+                       or modified, and §7.2 forbids inventing a value. Recorded as
+                       NOT CAPTURED rather than approximated.
+- Governing handoff:   None. W5-E is a Plan-only row (§2.1): "produces no Act
+                       session; its output is a decision record or a batch of
+                       handoffs." The stale HANDOFF_TO_ACT.md in the working tree
+                       is W5-D's brief and did not govern this session — see §7.
+- Base commit:         5bf516117ee8e82ea9dc12c02e76bef4f0aaa06d
+- Head commit:         (this session's commit — W5-E′ pushes it, per §4.1)
+
+## §1 Environment
+
+Python 3.11.15          (.venv\Scripts\python.exe)
+SQLite  3.50.4          (sqlite3.sqlite_version, same interpreter)
+gh      authenticated as Vsritola (keyring); scopes: gist, read:org, repo, workflow
+
+## §2 Commands Executed
+
+In order, as run:
+
+ 1. git status -sb --porcelain
+ 2. git --no-pager log --oneline -15
+ 3. git ls-remote origin refs/heads/main
+ 4. gh auth status
+ 5. .venv\Scripts\python.exe -c "import sqlite3; print(sqlite3.sqlite_version)"
+ 6. (probe authored to %TEMP%\w5e_probe\probe.py — outside the repository)
+ 7. cd $env:TEMP\w5e_probe; PYTHONPATH=<repo>; W5E_REPO_ROOT=<repo>;
+    .venv\Scripts\python.exe probe.py
+ 8. Remove-Item -Recurse -Force $env:TEMP\w5e_probe, $env:TEMP\w5e_yoexq27q
+ 9. git push origin main
+10. gh run list --limit 3 --json databaseId,headSha,status,conclusion,workflowName,createdAt
+11. gh run watch 31194778026 --exit-status        (cut off by the 30 s tool timeout)
+12. gh run view 31194778026 --json status,conclusion       (polled to completion)
+13. gh run view 31194778026 --json jobs -q '.jobs[]|[.name,.conclusion]|@tsv'
+14. gh run view 31194778026 --json databaseId,headSha,status,conclusion,createdAt
+
+## §3 Outputs
+
+### 3.1 Probe — verbatim, unabridged
+
+The probe proved four facts decision 0016 is built on. It ran from %TEMP%,
+outside the repository, wrote its database only under %TEMP%, and both the
+script and its database directory were deleted immediately afterwards (§2 step 8)
+— the discipline decision 0015 Q11 established.
+
+========================================================================
+PROBE 1 - 0015-F-07a: inbound edges from ANOTHER file, on re-index of A
+========================================================================
+edges after both files indexed          : [('b1', 'a1', 'calls')]
+edges after RE-INDEX of plc/a.st only   : []
+plc/b.st nodes still present            : [('b1',)]
+VERDICT F-07a: b1->a1 edge survived     : False
+
+========================================================================
+PROBE 2 - 0015-F-07b: user-maintained alias, on re-index of its file
+========================================================================
+aliases after upsert_alias              : [('MotorSpeed', 'a1', 'user')]
+aliases after RE-INDEX of plc/a.st      : []
+VERDICT F-07b: user alias survived      : False
+lookup_by_alias('MotorSpeed', plc)      : None
+
+========================================================================
+PROBE 3 - 0015-F-24: PageRank scores, on re-index of their file
+========================================================================
+node_scores after write_scores          : [('a1', 0.75, 'query:pump')]
+top_scored_nodes(5) ids                 : ['a1']
+node_scores after RE-INDEX of plc/a.st  : []
+top_scored_nodes(5) ids after re-index  : []
+VERDICT F-24: score survived            : False
+NOTE: no truncated/stale signal is available to a caller either way.
+
+========================================================================
+PROBE 4 - DEF-23: real ST parser output through index_file
+========================================================================
+parsed nodes / edges / stage            : 6 / 5 / structured
+attrs['calls'][0]                       : {'text': 'tonRun', 'span': Span(start_line=31, start_col=1, end_line=31, end_col=7)}
+type of that entry's 'span'             : Span
+json.dumps(node.attrs)                  : TypeError -> Object of type Span is not JSON serializable
+VERDICT DEF-23: index_file RAISED TypeError: Object of type Span is not JSON serializable
+rows persisted for testdata/st/FB_Pump.TcPOU : 0
+
+========================================================================
+PROBE 5 - mechanism checks
+========================================================================
+reader PRAGMA foreign_keys              : 1
+sqlite version                          : 3.50.4
+
+### 3.2 Deferred-attrs content of the probed fixture
+
+FB_Pump.TcPOU, via StructuredTextParser (repository-relative path, cwd = repo root):
+
+nodes 6 edges 5 stage structured
+  file    FB_Pump.TcPOU | calls: []                                            | reads: 0  | writes: 0
+  pou     FB_Pump       | calls: ['tonRun','tonRun','rtrigStart','SUPER^.Init'] | reads: 10 | writes: 10
+  method  Run           | calls: []                                            | reads: 1  | writes: 1
+  method  Reset         | calls: []                                            | reads: 1  | writes: 1
+  method  Speed.Get     | calls: []                                            | reads: 1  | writes: 1
+  method  Speed.Set     | calls: []                                            | reads: 1  | writes: 1
+
+These are the literal inputs 0016 Q10 legislates over.
+
+### 3.3 Push
+
+git push origin main  ->  0cf6a8f..5bf5161  main -> main
+
+### 3.4 CI — run 31194778026
+
+status / conclusion  : completed / success
+databaseId           : 31194778026
+headSha              : 5bf516117ee8e82ea9dc12c02e76bef4f0aaa06d
+createdAt            : 2026-08-07T15:52:25Z
+
+Per-job conclusions (every job, by name):
+  Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest)  success
+  Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)   success
+  Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)                              success
+  Release Installer & SHA-256 Manifest Generation                                    success
+
+## §4 CI
+
+- Run id:            31194778026
+- Conclusion:        success
+- headSha:           5bf516117ee8e82ea9dc12c02e76bef4f0aaa06d
+- Job conclusions:   all four success — see §3.4 for the per-job table.
+- Watch method:      one blocking `gh run watch --exit-status` was issued per RC-2.
+                     It was cut off at 30 s by the tool-invocation timeout — an
+                     environment constraint, not a policy deferral — so observation
+                     continued by `gh run view` polling until status == completed,
+                     with no gap in which a verdict could have gone unrecorded.
+- DEF-19 note:       the frontend C# gate ("Verify C# formatting (dotnet format)")
+                     passed. DEF-19 has now failed 2 of the last 7 runs and passed
+                     the other 5 — consistent with the intermittent-flake
+                     classification. DEF-19 stays OPEN, owned by W6-B.
+
+## §5 Gate / Exit-Criterion Proofs
+
+W5-E's §4.1 exit artifact is "0016 + four drafted handoffs under docs/plans/w5/".
+
+| Required | Proof |
+|---|---|
+| docs/decisions/0016-engine-resolution-contract.md | Authored; 12 docket answers Q1-Q12, disposition summary, "Not changed", Evidence |
+| Four drafted handoffs | docs/plans/w5/W5-F-builder-identity.md, W5-G-network-exchange.md, W5-H-pagerank-incremental.md, W5-I-criterion-7-fixture.md |
+| 0015-F-07 decided | 0016 Q4 (inbound edges) + Q5 (aliases), each resting on probe 1 / probe 2 |
+| 0015-F-24 decided | 0016 Q6 - NOT A DEFECT, on probe 3 plus §6's "seeded by the user's query or selection" and the nullable `seed` column |
+| 0015-F-14 deeper half decided | 0016 Q8 - the builder refuses absolute paths |
+| Trigger contract | 0016 Q7 - query-time, never ingest-time |
+| Inherited RC-4 carry discharged | §3.3 push + §4 verdict |
+
+No pre-flight run this session: **no source file was modified**, so the gate had
+nothing to assert. The pre-flight obligation lands on W5-E' (which commits) and on
+W5-F...W5-I (which write code). Recorded as NOT RUN with its reason, not as passed.
+
+## §6 Invariants Held
+
+- **No file under `backend/` was created, modified or deleted.** W5-E is Plan-only;
+  every engine module remains the docstring-only stub W2 delivered.
+- **No frozen contract altered:** `models.py`, `schema.py`, `store.py`, `base.py`,
+  `line_map.py` untouched. `GRAPH_SCHEMA_VERSION` stays 1 (0016 Q11).
+- **No `contracts/` schema touched.**
+- **Clean-room (0006):** the only design inputs were blueprint §6/§5/§12, the frozen
+  modules, and decisions 0010/0012/0013/0015. No RepoWise source consulted.
+- **Probe hygiene:** ran outside the repository, deleted after capture; `git status`
+  shows no `.db`, `-wal`, `-shm`, `.cline_*` or probe residue.
+
+## §7 Deviations
+
+1. **The working tree's `HANDOFF_TO_ACT.md` did not govern this session.** It still
+   holds W5-D's brief (S4 / DeepSeek V4 Flash / Cline_Rules_Act_Mode_Flash.md). W5-E
+   is Plan-only and owns no handoff by construction (§2.1), and that file is
+   Transient per §7.11. Its push ceiling, target-file table and forbidden list are
+   W5-D's, not this session's. Left modified-but-uncommitted, as W5-D2 also left it.
+2. **Roster narrowing executed mid-session at user direction:** DeepSeek V4 Flash
+   removed, Throughput lane and S4 stage retired, five §4.1 rows re-staged S4->S3.
+   Recorded durably as outline §2.4. Not in W5-E's original row scope; a user
+   instruction carried out and recorded rather than left in chat.
+3. **Two defects registered beyond the row's scope:** DEF-22 (F-nn namespace
+   collision) and DEF-23 (attrs/json.dumps seam). Both surfaced while verifying the
+   row's own inputs; §7.11 item 5 requires durable capture in-session.
+4. **`gh run watch` truncated at 30 s** - see §4. Polled to completion, no gap.
+5. **Governing rules hashes not captured** - see Header. No rules file was read this
+   session; a hash typed from memory would be a fabrication.
+
+## §8 OBSERVED: Lines
+
+Omitted. No governing handoff designates this block hardware-gated or UI-observed,
+and §7.8 states that designation is never self-declared. No `OBSERVED:` line is
+authorized here, and none appears anywhere in this file.
+
+## §9 Record Hygiene
+
+git status --porcelain (at the close of authoring, before this session's commit):
+ M HANDOFF_TO_ACT.md
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M docs/verification/PENDING_CI_RECORDS.md
+?? docs/decisions/0016-engine-resolution-contract.md
+?? docs/plans/
+?? docs/verification/evidence/m2-w5e-engine-contract.txt
+
+git status -sb:
+## main...origin/main
+
+git log origin/main --oneline -3:
+5bf5161 W5-D2 close: push RC-4 verdict commit, watch resulting run to success, record CLEARED W5-D2 push 2 - LOCAL ONLY, per RC-4
+0cf6a8f W5-D2: record W5-D2 push 1 CI verdict (failure, DEF-19 corroboration) - LOCAL ONLY, per RC-4
+c699f9e W5-D2: close W5-D push-1 ledger entry, correct evidence encoding/content, rewrite HANDOFF_TO_PLAN.md, register+close DEF-21
+
+Terminal-state note: this session opened `ahead 1` (inheriting W5-D2's RC-4 verdict
+commit), pushed it as its first act, and therefore sits at **ahead 0** with
+origin == 5bf5161. Committing W5-E's authored output is **W5-E'**'s row (§4.1), so
+this session deliberately ends with that output uncommitted rather than pushing a
+second time. RC-4 is not engaged: no CI verdict of this session's own push is
+awaiting a commit — the 31194778026 verdict is recorded above and in the ledger.

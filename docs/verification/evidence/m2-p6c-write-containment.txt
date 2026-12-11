@@ -1,0 +1,355 @@
+P6-C - WRITE CONTAINMENT - BLOCK EVIDENCE
+
+Brief: docs/plans/v1-slice/P6-C.md
+Governing record: docs/decisions/0055 (created the row). The obligation
+itself is 0017's: the Bit9 descope dropped a ProcMon drill and promised a
+pytest asserting the backend writes nothing outside AUTOMATIONAI_DATA_DIR.
+Base commit (pre-block HEAD): 02e84b4
+Operator gate, 2026-08-18: block P6-C, helpers "Solo", model "Opus 5".
+
+== SECTION 1: Purpose and moments ==
+
+Each command below prints its own exit code. Where a command's ABSENCE of
+output is the claim, the exit-code semantics are stated inline, because
+ls-tree and grep disagree about what "nothing found" exits with.
+
+Moment labels matter in this file. The block itself changes the tree, so a
+live filesystem check run at assembly time answers about the WRONG moment.
+Every pre-block claim below is therefore asked of the base commit via
+git ls-tree / git grep <tree>, never of the working directory.
+
+Sections 2-8 are written BEFORE the push. The CLOSE STANZA is appended by
+scripts/close-block.ps1, which also opens the ledger entry (RC-3), pushes
+once, and performs the single blocking gh run watch (RC-2).
+
+== SECTION 2: Pre-block state, derived from git (not memory) ==
+$ date -u
+Tue Aug 18 12:46:03 UTC 2026
+[exit: 0]
+
+$ git log --oneline -1 02e84b4
+02e84b4 P6 briefs: the installed product - three blocks and record 0055
+[exit: 0]
+
+$ git ls-remote origin refs/heads/main
+ce55fcef137db44b4519870d3ee61f95f11d95b9	refs/heads/main
+[exit: 0]
+
+The test this block writes did NOT exist at the base commit. git ls-tree
+prints nothing and exits 0 for a path absent from the tree, so EMPTY OUTPUT
+WITH EXIT 0 IS THE CLAIM here -- the exit code alone does not carry it.
+$ git ls-tree 02e84b4 -- backend/tests/test_write_containment.py
+[exit: 0]
+
+And no test at the base commit mentioned write containment at all. git grep
+against a tree exits 1 with empty stdout when it finds nothing: NON-ZERO
+EXIT WITH NO OUTPUT IS THE PASSING RESULT, and is what confirms the audit's
+finding that the promised test did not exist.
+$ git grep -l -e write_containment 02e84b4 -- backend/tests
+[exit: 1]
+
+The count the brief cites -- 44 test files at the base commit -- re-derived
+from the tree rather than from the brief's assertion.
+$ git ls-tree -r 02e84b4 --name-only -- backend/tests backend | grep -c '/test_[^/]*\.py$'
+44
+[exit: 0]
+
+
+== SECTION 3: Phase 0 - the write surface, enumerated by reading ==
+
+The test is only as good as this list. Every filesystem-writing call site
+under backend/app, found by sweep rather than assumed. This is the sweep
+output itself, not a summary of it.
+$ grep -rn --include=*.py -e write_text -e write_bytes -e mkdir -e makedirs -e 'sqlite3.connect' -e 'os.replace' -e mkstemp -e 'os.fdopen' backend/app/ | grep -v -e '^.*:.*#' | sort
+backend/app/apply.py:129:    `os.replace` onto a held-open file raises `PermissionError` -- the normal
+backend/app/apply.py:468:    target.mkdir(parents=True, exist_ok=True)
+backend/app/apply.py:473:            destination.write_bytes(result.content)
+backend/app/apply.py:506:    because `os.replace` is atomic on both POSIX and Windows only within a
+backend/app/apply.py:510:    handle, tmp_name = tempfile.mkstemp(
+backend/app/apply.py:515:        with os.fdopen(handle, "wb") as stream:
+backend/app/apply.py:517:        os.replace(tmp, destination)
+backend/app/apply.py:553:    backup_dir.mkdir(parents=True, exist_ok=True)
+backend/app/apply.py:555:        (backup_dir / workspace_name(container.file)).write_bytes(container.original)
+backend/app/executor.py:415:        conn = sqlite3.connect(self._store.db_path, check_same_thread=False)
+backend/app/graph/store.py:430:        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+backend/app/graph/store.py:432:            conn = sqlite3.connect(
+backend/app/graph/store.py:581:                conn = sqlite3.connect(str(self.db_path), check_same_thread=True)
+backend/app/jobs.py:87:        os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
+backend/app/jobs.py:99:        conn = sqlite3.connect(self.db_path, check_same_thread=False)
+backend/app/llm/credentials.py:218:    path.parent.mkdir(parents=True, exist_ok=True)
+backend/app/llm/credentials.py:219:    path.write_bytes(_protect(api_key.encode("utf-8")))
+backend/app/llm/provider.py:434:    directory.mkdir(parents=True, exist_ok=True)
+backend/app/routes/generate.py:301:    path.parent.mkdir(parents=True, exist_ok=True)
+backend/app/routes/generate.py:302:    path.write_text(answer.model_dump_json(), encoding="utf-8")
+[exit: 0]
+
+Resolved to destinations. Each is derived from the source above:
+
+  1. <data>/jobs.db (+ -wal, -shm)      jobs.py:87,99 via resolve_data_dir
+  2. <data>/graph.db (+ -wal, -shm)     graph/store.py:430,432 via
+                                        graph/schema.py:34 graph_db_path
+  3. <data>/generated/<job>.json        routes/generate.py:295,301-302
+  4. <data>/apply/<workspace_name>      apply.py:441,468,473 (APPLY_DIRNAME)
+  5. <data>/backups/<job>/<name>        apply.py:553-555, generate.py:628
+  6. <data>/credentials/<name>          llm/credentials.py:218-219 via
+                                        credentials_dir(), llm/credentials.py:182
+  7. <data>/llm/cwd/                    llm/provider.py:433-434
+  8. THE PROJECT CONTAINER ITSELF       apply.py:510-517, _replace_file, plus
+                                        a sibling .tmp created in the
+                                        destination's own directory and
+                                        removed by os.replace
+
+1-7 are the data directory. 8 is the product: the lossless writeback 0038
+authorises. The permitted set is the union of those two and nothing else.
+
+No file logging handler exists in backend/app -- nothing configures one, so
+there is no log path to add to the list. Absence claim, exit code stated:
+$ grep -rn --include=*.py -e FileHandler -e basicConfig backend/app/
+[exit: 1]
+
+grep exits 1 with empty stdout when it matches nothing. EXIT 1 WITH NO
+OUTPUT IS THE PASSING RESULT for this claim.
+
+RESULT: the enumeration above is 8 destinations, of which 7 resolve under
+resolve_data_dir() and 1 is the project container under edit.
+
+== SECTION 4: Phase 1 - RED FIRST ==
+
+A containment test that has never failed is one nobody has proven works.
+Before the test was accepted, a stray write was introduced INTO PRODUCT CODE
+and the test was required to catch it. The write is CWD-relative, which is
+precisely the shape resolve_data_dir's docstring (jobs.py:18-31) exists to
+prevent: it is what would land in the hash-manifested, read-only install
+payload and break the SHA-256 manifest on first use.
+
+The patch that was applied, captured by git diff while it was applied:
+--- BEGIN CAPTURED DIFF (moment: stray write applied) ---
+diff --git a/backend/app/routes/generate.py b/backend/app/routes/generate.py
+index f922bb5..57de0a4 100644
+--- a/backend/app/routes/generate.py
++++ b/backend/app/routes/generate.py
+@@ -301,4 +301,6 @@ def _write_result(job_id: str, answer: GeneratedCode) -> str:
+     path.parent.mkdir(parents=True, exist_ok=True)
+     path.write_text(answer.model_dump_json(), encoding="utf-8")
++    # P6-C PHASE 1 STRAY WRITE - DELIBERATE, REVERTED IMMEDIATELY AFTER.
++    Path("stray-audit-trail.log").write_text(job_id, encoding="utf-8")
+     return f"{RESULT_REF_PREFIX}{job_id}"
+ 
+--- END CAPTURED DIFF ---
+
+The test run against that patch, captured at the same moment. pytest exited
+1. This is a REAL CAPTURED FAILURE, not a quotation:
+--- BEGIN CAPTURED PYTEST OUTPUT (moment: stray write applied) ---
+....F                                                                    [100%]
+================================== FAILURES ===================================
+________ test_a_full_journey_writes_only_the_data_dir_and_the_project _________
+
+journey = (<backend.app.graph.store.GraphStore object at 0x00000154DCCD24D0>, WindowsPath('C:/Users/maddv/AppData/Local/Temp/pytest-of-maddv/pytest-330/test_a_full_journey_writes_onl0/projects'))
+tmp_path = WindowsPath('C:/Users/maddv/AppData/Local/Temp/pytest-of-maddv/pytest-330/test_a_full_journey_writes_onl0')
+
+    def test_a_full_journey_writes_only_the_data_dir_and_the_project(
+        journey: tuple[GraphStore, Path], tmp_path: Path
+    ) -> None:
+        """`0017`'s obligation: ingest, generation, diff and apply, and every
+        byte written lands under the data directory or in the project itself.
+    
+        The snapshot is taken after the fixture has finished setting up, so the
+        test's own scaffolding is not counted as a change and the permitted set
+        is not widened to excuse it.
+        """
+        store, root = journey
+        roots = _watched_roots(tmp_path, root)
+        graph_db = store.db_path.resolve()
+        permitted_files = [
+            graph_db,
+            graph_db.with_name(graph_db.name + "-wal"),
+            graph_db.with_name(graph_db.name + "-shm"),
+        ]
+    
+        before = _snapshot(roots)
+        _run_the_journey(store)
+        after = _snapshot(roots)
+    
+        touched = _changed(before, after)
+        found = _violations(
+            touched,
+            permitted_roots=[resolve_data_dir(), root],
+            permitted_files=permitted_files,
+        )
+    
+>       assert found == [], (
+            "the backend wrote outside the data directory and the project under "
+            f"test: {[str(path) for path in found]}"
+        )
+E       AssertionError: the backend wrote outside the data directory and the project under test: ['C:\\Users\\maddv\\AppData\\Local\\Temp\\pytest-of-maddv\\pytest-330\\test_a_full_journey_writes_onl0\\stray-audit-trail.log']
+E       assert [WindowsPath(...t-trail.log')] == []
+E         
+E         Left contains one more item: WindowsPath('C:/Users/maddv/AppData/Local/Temp/pytest-of-maddv/pytest-330/test_a_full_journey_writes_onl0/stray-audit-trail.log')
+E         Use -v to get more diff
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_write_containment.py:367: AssertionError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_write_containment.py::test_a_full_journey_writes_only_the_data_dir_and_the_project
+1 failed, 4 passed in 4.27s
+--- END CAPTURED PYTEST OUTPUT ---
+
+RESULT: 1 failed, 4 passed. The failing test is
+test_a_full_journey_writes_only_the_data_dir_and_the_project, and it named
+the offending path (stray-audit-trail.log) rather than merely failing.
+
+The stray write was then reverted with git checkout. Proof that no trace of
+it remains in the tree being committed -- absence claim, exit code stated;
+grep exits 1 with a count of 0 when it matches nothing:
+$ grep -c stray-audit-trail backend/app/routes/generate.py
+0
+[exit: 1]
+
+EXIT 1 WITH COUNT 0 IS THE PASSING RESULT: the deliberate stray write is
+gone from product code. Section 7's staged-set derivation is the second,
+independent check on the same claim -- routes/generate.py appears in no
+staged path list there.
+
+== SECTION 5: Phase 2 - GREEN, and what the journey actually writes ==
+
+The test as committed, run against unmodified product code:
+--- BEGIN CAPTURED PYTEST OUTPUT (moment: after revert, test as committed) ---
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0 -- C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\maddv\Projects\R2-AI\backend
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collecting ... collected 5 items
+
+backend\tests\test_write_containment.py::test_the_repository_tree_is_actually_watched PASSED [ 20%]
+backend\tests\test_write_containment.py::test_a_stray_write_is_detected PASSED [ 40%]
+backend\tests\test_write_containment.py::test_the_production_graph_database_lives_under_the_data_dir PASSED [ 60%]
+backend\tests\test_write_containment.py::test_the_two_writers_the_journey_cannot_reach_resolve_under_the_data_dir PASSED [ 80%]
+backend\tests\test_write_containment.py::test_a_full_journey_writes_only_the_data_dir_and_the_project PASSED [100%]
+
+============================== 5 passed in 4.22s ==============================
+--- END CAPTURED PYTEST OUTPUT ---
+
+The write surface OBSERVED across one full journey (ingest, stubbed
+generation, diff, apply), captured by a throwaway probe that reused this
+test's own snapshot helpers and was deleted immediately after. It is
+included because it is what validates Section 3's enumeration against
+behaviour rather than against reading alone:
+--- BEGIN CAPTURED OBSERVED SURFACE ---
+DATA_DIR      : apply\FB_Pump.128198a31a9c.TcPOU
+DATA_DIR      : backups\job-71fd3528\FB_Pump.128198a31a9c.TcPOU
+DATA_DIR      : generated\job-71fd3528.json
+DATA_DIR      : jobs.db
+TEST SCAFFOLD : graph.db-shm
+PROJECT       : st\FB_Pump.TcPOU
+--- END CAPTURED OBSERVED SURFACE ---
+
+RESULT: every observed write is one of Section 3's destinations. Nothing was
+written outside the data directory, the project, or the test's own graph.db
+scaffold. Destinations 6 and 7 (credentials, llm/cwd) are not reached by
+this journey, because the provider is stubbed and no key is stored; they are
+pinned instead by
+test_the_two_writers_the_journey_cannot_reach_resolve_under_the_data_dir,
+which asserts both resolve under resolve_data_dir(). That gap is stated
+rather than left to be discovered.
+
+No real model call was made anywhere in this block. The provider is a stub
+(_FakeProvider), following provider.py:329-331's injection seam.
+
+== SECTION 6: The gates, run before the close ==
+$ ./.venv/Scripts/python.exe -m ruff check backend/
+[exit: 0]
+
+$ ./.venv/Scripts/python.exe -m mypy backend/ | tail -1
+Success: no issues found in 100 source files
+[exit: 0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests -q | tail -1
+821 passed in 27.74s
+[exit: 0]
+
+RESULT: ruff exit 0; mypy "Success: no issues found in 100 source files";
+the full suite passes. The mypy gate covers backend/ INCLUDING tests, so the
+count includes this block's new test file. No gate was weakened to reach
+this: no pytest.mark.skip, no xfail, no noqa on a real finding, no
+type: ignore, and no assertion deleted. Absence claim over the new file,
+exit code stated:
+$ grep -n -e 'mark.skip' -e xfail -e 'type: ignore' -e noqa backend/tests/test_write_containment.py
+[exit: 1]
+
+EXIT 1 WITH NO OUTPUT IS THE PASSING RESULT: the committed test file carries
+no skip, no xfail, no type: ignore and no noqa of any kind. The only noqa
+markers written during this block were F401/F811 on the throwaway
+enumeration probe of Section 5, which was deleted and is not committed --
+Section 7's staged set is the independent check on that.
+
+== SECTION 7: The staged set, asserted by derivation ==
+
+Not from memory, and the moment is stated because it changes the answer.
+The block's two work files were staged BEFORE this section ran, so they
+appear as staged below. This evidence file does NOT: it is being written by
+the very command that produced this output, so at this moment it is still
+untracked. It is added and committed together with them, which is why
+Section 7 shows two staged paths and the commit carries three.
+
+Expected, from the brief: a new test file, PROGRESS.md (the row's proof
+field plus the discharged obligation), and this evidence file. Nothing else.
+$ git status --porcelain
+M  PROGRESS.md
+A  backend/tests/test_write_containment.py
+?? docs/verification/evidence/m2-p6c-write-containment.txt
+[exit: 0]
+
+$ git diff --cached --name-only
+PROGRESS.md
+backend/tests/test_write_containment.py
+[exit: 0]
+
+RESULT: the staged set is exactly backend/tests/test_write_containment.py
+and PROGRESS.md; the only other path present is this evidence file, as
+untracked, for the reason stated above. No unexpected path appears.
+
+No *.db, -wal or -shm path appears above, and no path under
+backend/app/graph/** or backend/app/routes/ingest.py -- lane L1 is untouched
+by this block, which writes no product code at all. frontend/** is untouched.
+
+== SECTION 8: What this block did NOT do ==
+
+- It did not fix the bundle (P6-A) or build the launcher (P6-B). P6-C is
+  independent of both and did not wait on either.
+- It did not add a read-containment test. test_context_read_boundary.py
+  already covers reads.
+- It ran no ProcMon and no hardware-gated observation. 0017 dropped that and
+  M1-J is cut. This brief confers no OBSERVED: designation, and this file
+  contains no OBSERVED: lines.
+- It did not close DEF-17b, DEF-38 or DEF-37, and did not touch P5-B.
+- Stated limitation, not a silent cap: the snapshot does not descend into
+  .git, .venv, __pycache__, .pytest_cache, .mypy_cache, .ruff_cache,
+  node_modules, obj or bin. A stray write landing inside one of those names
+  is not observed. __pycache__ in particular is written by CPython during any
+  test run and is not this product's doing. This is recorded in the test
+  module's own docstring as well, so the limitation travels with the code.
+- Second stated limitation: a file that cannot be read at snapshot time (a
+  SQLite -shm held open on Windows) is recorded by absence in BOTH snapshots
+  and so registers no change. Every such path in this journey lies under the
+  data directory, which is permitted regardless.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P6-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P6-C
+- Appended (UTC):      2026-08-18T12:56:33Z
+- Close mode:          PUSH
+- Cited commit:        da3bb0612f866c01655848826a45cac27384a54d
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+2cb743b P6-C: the write-containment pytest - 0017's promise, built and proven red first
+02e84b4 P6 briefs: the installed product - three blocks and record 0055
+c9601a4 P5-A: the GREEN chain - tag pushed, ledger cleared, DEF-42 closed by run
+377b755 P5-A: record the CI verdict - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,31 @@
+{
+  "id": "alarm-ack-level-not-edge",
+  "origin": "hand_authored",
+  "project": "PlantLine_PLC",
+  "strategy": "connected",
+  "prompt": "Operators hold the acknowledge button down, so every alarm that arrives while it is held is acknowledged the instant it appears and nobody ever sees it. Add an input bAckRequest : BOOL to FB_AlarmManager and drive GVL_Alarms.bGlobalAck from the RISING EDGE of it only, so one press acknowledges once.",
+  "summary": "FB_AlarmManager now takes bAckRequest and raises the global acknowledge from it.",
+  "edits": [
+    {
+      "member_path": "FB_AlarmManager",
+      "block_kind": "declaration",
+      "source": "fb_alarmmanager_decl.st",
+      "rationale": "bAckRequest is the operator's button, so it is an input; rtrigAck is the edge detector for it."
+    },
+    {
+      "member_path": "FB_AlarmManager",
+      "block_kind": "implementation",
+      "source": "fb_alarmmanager_impl.st",
+      "rationale": "The acknowledge is driven after the severity scan so the count reflects this scan's alarms."
+    }
+  ],
+  "warnings": [],
+  "defects": [
+    {
+      "kind": "level_for_edge",
+      "anchor": "IF bAckRequest THEN",
+      "explanation": "The R_TRIG is declared, is instantiated, and is called with CLK := bAckRequest -- and then the IF tests the raw input instead of rtrigAck.Q. bGlobalAck is therefore held TRUE for every scan the button is down, which is precisely the behaviour the request was written to remove. The presence of the unused edge detector is what makes this dangerous: a reviewer skimming the diff sees rtrigAck(CLK := bAckRequest) and reads the intent rather than the code."
+    }
+  ],
+  "note": "A verifier that pattern-matches on 'is there an R_TRIG' passes this. A verifier that checks the edge is actually the thing tested catches it, and the difference between those two is most of what P13-F is for. FB_AlarmManager is not touched by the paid baseline."
+}

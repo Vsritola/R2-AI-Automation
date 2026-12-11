@@ -1,0 +1,860 @@
+================================================================================
+ P8R-F -- close-block.ps1 counted prose as a push (DEF-54)
+================================================================================
+
+ Block        : P8R-F  (lane L4; the close tooling itself)
+ Brief        : docs/plans/v1-slice/P8R-F.md
+ Authority    : DEF-54, registered at P8R-E 2026-08-20 (4b2157d). No decision
+                record is owed: a derivation fix inside a script, pinned by a
+                new test, is reversible and adds no public contract.
+ Base commit  : 7b73f9d221e00b6362785a81670e599e90a2c28b
+ Fix commit   : 7db8740 (this block's first commit; the evidence below is a
+                second one, because close-block.ps1 -WhatIf refuses to run on
+                a dirty tree and this file has to quote its output)
+ Date         : 2026-08-20
+ Helpers      : solo. No subagent, no workflow, no fan-out. This session's own
+                prompt independently forbade agent and workflow use, so the
+                delegation question was never put -- this is NOT a further
+                consecutive decline and must not be counted as one.
+ Designation  : this block's brief declines to confer the hand-written
+                observation designation (run-block section 6), and no OBSERVED
+                line appears anywhere below. Every claim is command output.
+
+ WHY THIS FILE IS LONGER THAN A ONE-LINE FIX DESERVES
+   close-block.ps1 is the SOLE WRITER of a `done` tick and of a block's closing
+   commit. The blast radius of a mistake in it is every future close, and a
+   change that made a close skip or mis-write its ledger entry would be worse
+   than the miscount it fixes. So the burden here is not "does the new pattern
+   work" but "can it possibly have moved anything that already exists", and
+   most of what follows is spent answering the second question.
+
+ WHAT THIS FILE PROVES
+   1. The corrected causal account: the cause is the ABSENT ANCHOR, not the
+      failure boilerplate DEF-54 blames. There is an earlier instance the
+      boilerplate account does not reach.
+   2. That it fired FIVE times across two blocks, not the three DEF-54 says.
+   3. That the row's own proposed pattern is measurably wrong in one place, and
+      that the obvious tighter alternative is forbidden by a recorded reason in
+      the sibling script.
+   4. That NO HISTORICAL NUMBER MOVES -- every block id the ledger names, run
+      under both patterns, DIFFERS: 0.
+   5. The same thing again at the level of the real script rather than the
+      pattern: -WhatIf before and after, on a block with entries and a block
+      with none, both identical.
+   6. That the new test fails against the unfixed script.
+
+ WHAT THIS FILE DOES NOT PROVE
+   The test module does not run a close. It proves the DERIVATION computes the
+   right next number on known ledger shapes; it does not prove close-block.ps1
+   writes, pushes or ticks correctly. Nothing in this repository proves that,
+   and this block does not pretend to have changed it.
+
+   This block's own close is the fix's FIRST LIVE USE. The close stanza at the
+   end of this file, and the ledger entry it names, are that use.
+
+================================================================================
+ SECTION 1 - PRECONDITIONS, AT THE BASE COMMIT
+================================================================================
+
+$ git log --oneline -3 7b73f9d221e00b6362785a81670e599e90a2c28b
+7b73f9d P8R-D: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+ec5d2fb P8R-D: open ledger entry before push (RC-3)
+bdd8832 P8R-D: the page asks what the budget left out
+exit: 0
+
+$ git ls-remote origin refs/heads/main
+ec5d2fbd9e78aa3291b9f9b784572e53981244cb	refs/heads/main
+exit: 0
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 78 rows, board is internally consistent.
+exit: 0
+
+$ git show 7b73f9d221e00b6362785a81670e599e90a2c28b:docs/verification/PENDING_CI_RECORDS.md | grep -c '^### OPEN'
+0
+exit: 1
+
+RESULT: board PASS at 78 rows and 0 OPEN ledger entries, grep -c exiting 1 --
+        a zero count exits non-zero and that is the passing result for an
+        absence. P8R-C and P8R-D are already ticked done in that 78: all three
+        rows ran in this one session, which the operator chose at the gate.
+
+================================================================================
+ SECTION 2 - THE DEFECT, AND WHY DEF-54's CAUSAL ACCOUNT IS WRONG
+================================================================================
+
+The pattern as it stood, asked of the base commit:
+
+$ git show 7b73f9d221e00b6362785a81670e599e90a2c28b:scripts/close-block.ps1 | sed -n '366,371p'
+$ledgerText = Get-Content -Path $ledgerPath -Raw -Encoding utf8
+$pushPattern = [regex]::Escape($BlockId) + '\s+push\s+(\d+)'
+$existingPushes = [regex]::Matches($ledgerText, $pushPattern) | ForEach-Object { [int]$_.Groups[1].Value }
+$pushNumber = 1
+if ($existingPushes.Count -gt 0) { $pushNumber = ($existingPushes | Measure-Object -Maximum).Maximum + 1 }
+$entryLabel = "$BlockId push $pushNumber"
+exit: 0
+
+RESULT: the pattern is anchored to nothing and is matched against the whole of
+        PENDING_CI_RECORDS.md, then max+1 is taken. ANY sentence in that file
+        containing an id followed by "push" and a number counted as an entry.
+
+DEF-54 attributes this to the failure boilerplate the script writes after a red
+watch. That boilerplate is real:
+
+$ grep -n "which will open" scripts/close-block.ps1
+476:  (which will open '$BlockId push $($pushNumber + 1)') once the fix is ready.
+exit: 0
+
+RESULT: close-block.ps1 writes a sentence naming the number the NEXT close will
+        take. Unanchored, the script then counted its own sentence.
+
+BUT THAT IS ONE INSTANCE, NOT THE CAUSE. There is an earlier one that the
+boilerplate account does not reach at all -- ordinary governance prose in the
+ledger's preamble, written by a human:
+
+$ sed -n '44,46p' docs/verification/PENDING_CI_RECORDS.md
+the interval. Normal governance — an entry opened before every push, one blocking
+watch, verdicts recorded in the same session — applies again from `P5-A push 1`
+onward. `W5-D2 push 1` stays OPEN until a green post-resume run supersedes it; `0050`
+exit: 0
+
+RESULT: PENDING_CI_RECORDS.md:45, part of the reinstatement note 0050 added
+        when cloud pushes resumed, names a push in running prose. That is why
+        P5-A's FIRST close was labelled push 2 -- a case the boilerplate
+        explanation cannot account for, because no P5-A close had failed yet.
+
+        The cause is therefore the absent anchor. The boilerplate and the
+        preamble are two instances of one defect, and a fix aimed only at the
+        boilerplate would have left the other in place.
+
+================================================================================
+ SECTION 3 - WHAT IS AND IS NOT THIS DEFECT
+================================================================================
+
+Before changing a counter, establish which existing numbers it could possibly
+have produced. Everything above close-block.ps1's own arrival was numbered by
+hand and is NOT this defect; a session that "fixed" a pre-script gap would be
+corrupting a historical record.
+
+$ git log -S pushPattern --oneline -- scripts/close-block.ps1
+23e5a8d P0-B: close-block.ps1, write-evidence.ps1, board.ps1; repair ledger corruption
+exit: 0
+
+$ git log -S 'which will open' --oneline -- scripts/close-block.ps1
+23e5a8d P0-B: close-block.ps1, write-evidence.ps1, board.ps1; repair ledger corruption
+exit: 0
+
+RESULT: both searches return the SAME single commit, 23e5a8d (P0-B,
+        2026-08-11): the numbering derivation and the failure boilerplate
+        entered the tree together.
+
+        The search terms are deliberately backslash-free. A first attempt
+        searched for the regex text itself and the backslashes were doubled by
+        the shell layer, so git searched for a string that appears nowhere and
+        returned EMPTY WITH EXIT 0 -- which sat under a RESULT line asserting
+        the opposite until this file was proofread. Recorded because an empty
+        result read as a confirmation is the worst failure an evidence file
+        can carry, and because the fix is the one CLAUDE.md already gives for
+        native commands: quote-free, escape-free patterns.
+
+        Every ledger entry above
+        `P0-B push 1` therefore had its number written by hand. `W4 push 2` has
+        no `push 1` beside it and predates the code -- it is NOT this defect,
+        and it was not touched.
+
+$ grep -n 'W4 push' docs/verification/PENDING_CI_RECORDS.md
+52:### CLEARED — W4 push 2 (cleared in W5-A)
+exit: 0
+
+RESULT: one W4 header, labelled push 2, with no push 1 anywhere. Left exactly
+        as it is.
+
+================================================================================
+ SECTION 4 - THE FIX, AND THE TWO ALTERNATIVES THAT WERE MEASURED AND REJECTED
+================================================================================
+
+$ git diff 7b73f9d221e00b6362785a81670e599e90a2c28b..HEAD -- scripts/close-block.ps1
+diff --git a/scripts/close-block.ps1 b/scripts/close-block.ps1
+index 374d1dd..4e73577 100644
+--- a/scripts/close-block.ps1
++++ b/scripts/close-block.ps1
+@@ -364,7 +364,27 @@ if ($mode -eq "LOCAL-ONLY") {
+ # --- 3. Determine this block's push number, open the ledger entry (RC-3) ---
+ 
+ $ledgerText = Get-Content -Path $ledgerPath -Raw -Encoding utf8
+-$pushPattern = [regex]::Escape($BlockId) + '\s+push\s+(\d+)'
++# DEF-54: anchored to an entry HEADER, not to the whole file. Unanchored,
++# any sentence anywhere in the ledger containing an id followed by push and
++# a number was counted as an entry -- including the failure boilerplate this
++# script itself writes below, and the reinstatement note in the ledger's
++# preamble. That mislabelled five closes across two blocks (P5-A four times,
++# P8R-B once). Three properties, each load-bearing:
++#   ^###         an entry header. No status word, because this must see OPEN
++#                and both CLEARED forms.
++#   [^\r\n]*?    LAZY, so each header yields its OWN label rather than a later
++#                number mentioned on the same line -- a superseded header
++#                names the push that replaced it, and a greedy .* reports
++#                that one instead.
++#   no em-dash   board.ps1:375-377 records the reason, for the sibling rule in
++#                the sibling script: 5.1's Get-Content mangles em-dashes on an
++#                ANSI-codepage read, so a rule keyed to one fails on a
++#                platform quirk. It was tried, it works, and it is rejected.
++# Measured over every block id the real ledger names: no derived number
++# changes, so no historical entry is renumbered. Pinned by
++# backend/tests/test_close_block_push_numbering.py -- a Python test for a
++# PowerShell bug, because no gate in this repository reads scripts/**.
++$pushPattern = '(?m)^###[^\r\n]*?' + [regex]::Escape($BlockId) + '\s+push\s+(\d+)'
+ $existingPushes = [regex]::Matches($ledgerText, $pushPattern) | ForEach-Object { [int]$_.Groups[1].Value }
+ $pushNumber = 1
+ if ($existingPushes.Count -gt 0) { $pushNumber = ($existingPushes | Measure-Object -Maximum).Maximum + 1 }
+exit: 0
+
+RESULT: one assignment changed, plus the comment above it. Nothing else in the
+        file. The three properties are load-bearing in the order given:
+
+          ^###          an entry header, and no status word, because the
+                        pattern must see OPEN and both CLEARED forms.
+          [^\r\n]*?     LAZY. A greedy quantifier backtracks to the LAST match
+                        on a header line, so a superseded header reports the
+                        push that replaced it rather than its own label.
+          \s+push\s+    kept from the original rather than tightened to single
+                        spaces: strictly more tolerant, and already proven
+                        against every header in the file.
+
+        The \r and \n live inside a PowerShell SINGLE-quoted string, so they
+        reach the regex engine as the two-character escapes it wants. In a
+        double-quoted string a backtick is PowerShell's escape character and
+        this would have been a different bug (CLAUDE.md, Platform facts).
+
+REJECTED ALTERNATIVE 1 -- the pattern the board row itself proposed,
+`(?m)^### .*<id> push (\d+)`. Anchoring to a header is right; the greedy `.*`
+is not. The header it gets wrong is real and is in the file:
+
+$ grep -n 'superseded by' docs/verification/PENDING_CI_RECORDS.md
+942:### CLEARED (superseded) — P8R-B push 1 (push failed; superseded by P8R-B push 3)
+exit: 0
+
+REJECTED ALTERNATIVE 2 -- the em-dash that separates a header's status from its
+label. close-block.ps1 already holds it as a constant, so it was the obvious
+tighter anchor. It was tried while the brief was authored, it works, and it is
+rejected on a recorded ground rather than on taste:
+
+$ sed -n '374,378p' scripts/board.ps1
+#
+# Match '^### OPEN' and never the em-dash that follows it: 5.1's Get-Content
+# mangles em-dashes on an ANSI-codepage read, so a rule keyed to one fails on a
+# platform quirk. Same pattern, and same -Encoding utf8, as -State above.
+$ledgerPath = Join-Path $repoRoot "docs\verification\PENDING_CI_RECORDS.md"
+exit: 0
+
+RESULT: board.ps1 records the rule for the sibling script reading the same
+        file: match the header prefix and never the em-dash that follows it,
+        because 5.1's Get-Content mangles em-dashes on an ANSI-codepage read
+        and a rule keyed to one fails on a platform quirk. board.ps1 states it
+        twice and both its ledger scans obey it. A fix here that keyed on the
+        em-dash would contradict a deliberate, recorded choice in the one other
+        script that reads this file.
+
+================================================================================
+ SECTION 5 - THE REGRESSION: NO HISTORICAL NUMBER MOVES
+================================================================================
+
+This is the section the hard halt rests on. The operator declined, at P8R-E,
+the option of editing a past failure record so a counter looked tidy. So the
+fix must be shown incapable of renumbering anything -- not argued to be.
+
+Every block id the ledger's headers name is run under BOTH patterns and the
+derived next-number compared. The probe is reproduced in full in section 6 so
+this table can be regenerated from the committed ledger by anyone.
+
+$ powershell.exe -ExecutionPolicy Bypass -File "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/p8rf_measure.ps1" 2>&1 | sed -n '/BLOCK IDS/,/^DIFFERS/p'
+== BLOCK IDS NAMED BY LEDGER HEADERS ==
+total ### headers in the file: 39
+distinct block ids in headers: 30
+P0-A, P0-B, P0-P, P5-A, P6-A, P6-B, P6-C, P6-D, P6-E, P6-F, P7-A, P7R-A, P7R-B, P7R-C, P7R-D, P8-A, P8-B, P8-C, P8-D, P8-E, P8R-A, P8R-B, P8R-C, P8R-D, P8R-E, W4, W5, W5-D, W5-D2, W5-E
+
+== NEXT PUSH NUMBER, CURRENT vs SETTLED, PER BLOCK ==
+BLOCK         curN  curNext    fixN  fixNext  VERDICT
+P0-A             3        3       2        3  same
+P0-B             1        2       1        2  same
+P0-P             1        2       1        2  same
+P5-A            11        9       4        9  same
+P6-A             1        2       1        2  same
+P6-B             1        2       1        2  same
+P6-C             1        2       1        2  same
+P6-D             1        2       1        2  same
+P6-E             1        2       1        2  same
+P6-F             1        2       1        2  same
+P7-A             1        2       1        2  same
+P7R-A            1        2       1        2  same
+P7R-B            1        2       1        2  same
+P7R-C            1        2       1        2  same
+P7R-D            1        2       1        2  same
+P8-A             1        2       1        2  same
+P8-B             1        2       1        2  same
+P8-C             1        2       1        2  same
+P8-D             1        2       1        2  same
+P8-E             1        2       1        2  same
+P8R-A            1        2       1        2  same
+P8R-B            6        4       2        4  same
+P8R-C            1        2       1        2  same
+P8R-D            1        2       1        2  same
+P8R-E            1        2       1        2  same
+W4               1        3       1        3  same
+W5               8        4       3        4  same
+W5-D             1        2       1        2  same
+W5-D2           12        3       2        3  same
+W5-E             1        2       1        2  same
+
+DIFFERS: 0
+exit: 0
+
+RESULT: DIFFERS: 0. Not one of the block ids the ledger names derives a
+        different next-number under the settled pattern.
+
+        Read the two columns rather than only the verdict. The MATCH COUNTS
+        change a great deal -- P5-A from 11 to 4, W5-D2 from 12 to 2, W5 from 8
+        to 3, P8R-B from 6 to 2 -- which is the defect being removed. The
+        derived NEXT NUMBERS do not change at all, which is why no historical
+        entry needs renumbering and none was renumbered.
+
+        Note the count: 30 block ids, where P8R-F's brief derived 28 at
+        387e9ae. The two extra are P8R-C and P8R-D, which closed earlier in
+        this same session and added their own ledger entries. The brief's
+        number was right when it was written; this one is right now.
+
+The two blocks the defect actually hit, and the greedy alternative measured on
+the real file:
+
+$ powershell.exe -ExecutionPolicy Bypass -File "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/p8rf_measure.ps1" 2>&1 | sed -n '/THE TWO BLOCKS/,/^$/p'
+== THE TWO BLOCKS THE DEFECT ACTUALLY HIT ==
+P5-A: current [1,2,3,1,4,5,2,6,7,2,8] -> next 9
+P5-A: settled [2,4,6,8] -> next 9
+P8R-B: current [1,3,2,2,2,3] -> next 4
+P8R-B: settled [1,3] -> next 4
+
+exit: 0
+
+$ powershell.exe -ExecutionPolicy Bypass -File "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/p8rf_measure.ps1" 2>&1 | sed -n '/PROPOSED A GREEDY/,/FIXTURE 1/p'
+== THE ROW PROPOSED A GREEDY PATTERN; MEASURE IT ==
+P8R-B greedy  ^###.*        [3,3] -> next 4
+P8R-B settled ^###[^\r\n]*? [1,3] -> next 4
+The two P8R-B headers are labelled 1 and 3. Greedy backtracks to the LAST
+match on the superseded header line and reports its superseded-by number;
+the lazy form reports the label each header actually carries.
+
+== FIXTURE 1 (RED CASE): ONE ENTRY PLUS THE FAILURE BOILERPLATE ==
+exit: 0
+
+RESULT: P5-A's current matches are [1,2,3,1,4,5,2,6,7,2,8] against four real
+        entries; settled gives [2,4,6,8], the four header labels, and the same
+        next number 9. P8R-B's current matches are [1,3,2,2,2,3] against two
+        entries; settled gives [1,3] and the same next number 4.
+
+        The greedy form returns [3,3] for P8R-B, where the two headers are
+        labelled 1 and 3: it captures the number in the superseded-by clause
+        instead of the header's own label. Harmless today because a maximum is
+        taken and 3 is a real header anyway. It stops being harmless the moment
+        a supersede note names a push that never materialised, after which the
+        counter skips a number for a push that did not happen -- the same class
+        of bug this row exists to remove.
+
+The three fixtures, run under both patterns:
+
+$ powershell.exe -ExecutionPolicy Bypass -File "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/p8rf_measure.ps1" 2>&1 | sed -n '/FIXTURE 1/,$p'
+== FIXTURE 1 (RED CASE): ONE ENTRY PLUS THE FAILURE BOILERPLATE ==
+current [1,2] -> next 3   WRONG: the boilerplate sentence is counted
+settled [1] -> next 2   correct
+
+== FIXTURE 2: PREAMBLE PROSE, THE PENDING_CI_RECORDS.md:45 SHAPE ==
+current [1] -> next 2   WRONG: preamble prose is counted, so
+                            the FIRST close would be labelled 2
+settled [] -> next 1   correct: no entry exists, so it is 1
+
+== FIXTURE 3: A SUPERSEDED HEADER NAMING A LATER PUSH ON ITS OWN LINE ==
+greedy  [3,3] -> next 4
+settled [1,3] -> next 4
+Both yield the same next number here. The lazy form is nonetheless the
+correct one: it reports what each header is LABELLED, and the greedy form
+stops being harmless the moment a supersede note names a push that never
+materialises, after which the counter skips a number for a push that did
+not happen -- the same class of bug this row exists to remove.
+exit: 0
+
+RESULT: fixture 1, the boilerplate shape -- current gives next 3 where 2 is
+        correct. Fixture 2, the preamble shape -- current gives next 2 where 1
+        is correct, which is a block's FIRST close being mislabelled. Fixture 3
+        shows the greedy capture.
+
+        Fixture 2 deliberately carries an UNRELATED block's header. A fixture
+        that also carried a matching header would not be a red case at all --
+        both patterns would then agree on 2 -- and the first version of this
+        probe made exactly that mistake and was corrected before this file was
+        written. It is recorded because a fixture that cannot fail is the most
+        expensive kind of passing test.
+
+================================================================================
+ SECTION 6 - THE PROBE, IN FULL
+================================================================================
+
+The script that produced section 5. It lives in this session's scratchpad and
+is NOT committed -- it is a measurement, not a gate; the gate is the test
+module in section 7. It is reproduced here in full so the table above can be
+regenerated from the committed ledger without it.
+
+$ cat "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/p8rf_measure.ps1"
+# P8R-F: measure the current and the settled push-number patterns against the
+# real ledger and against three fixtures. Read-only; this script writes nothing.
+#
+# Pure ASCII by construction -- a BOM-less .ps1 is decoded as ANSI under 5.1 and
+# any non-ASCII literal here would arrive mangled in the running script
+# (CLAUDE.md, Platform facts). That is also why no em-dash appears below even
+# though the real ledger headers contain one.
+#
+# Get-Next returns a PSCustomObject rather than an array. PowerShell flattens
+# nested arrays on return, so @($next, $numbers) silently becomes one flat list
+# and the caller's indexing is then wrong about which element is which. The
+# local was also renamed off $matches, which is an automatic variable.
+
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = 'C:\Users\maddv\Projects\R2-AI'
+$ledgerPath = Join-Path $repoRoot 'docs\verification\PENDING_CI_RECORDS.md'
+$ledgerText = Get-Content -Path $ledgerPath -Raw -Encoding utf8
+
+function Get-Next([string]$text, [string]$pattern) {
+    $found = [regex]::Matches($text, $pattern)
+    $numbers = @()
+    foreach ($m in $found) { $numbers = $numbers + [int]$m.Groups[1].Value }
+    $max = 0
+    foreach ($n in $numbers) { if ($n -gt $max) { $max = $n } }
+    $next = 1
+    if ($numbers.Count -gt 0) { $next = $max + 1 }
+    return [PSCustomObject]@{
+        Count = $numbers.Count
+        Next  = $next
+        List  = ($numbers -join ',')
+    }
+}
+
+function Current([string]$id) { return [regex]::Escape($id) + '\s+push\s+(\d+)' }
+function Settled([string]$id) { return '(?m)^###[^\r\n]*?' + [regex]::Escape($id) + '\s+push\s+(\d+)' }
+function Greedy([string]$id) { return '(?m)^###.*' + [regex]::Escape($id) + '\s+push\s+(\d+)' }
+
+Write-Output '== BLOCK IDS NAMED BY LEDGER HEADERS =='
+$idPattern = '(?m)^###[^\r\n]*?\b([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*)\s+push\s+\d+'
+$ids = @()
+foreach ($m in [regex]::Matches($ledgerText, $idPattern)) {
+    $id = $m.Groups[1].Value
+    if ($ids -notcontains $id) { $ids = $ids + $id }
+}
+$ids = @($ids | Sort-Object)
+Write-Output ('total ### headers in the file: ' + ([regex]::Matches($ledgerText, '(?m)^### ')).Count)
+Write-Output ('distinct block ids in headers: ' + $ids.Count)
+Write-Output ($ids -join ', ')
+Write-Output ''
+
+Write-Output '== NEXT PUSH NUMBER, CURRENT vs SETTLED, PER BLOCK =='
+Write-Output ('{0,-10} {1,7} {2,8} {3,7} {4,8}  {5}' -f 'BLOCK', 'curN', 'curNext', 'fixN', 'fixNext', 'VERDICT')
+$differs = 0
+foreach ($id in $ids) {
+    $cur = Get-Next $ledgerText (Current $id)
+    $fix = Get-Next $ledgerText (Settled $id)
+    $verdict = 'same'
+    if ($cur.Next -ne $fix.Next) { $verdict = 'DIFFERS'; $differs = $differs + 1 }
+    Write-Output ('{0,-10} {1,7} {2,8} {3,7} {4,8}  {5}' -f $id, $cur.Count, $cur.Next, $fix.Count, $fix.Next, $verdict)
+}
+Write-Output ''
+Write-Output ('DIFFERS: ' + $differs)
+Write-Output ''
+
+Write-Output '== THE TWO BLOCKS THE DEFECT ACTUALLY HIT =='
+foreach ($id in @('P5-A', 'P8R-B')) {
+    $cur = Get-Next $ledgerText (Current $id)
+    $fix = Get-Next $ledgerText (Settled $id)
+    Write-Output ('{0}: current [{1}] -> next {2}' -f $id, $cur.List, $cur.Next)
+    Write-Output ('{0}: settled [{1}] -> next {2}' -f $id, $fix.List, $fix.Next)
+}
+Write-Output ''
+
+Write-Output '== THE ROW PROPOSED A GREEDY PATTERN; MEASURE IT =='
+$g = Get-Next $ledgerText (Greedy 'P8R-B')
+$f = Get-Next $ledgerText (Settled 'P8R-B')
+Write-Output ('P8R-B greedy  ^###.*        [{0}] -> next {1}' -f $g.List, $g.Next)
+Write-Output ('P8R-B settled ^###[^\r\n]*? [{0}] -> next {1}' -f $f.List, $f.Next)
+Write-Output 'The two P8R-B headers are labelled 1 and 3. Greedy backtracks to the LAST'
+Write-Output 'match on the superseded header line and reports its superseded-by number;'
+Write-Output 'the lazy form reports the label each header actually carries.'
+Write-Output ''
+
+$nl = [Environment]::NewLine
+
+Write-Output '== FIXTURE 1 (RED CASE): ONE ENTRY PLUS THE FAILURE BOILERPLATE =='
+$fixture1 = @(
+    '### CLEARED - DEMO-A push 1 (opened before the push)',
+    '',
+    '- Owned by: **DEMO-A**',
+    '- Conclusion: **failure**',
+    '',
+    "Diagnose, then close DEMO-A again (which will open 'DEMO-A push 2') once",
+    'the fix is ready.',
+    ''
+) -join $nl
+$c1 = Get-Next $fixture1 (Current 'DEMO-A')
+$f1 = Get-Next $fixture1 (Settled 'DEMO-A')
+Write-Output ('current [{0}] -> next {1}   WRONG: the boilerplate sentence is counted' -f $c1.List, $c1.Next)
+Write-Output ('settled [{0}] -> next {1}   correct' -f $f1.List, $f1.Next)
+Write-Output ''
+
+Write-Output '== FIXTURE 2: PREAMBLE PROSE, THE PENDING_CI_RECORDS.md:45 SHAPE =='
+# The real P5-A case: the preamble names a push and NO entry for that block
+# exists yet, so the first close is numbered 2 instead of 1. A fixture that
+# also carries a matching header is NOT a red case -- both patterns then agree
+# on 2 -- which is worth stating because the first version of this probe made
+# exactly that mistake.
+$fixture2 = @(
+    'The rule applies again from `DEMO-B push 1` onward.',
+    '',
+    '### OPEN - DEMO-Z push 1 (an unrelated block, so DEMO-B has no entry yet)',
+    '',
+    '- Owned by: **DEMO-Z**',
+    ''
+) -join $nl
+$c2 = Get-Next $fixture2 (Current 'DEMO-B')
+$f2 = Get-Next $fixture2 (Settled 'DEMO-B')
+Write-Output ('current [{0}] -> next {1}   WRONG: preamble prose is counted, so' -f $c2.List, $c2.Next)
+Write-Output ('                            the FIRST close would be labelled 2')
+Write-Output ('settled [{0}] -> next {1}   correct: no entry exists, so it is 1' -f $f2.List, $f2.Next)
+Write-Output ''
+
+Write-Output '== FIXTURE 3: A SUPERSEDED HEADER NAMING A LATER PUSH ON ITS OWN LINE =='
+$fixture3 = @(
+    '### CLEARED (superseded) - DEMO-C push 1 (push failed; superseded by DEMO-C push 3)',
+    '',
+    '### CLEARED - DEMO-C push 3 (opened before the push)',
+    ''
+) -join $nl
+$g3 = Get-Next $fixture3 (Greedy 'DEMO-C')
+$f3 = Get-Next $fixture3 (Settled 'DEMO-C')
+Write-Output ('greedy  [{0}] -> next {1}' -f $g3.List, $g3.Next)
+Write-Output ('settled [{0}] -> next {1}' -f $f3.List, $f3.Next)
+Write-Output 'Both yield the same next number here. The lazy form is nonetheless the'
+Write-Output 'correct one: it reports what each header is LABELLED, and the greedy form'
+Write-Output 'stops being harmless the moment a supersede note names a push that never'
+Write-Output 'materialises, after which the counter skips a number for a push that did'
+Write-Output 'not happen -- the same class of bug this row exists to remove.'
+exit: 0
+
+RESULT: read-only throughout -- it opens the ledger with Get-Content and writes
+        nothing. Two PowerShell traps are handled in it and are worth carrying
+        forward: Get-Next returns a PSCustomObject because PowerShell FLATTENS
+        nested arrays on return, so `@($next, $numbers)` silently becomes one
+        list and the caller then indexes the wrong element; and the local was
+        renamed off `$matches`, which is an automatic variable.
+
+================================================================================
+ SECTION 7 - -WhatIf, BEFORE AND AFTER, ON TWO BLOCK IDS
+================================================================================
+
+Section 5 measures the PATTERN. This measures the SCRIPT, which is what
+actually runs. Two ids, as the brief requires: one with existing ledger entries
+and one with none.
+
+BOTH runs happen in a throwaway worktree on a branch tracking origin/main, and
+they differ in exactly one thing: the commit checked out. That is deliberate.
+
+close-block.ps1 refuses to run unless the tree is CLEAN and the branch is AHEAD
+of origin/main. A plain detached worktree fails the second check, and the real
+working tree fails the first -- because assembling this very file creates an
+untracked path in it. A first attempt ran the "after" half in the real tree,
+and both -WhatIf calls halted at the clean-tree check having printed only their
+mode line; the RESULT beneath them asserted push numbers that their own output
+did not contain, until this file was proofread. Recorded rather than quietly
+fixed: an evidence assembler that dirties the tree it is measuring is a trap
+the next session will meet too.
+
+Nothing is written by either run. -WhatIf stops before the commit, the push and
+every gh call.
+
+BEFORE, the unfixed script at the base commit:
+
+$ git worktree add -b p8rf-before-ev "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/before-ev" 7b73f9d221e00b6362785a81670e599e90a2c28b 2>&1 | tail -1; git -C "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/before-ev" branch --set-upstream-to=origin/main p8rf-before-ev 2>&1 | tail -1; grep -n 'pushPattern = ' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/before-ev/scripts/close-block.ps1"; git -C "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/before-ev" status -sb | head -1
+HEAD is now at 7b73f9d P8R-D: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+branch 'p8rf-before-ev' set up to track 'origin/main'.
+367:$pushPattern = [regex]::Escape($BlockId) + '\s+push\s+(\d+)'
+## p8rf-before-ev...origin/main [ahead 1]
+exit: 0
+
+$ ( cd "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/before-ev" && powershell.exe -ExecutionPolicy Bypass -File ./scripts/close-block.ps1 -BlockId P8R-F -WhatIf 2>&1 | grep -E 'Close mode|Ledger entry' )
+Close mode: PUSH
+Ledger entry to open: 'P8R-F push 1'.
+exit: 0
+
+$ ( cd "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/before-ev" && powershell.exe -ExecutionPolicy Bypass -File ./scripts/close-block.ps1 -BlockId P8R-B -WhatIf 2>&1 | grep -E 'Close mode|Ledger entry' )
+Close mode: PUSH
+Ledger entry to open: 'P8R-B push 4'.
+exit: 0
+
+$ git worktree remove --force "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/before-ev" && git branch -D p8rf-before-ev
+Deleted branch p8rf-before-ev (was 7b73f9d).
+exit: 0
+
+AFTER, the fixed script at this block's fix commit, same technique:
+
+$ git worktree add -b p8rf-after-ev "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/after-ev" HEAD 2>&1 | tail -1; git -C "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/after-ev" branch --set-upstream-to=origin/main p8rf-after-ev 2>&1 | tail -1; grep -n 'pushPattern = ' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/after-ev/scripts/close-block.ps1"; git -C "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/after-ev" status -sb | head -1
+HEAD is now at 7db8740 P8R-F: anchor the push-number derivation to an entry header (DEF-54)
+branch 'p8rf-after-ev' set up to track 'origin/main'.
+387:$pushPattern = '(?m)^###[^\r\n]*?' + [regex]::Escape($BlockId) + '\s+push\s+(\d+)'
+## p8rf-after-ev...origin/main [ahead 2]
+exit: 0
+
+$ ( cd "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/after-ev" && powershell.exe -ExecutionPolicy Bypass -File ./scripts/close-block.ps1 -BlockId P8R-F -WhatIf 2>&1 | grep -E 'Close mode|Ledger entry' )
+Close mode: PUSH
+Ledger entry to open: 'P8R-F push 1'.
+exit: 0
+
+$ ( cd "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/after-ev" && powershell.exe -ExecutionPolicy Bypass -File ./scripts/close-block.ps1 -BlockId P8R-B -WhatIf 2>&1 | grep -E 'Close mode|Ledger entry' )
+Close mode: PUSH
+Ledger entry to open: 'P8R-B push 4'.
+exit: 0
+
+$ git worktree remove --force "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/after-ev" && git branch -D p8rf-after-ev && git worktree list && git branch --list
+Deleted branch p8rf-after-ev (was 7db8740).
+C:/Users/maddv/Projects/R2-AI 7db8740 [main]
+* main
+exit: 0
+
+RESULT: identical. P8R-F push 1 and P8R-B push 4 under both the old script and
+        the new one -- one block with no ledger entries and one with two, as
+        the brief requires. Each worktree's pattern line is printed above, so
+        the comparison is not vacuous: the "before" tree carries the
+        unanchored pattern and the "after" tree carries the header-anchored
+        one.
+
+        That is section 5's DIFFERS: 0 confirmed at the level of the program
+        rather than of the regular expression, and it is the strongest
+        available statement that this change cannot renumber anything that
+        already exists.
+
+        Both temporary branches and worktrees are removed above, and the final
+        listings show the repository back to one worktree and one branch.
+
+================================================================================
+ SECTION 8 - THE TEST, AND WHY IT IS A PYTHON TEST FOR A POWERSHELL BUG
+================================================================================
+
+Nothing under scripts/ is checked by anything. Derived rather than asserted:
+
+$ grep -nE 'ruff check|mypy ' scripts/preflight.ps1
+73:Run-Gate "Ruff Linter" { & $venvPython -m ruff check backend/ }
+76:Run-Gate "Mypy Type Check" { & $venvPython -m mypy backend/ }
+exit: 0
+
+$ grep -nE 'ruff check|mypy ' .github/workflows/ci.yml
+64:          ruff check backend/
+65:          mypy backend/
+exit: 0
+
+RESULT: preflight's two static gates are ruff and mypy over backend/, and CI's
+        backend job runs the same two. No linter, type checker or test reads
+        scripts/** -- so the only gate that can guard this script is a pytest
+        module under backend/tests/, which both preflight and CI run.
+
+$ "C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe" -m pytest backend/tests/test_close_block_push_numbering.py -v --tb=short 2>&1 | tail -12
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collecting ... collected 6 items
+
+backend\tests\test_close_block_push_numbering.py::test_the_pattern_is_anchored_to_an_entry_header PASSED [ 16%]
+backend\tests\test_close_block_push_numbering.py::test_the_failure_boilerplate_is_not_counted_as_a_push PASSED [ 33%]
+backend\tests\test_close_block_push_numbering.py::test_preamble_prose_is_not_counted_as_a_push PASSED [ 50%]
+backend\tests\test_close_block_push_numbering.py::test_a_superseded_header_yields_its_own_label PASSED [ 66%]
+backend\tests\test_close_block_push_numbering.py::test_the_fixture_still_matches_the_boilerplate_the_script_writes PASSED [ 83%]
+backend\tests\test_close_block_push_numbering.py::test_the_dotnet_engine_agrees_with_python PASSED [100%]
+
+============================== 6 passed in 0.35s ==============================
+exit: 0
+
+RESULT: six assertions, all passing, including the Windows-only cross-check
+        against the real .NET engine -- which RAN here rather than skipping,
+        because this machine is win32.
+
+        The module EXTRACTS the pattern from close-block.ps1 rather than
+        restating it. A test carrying its own copy would pass while the script
+        drifted, which is the failure shape this repository keeps finding. It
+        also keeps the pre-fix pattern as a constant, so every case asserts the
+        old behaviour was wrong AND the new one is right, permanently, in the
+        green suite.
+
+        The Windows-only leg is a PLATFORM skip, not a weakened gate: the
+        Python assertions are the gate and they run on both CI legs. If that
+        subprocess ever proves unreliable in CI the instruction is to halt and
+        report it, not to delete the leg or mark it xfail.
+
+$ grep -c 'def test_' backend/tests/test_close_block_push_numbering.py
+6
+exit: 0
+
+$ grep -n 'skipif' backend/tests/test_close_block_push_numbering.py
+50:WINDOWS_ONLY = pytest.mark.skipif(
+exit: 0
+
+================================================================================
+ SECTION 9 - THE RED RUN, AND WHAT IT DOES AND DOES NOT SHOW
+================================================================================
+
+The module run against the UNFIXED script, in a detached worktree at the base
+commit, with only the new test file copied in.
+
+$ git worktree add --detach "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/red-ev" 7b73f9d221e00b6362785a81670e599e90a2c28b 2>&1 | tail -1; grep -n 'pushPattern = ' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/red-ev/scripts/close-block.ps1"
+HEAD is now at 7b73f9d P8R-D: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+367:$pushPattern = [regex]::Escape($BlockId) + '\s+push\s+(\d+)'
+exit: 0
+
+$ cp backend/tests/test_close_block_push_numbering.py "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/red-ev/backend/tests/" && ( cd "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/red-ev" && "C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe" -m pytest backend/tests/test_close_block_push_numbering.py -q --tb=no > "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/red-ev.txt" 2>&1 ); echo "pytest exit: $?"; grep -E '^(FAILED|[0-9]+ (passed|failed))' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/red-ev.txt"
+pytest exit: 1
+FAILED backend\tests\test_close_block_push_numbering.py::test_the_pattern_is_anchored_to_an_entry_header
+FAILED backend\tests\test_close_block_push_numbering.py::test_the_failure_boilerplate_is_not_counted_as_a_push
+FAILED backend\tests\test_close_block_push_numbering.py::test_preamble_prose_is_not_counted_as_a_push
+FAILED backend\tests\test_close_block_push_numbering.py::test_a_superseded_header_yields_its_own_label
+FAILED backend\tests\test_close_block_push_numbering.py::test_the_dotnet_engine_agrees_with_python
+5 failed, 1 passed in 0.22s
+exit: 0
+
+$ git worktree remove --force "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef74ee10-d1f8-42f4-a36e-8c4128c383cb/scratchpad/red-ev" && git worktree list
+C:/Users/maddv/Projects/R2-AI 7db8740 [main]
+exit: 0
+
+RESULT: 5 failed, 1 passed against the unfixed script.
+
+        STATED PRECISELY, BECAUSE THE HEADLINE OVERSELLS IT. All five failures
+        are the SAME assertion -- the extraction refuses a one-literal pattern
+        and stops there. That is a STRUCTURAL refusal, not a numeric one: this
+        red run does not, by itself, demonstrate that the old pattern computes
+        a wrong number.
+
+        What demonstrates that is the UNANCHORED constant inside the module,
+        which every case asserts against and which lives permanently in the
+        green suite -- `_next_push(BOILERPLATE_FIXTURE, UNANCHORED) == 3` where
+        2 is correct, and `== 2` on the preamble fixture where 1 is correct.
+        Those are the numeric red cases, and unlike a one-off worktree run they
+        cannot rot.
+
+        The sixth test passes against the unfixed script and SHOULD: it is the
+        fixture-correspondence guard, which asserts close-block.ps1 still
+        contains the boilerplate the fixture imitates. That is true of both
+        versions. It guards the fixture, not the fix.
+
+================================================================================
+ SECTION 10 - A DISCLOSURE IS NOT A DEFECT RECORD
+================================================================================
+
+The durable lesson, and the reason it belongs in an evidence file rather than
+in a commit message.
+
+$ sed -n '447,452p' docs/verification/PENDING_CI_RECORDS.md
+- **Numbering disclosure:** this entry's "push 2" label was derived by
+  `close-block.ps1`'s regex from the phrase "`P5-A push 1`" in this
+  file's own reinstatement note above — prose, not a prior entry.
+  Exactly **one** P5-A push has occurred (`befcc95`, this one). The label
+  is left as written because the script's future numbering counts the
+  same way; recorded so nobody hunts for a phantom first push.
+exit: 0
+
+RESULT: a P5-A session diagnosed this defect on 2026-08-17, correctly and in
+        detail, and wrote it into the right file. It identified the exact
+        cause -- "prose, not a prior entry" -- confirmed that exactly one P5-A
+        push had occurred, and explained why the label was left as written.
+
+        It obliged nobody. There was no DEF-nn, no board row, no owner. The
+        defect went on firing for three more closes, and it took until P8R-E on
+        2026-08-20 for it to be registered at all.
+
+        A note explaining a wrong number to whoever trips over it is not a
+        defect record. Only a DEF-nn with an owning row creates an obligation
+        on anybody. That generalises well past this entry, and it is the thing
+        to carry forward from this block.
+
+        The disclosure at :447-452 and the preamble at :45 are NOT edited. They
+        are the evidence for this block's causal account; deleting the prose
+        that caused the miscount would destroy the record and fix nothing,
+        since the pattern was the defect and the sentence never was.
+
+================================================================================
+ SECTION 11 - DEF-54, AND THE STAGED SET
+================================================================================
+
+$ awk '/^- \*\*DEF-54\*\*/{n=split($0,a,"Status:"); for(i=2;i<=n;i++){printf "Status:%.100s\n", a[i]}}' MILESTONE_2_MASTER_OUTLINE.md
+Status: **open, owned by `P8R-F`.** **Cause refined 2026-08-20 while authoring `P8R-F`'s brief, from the le
+Status: **open, owned by `P8R-F`.** **Fixed and closed (2026-08-20, block `P8R-F`).** `scripts/close-block.
+Status: **closed by `P8R-F`.**
+exit: 0
+
+RESULT: three Status: clauses, appended and never substituted. The LAST is the
+        live one and reads closed by P8R-F. The correction to the causal
+        account is appended into the same entry rather than overwriting the
+        original text, so the record of what was believed at registration time
+        survives beside what turned out to be true.
+
+$ git --no-pager diff 7b73f9d221e00b6362785a81670e599e90a2c28b..HEAD --stat
+ MILESTONE_2_MASTER_OUTLINE.md                    |   2 +-
+ backend/tests/test_close_block_push_numbering.py | 309 +++++++++++++++++++++++
+ scripts/close-block.ps1                          |  22 +-
+ 3 files changed, 331 insertions(+), 2 deletions(-)
+exit: 0
+
+$ git status --porcelain
+?? docs/verification/evidence/m2-p8rf-push-number-anchor.txt
+exit: 0
+
+RESULT: the fix commit touches three files -- the script, the new test module,
+        and the register. The only thing outstanding in the tree is this
+        evidence file, untracked and mid-assembly; it and PROGRESS.md's proof
+        pointer are the second commit. No *.db / -wal / -shm, nothing under
+        backend/app/graph/** or backend/app/routes/ingest.py, nothing under
+        frontend/**, no contract and no schema.
+
+================================================================================
+ SECTION 12 - WHAT THIS BLOCK DID NOT DO
+================================================================================
+
+  - It did not renumber, reword or delete ANY existing ledger entry. The
+    historical numbers stand, gaps included, per the operator's gate at P8R-E.
+    P5-A's 2/4/6/8 and P8R-B's missing push 2 are still there.
+  - It did not touch PENDING_CI_RECORDS.md:45 or :447-452. They are the
+    evidence for the causal account above.
+  - It changed nothing else in close-block.ps1. RC-2's one-blocking-watch rule
+    and RC-3's entry-before-the-push rule are untouched, as is board.ps1's
+    block-scoped OPEN-ledger rule.
+  - It did not add a gate over scripts/**. That absence is why this block's
+    test had to live in the Python suite, and it remains unowned -- the
+    strongest unowned candidate after DEF-38.
+
+Standing obligations this block touched but did NOT discharge:
+
+  - DEF-38, the resolve_external_binary / ensure_asset seams from 0017. Still
+    no row, now across four consecutive records.
+  - No static gate over installer/** or scripts/**.
+  - DEF-50, the 200-container seed cap: latent and unowned.
+
+ END OF ASSEMBLED SECTIONS. The close stanza below this line, if present, was
+ appended by scripts/close-block.ps1 -- and is this fix's first live use.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P8R-F closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P8R-F
+- Appended (UTC):      2026-08-20T15:49:46Z
+- Close mode:          PUSH
+- Cited commit:        c803bf7216068ea94236bf67872267c9dcd881e9
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+f736d90 P8R-F: the evidence for the push-number anchor, and the proof pointer
+7db8740 P8R-F: anchor the push-number derivation to an entry header (DEF-54)
+7b73f9d P8R-D: record the CI verdict - LOCAL ONLY, do not push, per RC-4

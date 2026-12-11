@@ -1,0 +1,752 @@
+P16-M4 - review: the routes - SITL, config, the jobs cancel, and verify and generate as 4.0.0 changed them, read whole; C9/C14/C28's route half reproduced at three addresses, DEF-66's closure confirmed where the register put it, 0150 SO-3 answered by count
+Governing brief: docs/plans/v2/P16-M4.md (v2 front-matter; autonomy ping; model fable-5)
+Session model: claude-fable-5-1 (Fable 5.1), checked first, solo, no helpers of any kind (0160 D3, 0121 D3; the brief forbids helpers, so the question was not re-put and the put-and-declined run does not advance)
+Base commit at open: db6115c (git rev-parse HEAD at the session's first command; origin/main was de49f24, local ahead 1 by the held P16-M3 verdict per RC-4)
+Read-only review: nothing under backend/, contracts/, scripts/ or testdata/ was written; findings went to docs/verification/review-p16/FINDINGS.md (0160 D6)
+Probes: one scratchpad script (probe_routes.py) through fastapi.testclient.TestClient with the lifespan entered, so the executor's worker ran against a temporary AUTOMATIONAI_DATA_DIR; resolve_provider patched in the route module (no provider reached); the graph fixture a copy of testdata/st/FB_Pump.TcPOU under a temporary projects directory; stdout pasted whole in section 3a, stderr (the application's own exception log for each 500) summarised there
+
+==================== 0. Environment ====================
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-09-05T21:24:19Z
+exit=0
+$ git rev-parse HEAD; git rev-parse --short HEAD; git ls-remote origin refs/heads/main; git status -sb | head -1
+db6115c3f56120aefeddc578a912d41d34fbc3cb
+db6115c
+de49f246aaf83249f6a6bfeeafc1da9ebef4d341	refs/heads/main
+## main...origin/main [ahead 1]
+exit=0
+$ .venv/Scripts/python.exe --version
+Python 3.11.15
+exit=0
+
+==================== 1. Facts F1-F6 re-derived live at assembly (the brief's own commands; this block wrote nothing under backend/ or contracts/, so the tree these read is the tree at open - section 3b proves that) ====================
+$ wc -l backend/app/routes/sitl.py backend/app/routes/verify.py backend/app/routes/generate.py backend/app/routes/config.py backend/app/routes/jobs.py
+  1437 backend/app/routes/sitl.py
+  1128 backend/app/routes/verify.py
+  1121 backend/app/routes/generate.py
+   482 backend/app/routes/config.py
+   232 backend/app/routes/jobs.py
+  4400 total
+exit=0
+$ wc -l backend/tests/test_sitl_route.py backend/tests/test_sitl_cases_route.py backend/tests/test_sitl_replay_route.py backend/tests/test_jobs.py backend/tests/test_executor_recovery.py
+   344 backend/tests/test_sitl_route.py
+   742 backend/tests/test_sitl_cases_route.py
+   792 backend/tests/test_sitl_replay_route.py
+   388 backend/tests/test_jobs.py
+   533 backend/tests/test_executor_recovery.py
+  2799 total
+exit=0
+$ grep -n -e 'model_validate(document.get("result"))' backend/app/routes/sitl.py
+959:    return SitlRunResult.model_validate(document.get("result"))
+1437:    return SitlReplayResult.model_validate(document.get("result"))
+exit=0
+$ grep -c -e '/result' backend/app/routes/sitl.py
+7
+exit=0
+$ grep -n -e 'case_store.write_draft' backend/app/routes/sitl.py
+667:    case_store.write_draft(case_set)
+exit=0
+$ grep -c -e ERR_SITL contracts/openapi.json; grep -c -e ERR_SITL backend/app/errors.py; true
+5
+0
+exit=0
+$ git diff v3.0.0..HEAD --stat -- backend/tests/test_verify_route.py backend/tests/test_generate_route.py
+ backend/tests/test_generate_route.py |  33 +++++
+ backend/tests/test_verify_route.py   | 278 ++++++++++++++++++++++++++++++++++-
+ 2 files changed, 310 insertions(+), 1 deletion(-)
+exit=0
+RESULT F1-F6: 4400 total / 2799 total / 959 and 1437 / 7 / 667 / 5 and 0 - every claim holds at db6115c, read from the outputs above. The two hunk-read modules: 278 insertions and 1 deletion in test_verify_route.py (the brief said +277), 33 in test_generate_route.py - not load-bearing.
+
+==================== 1b. brief_check validate and precheck, as run at open (scratch captures, pasted) ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/brief_check.txt'
+VALID docs/plans/v2/P16-M4.md
+  block=P16-M4 lane=L4 dep=P16-J,P16-R2 autonomy=ping model=fable-5
+  facts=6 exit=3 write_set=5 forbidden=15 evidence=v2-p16m4-review-routes.txt
+exit=0
+$ tail -8 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/precheck.txt'
+  base:  exit=0, 2 line(s)  |  5
+         |  0
+
+precheck: OK -- 6 fact(s): 6 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+exit=0
+
+==================== 2. Probe and helper scripts: on-disk digests (UNTRACKED scratch files - reproducible only beside the scripts themselves, decision 0060) ====================
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.out' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.err' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/apply_m4.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/m4_section.md' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/m4_appends.md'
+fbb523033682390c0fe746b6ca969e175abdad43ad7baf914c4c16533c70ec9b *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.py
+d29677244401f878aea1f793ecc5183a7ecc7d765193fa5008a25a019a736c2f *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.out
+00a9067302da7e9d32288ac974d8f5590997a3b144ca3eef68cf40cd8d4aa54e *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.err
+4b4aa7db2cb4e1af0eeadebdc46e28b33097e766e7f24f147c1e33b4fe873ddb *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/apply_m4.py
+279960768d6d6c31d14a6ba5fdf6d23fea5bd6513bea4b5fe59bb6c35477e63f *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/m4_section.md
+6f537538b68c3e37bb9a0c8c965c21f27eb3ecbdff80ab620df7e782e3bad6dd *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/m4_appends.md
+exit=0
+$ wc -l 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.out' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.err' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/apply_m4.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/m4_section.md' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/m4_appends.md'
+   447 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.py
+   287 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.out
+  1305 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.err
+   115 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/apply_m4.py
+   172 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/m4_section.md
+    32 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/m4_appends.md
+  2358 total
+exit=0
+
+==================== 3a. probe_routes.py stdout, verbatim (run this session with PYTHONPATH=<repo>; exit 0; 0 non-ASCII bytes; stdout and stderr split - a first run with the two streams merged was 1592 lines of the same content and was discarded), then the stderr summary ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.out'
+
+===== A. Codes declared in the five route modules: raised, in the contract, in app.js =====
+declared ERR_* constants in the five modules: 54
+  ERR_APPLY_CONFIRMATION_MISMATCH               def generate.py:171        loads=1 app.js=1 openapi=0
+  ERR_APPLY_NOT_PRODUCIBLE                      def generate.py:169        loads=1 app.js=1 openapi=0
+  ERR_APPLY_NO_PROJECT                          def generate.py:168        loads=1 app.js=1 openapi=0
+  ERR_APPLY_PATH_REJECTED                       def generate.py:170        loads=1 app.js=1 openapi=0
+  ERR_APPLY_WRITE_FAILED                        def generate.py:172        loads=1 app.js=1 openapi=0
+  ERR_DIFF_NOT_PRODUCIBLE                       def generate.py:158        loads=1 app.js=1 openapi=0
+  ERR_DIFF_NO_PROJECT                           def generate.py:157        loads=1 app.js=3 openapi=0
+  ERR_DIFF_PATH_REJECTED                        def generate.py:159        loads=1 app.js=1 openapi=0
+  ERR_GENERATE_BUDGET_TOO_SMALL                 def generate.py:125        loads=1 app.js=1 openapi=0
+  ERR_GENERATE_INVALID_ANSWER                   def generate.py:116        loads=1 app.js=1 openapi=0
+  ERR_GENERATE_JOB_NOT_FOUND                    def generate.py:127        loads=4 app.js=1 openapi=0
+  ERR_GENERATE_NOT_CONFIGURED                   def generate.py:114        loads=2 app.js=1 openapi=0
+  ERR_GENERATE_PROVIDER_UNAVAILABLE             def generate.py:115        loads=1 app.js=1 openapi=0
+  ERR_GENERATE_RESULT_MISSING                   def generate.py:129        loads=1 app.js=1 openapi=0
+  ERR_GENERATE_RESULT_NOT_READY                 def generate.py:128        loads=1 app.js=1 openapi=0
+  ERR_GENERATE_UNKNOWN_PROJECT                  def generate.py:137        loads=1 app.js=1 openapi=0
+  ERR_REPAIR_TRACE_INCOMPLETE                   def generate.py:216        loads=1 app.js=2 openapi=0
+  ERR_REPAIR_TRACE_NOT_FOUND                    def generate.py:215        loads=1 app.js=2 openapi=0
+  ERR_REPAIR_TRACE_UNREADABLE                   def generate.py:217        loads=2 app.js=2 openapi=0
+  ERR_REPLAY_JOB_NOT_FOUND                      def sitl.py:1075           loads=1 app.js=2 openapi=1
+  ERR_REPLAY_RESULT_NOT_READY                   def sitl.py:1076           loads=1 app.js=2 openapi=1
+  ERR_REPLAY_RESULT_UNREADABLE                  def sitl.py:1077           loads=1 app.js=1 openapi=1
+  ERR_SITL_CASES_APPROVED_EXISTS                def sitl.py:265            loads=1 app.js=1 openapi=0
+  ERR_SITL_CASES_BUDGET_TOO_SMALL               def sitl.py:284            loads=1 app.js=1 openapi=0
+  ERR_SITL_CASES_INVALID_DRAFT                  def sitl.py:301            loads=1 app.js=1 openapi=0
+  ERR_SITL_CASES_NOT_CONFIGURED                 def sitl.py:292            loads=2 app.js=1 openapi=0
+  ERR_SITL_CASES_NOT_FOUND                      def sitl.py:258            loads=1 app.js=2 openapi=0
+  ERR_SITL_CASES_NO_APPROVED_REQUIREMENTS       def sitl.py:271            loads=2 app.js=1 openapi=0
+  ERR_SITL_CASES_NO_CODE                        def sitl.py:288            loads=1 app.js=1 openapi=0
+  ERR_SITL_CASES_PROVIDER_UNAVAILABLE           def sitl.py:297            loads=1 app.js=1 openapi=0
+  ERR_SITL_CASES_STALE_INDEX                    def sitl.py:278            loads=1 app.js=1 openapi=0
+  ERR_SITL_CASES_UNREADABLE                     def sitl.py:259            loads=1 app.js=1 openapi=0
+  ERR_SITL_DEPLOY_JOB_NOT_FOUND                 def sitl.py:239            loads=1 app.js=1 openapi=1
+  ERR_SITL_DEPLOY_RESULT_NOT_READY              def sitl.py:240            loads=1 app.js=2 openapi=1
+  ERR_SITL_DEPLOY_RESULT_UNREADABLE             def sitl.py:241            loads=1 app.js=1 openapi=1
+  ERR_SITL_JOB_NOT_FOUND                        def sitl.py:233            loads=1 app.js=1 openapi=1
+  ERR_SITL_PROJECT_NOT_INDEXED                  def sitl.py:225            loads=1 app.js=1 openapi=1
+  ERR_SITL_RESULT_NOT_READY                     def sitl.py:234            loads=1 app.js=1 openapi=1
+  ERR_SITL_TARGET_NOT_RUNNING                   def sitl.py:212            loads=1 app.js=1 openapi=1
+  ERR_SITL_TARGET_UNREACHABLE                   def sitl.py:210            loads=1 app.js=1 openapi=2
+  ERR_VERIFY_INVALID_REPORT                     def verify.py:173          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_JOB_NOT_FOUND                      def verify.py:113          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_NOT_CONFIGURED                     def verify.py:144          loads=2 app.js=1 openapi=0
+  ERR_VERIFY_NOT_PRODUCIBLE                     def verify.py:168          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_NO_PROJECT                         def verify.py:151          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_PATH_REJECTED                      def verify.py:167          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_PROVIDER_UNAVAILABLE               def verify.py:145          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_REPORT_NOT_READY                   def verify.py:114          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_REPORT_UNREADABLE                  def verify.py:128          loads=2 app.js=1 openapi=0
+  ERR_VERIFY_REQUIREMENTS_NOT_APPROVED          def verify.py:160          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_REQUIREMENTS_NOT_FOUND             def verify.py:158          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_REQUIREMENTS_UNREADABLE            def verify.py:159          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_RESULT_MISSING                     def verify.py:120          loads=1 app.js=1 openapi=0
+  ERR_VERIFY_SPAN_MISMATCH                      def verify.py:179          loads=1 app.js=1 openapi=0
+codes with no load in their own module: []
+codes with no occurrence in app.js: []
+codes with no occurrence in openapi.json: 43 of 54
+quoted ERR_ literals used directly (not via a constant): [('ERR_APPLY_CONFIRMATION_MISMATCH', 1), ('ERR_APPLY_NOT_PRODUCIBLE', 1), ('ERR_APPLY_NO_PROJECT', 1), ('ERR_APPLY_PATH_REJECTED', 1), ('ERR_APPLY_WRITE_FAILED', 1), ('ERR_DIFF_NOT_PRODUCIBLE', 1), ('ERR_DIFF_NO_PROJECT', 1), ('ERR_DIFF_PATH_REJECTED', 1), ('ERR_EXECUTOR_UNAVAILABLE', 8), ('ERR_GENERATE_BUDGET_TOO_SMALL', 1), ('ERR_GENERATE_INVALID_ANSWER', 1), ('ERR_GENERATE_JOB_NOT_FOUND', 1), ('ERR_GENERATE_NOT_CONFIGURED', 1), ('ERR_GENERATE_PROVIDER_UNAVAILABLE', 1), ('ERR_GENERATE_RESULT_MISSING', 1), ('ERR_GENERATE_RESULT_NOT_READY', 1), ('ERR_GENERATE_UNKNOWN_PROJECT', 1), ('ERR_JOB_NOT_FOUND', 8), ('ERR_REPAIR_TRACE_INCOMPLETE', 1), ('ERR_REPAIR_TRACE_NOT_FOUND', 1), ('ERR_REPAIR_TRACE_UNREADABLE', 1), ('ERR_REPLAY_JOB_NOT_FOUND', 1), ('ERR_REPLAY_RESULT_NOT_READY', 1), ('ERR_REPLAY_RESULT_UNREADABLE', 1), ('ERR_SITL_CASES_APPROVED_EXISTS', 1), ('ERR_SITL_CASES_BUDGET_TOO_SMALL', 1), ('ERR_SITL_CASES_INVALID_DRAFT', 1), ('ERR_SITL_CASES_NOT_CONFIGURED', 1), ('ERR_SITL_CASES_NOT_FOUND', 1), ('ERR_SITL_CASES_NO_APPROVED_REQUIREMENTS', 1), ('ERR_SITL_CASES_NO_CODE', 1), ('ERR_SITL_CASES_PROVIDER_UNAVAILABLE', 1), ('ERR_SITL_CASES_STALE_INDEX', 1), ('ERR_SITL_CASES_UNREADABLE', 1), ('ERR_SITL_DEPLOY_JOB_NOT_FOUND', 1), ('ERR_SITL_DEPLOY_RESULT_NOT_READY', 1), ('ERR_SITL_DEPLOY_RESULT_UNREADABLE', 1), ('ERR_SITL_JOB_NOT_FOUND', 1), ('ERR_SITL_PROJECT_NOT_INDEXED', 1), ('ERR_SITL_RESULT_NOT_READY', 1), ('ERR_SITL_TARGET_NOT_RUNNING', 1), ('ERR_SITL_TARGET_UNREACHABLE', 1), ('ERR_VERIFY_INVALID_REPORT', 1), ('ERR_VERIFY_JOB_NOT_FOUND', 1), ('ERR_VERIFY_NOT_CONFIGURED', 1), ('ERR_VERIFY_NOT_PRODUCIBLE', 1), ('ERR_VERIFY_NO_PROJECT', 1), ('ERR_VERIFY_PATH_REJECTED', 1), ('ERR_VERIFY_PROVIDER_UNAVAILABLE', 1), ('ERR_VERIFY_REPORT_NOT_READY', 1), ('ERR_VERIFY_REPORT_UNREADABLE', 1), ('ERR_VERIFY_REQUIREMENTS_NOT_APPROVED', 1), ('ERR_VERIFY_REQUIREMENTS_NOT_FOUND', 1), ('ERR_VERIFY_REQUIREMENTS_UNREADABLE', 1), ('ERR_VERIFY_RESULT_MISSING', 1), ('ERR_VERIFY_SPAN_MISMATCH', 1)]
+ERR_ names imported into sitl.py from other modules: ['ERR_REPLAY_BUDGET_TOO_SMALL', 'ERR_REPLAY_NOT_CONFIGURED', 'ERR_REPLAY_NO_MAPPING', 'ERR_REPLAY_PROVIDER_UNAVAILABLE', 'ERR_REPLAY_STALE_INDEX', 'ERR_SITL_CASES_APPROVED_EXISTS', 'ERR_SITL_CASES_BUDGET_TOO_SMALL', 'ERR_SITL_CASES_NO_APPROVED_REQUIREMENTS', 'ERR_SITL_CASES_NO_CODE']
+
+===== B. F4: the /result lines in routes/sitl.py, and every GET address with {job_id} in the five modules =====
+  sitl.py:49: **`GET /sitl/deploy/{job_id}/result` serves the deploy record** from the end
+  sitl.py:55: **`GET /sitl/{job_id}/result` serves a run's results** from `P16-G` onward
+  sitl.py:763: `/verify/{job_id}/result`'s did at `P13-F` (`0087` decision 3). The order
+  sitl.py:814: @router.get("/sitl/deploy/{job_id}/result", response_model=SitlDeployResult)
+  sitl.py:875: declared job addresses to do so after `/verify/{job_id}/result` at
+  sitl.py:914: @router.get("/sitl/{job_id}/result", response_model=SitlRunResult)
+  sitl.py:1399: "/sitl/replay/{job_id}/result",
+-- route decorators carrying {job_id}:
+  sitl.py:814: @router.get("/sitl/deploy/{job_id}/result", response_model=SitlDeployResult)
+  sitl.py:914: @router.get("/sitl/{job_id}/result", response_model=SitlRunResult)
+  sitl.py:1399: "/sitl/replay/{job_id}/result",
+  verify.py:1044: "/verify/{job_id}/result",
+  generate.py:759: @router.get("/generate/{job_id}/result", response_model=GeneratedCode)
+  generate.py:803: @router.get("/generate/{job_id}/diff", response_model=GeneratedDiff)
+  generate.py:912: @router.post("/generate/{job_id}/apply", response_model=AppliedCode)
+  generate.py:1002: "/generate/{job_id}/repair",
+  jobs.py:151: @router.get("/jobs/{job_id}", response_model=JobModel)
+  jobs.py:164: @router.post("/jobs/{job_id}/cancel", response_model=JobModel)
+
+===== C. The eight producers' writers: os.replace, try/finally, and which address reads each =====
+  generated/ <- generate._write_result                       os.replace=False finally=False
+  apply/ workspace <- apply.apply_generated_code             os.replace=False finally=False
+  backups/<job_id>/ <- apply.write_into_project              os.replace=False finally=False
+  verification/ <- verification.store.write_report           os.replace=True  finally=False
+  repair/ <- repair.store.write_trace                        os.replace=False finally=False
+  repair/ placeholder <- repair.store.mark_loop_started      os.replace=False finally=False
+  sitl-staging/ <- staging.write_manifest                    os.replace=True  finally=False
+  sitl-runs/ <- run_store.write_run                          os.replace=True  finally=False
+  sitl-replay/ <- replay_store.write_replay                  os.replace=True  finally=False
+
+===== D. On-loop file I/O versus run_in_threadpool in routes/sitl.py (static census) =====
+-- run_in_threadpool call sites:
+  :569 prompt_payload = await run_in_threadpool(
+  :747 report: SitlPreflightReport = await run_in_threadpool(run_preflight, target)
+  :782 await run_in_threadpool(
+  :792 report: SitlPreflightReport = await run_in_threadpool(run_preflight, target)
+  :841 document = await run_in_threadpool(read_manifest, job_id)
+  :892 report: SitlPreflightReport = await run_in_threadpool(run_preflight, target)
+  :943 document = await run_in_threadpool(read_run, job_id)
+  :1203 assembled = await run_in_threadpool(
+  :1257 log = await run_in_threadpool(
+  :1350 return await run_in_threadpool(
+  :1421 document = await run_in_threadpool(read_replay, job_id)
+-- synchronous file-touching calls made directly on the loop:
+  :488 return case_store.read_document().approval is ApprovalState.APPROVED
+  :530 if not payload.replace and cases_approved_already():
+  :539 requirements = load_approved()
+  :667 case_store.write_draft(case_set)
+  :746 target: AllowlistedTarget = require_simulation_target(payload.target_id)
+  :780 target: AllowlistedTarget = require_simulation_target(payload.target_id)
+  :891 target: AllowlistedTarget = require_simulation_target(payload.target_id)
+  :1012 return case_store.read_document()
+  :1051 case_store.write_reviewed(request)
+  :1249 log_file = resolve_replay_log(payload.log_path)
+  :1373 resolve_replay_log(request.log_path)
+
+===== E. Result models: required fields (so the probe documents are built honestly) =====
+  SitlRunResult: required=['job_id', 'target_id', 'results']
+  SitlDeployResult: required=['job_id', 'project', 'target_id', 'ams_net_id', 'port', 'host', 'staging_dir', 'files', 'inventory', 'checklist', 'status', 'observations', 'resolved', 'missing', 'device_name', 'device_version', 'deadline_s', 'verified_after_s']
+  SitlReplayResult: required=['source']
+
+===== F. config_store.write_stored: the temp sibling and the replace =====
+def write_stored(filename: str, config: _StoredT) -> _StoredT:
+  `os.replace`, which is atomic on Windows and POSIX alike. A torn file would
+  temp_path = path.parent / (filename + ".tmp")
+  temp_path.write_text(
+  os.replace(temp_path, path)
+
+porcelain before the live probes:
+
+===== G. C9/C14/C28 route half: what each result address answers for a stored file that is (1) valid JSON with no 'result' key, (2) a JSON object that is not the model, (3) not UTF-8, (4) not JSON at all -- run, replay, deploy, and the generate and verify siblings =====
+-- GET /sitl/{job_id}/result (routes/sitl.py:959)
+  no-result-key   : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  result-is-a-list: HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  empty-object    : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  not-utf8        : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  not-json        : HTTP 404 code='ERR_SITL_RESULT_UNREADABLE'
+    message: 'the results for run job-b9d34d6c are not readable JSON: Expecting property name enclosed in double quotes: line 1 column 3 (char 2)'
+  file-absent     : HTTP 404 code='ERR_SITL_RESULT_NOT_READY'
+    message: 'SITL run job job-b9d34d6c is queued and has produced no results. Poll /jobs/{job_id} until it succeeds.'
+-- GET /sitl/replay/{job_id}/result (routes/sitl.py:1437)
+  no-result-key   : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  result-is-a-list: HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  empty-object    : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  not-utf8        : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  not-json        : HTTP 404 code='ERR_REPLAY_RESULT_UNREADABLE'
+    message: 'the results for import job-0478853e are not readable JSON: Expecting property name enclosed in double quotes: line 1 column 3 (char 2)'
+  file-absent     : HTTP 404 code='ERR_REPLAY_RESULT_NOT_READY'
+    message: 'Telemetry import job job-0478853e is queued and has produced no cases. Poll /jobs/{job_id} until it succeeds.'
+  manifest path helper: staging.manifest_path
+-- GET /sitl/deploy/{job_id}/result (routes/sitl.py:858)
+  no-result-key   : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  result-is-a-list: HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  empty-object    : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  not-utf8        : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  not-json        : HTTP 404 code='ERR_SITL_DEPLOY_RESULT_UNREADABLE'
+    message: 'the deploy record for job job-7bee5344 is not readable JSON: Expecting property name enclosed in double quotes: line 1 column 3 (char 2)'
+  file-absent     : HTTP 404 code='ERR_SITL_DEPLOY_RESULT_NOT_READY'
+    message: 'Deploy job job-7bee5344 is queued and has written no record yet: staging had not finished, or it failed before it did. Poll /jobs/{job_id} for where it stands.'
+-- GET /generate/{job_id}/result (routes/generate.py:799-800; P15B-09)
+  no-result-key   : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  result-is-a-list: HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  empty-object    : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  not-utf8        : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  not-json        : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  file-absent     : HTTP 404 code='ERR_GENERATE_RESULT_MISSING'
+    message: 'Generation job job-e146067f names a result that is no longer stored. Run the generation again.'
+  torn generated file at /generate/{id}/diff : HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+  torn generated file at /generate/{id}/apply: HTTP 500 code='ERR_INTERNAL_SERVER_ERROR'
+    message: 'An unexpected internal error occurred.'
+-- GET /verify/{job_id}/result (routes/verify.py:1096-1128; the P15R-G control)
+  no-result-key   : HTTP 404 code='ERR_VERIFY_REPORT_UNREADABLE'
+    message: 'The report stored for verification job job-d09a6416 is not a report this backend can read: 4 field(s) did not validate. Run the verification again.'
+  result-is-a-list: HTTP 404 code='ERR_VERIFY_REPORT_UNREADABLE'
+    message: 'The report stored for verification job job-d09a6416 is not a report this backend can read: 4 field(s) did not validate. Run the verification again.'
+  empty-object    : HTTP 404 code='ERR_VERIFY_REPORT_UNREADABLE'
+    message: 'The report stored for verification job job-d09a6416 is not a report this backend can read: 3 field(s) did not validate. Run the verification again.'
+  not-utf8        : HTTP 404 code='ERR_VERIFY_REPORT_UNREADABLE'
+    message: "The report stored for verification job job-d09a6416 is not readable: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte. Run the verification again."
+  not-json        : HTTP 404 code='ERR_VERIFY_REPORT_UNREADABLE'
+    message: 'The report stored for verification job job-d09a6416 is not readable: Expecting property name enclosed in double quotes: line 1 column 3 (char 2). Run the verification again.'
+  file-absent     : HTTP 404 code='ERR_VERIFY_RESULT_MISSING'
+    message: 'Verification job job-d09a6416 names a report that is no longer stored. Run the verification again.'
+
+===== H. The NOT_READY message on a job that is terminal and will never succeed =====
+  sitl_run             failed : HTTP 404 code='ERR_SITL_RESULT_NOT_READY'
+    message: 'SITL run job job-d42c0387 is failed and has produced no results. Poll /jobs/{job_id} until it succeeds.'
+  sitl_run             cancelled: HTTP 404 code='ERR_SITL_RESULT_NOT_READY'
+    message: 'SITL run job job-598fde34 is cancelled and has produced no results. Poll /jobs/{job_id} until it succeeds.'
+  sitl_replay_import   failed : HTTP 404 code='ERR_REPLAY_RESULT_NOT_READY'
+    message: 'Telemetry import job job-f2beb2a7 is failed and has produced no cases. Poll /jobs/{job_id} until it succeeds.'
+  sitl_replay_import   cancelled: HTTP 404 code='ERR_REPLAY_RESULT_NOT_READY'
+    message: 'Telemetry import job job-2624c0fd is cancelled and has produced no cases. Poll /jobs/{job_id} until it succeeds.'
+  sitl_deploy          failed : HTTP 404 code='ERR_SITL_DEPLOY_RESULT_NOT_READY'
+    message: 'Deploy job job-6ce68ecf is failed and has written no record yet: staging had not finished, or it failed before it did. Poll /jobs/{job_id} for where it stands.'
+  sitl_deploy          cancelled: HTTP 404 code='ERR_SITL_DEPLOY_RESULT_NOT_READY'
+    message: 'Deploy job job-24100c94 is cancelled and has written no record yet: staging had not finished, or it failed before it did. Poll /jobs/{job_id} for where it stands.'
+  generate             failed : HTTP 404 code='ERR_GENERATE_RESULT_NOT_READY'
+    message: 'Generation job job-490f2cae is failed and has produced no answer. Poll /jobs/{job_id} until it succeeds.'
+  generate             cancelled: HTTP 404 code='ERR_GENERATE_RESULT_NOT_READY'
+    message: 'Generation job job-fda789e1 is cancelled and has produced no answer. Poll /jobs/{job_id} until it succeeds.'
+  verify               failed : HTTP 404 code='ERR_VERIFY_REPORT_NOT_READY'
+    message: 'Verification job job-230ee530 is failed and has produced no report. Poll /jobs/{job_id} until it succeeds.'
+  verify               cancelled: HTTP 404 code='ERR_VERIFY_REPORT_NOT_READY'
+    message: 'Verification job job-b518d62e is cancelled and has produced no report. Poll /jobs/{job_id} until it succeeds.'
+
+===== I. DEF-66 (0151 D2): the cancel through the route against queued, running, finished, unknown -- and the raw row =====
+  queued  -> cancel: HTTP 200 code=None
+    raw row: state='cancelled' cancel_requested=0 phase_text='Cancelled'
+  queued  -> cancel again: HTTP 409 code='ERR_JOB_TERMINAL'
+    message: 'Job job-edf8aa72 is already in a terminal state and cannot be cancelled.'
+  running -> cancel: HTTP 200 code=None
+    raw row: state='running' cancel_requested=1 phase_text='Working'
+  running -> GET /jobs/{id}: HTTP 200 code=None
+    JobModel fields: ['id', 'type', 'state', 'progress', 'phase_text', 'created_at', 'updated_at', 'result_ref', 'error']
+  succeeded -> cancel: HTTP 409 code='ERR_JOB_TERMINAL'
+    message: 'Job job-155c250c is already in a terminal state and cannot be cancelled.'
+  failed    -> cancel: HTTP 409 code='ERR_JOB_TERMINAL'
+    message: 'Job job-e6a1b25b is already in a terminal state and cannot be cancelled.'
+  cancelled -> cancel: HTTP 409 code='ERR_JOB_TERMINAL'
+    message: 'Job job-157bd7af is already in a terminal state and cannot be cancelled.'
+  unknown -> cancel: HTTP 404 code='ERR_JOB_NOT_FOUND'
+    message: 'Job with ID job-00000000 was not found.'
+-- a real dummy job through the worker:
+  submit /jobs/dummy: HTTP 202 code=None
+  cancel: HTTP 200 code=None
+    cancel answered state='cancelled'; final state='cancelled'; raw cancel_requested=0
+-- request_cancel's raise sites, from executor.py:
+    raise ExecutorError(f"job {job_id} was not found")
+    raise InvalidTransition(
+    ExecutorError.code='ERR_JOB_NOT_FOUND' InvalidTransition.code='ERR_JOB_TERMINAL'
+
+===== J. C17 route half: POST /sitl/cases and POST /sitl/cases/generate while a sitl_run row is running =====
+  POST /sitl/cases (approved set) while a sitl_run row is running: HTTP 200 code=None
+    stored approval now: 'approved'
+  POST /sitl/cases with two cases sharing id CASE-001 (DEF-67's API half): HTTP 200 code=None
+    stored case ids now: ['CASE-001', 'CASE-001']
+  POST /sitl/cases/generate while the run row is running: HTTP 202 code=None
+    (the drafting job it submits fails on no approved requirements; write_draft is never reached)
+
+===== K. 0149 D1: the two allowlists fed each other's body, and a corrupt allowlist file =====
+  POST /config/sitl   with {'roots': [...]}  : HTTP 422 code='ERR_REQUEST_VALIDATION'
+    message: 'The request body failed validation.'
+  POST /config/replay with {'targets': [...]}: HTTP 422 code='ERR_REQUEST_VALIDATION'
+    message: 'The request body failed validation.'
+  POST /config/replay {'roots': ['C:/no/such/dir']}: HTTP 200 code=None
+    GET /config/replay -> {'roots': ['C:/no/such/dir']}
+  GET /config/sitl with a corrupt file: HTTP 200 code=None
+    body: {'targets': []}
+  POST /sitl/preflight against the corrupt allowlist: HTTP 400 code='ERR_SITL_NO_TARGET_REGISTERED'
+    message: 'No simulation target is registered, so there is nothing to deploy to or run against. Register one at POST /config/sitl; until then every controller write is refused by design.'
+    sitl-config.json != replay-config.json: True
+
+===== L. P16M3-04 route half: a model reply carrying how='confirmed', and a request mapping carrying how='model', through POST /sitl/replay =====
+  model reply how='confirmed'  -> job succeeded; provider calls=1; served mapping how={'bRunning': 'exact', 'PLANT1_PUMP_PRESS': 'confirmed'}
+  model reply how='exact'      -> job succeeded; provider calls=1; served mapping how={'bRunning': 'exact', 'PLANT1_PUMP_PRESS': 'exact'}
+  model reply how='normalized' -> job succeeded; provider calls=1; served mapping how={'bRunning': 'exact', 'PLANT1_PUMP_PRESS': 'normalized'}
+  model reply how='anything'   -> job succeeded; provider calls=1; served mapping how={'bRunning': 'exact', 'PLANT1_PUMP_PRESS': 'anything'}
+  request mapping how='model'    -> job succeeded; provider calls=0; served mapping how={'bRunning': 'exact', 'PLANT1_PUMP_PRESS': 'confirmed'}
+  request mapping how='exact'    -> job succeeded; provider calls=0; served mapping how={'bRunning': 'exact', 'PLANT1_PUMP_PRESS': 'confirmed'}
+  request mapping how='whatever' -> job succeeded; provider calls=0; served mapping how={'bRunning': 'exact', 'PLANT1_PUMP_PRESS': 'confirmed'}
+
+porcelain after the live probes:
+data dir used: C:\Users\maddv\AppData\Local\Temp\p16m4-data-l2jhjm04
+probe complete
+exit=0
+$ wc -l 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.err'; grep -c -e '^Traceback' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.err'
+1305 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.err
+19
+exit=0
+$ grep -n -E '^(Unhandled exception|APIException|RequestValidationError)' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ef1bd5a4-ca90-4bc8-b873-f4ee3d12130c/scratchpad/probe_routes.err' | cut -c1-160
+1:Unhandled exception [d6e172f3-65bd-448a-a817-26b6521b3007]: 1 validation error for SitlRunResult
+45:Unhandled exception [0e1d0d8f-c315-4d67-9b9e-10ba4ed58560]: 1 validation error for SitlRunResult
+89:Unhandled exception [5ed85bfc-871e-4fa6-9734-be5ee64f2099]: 1 validation error for SitlRunResult
+133:Unhandled exception [b8b6ebbc-cf73-43f3-aabf-fc5e9b430d6d]: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+189:APIException [ERR_SITL_RESULT_UNREADABLE] d8929067-76ed-462c-af60-1bed12915528: the results for run job-b9d34d6c are not readable JSON: Expecting property n
+190:APIException [ERR_SITL_RESULT_NOT_READY] aa1d15a8-27eb-4cae-a172-348e004e1d2c: SITL run job job-b9d34d6c is queued and has produced no results. Poll /jobs/{
+191:Unhandled exception [fdb928a7-b603-4d1b-970e-3555087313d1]: 1 validation error for SitlReplayResult
+235:Unhandled exception [f987fd96-e4b9-45b8-879b-39a65497bacc]: 1 validation error for SitlReplayResult
+279:Unhandled exception [98191d34-b765-4afc-adc1-5e52da0b602e]: 1 validation error for SitlReplayResult
+323:Unhandled exception [dccc6659-0773-49b8-b509-aaccf98da55d]: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+379:APIException [ERR_REPLAY_RESULT_UNREADABLE] 252662c9-7b21-43ae-839a-722fe2bbb237: the results for import job-0478853e are not readable JSON: Expecting prope
+380:APIException [ERR_REPLAY_RESULT_NOT_READY] 03624b3b-1080-48cd-a8c5-cb5dbcb63f77: Telemetry import job job-0478853e is queued and has produced no cases. Poll
+381:Unhandled exception [ef096fbd-9345-4f2b-88a0-c3af7bd5fa76]: 19 validation errors for SitlDeployResult
+535:Unhandled exception [8ad10f0e-a5ce-4e6e-8fe7-9a13a4bb6d94]: 19 validation errors for SitlDeployResult
+689:Unhandled exception [9f9cfbfd-bb42-483d-9c56-3d3732f89529]: 18 validation errors for SitlDeployResult
+837:Unhandled exception [0f8ee0ca-d55f-460f-9ccc-28c407d559f4]: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+893:APIException [ERR_SITL_DEPLOY_RESULT_UNREADABLE] c0e50e58-be01-4aba-bb4d-ec9e618ae381: the deploy record for job job-7bee5344 is not readable JSON: Expectin
+894:APIException [ERR_SITL_DEPLOY_RESULT_NOT_READY] 27fca7cd-2df2-4523-8ba3-f9e1fbdefc5c: Deploy job job-7bee5344 is queued and has written no record yet: stagi
+895:Unhandled exception [2120be81-464f-4969-84bd-b92f89d8e8d4]: 4 validation errors for GeneratedCode
+959:Unhandled exception [47980ce8-8d88-4f3e-b2f8-fc6e204b669f]: 4 validation errors for GeneratedCode
+1023:Unhandled exception [5fe0e575-cf4e-4180-8d20-9fcea592aa1d]: 3 validation errors for GeneratedCode
+1081:Unhandled exception [be50aefd-7ba8-4114-b470-8b2522784c97]: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+1137:Unhandled exception [d6e0c727-dcdf-40b5-a29b-3f173ed59df8]: Expecting property name enclosed in double quotes: line 1 column 3 (char 2)
+1183:APIException [ERR_GENERATE_RESULT_MISSING] 93694f54-fb7d-4b46-991f-ab7bd1f718e9: Generation job job-e146067f names a result that is no longer stored. Run t
+1184:Unhandled exception [2703808c-8fbc-4e68-8f09-bb3d46e32117]: Expecting property name enclosed in double quotes: line 1 column 3 (char 2)
+1233:Unhandled exception [8b656880-f401-4041-9042-639f279d3f78]: Expecting property name enclosed in double quotes: line 1 column 3 (char 2)
+1282:APIException [ERR_VERIFY_REPORT_UNREADABLE] ec142bd6-8ba5-4906-9606-c9adcd3e4d60: The report stored for verification job job-d09a6416 is not a report this 
+1283:APIException [ERR_VERIFY_REPORT_UNREADABLE] 23a34168-2769-41ab-a245-7595d7a8cf62: The report stored for verification job job-d09a6416 is not a report this 
+1284:APIException [ERR_VERIFY_REPORT_UNREADABLE] c89fb1bc-087d-4d3e-b038-f27e347f5abe: The report stored for verification job job-d09a6416 is not a report this 
+1285:APIException [ERR_VERIFY_REPORT_UNREADABLE] 2dea1611-4b47-4bdb-ab96-9c8efff51a37: The report stored for verification job job-d09a6416 is not readable: 'utf
+1286:APIException [ERR_VERIFY_REPORT_UNREADABLE] b3761910-d082-4261-8031-301a676da1ef: The report stored for verification job job-d09a6416 is not readable: Expe
+1287:APIException [ERR_VERIFY_RESULT_MISSING] 3eb13dcd-15b2-43d1-91b4-00fb1b640ced: Verification job job-d09a6416 names a report that is no longer stored. Run t
+1288:APIException [ERR_SITL_RESULT_NOT_READY] e55aaae7-8f2e-4237-8676-d9fdd8808153: SITL run job job-d42c0387 is failed and has produced no results. Poll /jobs/
+1289:APIException [ERR_SITL_RESULT_NOT_READY] 41b5ce63-a86d-414c-9107-f8cee7d55e29: SITL run job job-598fde34 is cancelled and has produced no results. Poll /jo
+1290:APIException [ERR_REPLAY_RESULT_NOT_READY] d902953d-e0e7-41a4-a817-a69760e83e52: Telemetry import job job-f2beb2a7 is failed and has produced no cases. Pol
+1291:APIException [ERR_REPLAY_RESULT_NOT_READY] b6e00259-feb5-47fd-973b-e50f0fd6eb24: Telemetry import job job-2624c0fd is cancelled and has produced no cases. 
+1292:APIException [ERR_SITL_DEPLOY_RESULT_NOT_READY] bd3140dd-710b-462b-b1fe-520152ed6a2f: Deploy job job-6ce68ecf is failed and has written no record yet: stag
+1293:APIException [ERR_SITL_DEPLOY_RESULT_NOT_READY] 04d030df-9387-4bfa-ba6d-74da826eb2a2: Deploy job job-24100c94 is cancelled and has written no record yet: s
+1294:APIException [ERR_GENERATE_RESULT_NOT_READY] da4a233e-f4d4-48de-951b-3abdec81c663: Generation job job-490f2cae is failed and has produced no answer. Poll /
+1295:APIException [ERR_GENERATE_RESULT_NOT_READY] 3106fe0f-a4fa-4309-8e73-73b6cdddac69: Generation job job-fda789e1 is cancelled and has produced no answer. Pol
+1296:APIException [ERR_VERIFY_REPORT_NOT_READY] b572ed06-130d-4f6b-ade4-4ccf641b133e: Verification job job-230ee530 is failed and has produced no report. Poll /
+1297:APIException [ERR_VERIFY_REPORT_NOT_READY] 0836e71f-0ffe-47d9-8bc6-052d45dcf972: Verification job job-b518d62e is cancelled and has produced no report. Pol
+1298:APIException [ERR_JOB_TERMINAL] 2a8a21e6-f703-44f5-8632-dead431606f9: Job job-edf8aa72 is already in a terminal state and cannot be cancelled.
+1299:APIException [ERR_JOB_TERMINAL] 376c4b7d-057b-4c0d-86ce-9ec4b32839ac: Job job-155c250c is already in a terminal state and cannot be cancelled.
+1300:APIException [ERR_JOB_TERMINAL] 5f7038ce-dd10-4711-b391-466bfe99c2eb: Job job-e6a1b25b is already in a terminal state and cannot be cancelled.
+1301:APIException [ERR_JOB_TERMINAL] b28e9d20-d4a3-4177-9fb3-062a23d792d3: Job job-157bd7af is already in a terminal state and cannot be cancelled.
+1302:APIException [ERR_JOB_NOT_FOUND] 144a8d8a-f0d8-43d1-817d-3099414d8af7: Job with ID job-00000000 was not found.
+1303:RequestValidationError [d0823db8-3e75-47fa-b0a0-6f313ba6a317] POST /config/sitl
+1304:RequestValidationError [dd0e79b0-64c8-4ac8-861f-22f01d0d2c60] POST /config/replay
+1305:APIException [ERR_SITL_NO_TARGET_REGISTERED] 143fc7aa-ee0a-4adf-a028-38ef7d1fed7c: No simulation target is registered, so there is nothing to deploy to or 
+exit=0
+RESULT 3a-A: 54 ERR_* constants declared across the five modules; 'codes with no load in their own module: []' and 'codes with no occurrence in app.js: []'; 43 of 54 absent from openapi.json (P16M4-16).
+RESULT 3a-C: os.replace=False for generate._write_result, repair.store.write_trace and repair.store.mark_loop_started; True for write_report, write_manifest, write_run, write_replay; finally=False for all nine (P16M4-02, -03).
+RESULT 3a-G: at /sitl/{id}/result, /sitl/replay/{id}/result and /sitl/deploy/{id}/result the shapes no-result-key, result-is-a-list, empty-object and not-utf8 each answered 'HTTP 500 code=ERR_INTERNAL_SERVER_ERROR'; not-json answered the address's own UNREADABLE 404 and file-absent its own NOT_READY 404. At /generate/{id}/result all five broken shapes answered 500, and /diff and /apply on the torn file 500. The verify control answered 'HTTP 404 code=ERR_VERIFY_REPORT_UNREADABLE' to all five (P16M4-01, -02). The stderr summary shows the 19 tracebacks are 12 pydantic ValidationErrors (three per address for run, replay, deploy and generate), 4 UnicodeDecodeErrors (one per address) and 3 JSONDecodeErrors (the generate result, diff and apply on the not-json file), one per 500.
+RESULT 3a-H: the run, replay, generate and verify NOT_READY messages for a failed or cancelled job end 'Poll /jobs/{job_id} until it succeeds.'; the deploy one ends 'for where it stands.' (P16M4-09).
+RESULT 3a-I: queued -> 200 with raw row state=cancelled cancel_requested=0; running -> 200 with raw row state=running cancel_requested=1; succeeded/failed/cancelled -> 409 ERR_JOB_TERMINAL; unknown -> 404 ERR_JOB_NOT_FOUND; the real dummy job ended cancelled (P16M4-05, DEF-66 closed).
+RESULT 3a-J: POST /sitl/cases while a sitl_run row is running -> HTTP 200, stored approval 'approved'; two cases sharing CASE-001 -> HTTP 200, stored ids ['CASE-001', 'CASE-001'] (P16M4-06, -07).
+RESULT 3a-K: cross-posted bodies -> 422 both ways; corrupt sitl-config.json -> GET 200 {'targets': []} and preflight 400 ERR_SITL_NO_TARGET_REGISTERED (P16M4-15).
+RESULT 3a-L: model reply how confirmed/exact/normalized/anything -> served mapping how confirmed/exact/normalized/anything; request mapping how model/exact/whatever -> served confirmed (P16M4-08).
+
+==================== 3b. The tree after the probes and the review: nothing under the product, tests, contracts, scripts or fixtures changed ====================
+$ git diff HEAD --name-only -- backend/ contracts/ scripts/ frontend/ installer/ testdata/
+exit=0
+$ git diff HEAD --stat -- backend/ contracts/ scripts/ frontend/ installer/ testdata/ | wc -l
+0
+exit=0
+RESULT 3b: the first command printed no path and the second printed 0 - no file under backend/, contracts/, scripts/, frontend/, installer/ or testdata/ differs from db6115c; an empty name list from git diff is the passing result here and is stated so it is not misread.
+
+==================== 4. X1 - the ledger's P16-M4 section, verbatim (docs/verification/review-p16/FINDINGS.md), then the entry count and every Intake line ====================
+$ sed -n '/^## P16-M4 /,/^## P16-M5 /p' docs/verification/review-p16/FINDINGS.md
+## P16-M4 — routes: SITL, config, jobs cancel, verify and generate
+
+Base `db6115c`; every cite below is against it. Session model `claude-fable-5-1`, solo, no
+helpers -- the operator's standing order at the `P16-M` gate (`0160`), stated rather than
+re-put. Probes ran from one scratchpad script, `probe_routes.py`, through `TestClient` with
+the lifespan entered, so the executor's worker ran against a temporary data directory; no
+provider was reached (`resolve_provider` patched in the route module, as every route test
+does), the graph fixture was a copy of `testdata/st/FB_Pump.TcPOU` under a temporary
+projects directory, and nothing under the repository was written. The tree stayed clean
+throughout (`git status --porcelain` empty before and after). Its stdout is pasted whole into
+`v2-p16m4-review-routes.txt` and its stderr -- the application's own exception log for each
+`500` -- is summarised there; "probe A", "probe G" below name its sections.
+
+The three intake rows owned here are each answered: C9/C14/C28's route half reproduces at
+both sites the brief names and at the deploy sibling (`-01`), `0150` SO-3 is answered by
+count (`-04`), and `DEF-66` is closed where the register put it (`-05`). What did NOT turn
+up, stated so the gate can read the absence: every one of the 54 `ERR_*` constants the five
+modules declare is loaded at a raise site in its own module and has a sentence in `app.js`
+(probe A); the interlock stands in front of exactly the three routes that reach a target
+(`:746`, `:780`, `:891`) and none of the six case and replay routes, which
+`test_sitl_cases_route.py:725-742` pins by making the guard explode; the replay path guard
+runs at the route (`:1373`) and again inside the task (`:1249`); `0149` D1's two allowlists
+are two `extra="forbid"` bodies on two files and a body of one posted to the other is a
+`422` (`-15`); the 4.0.0 changes to `verify.py` -- the `warnings` channel, the two
+`ERR_VERIFY_REPORT_UNREADABLE` arms, the absorbed-run sentence in `notes` -- and to
+`generate.py` -- `ERR_GENERATE_BUDGET_TOO_SMALL`, `ERR_APPLY_WRITE_FAILED` -- are additive: a
+defaulted field, a new code each, no declared shape moved, and a 2.0.0-shaped document
+still reads (`test_verify_route.py:479-518`); the request-side `how` on a confirmed replay
+mapping IS re-stamped (probe L), so only the model's arm of P16M3-04 is open; and
+`test_executor_recovery.py` produced no finding -- it is the cancel's recovery half and it is
+right.
+
+- [P16M4-01] S1 bug | backend/app/routes/sitl.py:959@db6115c | safety-critical: no
+  Claim: The run result address's "three distinguishable situations" are two: a stored file that is valid JSON with no `result` key, a `result` that is not an object, an empty object, or bytes that are not UTF-8 all answer `500 ERR_INTERNAL_SERVER_ERROR` with the message withheld, and only a file that is not JSON draws the declared `ERR_SITL_RESULT_UNREADABLE` -- and the replay address at `:1437` and the deploy address at `:858` have exactly the same four holes.
+  Seen: `:942-959` catch `FileNotFoundError` and `RunUnreadable` around `read_run` and then call `SitlRunResult.model_validate(document.get("result"))` outside any `try`; `:1420-1437` the same with `ReplayUnreadable`; `:840-858` `SitlDeployResult.model_validate(document)` after the `try`. `read_run`'s `read_text` sits above its own `try` (`run_store.py:129`, P16M1-07), as do `read_manifest`'s and `read_replay`'s (P16M3-11), so `UnicodeDecodeError` -- a `ValueError` -- reaches the route uncaught. The fix shape is one module over and already shipped: `verify.py:1096-1128` wraps the read in `except ValueError` and the validate in `except ValidationError`, both answering `ERR_VERIFY_REPORT_UNREADABLE` (P15R-G), and the probe's control shows all five broken shapes answered by name there. Any `OSError` but `FileNotFoundError` (a permission failure) is a `500` at every address; `generate.py:1041-1046` states that limitation for the repair trace and nothing states it here.
+  Expected: the docstring's three situations separated by code (`0032` D1): `except ValueError` around the read and `except ValidationError` around the validate at all three addresses, or `read_run`, `read_manifest` and `read_replay` refusing a document with no object where the model belongs.
+  How found: probe G through `TestClient`: for each of the three addresses, six stored shapes -- `{"timelines": {}}`, `{"result": []}`, `{}`, `\xff\xfe{}`, `{ not json`, absent -- answered `500`, `500`, `500`, `500`, `404` with the address's own `UNREADABLE` code, `404` with its own `NOT_READY` code; the verify control answered `404 ERR_VERIFY_REPORT_UNREADABLE` to the first five. The only torn-file tests write `{ not json` (`test_sitl_run_route.py:362`, `test_sitl_replay_route.py:533`, `test_sitl_deploy.py:1313`), the one shape that works (`-13`).
+  Intake: C9 / C14 / C28 (the route half; P16M1-07 and P16M3-11 hold the store halves).
+  Suggested disposition: fix-now.
+
+- [P16M4-02] S1 bug | backend/app/routes/generate.py:799@db6115c | safety-critical: no
+  Claim: The oldest result address is worse than the three above and three addresses share it: `read_generated_code` does `json.loads` and `GeneratedCode.model_validate` outside any `try`, so FIVE of the six broken shapes -- the not-JSON one included -- answer `500`, and `/generate/{job_id}/diff` and `/generate/{job_id}/apply` answer the same `500` because both call it first; and the writer that fills the file, `_write_result`, is one of two producers among the eight whose write is not an atomic replace, so the torn file the readers cannot name is one the product can leave by itself.
+  Seen: `:799-800`; `:819` and `:929` call `read_generated_code`; `:527-532` `path.write_text(answer.model_dump_json(), ...)` with no temp sibling and no `os.replace` (probe C). The P15 review logged the reader as `P15B-09`, S5 `candidate` ("reachable only via disk corruption or hand-editing"); P15R-G then fixed the verify sibling (`P15F-15`, both arms plus the atomic write, pinned at `test_verify_route.py:1005-1073`) and this one stayed where P15B-09 left it. The lines are unchanged since `v3.0.0` (`git diff v3.0.0..HEAD` has no hunk near them); they are read here because the brief names the module whole and because `:858`, `:959` and `:1437` were written after P15B-09 named the shape and inherited it.
+  Expected: P15R-G's treatment applied here -- `except ValueError` and `except ValidationError` answering a named code of `ERR_GENERATE_RESULT_UNREADABLE`'s shape, and `_write_result` writing through a `.tmp` sibling and `os.replace`.
+  How found: probe G: `/generate/{id}/result` answered `500` to `{"timelines": {}}`, `{"result": []}`, `{}`, `\xff\xfe{}` AND `{ not json`, and `404 ERR_GENERATE_RESULT_MISSING` to the absent file; `/diff` and `/apply` on the torn file both `500`. Probe C for the writers.
+  Intake: none (P15B-09 re-derived; C9's shape).
+  Suggested disposition: fix-now (raised from P15B-09's `candidate`: the non-atomic write makes the torn file the product's own and not a hand-edit's, and 4.0.0 copied the reader's shape three times).
+
+- [P16M4-03] S5 smell | backend/app/repair/store.py:127@db6115c | safety-critical: no
+  Claim: The repair trace and its placeholder are written directly -- `write_trace` at `:127` and `mark_loop_started` at `:107` -- so a crash mid-write leaves a torn `repair/<job_id>.json` that the trace address answers by name (`ERR_REPAIR_TRACE_UNREADABLE`) but that was avoidable; and NONE of the four replace-writers has a `try/finally`, so C29's stranded `.tmp` sibling is the shape of every file producer, not only `write_run`'s.
+  Seen: probe C over nine writer functions: `os.replace` present in `write_report`, `write_manifest`, `write_run`, `write_replay`; absent in `_write_result`, `write_trace`, `mark_loop_started` (and in `apply_generated_code` and `write_into_project`, which copy whole folders and are a different shape); `finally` in none of the nine. `P15F-15`'s "the one store in its family without an atomic replace" was true of the verification family and not of the data directory: two of its eight producers still write directly at this base.
+  Expected: `write_trace` and `mark_loop_started` through a sibling and `os.replace`; `finally: temp_path.unlink(missing_ok=True)` wherever a sibling is written (P16M1-18's fix, applied to all four).
+  How found: probe C (`inspect.getsource`, `"os.replace" in src`, `"finally" in src`); read of `repair/store.py:105-128` and `generate.py:527-532`. `generate.py` is this block's; `repair/store.py` and `verification/store.py` are targeted reads named in Coverage (P16-M10 and P16-M8 own them).
+  Intake: C29 (shape).
+  Suggested disposition: candidate.
+
+- [P16M4-04] S5 smell | backend/app/routes/sitl.py:914@db6115c | safety-critical: no
+  Claim: `0150` SO-3 answered by count. The five modules declare FIVE `GET .../{job_id}/result` addresses -- `/generate` (`generate.py:759`), `/verify` (`verify.py:1044`), `/sitl/deploy` (`:814`), `/sitl` (`:914`), `/sitl/replay` (`:1399`) -- and one more per-job read address not spelled `/result`, `/generate/{job_id}/repair` (`generate.py:1002`). Against the board's EIGHT accumulating producers (`PROGRESS.md:1252-1272`: `generated/`, the `apply/` workspace, `backups/<job_id>/`, `verification/`, `repair/`, `sitl-staging/<job_id>/`, `sitl-runs/`, `sitl-replay/`), every `/result` address is a producer -- five of five -- but three producers have no `/result` address that reads them back: `apply/` is written by `GET /generate/{job_id}/diff` (`generate.py:807-814`), `backups/<job_id>/` by `POST /generate/{job_id}/apply` (`:989`) and nothing serves it, and `repair/` is read by `/repair`. The board's seven-to-eight move at `P16-H` is right: the eighth is `sitl-replay/` and `:1399` is its address. No retention rule exists for any of the eight (`0038` D4, extended five times, the fifth at `0150` D2).
+  Seen: probe B -- F4's seven `/result` lines in `sitl.py` are three decorators (`:814`, `:914`, `:1399`) and four prose mentions (`:49`, `:55`, `:763`, `:875`); the ten `{job_id}` decorators across the five modules. `run_store.py:13` still cites the board saying seven (P16M1-23).
+  Expected: the gate's checklist question, answered as the register asked. *"Declaring a result address is proposing a producer"* is true and catches five of eight; its converse is false, and the three it misses are the ones written by a GET (the diff's workspace) or by a POST that serves nothing back (the backups). The item worth carrying is the wider one -- any per-job path a task or a route writes under `AUTOMATIONAI_DATA_DIR` is a producer and needs the record's sentence -- with the result address as its commonest instance. Whether the checklist carries it is `P16-M`'s.
+  How found: probe B; `PROGRESS.md:1249-1290` by targeted read; `0150:404-409` by grep.
+  Intake: 0150-SO3.
+  Suggested disposition: record-only.
+
+- [P16M4-05] S5 smell | backend/app/routes/jobs.py:208@db6115c | safety-critical: no
+  Claim: `DEF-66`'s closure confirmed where the register places the defect, the route: `cancel_job` delegates to `JobExecutor.request_cancel`, which reads the row, refuses a terminal one and writes `state=cancelled` (queued) or `cancel_requested=1` (running) inside one writer transaction (`executor.py:705-747`), and the route answers the row as it then is. Two residues, stated rather than found: the served `JobModel` has no `cancel_requested` field (put at `0151`'s gate and declined, `test_jobs.py:309-313`), so a page that reloads cannot tell a running job whose cancel is pending from one that is not; and the route maps the executor's failures by exception CLASS (`InvalidTransition` before `ExecutorError`, `:209-223`) although `ExecutorError.code` already carries the right code -- exact today because `request_cancel` raises only those two.
+  Seen: as cited; `test_jobs.py:258-339` pins both arms from the route side against rows no worker can lease; `test_executor_recovery.py:326-369` the cancel-then-crash half.
+  Expected: nothing owed for the closure. The two residues are candidates at most: `cancel_requested` on the wire is a `0151`-gate decision already taken; `exc.code` over the class ladder is tidiness.
+  How found: probe I: queued -> `200 cancelled`, raw row `cancel_requested=0`; running -> `200 running`, raw row `cancel_requested=1`, `phase_text` untouched; succeeded, failed and cancelled -> `409 ERR_JOB_TERMINAL`; unknown -> `404 ERR_JOB_NOT_FOUND`; a real dummy job cancelled within a millisecond of submission answered `cancelled` from the queued arm and ended `cancelled`. `request_cancel`'s two `raise` sites read back from source.
+  Intake: 0151-D2 (DEF-66).
+  Suggested disposition: record-only.
+
+- [P16M4-06] S1 bug | backend/app/routes/sitl.py:1051@db6115c | safety-critical: yes
+  Claim: Intake C17's route half: `POST /sitl/cases` replaces the stored set -- approved or not -- with no regard to a `sitl_run` row that is queued or running, and `write_reviewed` runs on the event loop inside the handler, so the on-loop writer P16M1-01's window admits is this line (and `write_draft` at `:667`, inside the drafting task). Nothing at either route consults the job store.
+  Seen: `:1027-1052`; `:664-668`; the module's own reasoning for the arrangement is `:1033-1040` (the approval gate is the store's, the route is behind the token). The window itself is the executor's double read (`run.py:1050-1052`, P16M1-01) and closes with the one-read fix; this entry is the caller that fix leaves in place.
+  Expected: P16M1-01's fix is sufficient for the digest TOCTOU. Whether the API should ALSO refuse a replacement while a `sitl_run` row is queued or running -- the page cannot refuse it, because the page is not the only client -- is a decision for the gate, not a fix here.
+  How found: probe J: with an unleaseable `sitl_run` row in `running`, `POST /sitl/cases` with an approved set -> `200` and `read_document().approval == approved`; `POST /sitl/cases/generate` -> `202`. Probe D: `write_reviewed` and `write_draft` are two of eleven synchronous file-touching calls on the loop in this module (`-10`).
+  Intake: C17 (route half; P16M1-01 holds the executor half).
+  Suggested disposition: fix-now (with P16M1-01).
+
+- [P16M4-07] S1 bug | backend/app/routes/sitl.py:1051@db6115c | safety-critical: yes
+  Claim: `DEF-67`'s API half reproduced at the route: `POST /sitl/cases` stores two cases sharing `id` `CASE-001` and answers `200`; `SitlCaseSet` refuses no duplicate and `write_reviewed` "makes no refusal of its own" (P16M1-19), so the run then keeps one timeline for two results (`run.py:1084`). P16M1-19 and P16M3-10 said this by read; this is the observation.
+  Seen: `:1030-1052`; the body is echoed back rather than re-read, so the caller sees its own duplicate accepted.
+  Expected: the register's fix direction -- a uniqueness refusal on the posted set, in `SitlCaseSet`'s validator (P16-M3's file) or here.
+  How found: probe J: `POST /sitl/cases` with `cases[0]` duplicated -> `200`; `read_document()` case ids `['CASE-001', 'CASE-001']`.
+  Intake: DEF-67.
+  Suggested disposition: DEF-67.
+
+- [P16M4-08] S1 bug | backend/app/routes/sitl.py:1325@db6115c | safety-critical: yes
+  Claim: P16M3-04's route half, driven end to end: a model reply whose mapping carries `how: "confirmed"` -- or `"exact"`, `"normalized"`, or any string at all -- is appended to `matched` unchanged at `:1323-1327` and served by `GET /sitl/replay/{job_id}/result` as that mapping's `how`, so the page's promote gate (`0152` D3) reads a word the model chose. The request's half is safe: a confirmed mapping posted with `how: "model"` or `"whatever"` comes back `confirmed`, so `match_columns`' confirmed arm re-stamps and the pass-through is the model's arm only.
+  Seen: `:1323-1327` `matched + tuple(item for item in reply.mappings if item.column in still_open)`, and no re-stamp anywhere in the module (whole read); `:1341-1347` `mapping=matched` onto the result; `ReplayMapping.how` is an open `str` (`replay.py:615`, P16M3-04). `test_sitl_replay_route.py:732-766` pins a reply with `how: "model"` and never one with another value.
+  Expected: `how="model"` written onto every accepted proposal at `:1325`, or the reply model typed `Literal["model"]`; the page half is `P16-M7`'s carry-in.
+  How found: probe L through `POST /sitl/replay` with a scripted provider (one call each): reply `how` `confirmed` / `exact` / `normalized` / `anything` -> served mapping `how` `confirmed` / `exact` / `normalized` / `anything`; request `mapping` with `how` `model` / `exact` / `whatever` and no provider call -> served `confirmed`.
+  Intake: none (P16M3-04's route half).
+  Suggested disposition: fix-now.
+
+- [P16M4-09] S5 smell | backend/app/routes/sitl.py:948@db6115c | safety-critical: no
+  Claim: Four result addresses tell the caller of a job that has FAILED or been CANCELLED to *"Poll /jobs/{job_id} until it succeeds"* -- a job that will never succeed -- and the path in that sentence is the literal text `{job_id}`, not the id, because the second string of the concatenation is not an f-string: `:947-950` (run), `:1425-1428` (replay), `generate.py:781-784`, `verify.py:1079-1082`. The deploy address gets it right (`:845-849`: *"staging had not finished, or it failed before it did. Poll /jobs/{job_id} for where it stands"*).
+  Seen: as cited; the message names the state (`is failed`), so a reader can tell, and the advice contradicts it in the same sentence. `0042` D2 has the message carry the fact and the page's `ERROR_HELP` sentence the action; here the message carries an action too, and a wrong one for two of the five states.
+  Expected: the deploy address's wording, or a branch on `job.state in TERMINAL_STATES`.
+  How found: probe H: ten rows (`failed` and `cancelled` for each of the five job types) -- four addresses answer *"...until it succeeds."*, the deploy one *"...for where it stands."*
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M4-10] S5 smell | backend/app/routes/sitl.py:667@db6115c | safety-critical: no
+  Claim: The module sends eleven blocking calls to the threadpool and makes eleven other file-touching calls directly on the event loop -- `cases_approved_already` (`:530`, reading the case set), `load_approved` (`:539`), `write_draft` (`:667`), `require_simulation_target` (`:746`, `:780`, `:891`, reading `sitl-config.json` on every call), `read_document` (`:1012`), `write_reviewed` (`:1051`), `resolve_replay_log` (`:1249`, `:1373`, reading `replay-config.json` and resolving paths) -- with no stated rule for which side a call lands on. Every on-loop write is an atomic replace (`case_store.py:148`, `:179`; `config_store.py:196-199`), so a threadpool reader sees whole files; the cost is loop latency and a threading story that has to be read call by call. Stated so P16M1-01 is read correctly: C17's window is the executor's double read, not this placement -- moving `write_draft` to the threadpool would not close it.
+  Seen: probe D, both lists.
+  Expected: one rule, written where `sitl_cases_generate_task`'s docstring already says why `write_draft` is "not moved to a thread" (`:665-666`).
+  How found: probe D (static census of `run_in_threadpool(` and the seven callee names).
+  Intake: C17 (adjacent).
+  Suggested disposition: candidate.
+
+- [P16M4-11] S2 contract-drift | backend/app/routes/sitl.py:711@db6115c | safety-critical: yes
+  Claim: `_refuse_unreachable_or_stopped`'s docstring names its own callee as a second caller; it has one caller (`:893`). Duplicate of P16M1-16, logged here because the helper is this module's, as that entry asks.
+  Seen: `:711-712`; `:715` the callee; `:793` the deploy path calling `_refuse_unreachable` directly.
+  Expected: "one caller".
+  How found: whole read; P16M1-16's census.
+  Intake: C5.
+  Suggested disposition: fix-now.
+
+- [P16M4-12] S2 contract-drift | backend/tests/test_sitl_route.py:14@db6115c | safety-critical: no
+  Claim: Test prose carried forward false since `P16-G`: the module docstring says *"`POST /sitl/run` creates NO job row"* (`:14`) and E7's docstring repeats it (`:274`), while `routes/sitl.py:11-14` and `:874-880` say the route submits a row through the registry since `P16-G`. The test itself is right -- it asserts no row under the guard's refusal -- and its sentence claims the general case; `:325-331` ("until `P16-G` gives the type a producer") is the same module already knowing better.
+  Seen: as cited.
+  Expected: "a REFUSED run creates no job row".
+  How found: read; `grep -n -e 'creates NO job row' backend/tests/*.py backend/app/routes/*.py` -> exactly the two test lines.
+  Intake: none.
+  Suggested disposition: fix-now.
+
+- [P16M4-13] S4 test-gap | backend/tests/test_sitl_replay_route.py:533@db6115c | safety-critical: no
+  Claim: The three SITL result addresses' torn-file tests each write `{ not json` -- the one broken shape that draws the declared code -- and no test writes any of the four shapes that answer `500` (`-01`); the verify sibling's `test_a_torn_stored_report_is_refused_by_name_and_not_by_500` (`test_verify_route.py:1005-1045`) parametrises three shapes and is the template.
+  Seen: `test_sitl_replay_route.py:533`; `test_sitl_run_route.py:362` and `test_sitl_deploy.py:1313` by grep (P16-M1's and P16-M3's modules).
+  Expected: the verify test's three ids -- `truncated-mid-write`, `json-but-not-an-object`, `object-but-not-a-report` -- plus a non-UTF-8 case, at each of the three.
+  How found: `grep -n -e 'not json' backend/tests/*.py`; read.
+  Intake: C9 / C14 / C28 (test half).
+  Suggested disposition: fix-now (with `-01`).
+
+- [P16M4-14] S5 smell | backend/tests/test_sitl_cases_route.py:701@db6115c | safety-critical: no
+  Claim: The one-caller pin counts `write_reviewed(` as a SUBSTRING of four files' source (`source.count`), so a docstring that spelled the call with its parenthesis would count as a caller and a call under an alias would not; the sibling module already has the AST census that classifies by node (`test_sitl_replay_route.py:262-330`) and pins the same fact correctly.
+  Seen: `:688-707`; `routes/sitl.py:523` and `:1038` mention `write_reviewed` without the parenthesis, which is why the count is 1 today.
+  Expected: the AST census, or a pin that defers to it.
+  How found: read.
+  Intake: none (`0150` SO-4's family).
+  Suggested disposition: candidate.
+
+- [P16M4-15] S5 smell | backend/app/routes/config.py:401@db6115c | safety-critical: yes
+  Claim: `0149` D1 checked and found holding -- a no-finding entry, because the interlock is a `run-block` section 5 surface: the two allowlists are two `extra="forbid"` bodies (`interlock.py:240-243`, `replay_store.py:94-97`) on two files (`sitl-config.json`, `replay-config.json`), written by two handlers that each call one writer and re-read their own file; a body of one posted to the other is a `422`; a corrupt `sitl-config.json` reads as the empty list and the guard then refuses every write; both writers replace atomically through `config_store.write_stored`. Two things stated rather than found: the eight config handlers are `async def` doing their file I/O on the loop (`-10`'s shape, harmless here), and `POST /config/replay` accepts a folder that does not exist (`:466-475` says so and why).
+  Seen: `:384-413`, `:441-482`; `test_sitl_replay_route.py:595-620` pins the file separation.
+  Expected: nothing.
+  How found: probe K: `POST /config/sitl {"roots": [...]}` -> `422`; `POST /config/replay {"targets": []}` -> `422`; `POST /config/replay {"roots": ["C:/no/such/dir"]}` -> `200` and re-read as posted; `{ corrupt` in `sitl-config.json` -> `GET /config/sitl` `200 {"targets": []}` and `POST /sitl/preflight` -> `400 ERR_SITL_NO_TARGET_REGISTERED`. Probe F for `write_stored`.
+  Intake: none.
+  Suggested disposition: record-only.
+
+- [P16M4-16] S5 smell | backend/app/routes/sitl.py:210@db6115c | safety-critical: no
+  Claim: The codes census, a no-finding with one asymmetry for the contract lens: the five modules declare 54 `ERR_*` constants, every one is loaded at a raise site in its own module, every one has a sentence in `app.js`, and 43 of the 54 appear nowhere in `contracts/openapi.json` -- the sixteen codes that document names are the eleven SITL and replay route codes 4.0.0 wrote into its descriptions plus five guard codes from `interlock.py` and `replay.py`. `ErrorEnvelope.code` carries no enum (`0030` D6), so the absence breaks nothing; whether a contract that names a route's codes for three surfaces and none for `/generate`, `/verify`, `/jobs` and `/config` is the shape `P16-M5` wants is that block's question. Two literals are spelled eight times each across the five modules with no constant: `"ERR_EXECUTOR_UNAVAILABLE"`, and `"ERR_JOB_NOT_FOUND"`, which has a constant in `executor.py` that `jobs.py` imports and the other four spell out.
+  Seen: probe A.
+  Expected: nothing owed here; forwarded to `P16-M5` and `P16-M11`.
+  How found: probe A (AST over the five modules; substring counts in `app.js` and `openapi.json`; `grep -o -E 'ERR_[A-Z_]+' contracts/openapi.json | sort | uniq -c` -> 16 distinct codes).
+  Intake: none.
+  Suggested disposition: record-only.
+
+**Coverage.** Read whole: `sitl.py` (1437), `verify.py` (1128), `generate.py` (1121),
+`config.py` (482), `jobs.py` (232) -- 4,400 lines, F1; `test_sitl_route.py` (344),
+`test_sitl_cases_route.py` (742), `test_sitl_replay_route.py` (792), `test_jobs.py` (388),
+`test_executor_recovery.py` (533) -- 2,799 lines, F2; `test_verify_route.py` at its six 4.0.0
+hunks read at HEAD (`:20-32`, `:53-64`, `:344-394`, `:477-518`, `:850-1082`) and
+`test_generate_route.py` at its one (`:496-540`). Targeted reads outside the read set, each
+named for its entry: `executor.py:230-260` and `:705-747` (the cancel's landing, `-05`; the
+brief's "end to end into `request_cancel`"); `repair/store.py:95-130` and
+`verification/store.py` by grep (`-03`); `run_store.py:118-145` (`-01`); `PROGRESS.md:1240-1290`
+(`-04`); `review-p15/FINDINGS.md:577-590` and `:1763-1775` (`-02`); `interlock.py:240-243` and
+`:331-345`, `replay_store.py:94-97` by grep (`-15`); `config_store.write_stored` by `inspect`
+(`-15`); `app.js` and `openapi.json` by substring count only (`-16`). Not read: `replay.py`,
+`case_store.py`, `staging.py`, `run.py` beyond the lines above, the page, the schemas.
+Nothing was fixed.
+
+## P16-M5 — the app spine and the contract
+exit=0
+$ sed -n '/^## P16-M4 /,/^## P16-M5 /p' docs/verification/review-p16/FINDINGS.md | grep -c -e '^- \[P16M4-'
+16
+exit=0
+$ sed -n '/^## P16-M4 /,/^## P16-M5 /p' docs/verification/review-p16/FINDINGS.md | grep -n -e '^  Intake:'
+38:  Intake: C9 / C14 / C28 (the route half; P16M1-07 and P16M3-11 hold the store halves).
+46:  Intake: none (P15B-09 re-derived; C9's shape).
+54:  Intake: C29 (shape).
+62:  Intake: 0150-SO3.
+70:  Intake: 0151-D2 (DEF-66).
+78:  Intake: C17 (route half; P16M1-01 holds the executor half).
+86:  Intake: DEF-67.
+94:  Intake: none (P16M3-04's route half).
+102:  Intake: none.
+110:  Intake: C17 (adjacent).
+118:  Intake: C5.
+126:  Intake: none.
+134:  Intake: C9 / C14 / C28 (test half).
+142:  Intake: none (`0150` SO-4's family).
+150:  Intake: none.
+158:  Intake: none.
+exit=0
+RESULT X1: 16 entries. C9/C14/C28's route half carries P16M4-01 (both sites the brief names, :959 and :1437, plus the deploy sibling :858, re-derived at db6115c by probe G) and -13 (its test half); 0150 SO-3 carries P16M4-04 (five /result addresses, six per-job read addresses, eight producers, the checklist question answered); DEF-66's closure carries P16M4-05 (0151 D2, confirmed by probe I). Beyond them: C17's route half (-06), DEF-67's API half (-07), P16M3-04's route half (-08), P15B-09 re-derived and raised (-02), C29's shape across the writers (-03), C5's duplicate (-11), and six more.
+
+==================== 5. Safety-critical flag census over the P16-M4 entries ====================
+$ sed -n '/^## P16-M4 /,/^## P16-M5 /p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M4-' | grep -c -e 'safety-critical: yes'
+5
+exit=0
+$ sed -n '/^## P16-M4 /,/^## P16-M5 /p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M4-' | grep -c -e 'safety-critical: no'
+11
+exit=0
+$ sed -n '/^## P16-M4 /,/^## P16-M5 /p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M4-' | grep -v -e 'safety-critical: yes' -e 'safety-critical: no'
+exit=1
+RESULT 5: 5 yes and 11 no; the third grep printed nothing and exited 1 - no entry lacks the flag; exit 1 is grep's no-match and is the passing result here.
+
+==================== 6. X2 - the status row ====================
+$ grep -n -e '| P16-M4 |' docs/verification/review-p16/FINDINGS.md
+56:| P16-M4 | routes — SITL, config, jobs cancel, verify and generate as changed; C9/C14/C28's route half, DEF-66, 0150 SO-3 | DONE | five route modules whole (4,400 lines), five test modules whole (2,799), two at their 4.0.0 hunks (311 lines); `executor.py:230-260` and `:705-747`, `repair/store.py:95-130`, `run_store.py:118-145`; remainder: none |
+exit=0
+RESULT X2: the row reads DONE with remainder: none.
+
+==================== 7. Line-ending census of every file this block edited (CR count must stay 0; all six were CR 0 before the first edit, measured in-session before any write: FINDINGS.md LF 701, PROGRESS.md LF 2028, P16-M5.md LF 160, P16-M7.md LF 156, P16-M8.md LF 145, P16-M11.md LF 195) ====================
+$ C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe -c "import sys
+for p in ('docs/verification/review-p16/FINDINGS.md','PROGRESS.md','docs/plans/v2/P16-M5.md','docs/plans/v2/P16-M7.md','docs/plans/v2/P16-M8.md','docs/plans/v2/P16-M11.md'):
+    d=open(p,'rb').read(); print(p,'CR',d.count(b'\\r'),'LF',d.count(b'\\n'))"
+docs/verification/review-p16/FINDINGS.md CR 0 LF 872
+PROGRESS.md CR 0 LF 2028
+docs/plans/v2/P16-M5.md CR 0 LF 169
+docs/plans/v2/P16-M7.md CR 0 LF 165
+docs/plans/v2/P16-M8.md CR 0 LF 154
+docs/plans/v2/P16-M11.md CR 0 LF 204
+exit=0
+
+==================== 8. Forward-appends (0080 D1) - the Carried-in sections exist on disk at the moment this claim is written, and the four briefs plus this block's still validate ====================
+$ grep -n -e '^## Carried in from P16-M4' docs/plans/v2/P16-M5.md docs/plans/v2/P16-M7.md docs/plans/v2/P16-M8.md docs/plans/v2/P16-M11.md
+docs/plans/v2/P16-M5.md:162:## Carried in from P16-M4
+docs/plans/v2/P16-M7.md:158:## Carried in from P16-M4
+docs/plans/v2/P16-M8.md:147:## Carried in from P16-M4
+docs/plans/v2/P16-M11.md:197:## Carried in from P16-M4
+exit=0
+$ for b in P16-M4 P16-M5 P16-M7 P16-M8 P16-M11; do C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/$b.md | head -1; done
+VALID docs/plans/v2/P16-M4.md
+VALID docs/plans/v2/P16-M5.md
+VALID docs/plans/v2/P16-M7.md
+VALID docs/plans/v2/P16-M8.md
+VALID docs/plans/v2/P16-M11.md
+exit=0
+
+==================== 9. X3 - the staged set at assembly (this evidence file is added AFTER this capture, by design; close-block.ps1 adds PROGRESS.md's tick) ====================
+$ git add PROGRESS.md docs/verification/review-p16/FINDINGS.md docs/plans/v2/P16-M5.md docs/plans/v2/P16-M7.md docs/plans/v2/P16-M8.md docs/plans/v2/P16-M11.md
+exit=0
+$ git diff --cached --name-only
+PROGRESS.md
+docs/plans/v2/P16-M11.md
+docs/plans/v2/P16-M5.md
+docs/plans/v2/P16-M7.md
+docs/plans/v2/P16-M8.md
+docs/verification/review-p16/FINDINGS.md
+exit=0
+$ git status --porcelain
+M  PROGRESS.md
+M  docs/plans/v2/P16-M11.md
+M  docs/plans/v2/P16-M5.md
+M  docs/plans/v2/P16-M7.md
+M  docs/plans/v2/P16-M8.md
+M  docs/verification/review-p16/FINDINGS.md
+?? docs/verification/evidence/v2-p16m4-review-routes.txt
+exit=0
+RESULT X3: the staged set is exactly the ledger, the four forward-appended briefs, and PROGRESS.md (proof pointer only); the untracked line below the staged list is this evidence file, staged next. Every path is inside the brief's write_set; none is under a forbidden path. No product surface was written.
+
+==================== 10. Coverage ====================
+Read whole: routes/sitl.py 1437, verify.py 1128, generate.py 1121, config.py 482, jobs.py 232 (4400 lines, F1); test_sitl_route.py 344, test_sitl_cases_route.py 742, test_sitl_replay_route.py 792, test_jobs.py 388, test_executor_recovery.py 533 (2799 lines, F2); test_verify_route.py at its six 4.0.0 hunks read at HEAD (20-32, 53-64, 344-394, 477-518, 850-1082) and test_generate_route.py at its one (496-540).
+Targeted reads outside the read set, each named for its entry in the ledger's Coverage line: executor.py 230-260 and 705-747 (the cancel's landing, -05); repair/store.py 95-130 and verification/store.py by grep (-03); run_store.py 118-145 (-01); PROGRESS.md 1240-1290 (-04); review-p15/FINDINGS.md 577-590 and 1763-1775 (-02); interlock.py 240-243 and 331-345, replay_store.py 94-97 by grep (-15); config_store.write_stored by inspect (-15); app.js and openapi.json by substring count only (-16).
+Not read: replay.py, case_store.py, staging.py, run.py beyond the lines above, the page, the schemas (P16-M3, M1, M6/M7, M5 own them).
+Status row: DONE; remainder: none. Nothing fixed. Entries: 16 (5 safety-critical yes, 11 no). Non-findings stated in the section header: every declared code raised and sentenced; the interlock in front of exactly three routes; the replay guard at route and task; 0149 D1 holding; the 4.0.0 changes to verify.py and generate.py additive; the request-side how re-stamped; test_executor_recovery.py clean.
+Deviations from the brief: (1) targeted reads outside the read set, named above. (2) The first probe run merged stderr into stdout (1592 lines, the application's tracebacks interleaved with the probe's lines) and was discarded unread beyond its section map; the pasted run is the second, same script, same code, streams split. (3) The scratch applier (apply_m4.py) needed two fixes before its first run - an f-string expression carrying a backslash, which Python 3.11 refuses, and an em-dash literal replaced by its escape; scratch tooling, not the product. (4) The brief's line count for test_verify_route.py's hunks (+277) reads +278/-1 by git diff --stat; not load-bearing. No other deviation. Helpers: none; the question was not re-put (the brief forbids helpers, the prompt-forbids form), so the put-and-declined run does not advance.
+
+END OF EVIDENCE (close-block.ps1 appends its CLOSE STANZA below this line)
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16-M4 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16-M4
+- Appended (UTC):      2026-09-05T21:37:41Z
+- Close mode:          PUSH
+- Cited commit:        04b320b7b73ad9386fb4ab68623eeccd7c3ef81a
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+e137e67 P16-M4: review of the routes - 16 ledger entries, C9/C14/C28's route half reproduced at three addresses, DEF-66 closure confirmed, 0150 SO-3 answered by count, nothing fixed
+db6115c P16-M3: record the CI verdict - LOCAL ONLY, do not push, per RC-4

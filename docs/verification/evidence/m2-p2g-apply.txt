@@ -1,0 +1,254 @@
+================================================================================
+EVIDENCE: P2-G - the apply step (POST /generate/{job_id}/apply)
+================================================================================
+Block: P2-G | Lane L1 | Mode: LOCAL-ONLY (decision 0019 - nothing pushes)
+Date: 2026-08-15
+Brief: docs/plans/v1-slice/P2-G.md @ c7bd202
+Record: docs/decisions/0038-the-apply-step.md, committed ALONE at ed83ceb,
+        before any test or code (0026 discipline).
+Code:   afe32e8 (tests + implementation + contracts + board bullet, one commit).
+
+Session gate (per-session, run-block section 1): operator answered
+  - helper agents: "No helper agents at all" - so the code-review that 0036
+    decision 4 scheduled into this session ran as a READ-ONLY SELF-REVIEW by
+    the executing session, dispositioned below.
+  - model: "Keep Opus (Recommended)".
+The four design questions were NOT re-asked: answered at authoring
+(P2-G.md), recorded verbatim in 0038. TDD (mattpocock-skills:tdd) used:
+the red state is captured in section 2.
+
+SELF-REVIEW DISPOSITION (0036 decision 4; helper-agent form declined at gate)
+Reviewed: the full diff of afe32e8 against ed83ceb, read-only, between the
+block's own green run and preflight. Findings:
+  - No defect requiring a fix. No finding against any frozen surface.
+  - Disposition 1 (accepted, no change): an OSError raised while WRITING THE
+    BACKUPS (e.g. disk full) propagates as a 500 envelope rather than
+    ERR_APPLY_WRITE_FAILED. At that point nothing in the engineer's project
+    has been touched; 500 is the honest "internal failure" answer and
+    inventing a refusal vocabulary for it would claim a replace failed that
+    was never attempted.
+  - Disposition 2 (accepted, no change): a cancellation-class BaseException
+    during the rollback loop propagates and can mask the write failure's
+    refusal message. 0038 decision 3 states the rollback is best-effort and
+    process-death-class events are exactly its stated limit; the backups are
+    what make that acceptable.
+
+Sections below are machine-written: real command output piped in. Exit codes
+are recorded wherever absence-of-output is the claim.
+================================================================================
+
+--- 1. The block's commits (git log --oneline, record before code) ---
+afe32e8 P2-G: the apply step 0038 governs - write_into_project, the route, the pins
+ed83ceb 0038: the apply step - the record, ahead of the code it governs (P2-G)
+
+--- 2. TDD red: the suite before implementation (tail of captured run) ---
+=========================== short test summary info ===========================
+ERROR backend\tests\test_apply_route.py
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 1.91s
+[captured exit=2 - collection error: the import target did not exist yet]
+
+--- 3. Block + envelope-freeze suites after implementation ---
+﻿.......................................                                  [100%]
+39 passed in 3.57s
+[captured exit=0]
+
+--- 4. Adjacent suites (diff route, generate route, apply bridge, ui skeleton) ---
+﻿........................................................................ [ 88%]
+.........                                                                [100%]
+81 passed in 6.88s
+[captured exit=0]
+
+--- 5. Fact-1 before/after: atomic-write/backup primitives in backend/app ---
+Combined pattern: 'os.replace|mkstemp|NamedTemporaryFile|[.]rename[(]|shutil[.]copy|[.]bak|backup'
+BEFORE (at ed83ceb, the record commit - pre-implementation), count of matching lines:
+0
+exit=0 for the count pipeline; the grep itself:
+git-grep-exit=1 (non-zero with empty stdout IS the passing before-result: no atomic write, no backup existed)
+AFTER (at HEAD), files containing matches - must be apply.py and its one caller only:
+HEAD:backend/app/apply.py
+HEAD:backend/app/routes/generate.py
+git-grep-exit=0
+
+--- 6. Contract counts, derived ---
+openapi.json declared paths: 18
+decision records under docs/decisions: 38
+request-schema pairs in test_envelope_freeze.py pair list: 5
+grep-exit=0; the five pairs:
+
+--- 7. Preflight: nine gates, after all of the block's changes ---
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 13 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+[captured exit=0 from the detached run's own exit line]
+
+--- 6b. Correction: section 6's pair listing printed nothing because its
+grep pattern was wrong ('("' matches no pair line). The count of 5 above
+is correct and derived; here is the listing with a correct pattern: ---
+        (GraphQuery, "GraphQuery"),
+        (SubgraphRequest, "SubgraphRequest"),
+        (IngestRequest, "IngestRequest"),
+        (ContextPreviewRequest, "ContextPreviewRequest"),
+        (ApplyRequest, "ApplyRequest"),
+grep-exit=0
+
+--- 8. Exit criteria (brief section 'Exit criteria'), each mapped to proof in this file ---
+ 1. Route exists, declared, pinned:      sections 3-4 (test_the_openapi_document_declares_the_apply_surface, live 200) + section 6 (18 paths)
+ 2. Schemas generated + fifth pair:      section 3 (drift pins) + sections 6/6b (5 pairs)
+ 3. Atomic replace, re-unwraps STRUCTURED: section 3 (test_a_successful_apply..., test_a_live_apply...)
+ 4. Backup of every original:            section 3 (same tests assert backup bytes == original)
+ 5. Confirmation mismatch refused:       section 3 (test_a_confirmation_list_that_does_not_match...)
+ 6. One-file failure leaves nothing:     section 3 (test_a_mid_sequence_failure_restores...)
+ 7. Edited-since-ingest refused:         section 3 (test_a_file_edited_since_ingest...)
+ 8. 0038 committed before the code:      section 1 (ed83ceb precedes afe32e8)
+ 9. Preflight nine gates exit 0:         section 7
+10. Retention candidate bullet:          in afe32e8's PROGRESS.md hunk (git show afe32e8 -- PROGRESS.md)
+
+RESULT: ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY! (section 7, exit 0);
+39 passed (section 3) and 81 passed (section 4); openapi.json declared
+paths: 18 (section 6). Every exit criterion above resolves to a section
+of this file.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P2-G closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P2-G
+- Appended (UTC):      2026-08-15T12:51:10Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        389875fc831b8a4cead33b1efb0cbfad146fb8c9
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+389875f P2-G: evidence - red/green, before/after write primitives, preflight, self-review disposition
+afe32e8 P2-G: the apply step 0038 governs - write_into_project, the route, the pins
+ed83ceb 0038: the apply step - the record, ahead of the code it governs (P2-G)
+c7bd202 P2-G: author the block brief (row was spec:-); execution owed to a fresh session
+4e7ed90 P2R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8860ab0 P2R-B: evidence - state, gap-before/pin-after proofs, audits, preflight
+e9e4815 P2R-B: the fixes 0037 governs - two test pins, anyio dev-extra, board row
+16f6716 0037: three verification-gap candidates close as one row (P2R-B) - the record, ahead of the changes
+5841a9c P2R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b1d29fb P2R-A: evidence - state, fix proofs, security review, preflight
+b057a4e P2R-A: the fixes 0036 governs - contract-doc rename, routing, stale prose
+3fa548d 0036: carried-item disposition at the P2-F/P2-G boundary + PLAN routing
+746e698 P2-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0d72384 P2-F: evidence for the unified-diff endpoint, committed ahead of close-block.ps1
+165ead1 P2-F: the unified-diff endpoint, governed by 0035 which landed first
+fc44a4b 0035: the unified-diff endpoint - what is shown, what it writes, how it finds its project
+77ce170 P2-F: author the block brief (row was spec:-); execution owed to a fresh session
+b222146 0034: the language and vendor rule library - real, deferred past the v1.0 slice
+80a286c P2-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+59d5cff P2-E: evidence for the EditKey bridge, committed ahead of close-block.ps1
+47967d1 P2-E: the generated-text to EditKey bridge, plus the row the apply step now has
+f9ccf32 P2-E: decision 0033 - edit-to-container resolution, the apply workspace, and who owns the apply step
+43e6945 P2-E: author the block brief (row was spec:-); execution owed to a fresh session
+6705124 P2-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+979f02a P2-D: /generate through the executor, plus the endpoint that returns the code
+2ce21fb P2-D: decision 0032 - result retrieval, provider config, one assembly path
+32c7244 P2-D: author the block brief (row was spec:-); execution owed to a fresh session
+c05160f P2-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1f053a4 P2-C: the evidence file, committed ahead of close-block.ps1
+3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+ced22b4 P2-C: author the block brief (row was spec:-); execution owed to a fresh session
+a1b26a9 P2-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire ΓÇö the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

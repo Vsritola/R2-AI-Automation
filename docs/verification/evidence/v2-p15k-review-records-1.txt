@@ -1,0 +1,414 @@
+================================================================================
+SECTION 1 - HEADER
+================================================================================
+Block: P15-K  (review: records vs reality, Phase 12-13)
+Brief: docs/plans/v2/P15-K.md   Lane: L4   Autonomy: ping   Model: Fable 5
+Date: 2026-08-29
+Scope commit: 56147ff (0121; the tree after P14-K)
+Findings commit (this block, ledger section + status row):
+  eec5012b1bf1580d732b3379732df2f0b8972b57
+Deliverable: one ledger line per record for decisions 0080..0106 (27 records,
+8057 lines, each read whole) plus the CHANGELOG.md [2.0.0] entry as the 28th
+document; every tree-checkable machine-claim re-derived by command; 2 findings
+(P15K-01, P15K-02), both S3, neither safety-critical, none fixed (read-only
+review block). Sections below re-run the load-bearing probes at assembly time;
+every probed surface is UNCHANGED by this block (this block wrote only
+docs/verification/review-p15/FINDINGS.md before this file), so assembly time is
+the correct moment for each.
+
+================================================================================
+SECTION 2 - FACTS F1-F3 REDERIVED
+================================================================================
+$ ls docs/decisions | grep -c -e '^008\|^009\|^010[0-6]'
+27
+exit=0
+
+$ wc -l docs/decisions/0080-the-v2-operating-model.md docs/decisions/0095-cloud-pushes-pause-again-the-actions-minutes-limit.md
+  268 docs/decisions/0080-the-v2-operating-model.md
+  172 docs/decisions/0095-cloud-pushes-pause-again-the-actions-minutes-limit.md
+  440 total
+exit=0
+
+$ grep -c -e '## \[2\.0\.0\]' CHANGELOG.md; wc -l CHANGELOG.md
+1
+1480 CHANGELOG.md
+exit=0
+
+RESULT: F1 = 27 records, F2 = 268 and 172 lines, F3 = 1 heading over 1480
+lines - all three match the brief's claims; exit codes 0 above.
+
+================================================================================
+SECTION 3 - FINDING P15K-01 PROBES (0085's undischarged ping preconditions)
+================================================================================
+$ grep -rln -e 'halt-notification' -e 'halt notification' docs/plans/v2/ docs/decisions/ docs/verification/
+docs/decisions/0085-continuous-operation-the-drain-the-context-reset-and-in-session-scheduling.md
+docs/verification/evidence/v2-p15k-review-records-1.txt
+docs/verification/review-p15/FINDINGS.md
+exit=0
+
+$ grep -rln -e 'scheduled-resume' -e 'scheduled resume' docs/plans/v2/ docs/decisions/ docs/verification/
+docs/decisions/0085-continuous-operation-the-drain-the-context-reset-and-in-session-scheduling.md
+docs/verification/evidence/v2-p15k-review-records-1.txt
+docs/verification/review-p15/FINDINGS.md
+exit=0
+
+$ sed -n '309,317p' docs/decisions/0085-continuous-operation-the-drain-the-context-reset-and-in-session-scheduling.md
+- **The board gains no row from this record, and the three owed items are made binding
+  instead.** They are preconditions of a tier, not free-floating work, so **the first brief
+  that confers `ping` must discharge all three in its own exit criteria**: the
+  `/clear`-from-phone drill (decision 2), the scheduled-resume measurement (decision 5),
+  and the halt-notification confirmation (decision 6). A brief conferring `ping` without
+  them is non-conforming in the same way a brief conferring `OBSERVED:` without
+  enumerating its artifacts is (`run-block` §6). This is enforced by reading, not by
+  `brief_check.py` — `0080` decision 2's field set is closed and gains no `ping`
+  precondition field.
+exit=0
+
+$ grep -c -e 'clear-from-phone' -e 'scheduled-resume' -e 'halt-notification' docs/plans/v2/P13-I.md
+0
+exit=1
+
+$ sed -n '751,753p' docs/verification/evidence/v2-p13i-network-exchange.txt
+The PushNotification E9 also requires is separate from all of that: 0085 D6
+makes it explicit for a `ping` block at close and at halt, and it is sent by
+the session, not by close-block.ps1.
+exit=0
+
+RESULT: both owed-item greps hit exactly three files - the 0085 record itself,
+this block's own FINDINGS.md section (committed at eec5012, quoting the
+obligation AS a finding), and this evidence file's own already-written banner
+text (a self-match of the file under assembly, named rather than hidden). No
+brief and no other record discharges them; P13-I.md (the first ping-conferring
+brief) contains ZERO of the three phrases (grep -c = 0, exit 1 - the
+passing-absence shape, here the FAILING shape for 0085's consequence); its
+evidence names the close ping as sent, never a desk-locked arrival. Finding
+P15K-01 stands.
+
+================================================================================
+SECTION 4 - FINDING P15K-02 PROBES (run-block SKILL.md:87 vs 0095)
+================================================================================
+$ grep -n -e 'expect .PUSH. now' .claude/skills/run-block/SKILL.md
+87:still be read; expect `PUSH` now.)* Under local-only mode (`0019`) the script's
+exit=0
+
+$ head -3 docs/verification/GITHUB_PAUSED.md
+# GitHub pushes — local-only mode
+
+**Mode: LOCAL-ONLY.** Do not `git push`. This is a durable, decided state — not a
+exit=0
+
+$ git diff --stat 56147ff..HEAD -- .claude/skills/run-block/SKILL.md docs/decisions/0085-continuous-operation-the-drain-the-context-reset-and-in-session-scheduling.md
+exit=0
+
+RESULT: SKILL.md:87 reads "expect `PUSH` now" while GITHUB_PAUSED.md's durable
+mode line reads LOCAL-ONLY (0095); both cited files are byte-identical to
+56147ff (empty diff, exit 0). Finding P15K-02 stands.
+
+================================================================================
+SECTION 5 - CONFIRMED-RANGE SPOT PROBES (one per load-bearing family)
+================================================================================
+$ python (verify surface + API_VERSION probe: 0087/0106)
+verify paths: ['/verify', '/verify/{job_id}/result']
+methods: [['post'], ['get']]
+VerifyRequest props: ['generation_job_id'] addProps: False
+info.version: 1.0.0
+exit=0
+
+$ grep -n -e 'API_VERSION' backend/app/version.py
+8:API_VERSION = "1.0.0"
+exit=0
+
+$ sed -n '2p' installer/installer.iss; sed -n '7p' backend/pyproject.toml; sed -n '3p' backend/app/__init__.py
+#define MyAppVersion "3.0.0"
+version = "3.0.0"
+__version__ = "3.0.0"
+exit=0
+
+$ git tag -l; git ls-remote --tags origin
+v1.0-slice
+v1.0.0
+v2.0.0
+v3.0.0
+16debcac736f7825ada8f52f8e66fdf43404a6b0	refs/tags/v1.0-slice
+bdb4df7213350dd617530e0437762d7479fce8b7	refs/tags/v1.0-slice^{}
+0a4011951bb4e4a867f6e2f661a65db017abe280	refs/tags/v1.0.0
+ec19e4786bc5492d2af2254baf023fa230cc6de4	refs/tags/v1.0.0^{}
+exit=0
+
+$ git show v2.0.0:PROGRESS.md | grep -c -o -e 'P13-M | done'
+1
+exit=0
+
+$ python (scorecard re-tally: [2.0.0] fixture arm)
+loop-on iteration-0 : (19, 5, 8)
+loop-on final       : (23, 1, 8, ['modbus-tx-counter-rollover'])
+loop-off card       : (17, 5, 10, ['alarm-ack-level-not-edge', 'cylinder-clamp-debounce-units', 'modbus-tx-counter-rollover', 'pid-reset-leaves-integral-term', 'vfd-speed-error-wrong-source'])
+exit=0
+
+$ git ls-files | grep -c -e mock_llm
+0
+exit=1
+
+$ grep -c -e 'collect-all' -e 'collect-submodules' installer/build_backend.py
+0
+exit=1
+
+$ git show HEAD:testdata/public/atlanta-office-demos/LICENSE | sha256sum; git show HEAD:testdata/public/packml-plc-example/LICENSE | sha256sum
+c8c693da104a0a1806e68e06e220fa3dfcfeb0e128e5136cf60cf3a5c1fc0031 *-
+5ae9575448f48d2466b4ed5934c09378c45a610bef9c3447bf05613ccee93c9d *-
+exit=0
+
+RESULT: /verify pins hold (two paths, [get] and [post]; one-field VerifyRequest;
+info.version 1.0.0 = API_VERSION at version.py:8); the three declarations read
+3.0.0 (P14-K's move, in daylight) while the fourth stays 1.0.0; v2.0.0 and
+v3.0.0 exist locally and are ABSENT from the remote listing (push obligations
+open); the v2.0.0 tag's tree reads 'P13-M | done' (count 1); the scorecard
+re-tally reproduces the [2.0.0] entry's 19/5/8 -> 23/1/8 within-run comparison
+and the loop-off card's independent 17/5/10; mock_llm count 0 with exit 1 and
+collect-* count 0 with exit 1 - both passing absences (grep -c on zero matches
+exits 1, and a pipe reports its last stage); both vendored LICENSE stored-blob
+digests match 0093's pins (c8c693da... and 5ae95754...).
+
+================================================================================
+SECTION 6 - LEDGER SECTION, VERBATIM (exit criterion X1)
+Quoted from the committed blob at the findings commit, which is the moment the
+section was written:
+================================================================================
+$ git show eec5012:docs/verification/review-p15/FINDINGS.md | awk (P15-K section)
+## P15-K — records vs reality, Phase 12-13
+
+Scope commit `56147ff`. F1 re-derived: `ls docs/decisions | grep -c` over the range
+answers exactly **27** (exit 0); F2: 0080 is 268 lines and 0095 is 172 (exit 0); F3:
+`CHANGELOG.md` is 1480 lines with exactly one `## [2.0.0]` heading (exit 0). All 27
+records read whole, in order, plus the `[2.0.0]` entry as the 28th document; every
+load-bearing machine-claim re-derived with a command against the working tree (verified
+identical to `56147ff` for both files findings cite: `git diff --stat 56147ff..HEAD`
+over them is empty). Two findings; the rest of the range CONFIRMED, line by line below.
+
+- [P15K-01] S3 | docs/decisions/0085-continuous-operation-the-drain-the-context-reset-and-in-session-scheduling.md:309@56147ff | safety-critical: no
+  Claim: `0085`'s binding precondition on the `ping` tier was never discharged, and `ping` blocks have run anyway.
+  Seen: 0085:309-317 — "the three owed items are made binding instead... **the first brief that confers `ping` must discharge all three in its own exit criteria**: the `/clear`-from-phone drill (decision 2), the scheduled-resume measurement (decision 5), and the halt-notification confirmation (decision 6). A brief conferring `ping` without them is non-conforming... enforced by reading, not by `brief_check.py`."
+  Expected: only the `/clear` drill was ever discharged (record `0086`, by record rather than by brief). `grep -rln 'halt-notification\|halt notification'` and `'scheduled-resume\|scheduled resume'` over docs/plans/v2/, docs/decisions/ and docs/verification/ hit **0085 only**; the first ping-conferring brief, docs/plans/v2/P13-I.md, carries neither in its exit criteria (its evidence :751 shows the close ping *sent*, never a desk-locked *arrival* confirmed); D5's scheduled-resume measurement is marked UNPROVEN in 0085 itself and has never been taken. Ping has since governed P13-I, P13-J, P13-P and all twelve P15 review blocks — with D6's own named hazard ("a ping tier whose halts are silently suppressed... looks like it is working") still live and unmeasured.
+  How found: read whole; the two greps above (hits in 0085 only); read of P13-I.md front-matter and exit criteria; read of ev:v2-p13i-network-exchange.txt:751.
+  Suggested disposition: candidate (run the two owed measurements before the next unattended drain, or take a record narrowing 0085's consequence to what practice became).
+- [P15K-02] S3 | .claude/skills/run-block/SKILL.md:87@56147ff | safety-critical: no
+  Claim: the session procedure's mode note has been false since `0095`.
+  Seen: SKILL.md:87 — the §3 historical note reads "...expect `PUSH` now.", wording introduced when `0050` resumed pushes (2026-08-17).
+  Expected: `0095` returned the repository to LOCAL-ONLY on 2026-08-24 and docs/verification/GITHUB_PAUSED.md carries `Mode: LOCAL-ONLY` as a durable, decided state; roughly fifteen closes since have run LOCAL-ONLY while the procedure says to expect PUSH. Mitigated — close-block's gate 0 reads the marker and every brief since carries the 0095 citation — but a rule file updated at the resume and not at the re-pause is the DEF-24 wording-carried-false family, in the one file every session reads.
+  How found: read of SKILL.md §3 against `head -3 docs/verification/GITHUB_PAUSED.md`; grep -n 'expect .PUSH. now' = line 87.
+  Suggested disposition: fix-now at 15R (one clause; the file is `0020`-governed, not frozen).
+
+### Record-by-record ledger
+
+One line per record; CONFIRMED means every checked machine-claim held or its
+supersession is recorded in daylight by a later record. Commands ran from the repo
+root; a zero-match grep with exit 1 is a passing absence.
+
+- `0080` — CONFIRMED. run-block §1.2/§3/§8 carry the amendments citing 0080 (read); CLAUDE.md's routing pointer names §11.2 and 0080 D5 side by side (read); docs/plans/v2/P12-A.md exists (ls exit 0); scripts/tools/ holds brief_check.py + precheck.py and scripts/tests/ holds close-block.tests.ps1 (D2); P12-A/B/C rows done; L3 registered as a candidate (grep = 1). Not tree-derivable: D4's user-scope Remote Control settings — machine-local, settled at P12-C per its row; partial, labelled.
+- `0081` — CONFIRMED. pagerank.py still 15 lines / 0 defs (grep -c 'def ' exit 1 — "PageRank lands at 5.0.0" holds); network_exchange.py now 885 lines — the record's own schedule ("2.0.0 builds it, P13-I") discharged; CHANGELOG.md:5 declares SemVer; contracts carry `unverifiable` (VerificationReport), `proof_results` (TraceabilityMatrix), Requirement.kind enum [functional, safety, timing] (:23); all four non-ST parsers still 42-line stubs; abstracted-corpus candidate registered (grep = 5). D4's API no-move re-verified under 0106.
+- `0082` — CONFIRMED. `git ls-remote --tags origin`: `v1.0.0^{}` = ec19e478... and `v1.0-slice^{}` = bdb4df72..., byte-identical to D6; the standing-obligations bullet records the discharge and keeps the never-re-point-at-`20a2ad2` prohibition. D6's two remaining P11-A obligations later discharged by P10-B under 0098 in daylight. D1-D4/D5's CLI and app-installation measurements are machine-local; P12-C settled them; partial, labelled.
+- `0083` — CONFIRMED. D4's reconciliation real: P12-C.md:17 carries this record's path in write_set annotated "added in flight"; no record in 0084-0106 moved the mode off acceptEdits (checked while reading the range). D1/D5's flag and device-override semantics machine-local; partial, labelled.
+- `0084` — CONFIRMED. `gh pr list --state all` returns exactly one PR, CLOSED 2026-07-28 (D2 control 3's premise holds today); P12-C's brief cites 0084 (grep = 3) and its evidence cites it (grep -l exit 0) — the "has to be found" consequence discharged. The access-check behaviour itself is a product surface; partial, labelled.
+- `0085` — finding P15K-01 above; every other checked claim CONFIRMED (CLAUDE.md's one-block-one-context wording; §2 duplicate deleted; §8 names PushNotification citing D6; P13-A.md carries `## Carried in from P12-C`, grep = 1; D3's rule observed in later practice — P13-B routed durable facts to 0090 when P13-C.md did not exist).
+- `0086` — CONFIRMED. Discharges 0085 D2's owed drill (the one of the three that WAS discharged); CLAUDE.md's hooks section carries the claude-mem extension; the two memory entries exist (MEMORY.md index). The drill's session-ids/byte-counts are one-moment measurements; partial, labelled.
+- `0087` — CONFIRMED. openapi.json parse: exactly two /verify paths, methods [post] and [get] — D1's pin held through 3.0.0; VerifyRequest still one property `generation_job_id`, required, additionalProperties false (D2); `info.version` = `API_VERSION` = 1.0.0 (version.py:8) with both named pins in test_envelope_freeze.py (grep -c = 2, D4); both refusal codes in app.js ERROR_HELP (:454/:457, D3); VerificationReport still in DORMANT_SCHEMA_FILES (:97-103) with the comment evolved to cite 0101 D3. D5's execution plan superseded by 0088/0089 in daylight; the adjudication untouched.
+- `0088` — CONFIRMED. The P9-G3 standing obligation live in PROGRESS.md (grep = 1); BackendIntegrationTests.cs:79 still `GetAsync("settings")` verbatim. Noted without an entry: its aside that CLAUDE.md's git-grep bullet omits the quote-preceded-slash MSYS case is still true — CLAUDE.md's own claims are P15-L's surface.
+- `0089` — CONFIRMED. settings.py still 17 lines; contract still declares /settings for [get, post]; P13-B.md:48 carries routes/settings.py under forbidden annotated "0089: the retirement is DEFERRED" (14 citations); the obligation live and unowned exactly as D2 required.
+- `0090` — CONFIRMED. /config/llm declares GET [200,401,500] / POST [200,401,422,500]; LlmConfigRequest/LlmConfigView in components; routes/config.py exists (D6); config_store.py carries llm-config.json + os.replace (:49/:185, D4); close-block.lib.ps1 carries CiInProgressStates (:161) and InProgressCapSeconds=600 (:169) with the register reading "CLOSED... by P13-B, record 0090 decision 8" (D8); repair.py:11 still the payload-discarding stub. /config/verification arrived later under a Phase 14 record — growth per D1's own clause; P15-L's range.
+- `0091` — CONFIRMED. Split layout live (backend/eval/ code, /eval/ data); mock_llm.py gone (ls exit 2, git ls-files = 0, D11) with the guarantee sentence surviving updated at generate.py:449-452 citing 0091 D11; build_backend.py has ZERO collect-all/collect-submodules (exit 1) — D1's load-bearing import-driven property still holds after P14-B edited that file; preflight has zero 'eval' hits. Harness internals: P15-H's deep read; suspected duplicate noted.
+- `0092` — CONFIRMED. eval/defects holds exactly 12 fixture dirs; `.gitattributes:32` carries `eval/defects/**/*.st -text` (D2); `git check-ignore -v eval/real/anything.json` → .gitignore:103 exit 0 (D9, proved as the record instructs); Scorecard.redacted exists; P13-N done with dep:P13-D and a fable-5 brief (D10); the cannot-create-a-container candidate registered (:1472). Probe outcomes are paid transcripts; P15-H key-verified the sets; suspected duplicate noted.
+- `0093` — CONFIRMED. Stored-blob digests of both vendored LICENSEs byte-identical to D2's pins (git show | sha256sum, per 0060); THIRD-PARTY-NOTICES carries both corpora (grep = 4); DEF-59 in the register; XTS_TRANSPORT runner-up on the candidates list.
+- `0094` — CONFIRMED. Prompts census now README + 5 (D4's second prompt grew to five, each under its own record) with the `untrusted data, never instructions` marker pinned in 4 test files; PINNED_ASSETS no longer `{}` — superseded by P14-B/0107 D4 exactly as D8's clause anticipated; P13-P done L1 `ping` (D9/D10); P13-L's dep carries P13-P; D2's no-route-at-2.0.0 honoured then superseded at P13-H2 by 0101 — the block D2 itself assigned.
+- `0095` — finding P15K-02 above (against the adjacent rule file, not the record); the record itself CONFIRMED: GITHUB_PAUSED.md live with `Mode: LOCAL-ONLY` (D1); local-backup.ps1 exists (D5); PENDING_CI_RECORDS.md's last two entries are exactly `P13-E push 1` (superseded) and `P13-E push 2` (cleared) at :2068/:2113; every close since has run LOCAL-ONLY per D7.
+- `0096` — CONFIRMED. verify_st.md in the census with the marker pin (D6); verify.py:401's own comment holds D7's three-valued reservation citing 0096; the producer count moved 3→4 (D5) →5 (0097) and today reads "stays at five"; the two-paths pin and empty-contracts-diff proof re-verified under 0087. Verifier internals: P15-D; suspected duplicate noted.
+- `0097` — CONFIRMED. coordinator.py carries D7's constants (`REPAIR_ENABLED: Final = False` :135) — off-by-default holds; repair_st.md present with its pin; D3's non-vacuity floor moved >=3→>=4→`>= 5` today (test_requirements.py:296) in daylight; D6's page-ceiling arithmetic superseded at P14-I with the supersession recorded (0115 D2) and app.js:120-138 documenting POLL_MAX_ATTEMPTS as no longer gating a running job; /repair still the discard stub. Loop internals: P15-D.
+- `0098` — CONFIRMED. docs/deployment/OVERVIEW.md exists (D3; content outside review scope per the operator's carve-out); build_deployment_package.py's `--installer-ref` required with the does-not-resolve refusal (:27/:30/:198, D2); P10-B done discharging the two P11-A obligations in-bullet; the 0078-residual exclude block still at .git/info/exclude:28-32 with its candidate registered.
+- `0099` — CONFIRMED. testdata/multiplc/ exists with both controller projects (D5); project_walk.py:40 imports FileScan + build_network_edges (D2's wiring — the module has a product caller); outline §5 row 7 supersedes "unreachable in the slice" by name (:337), the only remaining hit (:333) being criterion 3's, which stands until 5.0.0. D9's blueprint-window closed as designed.
+- `0100` — CONFIRMED. The drill (backend/tests/graph/test_criterion_7.py — the record's bare filename resolves there) pins five rows (:682), three unordered pairs (:451), and `MAIN_Cell.TcPOU` by value (grep = 6, D2's rule); the no-new-edges blast-radius test present; the FILE-node coordinate candidate registered. Suspected duplicate: P15-A located the same finding; P15-M merges.
+- `0101` — CONFIRMED. openapi.json parse: /requirements/extract POST [202,401,422,500], GET /requirements [200,401,404,500], POST /requirements [200,401,422,500] — D3's three operations exactly; RequirementSet + RequirementsExtractRequest present, RequirementSet $refs the previously-unreferenced Requirement.schema.json; /requirements/formalize is 3.0.0's (P15-L); P13-H2 done L2 (D6). Approval semantics: P15-D.
+- `0102` — CONFIRMED as amended by 0103. /generate/{job_id}/repair declared (the family's fifth member, D2); RepairTrace in components; read_trace's first product caller at generate.py:1002. A reader of 0102 alone is wrong twice, exactly as 0103 warns.
+- `0103` — CONFIRMED. `AUTO_CHECK_STORAGE_KEY = "automationai.auto-check"` at app.js:236 with rememberAutoCheck :691 (D2's localStorage pair, exact); ERR_REPAIR_TRACE_NOT_FOUND in generate.py (grep = 4, D3); P13-H3 done dep:P13-H2 (D4's reassignment closed); P13-L's dep does NOT carry P13-H3, exactly as D4 declined, while P13-M's does (0106 D7, in daylight).
+- `0104` — CONFIRMED. `mark_loop_started(job_id) -> Path` at repair/store.py:85 — the exact identifier D7 fixed — called from generate.py (grep = 4); ERR_REPAIR_TRACE_INCOMPLETE + ERR_REPAIR_TRACE_UNREADABLE both in ERROR_HELP (D2's refusals reachable); the producer count did not move.
+- `0105` — CONFIRMED. `--max-iterations` on the eval CLI (__main__.py:1130, D4); the four measurement cards exist (loop-off/-on × fixtures/tasks, D2); eval/task-requirements/ sibling exists (D5); D1's correction of 0097 D6a governs where they disagree, as stated. Arm integrity: P15-H; suspected duplicate noted.
+- `0106` — CONFIRMED against today's tree. The three declarations now read `3.0.0` — moved by P14-K in this record's own repeated shape; `API_VERSION` still `1.0.0` through the 3.0.0 cut; `v2.0.0` exists locally at `d235f82` whose tree reads `P13-M | done` (D4/D5's placement), and neither v2.0.0 nor v3.0.0 is on the remote — the push obligations open with D4's exact `--follow-tags` command (PROGRESS.md:681/:714); test_incremental.py's stub-parser `1.0.0` strings intact (grep = 13 — D3's must-not-move survived both sweeps); D5's prospective PUSH-mode settlement recorded in the standing-obligations bullet.
+- `CHANGELOG.md [2.0.0]` (28th document) — CONFIRMED. The fixture-arm table re-tallied from the committed cards: loop-on final = 23 passed / 1 failed / 8 unknown with `modbus-tx-counter-rollover` the surviving failure, loop-on iteration-0 = 19/5/8 — the entry's "19 → 23, 5 → 1, 8 → 8" is the within-run controlled comparison, and its divergence from the loop-off card's 17/5/10 is exactly the entry's own finding 1 (two unknowns moved between independent live calls; failures stable), stated on its face; API no-move, local tag + owed push, stale-dist labelling, criterion-3 deferral and the read-not-regexed DEF-20-open census all verified against the tree and register this session.
+
+### Coverage
+
+All 27 records read whole (8,057 lines) plus the 132-line `[2.0.0]` entry; none skipped,
+none read partially. Re-derivation: every record's tree-checkable machine-claims were
+re-run (commands and exit codes inline above); the four records whose central content is
+machine- or session-local measurement (0082, 0083, 0084, 0086 — CLI surfaces, app
+installation state, drill session ids) are partially re-derivable by construction, and
+each line above labels exactly what could not be re-checked from the tree. Suspected
+duplicates with code-side blocks are marked on 0091/0092/0096/0097/0100/0101/0105
+(P15-A/D/G/H surfaces); P15-M merges. Sub-budget: the session stayed inside its cap
+with no truncation — nothing got the read-only-or-nothing treatment the brief's PARTIAL
+clause anticipates.
+
+exit=0
+
+================================================================================
+SECTION 7 - STATUS ROW, VERBATIM (exit criterion X2)
+================================================================================
+$ git show eec5012:docs/verification/review-p15/FINDINGS.md | grep -e '| P15-K |'
+| P15-K | records vs reality 12-13 | DONE | all 27 records read whole + the [2.0.0] entry as the 28th; every tree-checkable claim re-derived, machine-local remainders labelled per record; 2 findings (2×S3); scorecard re-tally reconciles the changelog's numbers; 7 suspected duplicates marked for P15-M |
+exit=0
+
+================================================================================
+SECTION 8 - STAGED SET FOR THE PRE-CLOSE COMMIT (exit criterion X3)
+Captured after staging PROGRESS.md (proof pointer) and this evidence file;
+appended below by the staging step, then the file re-staged. The list is stable
+across that re-add because re-adding changes no path name.
+================================================================================
+ASSEMBLED-OK sections=8
+PROGRESS.md
+docs/verification/evidence/v2-p15k-review-records-1.txt
+exit=0 (git diff --cached --name-only, captured at staging time)
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15-K closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15-K
+- Appended (UTC):      2026-08-29T18:52:53Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        772be33d8f79d11cd4b92616c01539dcc34d0716
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

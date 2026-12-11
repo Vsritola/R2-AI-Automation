@@ -1,0 +1,911 @@
+P1-A - LOCAL-ONLY CLOSE
+=======================
+
+## Header
+
+- Block id:              P1-A
+- Governing brief:       docs/plans/v1-slice/P1-A.md
+- Verification mode:     LOCAL-ONLY -- no CI run (decision 0019)
+- Designation:           NOT OBSERVED-designated. This block is neither
+                         hardware-gated nor UI-observed, so no hand-written
+                         OBSERVED: line appears anywhere in this file.
+- Deliverables:          docs/decisions/0024-engine-amendments-alias-read-and-warning-channel.md (new)
+                         docs/plans/w5/W5-F-builder-identity.md (one appended addendum)
+- Code changed:          none. This block edits nothing under backend/,
+                         contracts/, scripts/ or frontend/.
+
+Everything below this header is machine-captured. Each probe section carries
+the verbatim script, its unabridged stdout, its stderr byte count and its
+process exit code.
+
+## 1. Environment
+
+$ python --version
+Python 3.11.15
+
+$ python -c 'import sqlite3; print(sqlite3.sqlite_version)'
+sqlite3 library 3.50.4
+
+$ git rev-parse HEAD
+7e74631a6d0585c3453bda1484a6dce498c18e49
+
+$ git status -sb
+## main...origin/main [ahead 57]
+?? docs/verification/evidence/m2-p1a-close.txt
+
+## 2. B0 preconditions
+
+Captured after this block's content commits landed. Every tracked path is
+committed; the single untracked entry below is this evidence file itself,
+which the run that captured it was in the middle of regenerating. It is
+committed by close-block.ps1, not by this block's content commits.
+
+$base below is DERIVED, not remembered: it is the parent of this block's
+first commit, i.e. the repository exactly as P1-A found it.
+
+$ git rev-parse <first P1-A commit>^   (the pre-block base)
+b6b26f454b0d33ecdf590ea8506299083ee2a352
+
+$ git status --porcelain   (empty output = clean tree)
+?? docs/verification/evidence/m2-p1a-close.txt
+EXIT CODE: 0
+
+$ powershell.exe -ExecutionPolicy Bypass -File .\scripts\board.ps1 -Check
+PASS: 44 rows, board is internally consistent.
+EXIT CODE: 0
+
+$ Select-String PROGRESS.md -Pattern '^- \[ \] P1-A '
+- [ ] P1-A | todo | PLAN | dep:P0-P | spec:docs/plans/v1-slice/P1-A.md | proof:file:docs/decisions/0016-engine-resolution-contract.md | **Amend 0016** — the two items it leaves undetermined. Recommended: authorise a read-only `store.aliases_for_file()` (idx_aliases_node already indexes it) and have the builder RETURN warnings in a BuildResult the ingest caller persists. Probe first. Brief authored 2026-08-12; amendment lands as a NEW record 0024 (house convention: amended records are never back-edited), plus a scoped W5-F addendum so P1-C may implement it
+
+$ Select-String PROGRESS.md -Pattern '^- \[x\] P0-P '  (the dep)
+- [x] P0-P | done | PLAN | dep:P0-A
+
+B0.4 -- 0023 was the highest decision record when this block opened, read
+off the pre-block tree rather than off the working directory (which now
+also holds 0024, this block's own deliverable).
+
+$ git ls-tree --name-only $base docs/decisions/ | Select-Object -Last 3
+docs/decisions/0021-integration-gate-interpreter-pin.md
+docs/decisions/0022-close-tooling-ownership.md
+docs/decisions/0023-board-check-rule-set.md
+
+$ Get-ChildItem docs\decisions\ -Name | Select-Object -Last 3   (working tree, after this block)
+0022-close-tooling-ownership.md
+0023-board-check-rule-set.md
+0024-engine-amendments-alias-read-and-warning-channel.md
+
+B0.5 -- the three identifiers 0024 authorizes must not already exist in
+backend/. git grep exits 1 with empty stdout when it matches nothing; that
+non-zero exit IS the passing result, at the pre-block base and still now.
+
+$ git grep -n -E 'aliases_for_file|BuildResult|append_warnings' $base -- backend/
+EXIT CODE: 1  (1 = no match found = pass)
+
+$ git grep -n -E 'aliases_for_file|BuildResult|append_warnings' -- backend/   (working tree)
+EXIT CODE: 1  (1 = no match found = pass)
+
+## 3. Probes
+
+Run from %TEMP%, outside the repository, against .venv\Scripts\python.exe.
+The probe directory is deleted immediately after this capture -- the
+discipline decision 0015 Q11 established and 0016 followed.
+
+### 3.1 Probe 1 -- EXPLAIN QUERY PLAN for the proposed aliases_for_file read
+
+$ Get-FileHash probe1_query_plan.py -Algorithm SHA256
+398FEE6ECB1F5FF19A9DF1B2ADE2BF2A466BD6F29845D744481E2D2F3D43AADF
+
+--- probe1_query_plan.py (verbatim) ---
+"""P1-A probe 1 - EXPLAIN QUERY PLAN for the proposed aliases_for_file read.
+
+Falsifiable prediction (P1-A brief, Determination 1): the plan is index-served
+via idx_nodes_file and idx_aliases_node (schema.py CREATE_INDICES), not a full
+table scan of `aliases`.
+
+Runs from %TEMP%, outside the repository, against .venv\\Scripts\\python.exe.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import shutil
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = r"C:\Users\maddv\Projects\R2-AI"
+sys.path.insert(0, REPO)
+
+from backend.app.graph.models import Domain, GraphNode, NodeKind, Span  # noqa: E402
+from backend.app.graph.store import GraphStore  # noqa: E402
+from backend.app.parsers.base import DegradationStage, ParserResult  # noqa: E402
+
+SQL = (
+    "SELECT a.alias, a.domain, a.node_id, a.source "
+    "FROM aliases a JOIN nodes n ON a.node_id = n.id "
+    "WHERE n.file = ?"
+)
+
+
+def node(node_id: str, file: str) -> GraphNode:
+    return GraphNode(
+        id=node_id,
+        kind=NodeKind.POU,
+        name=node_id,
+        domain=Domain.PLC,
+        project="P",
+        file=file,
+        span=Span(start_line=1, start_col=0, end_line=1, end_col=5),
+        attrs={},
+    )
+
+
+def result(source_file: str, nodes: list[GraphNode]) -> ParserResult:
+    return ParserResult(
+        source_file=source_file,
+        nodes=nodes,
+        edges=[],
+        warnings=[],
+        stage=DegradationStage.STRUCTURED,
+        content_hash=hashlib.sha256(source_file.encode("utf-8")).hexdigest(),
+        parser_name="probe_parser",
+        parser_version="1",
+        line_map=None,
+    )
+
+
+def main() -> int:
+    print("python:", sys.version.split()[0])
+    print("sqlite3 library:", sqlite3.sqlite_version)
+    print("SQL under test:")
+    print("   ", SQL)
+    print()
+
+    tmp = Path(tempfile.mkdtemp(prefix="r2ai-p1a-probe1-"))
+    try:
+        store = GraphStore(tmp / "graph.db")
+        store.open()
+        store.apply_schema()
+
+        store.index_file(result("plc/a.st", [node("a1", "plc/a.st")]), "P")
+        store.index_file(result("plc/b.st", [node("b1", "plc/b.st")]), "P")
+        store.upsert_alias("MotorSpeed", Domain.PLC, "a1", "user")
+        store.upsert_alias("PumpTag", Domain.PLC, "b1", "user")
+        print("seeded: 2 files, 2 nodes, 2 aliases")
+        print()
+
+        conn = sqlite3.connect(str(tmp / "graph.db"))
+        print("--- EXPLAIN QUERY PLAN ---")
+        for row in conn.execute("EXPLAIN QUERY PLAN " + SQL, ("plc/a.st",)):
+            print(row)
+        print()
+        print("--- indices SQLite knows about on aliases / nodes ---")
+        for row in conn.execute(
+            "SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' "
+            "AND tbl_name IN ('aliases', 'nodes') ORDER BY name"
+        ):
+            print(row)
+        print()
+        print("--- actual rows returned for file 'plc/a.st' ---")
+        rows = list(conn.execute(SQL, ("plc/a.st",)))
+        for row in rows:
+            print(row)
+        print("row count:", len(rows))
+        conn.close()
+        store.close()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+--- end probe1_query_plan.py ---
+
+--- stdout (unabridged) ---
+python: 3.11.15
+sqlite3 library: 3.50.4
+SQL under test:
+    SELECT a.alias, a.domain, a.node_id, a.source FROM aliases a JOIN nodes n ON a.node_id = n.id WHERE n.file = ?
+
+seeded: 2 files, 2 nodes, 2 aliases
+
+--- EXPLAIN QUERY PLAN ---
+(5, 0, 61, 'SEARCH n USING INDEX idx_nodes_file (file=?)')
+(12, 0, 62, 'SEARCH a USING INDEX idx_aliases_node (node_id=?)')
+
+--- indices SQLite knows about on aliases / nodes ---
+('idx_aliases_node', 'aliases')
+('idx_nodes_domain_kind', 'nodes')
+('idx_nodes_file', 'nodes')
+('idx_nodes_name_normalized', 'nodes')
+('idx_nodes_project', 'nodes')
+('sqlite_autoindex_aliases_1', 'aliases')
+('sqlite_autoindex_nodes_1', 'nodes')
+
+--- actual rows returned for file 'plc/a.st' ---
+('MotorSpeed', 'plc', 'a1', 'user')
+row count: 1
+--- end stdout ---
+
+STDERR BYTES: 0
+EXIT CODE:    0
+
+### 3.2 Probe 2 -- every DegradationStage member
+
+$ Get-FileHash probe2_degradation_stage.py -Algorithm SHA256
+FF4FC1F865BB65414F447D36A89E3D34825FE7B6A3FC93A707AB349090B916FE
+
+--- probe2_degradation_stage.py (verbatim) ---
+"""P1-A probe 2 - every DegradationStage member, name and value.
+
+Decides the warning-value-type branch of Determination 2: can ParserWarning be
+reused for a builder-emitted warning, given ingest_warnings.stage is NOT NULL?
+
+Runs from %TEMP%, outside the repository, against .venv\\Scripts\\python.exe.
+"""
+
+from __future__ import annotations
+
+import sys
+
+REPO = r"C:\Users\maddv\Projects\R2-AI"
+sys.path.insert(0, REPO)
+
+from backend.app.parsers import base  # noqa: E402
+from backend.app.parsers.base import (  # noqa: E402
+    DEGRADATION_ORDER,
+    WARN_CODE_PATTERN,
+    DegradationStage,
+    ParserWarning,
+)
+
+
+def main() -> int:
+    print("python:", sys.version.split()[0])
+    print("module:", base.__file__)
+    print()
+
+    print("--- DegradationStage members ---")
+    for member in DegradationStage:
+        print(f"  {member.name} = {member.value!r}   rung={member.rung}")
+    print("member count:", len(list(DegradationStage)))
+    print()
+
+    print("--- DEGRADATION_ORDER ---")
+    print(" ", [m.value for m in DEGRADATION_ORDER])
+    print()
+
+    print("--- DegradationStage.__doc__ (verbatim) ---")
+    print(DegradationStage.__doc__)
+    print()
+
+    print("--- WARN_CODE_PATTERN ---")
+    print(" ", WARN_CODE_PATTERN)
+    print()
+
+    print("--- ParserWarning field names, required flag, annotation ---")
+    for name, field in ParserWarning.model_fields.items():
+        print(f"  {name}: required={field.is_required()} annotation={field.annotation}")
+    print("  model_config extra:", ParserWarning.model_config.get("extra"))
+    print()
+
+    print("--- can a builder construct a ParserWarning today? ---")
+    w = ParserWarning(
+        code="WARN_ALIAS_TARGET_MISSING",
+        message="alias 'MotorSpeed' no longer binds",
+        file="plc/a.st",
+        span=None,
+        stage=DegradationStage.STRUCTURED,
+    )
+    print("  constructed OK:", w.model_dump(mode="json"))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+--- end probe2_degradation_stage.py ---
+
+--- stdout (unabridged) ---
+python: 3.11.15
+module: C:\Users\maddv\Projects\R2-AI\backend\app\parsers\base.py
+
+--- DegradationStage members ---
+  STRUCTURED = 'structured'   rung=0
+  REGEX_CHUNK = 'regex_chunk'   rung=1
+  CHUNK_INDEX = 'chunk_index'   rung=2
+member count: 3
+
+--- DEGRADATION_ORDER ---
+  ['structured', 'regex_chunk', 'chunk_index']
+
+--- DegradationStage.__doc__ (verbatim) ---
+The three rungs of blueprint §6's graceful-degradation ladder.
+
+    Exactly three: structured parse, then regex/chunk extraction for the
+    content that failed it, then plain chunk-level indexing in the worst
+    case. There is no fourth rung and no "unknown" — a file that reached no
+    rung at all did not produce a `ParserResult`.
+    
+
+--- WARN_CODE_PATTERN ---
+  ^WARN_[A-Z0-9_]+$
+
+--- ParserWarning field names, required flag, annotation ---
+  code: required=True annotation=<class 'str'>
+  message: required=True annotation=<class 'str'>
+  file: required=True annotation=<class 'str'>
+  span: required=False annotation=backend.app.graph.models.Span | None
+  stage: required=True annotation=<enum 'DegradationStage'>
+  model_config extra: forbid
+
+--- can a builder construct a ParserWarning today? ---
+  constructed OK: {'code': 'WARN_ALIAS_TARGET_MISSING', 'message': "alias 'MotorSpeed' no longer binds", 'file': 'plc/a.st', 'span': None, 'stage': 'structured'}
+--- end stdout ---
+
+STDERR BYTES: 0
+EXIT CODE:    0
+
+### 3.3 Probe 3 -- wipe-on-reindex lifecycle for an appended builder warning
+
+$ Get-FileHash probe3_warning_lifecycle.py -Algorithm SHA256
+771F386A4EE27AF66518508401E4A9216F803CFED19F7814648672E303950324
+
+--- probe3_warning_lifecycle.py (verbatim) ---
+"""P1-A probe 3 - wipe-on-reindex lifecycle for an appended builder warning.
+
+Pins what Determination 2 Option A must state: a WARN_ALIAS_TARGET_MISSING row
+appended for file F after phase 1 is deleted by F's next index_file, because
+index_file opens with DELETE FROM ingest_warnings WHERE file = ?.
+
+Runs from %TEMP%, outside the repository, against .venv\\Scripts\\python.exe.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import shutil
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = r"C:\Users\maddv\Projects\R2-AI"
+sys.path.insert(0, REPO)
+
+from backend.app.graph.models import Domain, GraphNode, NodeKind, Span  # noqa: E402
+from backend.app.graph.store import GraphStore  # noqa: E402
+from backend.app.parsers.base import DegradationStage, ParserResult  # noqa: E402
+
+F = "plc/a.st"
+
+
+def node(node_id: str, file: str) -> GraphNode:
+    return GraphNode(
+        id=node_id,
+        kind=NodeKind.POU,
+        name=node_id,
+        domain=Domain.PLC,
+        project="P",
+        file=file,
+        span=Span(start_line=1, start_col=0, end_line=1, end_col=5),
+        attrs={},
+    )
+
+
+def result(source_file: str, nodes: list[GraphNode]) -> ParserResult:
+    return ParserResult(
+        source_file=source_file,
+        nodes=nodes,
+        edges=[],
+        warnings=[],
+        stage=DegradationStage.STRUCTURED,
+        content_hash=hashlib.sha256(source_file.encode("utf-8")).hexdigest(),
+        parser_name="probe_parser",
+        parser_version="1",
+        line_map=None,
+    )
+
+
+def warnings_for(db: Path, file: str) -> list[tuple]:
+    conn = sqlite3.connect(str(db))
+    rows = list(
+        conn.execute(
+            "SELECT file, code, message, stage FROM ingest_warnings "
+            "WHERE file = ? ORDER BY id",
+            (file,),
+        )
+    )
+    conn.close()
+    return rows
+
+
+def main() -> int:
+    print("python:", sys.version.split()[0])
+    print("sqlite3 library:", sqlite3.sqlite_version)
+    print()
+
+    tmp = Path(tempfile.mkdtemp(prefix="r2ai-p1a-probe3-"))
+    db = tmp / "graph.db"
+    try:
+        store = GraphStore(db)
+        store.open()
+        store.apply_schema()
+
+        store.index_file(result(F, [node("a1", F)]), "P")
+        print("step 1: index_file(", F, ") ->", warnings_for(db, F), "warnings")
+
+        # Simulate the phase-2 append Option A would perform, by raw SQL: this
+        # is exactly the row shape _execute_warning_inserts writes.
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        conn = sqlite3.connect(str(db))
+        conn.execute(
+            "INSERT INTO ingest_warnings ("
+            "file, code, message, stage, "
+            "span_start_line, span_start_col, span_end_line, span_end_col, "
+            "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                F,
+                "WARN_ALIAS_TARGET_MISSING",
+                "alias 'MotorSpeed' no longer binds",
+                DegradationStage.STRUCTURED.value,
+                None,
+                None,
+                None,
+                None,
+                now,
+            ),
+        )
+        conn.commit()
+        conn.close()
+        after_append = warnings_for(db, F)
+        print("step 2: appended builder warning ->", after_append)
+        print("        row count after append:", len(after_append))
+        print()
+
+        # Re-index the same file, exactly as a later ingest of F would.
+        store.index_file(result(F, [node("a1", F)]), "P")
+        after_reindex = warnings_for(db, F)
+        print("step 3: re-index", F, "->", after_reindex)
+        print("        row count after re-index:", len(after_reindex))
+        print()
+
+        print(
+            "RESULT: appended =",
+            len(after_append),
+            "row(s); after re-index =",
+            len(after_reindex),
+            "row(s). Wiped:",
+            len(after_reindex) == 0,
+        )
+        store.close()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+--- end probe3_warning_lifecycle.py ---
+
+--- stdout (unabridged) ---
+python: 3.11.15
+sqlite3 library: 3.50.4
+
+step 1: index_file( plc/a.st ) -> [] warnings
+step 2: appended builder warning -> [('plc/a.st', 'WARN_ALIAS_TARGET_MISSING', "alias 'MotorSpeed' no longer binds", 'structured')]
+        row count after append: 1
+
+step 3: re-index plc/a.st -> []
+        row count after re-index: 0
+
+RESULT: appended = 1 row(s); after re-index = 0 row(s). Wiped: True
+--- end stdout ---
+
+STDERR BYTES: 0
+EXIT CODE:    0
+
+### 3.4 Probe 4 -- alias created_at across ON CONFLICT vs re-point
+
+$ Get-FileHash probe4_alias_created_at.py -Algorithm SHA256
+CEF8EA6D6330474FCB1A71DED4B2CD84B5D192CC8F2E03495C80A1086E07252B
+
+--- probe4_alias_created_at.py (verbatim) ---
+"""P1-A probe 4 (optional) - alias created_at across ON CONFLICT vs re-point.
+
+Empirically checks the brief's fact 11: upsert_alias's ON CONFLICT clause
+preserves created_at, but Q5's re-point runs AFTER the cascade already removed
+the row, so re-pointing is a fresh INSERT with a fresh created_at.
+
+Runs from %TEMP%, outside the repository, against .venv\\Scripts\\python.exe.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import shutil
+import sqlite3
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = r"C:\Users\maddv\Projects\R2-AI"
+sys.path.insert(0, REPO)
+
+from backend.app.graph.models import Domain, GraphNode, NodeKind, Span  # noqa: E402
+from backend.app.graph.store import GraphStore  # noqa: E402
+from backend.app.parsers.base import DegradationStage, ParserResult  # noqa: E402
+
+F = "plc/a.st"
+
+
+def node(node_id: str, file: str) -> GraphNode:
+    return GraphNode(
+        id=node_id,
+        kind=NodeKind.POU,
+        name=node_id,
+        domain=Domain.PLC,
+        project="P",
+        file=file,
+        span=Span(start_line=1, start_col=0, end_line=1, end_col=5),
+        attrs={},
+    )
+
+
+def result(source_file: str, nodes: list[GraphNode]) -> ParserResult:
+    return ParserResult(
+        source_file=source_file,
+        nodes=nodes,
+        edges=[],
+        warnings=[],
+        stage=DegradationStage.STRUCTURED,
+        content_hash=hashlib.sha256(source_file.encode("utf-8")).hexdigest(),
+        parser_name="probe_parser",
+        parser_version="1",
+        line_map=None,
+    )
+
+
+def alias_rows(db: Path) -> list[tuple]:
+    conn = sqlite3.connect(str(db))
+    rows = list(
+        conn.execute(
+            "SELECT alias, domain, node_id, source, created_at FROM aliases "
+            "ORDER BY alias_normalized"
+        )
+    )
+    conn.close()
+    return rows
+
+
+def main() -> int:
+    print("python:", sys.version.split()[0])
+    print()
+
+    tmp = Path(tempfile.mkdtemp(prefix="r2ai-p1a-probe4-"))
+    db = tmp / "graph.db"
+    try:
+        store = GraphStore(db)
+        store.open()
+        store.apply_schema()
+        store.index_file(result(F, [node("a1", F)]), "P")
+
+        store.upsert_alias("MotorSpeed", Domain.PLC, "a1", "user")
+        first = alias_rows(db)
+        t1 = first[0][4]
+        print("step 1: first upsert_alias      ->", first)
+
+        time.sleep(0.05)
+        store.upsert_alias("MotorSpeed", Domain.PLC, "a1", "user")
+        second = alias_rows(db)
+        t2 = second[0][4]
+        print("step 2: ON CONFLICT re-upsert   ->", second)
+        print("        created_at preserved by ON CONFLICT:", t2 == t1)
+        print()
+
+        time.sleep(0.05)
+        store.index_file(result(F, [node("a1", F)]), "P")
+        after_cascade = alias_rows(db)
+        print("step 3: re-index", F, "(cascade) ->", after_cascade)
+        print("        alias rows surviving the cascade:", len(after_cascade))
+        print()
+
+        time.sleep(0.05)
+        store.upsert_alias("MotorSpeed", Domain.PLC, "a1", "user")
+        third = alias_rows(db)
+        t3 = third[0][4]
+        print("step 4: phase-2 re-point         ->", third)
+        print("        created_at equals the original:", t3 == t1)
+        print()
+        print("RESULT: original created_at =", t1)
+        print("RESULT: re-pointed created_at =", t3)
+        print("RESULT: original creation time survives the re-point:", t3 == t1)
+        store.close()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+--- end probe4_alias_created_at.py ---
+
+--- stdout (unabridged) ---
+python: 3.11.15
+
+step 1: first upsert_alias      -> [('MotorSpeed', 'plc', 'a1', 'user', '2026-08-13T00:20:21.318301+00:00')]
+step 2: ON CONFLICT re-upsert   -> [('MotorSpeed', 'plc', 'a1', 'user', '2026-08-13T00:20:21.318301+00:00')]
+        created_at preserved by ON CONFLICT: True
+
+step 3: re-index plc/a.st (cascade) -> []
+        alias rows surviving the cascade: 0
+
+step 4: phase-2 re-point         -> [('MotorSpeed', 'plc', 'a1', 'user', '2026-08-13T00:20:21.486011+00:00')]
+        created_at equals the original: False
+
+RESULT: original created_at = 2026-08-13T00:20:21.318301+00:00
+RESULT: re-pointed created_at = 2026-08-13T00:20:21.486011+00:00
+RESULT: original creation time survives the re-point: False
+--- end stdout ---
+
+STDERR BYTES: 0
+EXIT CODE:    0
+
+## 4. Artifacts this block produced
+
+$ git log --oneline $base..HEAD   (every commit this block made)
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+
+--numstat reads 'added deleted path'. The addendum commit shows 0 deletions
+against W5-F: no pre-existing line of that brief was altered by the append.
+The later citation-fix commit does touch lines inside W5-F -- they are lines
+the addendum commit itself added minutes earlier, not pre-existing content.
+
+$ git show --numstat --format='%h %s' 06c91cd
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+
+412	0	docs/decisions/0024-engine-amendments-alias-read-and-warning-channel.md
+
+$ git show --numstat --format='%h %s' ab14eb6
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+
+149	0	docs/plans/w5/W5-F-builder-identity.md
+
+$ git show --numstat --format='%h %s' 7e74631
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+
+6	1	docs/decisions/0024-engine-amendments-alias-read-and-warning-channel.md
+2	1	docs/plans/w5/W5-F-builder-identity.md
+
+Line count via (Get-Content).Count, not Measure-Object -Line, which does not
+count blank lines (CLAUDE.md, Platform facts).
+
+$ (Get-Content docs\plans\w5\W5-F-builder-identity.md -Encoding utf8).Count
+Lines: 421
+
+$ (Get-Content docs\decisions\0024-...md -Encoding utf8).Count
+Lines: 417
+
+
+## 5. Pre-flight
+
+Run detached with output redirected to a file and the exit code read off the
+process object (CLAUDE.md: close-block.ps1's nested preflight outruns a 600s
+foreground timeout, and a 356-test run's stdout must not enter a transcript).
+Unabridged stdout follows.
+
+$ powershell.exe -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
+
+Running Gate: .NET SDK Band Assertion...
+Gate Passed: .NET SDK Band Assertion
+
+Running Gate: Interpreter Assertion...
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+
+Running Gate: Hashed Dependency Install...
+Gate Passed: Hashed Dependency Install
+
+Running Gate: Ruff Linter...
+Gate Passed: Ruff Linter
+
+Running Gate: Mypy Type Check...
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 65 source files
+Gate Passed: Mypy Type Check
+
+Running Gate: Pytest Unit Tests...
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0
+rootdir: C:\Users\maddv\Projects\R2-AI\backend
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collected 356 items
+
+backend\tests\graph\test_builder_seam.py ......                          [  1%]
+backend\tests\graph\test_identity.py ....................                [  7%]
+backend\tests\graph\test_models_contract_parity.py ..................... [ 13%]
+...............                                                          [ 17%]
+backend\tests\graph\test_schema_ddl.py .................                 [ 22%]
+backend\tests\graph\test_store.py ...................................... [ 32%]
+....                                                                     [ 33%]
+backend\tests\parsers\test_degradation.py ............                   [ 37%]
+backend\tests\parsers\test_line_map.py ........................          [ 44%]
+backend\tests\parsers\test_parser_contract.py ...........                [ 47%]
+backend\tests\parsers\test_serializer_twincat.py ....................... [ 53%]
+...........                                                              [ 56%]
+backend\tests\parsers\test_st_parser.py ......................           [ 62%]
+backend\tests\parsers\test_twincat_unwrap.py ........................... [ 70%]
+..                                                                       [ 71%]
+backend\tests\test_bootstrap_port.py .....                               [ 72%]
+backend\tests\test_contracts.py ........                                 [ 74%]
+backend\tests\test_errors.py .                                           [ 75%]
+backend\tests\test_executor_contract.py ................................ [ 83%]
+...................                                                      [ 89%]
+backend\tests\test_executor_lifespan.py .                                [ 89%]
+backend\tests\test_executor_queue.py ......                              [ 91%]
+backend\tests\test_executor_recovery.py ..........                       [ 94%]
+backend\tests\test_health.py ..                                          [ 94%]
+backend\tests\test_ipc_auth.py .......                                   [ 96%]
+backend\tests\test_jobs.py ........                                      [ 98%]
+backend\tests\test_shutdown.py ....                                      [100%]
+
+============================ 356 passed in 10.77s =============================
+Gate Passed: Pytest Unit Tests
+
+Running Gate: .NET Format Verify...
+Gate Passed: .NET Format Verify
+
+Running Gate: .NET Build...
+  Determining projects to restore...
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\AutomationAI.Tests.csproj (in 440 ms).
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 440 ms).
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:06.42
+Gate Passed: .NET Build
+
+Running Gate: .NET Tests...
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 14 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+PREFLIGHT STDERR BYTES: 28
+
+--- stderr (unabridged; non-empty does not mean failed) ---
+Audited 40 packages in 27ms
+--- end stderr ---
+
+PREFLIGHT EXIT CODE:    0
+
+A non-zero exit with no 'Gate Failed:' line above would mean Gate 0 (dotnet
+not on PATH), which has no try/catch and dies silently (CLAUDE.md).
+
+
+## 6. RESULT
+
+Every line below restates a string this file already carries verbatim. The
+script that wrote this section searched for each string first and would have
+aborted without writing anything had one been absent.
+
+- Board gate: "PASS: 44 rows, board is internally consistent."
+- B0.5 identifiers absent at the pre-block base: "EXIT CODE: 1  (1 = no match found = pass)"
+- Probe 1 plan, outer: "SEARCH n USING INDEX idx_nodes_file (file=?)"
+- Probe 1 plan, inner: "SEARCH a USING INDEX idx_aliases_node (node_id=?)"
+- Probe 2 member count: "member count: 3"
+- Probe 2, no fourth rung: "There is no fourth rung and no "unknown""
+- Probe 3 lifecycle: "RESULT: appended = 1 row(s); after re-index = 0 row(s). Wiped: True"
+- Probe 4, ON CONFLICT: "created_at preserved by ON CONFLICT: True"
+- Probe 4, cascade: "alias rows surviving the cascade: 0"
+- Probe 4, re-point: "RESULT: original creation time survives the re-point: False"
+- Addendum is append-only: "149	0	docs/plans/w5/W5-F-builder-identity.md"
+- 0024 landed: "412	0	docs/decisions/0024-engine-amendments-alias-read-and-warning-channel.md"
+- Pre-flight exit code: "PREFLIGHT EXIT CODE:    0"
+
+Probe exit codes and stderr sizes, one line per probe, as recorded in section 3:
+
+- STDERR BYTES: 0 / EXIT CODE:    0
+- STDERR BYTES: 0 / EXIT CODE:    0
+- STDERR BYTES: 0 / EXIT CODE:    0
+- STDERR BYTES: 0 / EXIT CODE:    0
+
+VERIFICATION MODE: LOCAL-ONLY. No CI run occurred for this block and none is
+owed -- decision 0019 turns pushes off, so no ledger entry was opened and no
+run id exists to record. Nothing in this block was pushed.
+
+SCOPE: no file under backend/, contracts/, scripts/ or frontend/ was edited.
+Section 4's --numstat output is the derivation, not an assertion.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P1-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P1-A
+- Appended (UTC):      2026-08-13T00:29:38Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        52861c78aa2d00399ee50a17bf97065fd4f9fff4
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

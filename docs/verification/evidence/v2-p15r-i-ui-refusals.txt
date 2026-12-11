@@ -1,0 +1,544 @@
+P15R-I evidence: the page refuses before it destroys, and says what zero means
+==============================================================================
+
+Block P15R-I (docs/plans/v2/P15R-I.md, lane L3, autonomy ping). Findings
+fixed: P15G-01 (destroy-then-refuse in startGenerate), P15G-02 (zero-state
+counterexample renders a self-contradiction), P15G-03 (stuck Checking...
+placeholder), P15G-06 (startFormalize leaves the approve confirmation open),
+0116 D4 (two stale polling docstrings), and the render half of P15F-01's
+warnings channel (0127 decision 6).
+
+Base commit (pre-block state; every "base blob" command below reads it) and
+the implementation commit this file is the proof for are printed by SECTION 2
+from git itself.
+
+Notes a reader needs, recorded here because no command below can produce
+them:
+
+- "Press test" in the brief's proof lines is discharged as source-position
+  pins: there is no JS runner in this repository and 0018 constraint 3
+  forbids adding one (test_ui_generate.py:1-7 states the idiom). Every
+  refusal's text is asserted to sit before the first destroying call, with a
+  return count proving the refusals exit.
+- Line endings, measured live in-session BEFORE the first edit and again
+  after every edit (the write-up rule from CLAUDE.md's flipper bullet):
+  app.js CR=0 before and after; test_ui_apply.py CR=624 LF=624 before,
+  CR=669 LF=669 after (edited at byte level to preserve CRLF);
+  test_ui_generate.py and test_ui_workspace.py CR=0 before and after. No
+  flip was introduced by this session. SECTION 3 records the machine state
+  at assembly time.
+- The mutation harness's sha256 values are working-copy digests used only to
+  prove byte-identical restore within the session (same machine, same
+  moment); they are not portable. SECTION 3 carries the stored-blob digests
+  (decision 0060's rule) with the regenerating commands.
+- Adversarial review (SECTION 7): five lenses, zero blocking findings.
+  Dispositions of what they did raise: (1) the "always means in flight"
+  docstring overclaim -- APPLIED, docstring scoped to the refusal and
+  submission paths before the implementation commit; (2) the app.js comment
+  "leaves sections 4 and 5 exactly as they were" -- APPLIED, enumerates the
+  preserved state instead; (3) the zero-state sentence's "covers every
+  reachable state" loose for EG/EX heads -- APPLIED, now "is about the whole
+  state space" (P15F-12's own wording); (4) the stale "gives up at" failure
+  message in test_ui_workspace.py -- APPLIED, reworded; (5) the relabelled-
+  clear and iterate-but-drop-the-text regression variants uncovered by the
+  pins -- APPLIED, one strengthening assert each plus mutations M7/M8;
+  (6) a warning-carrying report fixture added to the render pin's wire half.
+  CANDIDATES (pre-existing, out of this block's licensed findings, added as
+  board candidate rows after the close): stuck Checking... on the
+  post-submission failure arms (failed terminal state, poll give-up, fatal
+  mid-poll) plus the token-refusal status wording beside a retained report;
+  the approve confirmation re-openable mid-flight (no writer closes it at
+  job completion, all three share it); startIngest's destroy-before-refuse
+  on the findings line (re-fetchable, weaker species).
+
+----- SECTION 1: F1-F4 rederives -- base blob (the defect present) vs the tree now (the defect gone) -----
+
+$ git show 417bc6d426eb87f5d261c178cfd89570d8465804:backend/app/ui/app.js | grep -n -e 'resetReview(.Generate a change in section 4 first..)'
+2104:  resetReview("Generate a change in section 4 first.");
+[exit=0]
+
+$ grep -n -e 'resetReview(.Generate a change in section 4 first..)' backend/app/ui/app.js
+2149:  resetReview("Generate a change in section 4 first.");
+[exit=0]
+
+$ grep -n -e 'This scope needs something selected' -e 'resetAnswer(' backend/app/ui/app.js
+1995:function resetAnswer(text) {
+2132:      "This scope needs something selected. Pick a file or a unit in " +
+2145:  resetAnswer("Nothing generated yet.");
+2634:      "This scope needs something selected. Pick a file or a unit in " +
+2865:      "This scope needs something selected. Pick a file or a unit in " +
+[exit=0]
+
+$ git show 417bc6d426eb87f5d261c178cfd89570d8465804:backend/app/ui/app.js | grep -n -e 'and does not repeat'
+3191:        : " and does not repeat.")
+[exit=0]
+
+$ grep -n -e 'and does not repeat' -e 'without a witness run' backend/app/ui/app.js
+3213:        "The engine refuted this property without a witness run. " +
+3239:        : " and does not repeat.")
+[exit=0]
+
+$ git show 417bc6d426eb87f5d261c178cfd89570d8465804:backend/app/ui/app.js | grep -c -e hideRequirementsConfirm
+5
+[exit=0]
+
+$ grep -c -e hideRequirementsConfirm backend/app/ui/app.js
+6
+[exit=0]
+
+$ git show 417bc6d426eb87f5d261c178cfd89570d8465804:backend/tests/test_ui_workspace.py | grep -n -e 'def test_the_polling_loop_declares_a_give_up_condition' -e 'give-up condition is required'
+165:def test_the_polling_loop_declares_a_give_up_condition():
+169:    give-up condition is required rather than optional. This pins that the
+[exit=0]
+
+$ grep -n -e 'def test_the_polling_loop_declares_a_give_up_condition' -e 'POLL_MAX_ERRORS. -- consecutive failed polls' backend/tests/test_ui_workspace.py
+165:def test_the_polling_loop_declares_a_give_up_condition():
+170:    condition is `POLL_MAX_ERRORS` -- consecutive failed polls -- and the
+[exit=0]
+
+----- SECTION 2: the implementation commit (base, then the commit this file proves) -----
+
+$ git rev-parse 417bc6d426eb87f5d261c178cfd89570d8465804
+417bc6d426eb87f5d261c178cfd89570d8465804
+[exit=0]
+
+$ git show --stat --format='commit %H%n%s' HEAD
+commit 9be9f731b92829d621c0d4d6aa7889a1917f99c6
+P15R-I: the page refuses before it destroys, and says what zero means
+
+ backend/app/ui/app.js              |  85 +++++++++++++++---
+ backend/tests/test_ui_apply.py     |  45 ++++++++++
+ backend/tests/test_ui_generate.py  | 180 ++++++++++++++++++++++++++++++++++++-
+ backend/tests/test_ui_workspace.py |  30 ++++---
+ 4 files changed, 316 insertions(+), 24 deletions(-)
+[exit=0]
+
+$ git status --porcelain
+?? docs/verification/evidence/v2-p15r-i-ui-refusals.txt
+[exit=0]
+
+----- SECTION 3: line endings at assembly time, and the portable stored-blob digests (0060) -----
+
+$ git ls-files --eol backend/app/ui/app.js backend/tests/test_ui_apply.py backend/tests/test_ui_generate.py backend/tests/test_ui_workspace.py
+i/lf    w/lf    attr/                 	backend/app/ui/app.js
+i/lf    w/crlf  attr/                 	backend/tests/test_ui_apply.py
+i/lf    w/lf    attr/                 	backend/tests/test_ui_generate.py
+i/lf    w/lf    attr/                 	backend/tests/test_ui_workspace.py
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -c "import sys
+for f in ['backend/app/ui/app.js','backend/tests/test_ui_apply.py','backend/tests/test_ui_generate.py','backend/tests/test_ui_workspace.py']:
+    d = open(f,'rb').read()
+    print(f, 'CR=%d' % d.count(b'\r'), 'LF=%d' % d.count(b'\n'))"
+backend/app/ui/app.js CR=0 LF=4554
+backend/tests/test_ui_apply.py CR=669 LF=669
+backend/tests/test_ui_generate.py CR=0 LF=1890
+backend/tests/test_ui_workspace.py CR=0 LF=278
+[exit=0]
+
+$ git show HEAD:backend/app/ui/app.js | sha256sum
+89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 *-
+[exit=0]
+
+$ git show HEAD:backend/tests/test_ui_apply.py | sha256sum
+b764afb1808e0aff5112de16c5f7d5d1ed36de3712e9e8584cdfce77ef16894a *-
+[exit=0]
+
+$ git show HEAD:backend/tests/test_ui_generate.py | sha256sum
+a75dba5ac978236eeb7df3cdf3608729eb1182c86690303ddc3cecd486dd162c *-
+[exit=0]
+
+$ git show HEAD:backend/tests/test_ui_workspace.py | sha256sum
+eb2dd12e2ca08ed6b1a309cedf6513d3aa961dba9b960f5d3720971db53ffb0c *-
+[exit=0]
+
+(Regenerate each digest with: git show <implementation commit>:<path> | sha256sum)
+
+----- SECTION 4: the four UI test modules, run at assembly time against the committed tree -----
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_ui_apply.py backend/tests/test_ui_generate.py backend/tests/test_ui_workspace.py backend/tests/test_ui_browse.py -q 2>&1 | tail -4; exit ${PIPESTATUS[0]}
+........................................................................ [ 74%]
+.........................                                                [100%]
+97 passed in 1.82s
+[exit=0]
+
+----- SECTION 5: mutate-the-pin harness transcript (8 mutations, in-session, byte-identical restores) -----
+
+$ cat '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5d212331-51bd-4709-89b2-536fa41a5c27/scratchpad/p15ri-mutations.txt'
+pristine backend/app/ui/app.js sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 bytes=174923
+
+--- M1: resetAnswer moved back above startGenerate's guards ---
+    mutated bytes=174923 (delta +0) sha256=dfafb4254aac725ec430d88c77fae4e90a3da6289de6e8d7b8c3a33a9e3ef2df
+    pytest -k test_a_refused_generate_click_destroys_nothing: exit=1
+    tail: FAILED backend\tests\test_ui_apply.py::test_a_refused_generate_click_destroys_nothing
+1 failed, 19 deselected in 1.29s
+    OK: test_a_refused_generate_click_destroys_nothing fails as required
+    pytest -k test_the_two_calls_are_keyed_by_the_remembered_job_id: exit=0
+    tail: .                                                                        [100%]
+1 passed, 19 deselected in 0.98s
+    OK: test_the_two_calls_are_keyed_by_the_remembered_job_id stays green as required
+    restored sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+
+--- M2: the zero-state branch deleted from renderCounterexample ---
+    mutated bytes=174000 (delta -923) sha256=daf73d6148d894ad15d44ca5b16d204ba8b22a76c4e248f08258a4158da9898c
+    pytest -k test_a_zero_state_counterexample_says_what_it_means: exit=1
+    tail: FAILED backend\tests\test_ui_generate.py::test_a_zero_state_counterexample_says_what_it_means
+1 failed, 45 deselected in 1.28s
+    OK: test_a_zero_state_counterexample_says_what_it_means fails as required
+    restored sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+
+--- M3: the Checking... blanking moved back above startVerification's refusals ---
+    mutated bytes=174923 (delta +0) sha256=43a10e2cc9cb33c0fc710ff824909177e67ed74a06ac4c4ec98d943d77429a34
+    pytest -k test_a_refused_check_leaves_the_report_pane_alone: exit=1
+    tail: FAILED backend\tests\test_ui_generate.py::test_a_refused_check_leaves_the_report_pane_alone
+1 failed, 45 deselected in 1.28s
+    OK: test_a_refused_check_leaves_the_report_pane_alone fails as required
+    restored sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+
+--- M4: the submit-failure pane reset deleted from startVerification's catch ---
+    mutated bytes=174868 (delta -55) sha256=2650644d39451c110a31409bc4bbb84ae9f05861b83df4f1bc6396e62ab9b2b5
+    pytest -k test_a_refused_check_leaves_the_report_pane_alone: exit=1
+    tail: FAILED backend\tests\test_ui_generate.py::test_a_refused_check_leaves_the_report_pane_alone
+1 failed, 45 deselected in 1.30s
+    OK: test_a_refused_check_leaves_the_report_pane_alone fails as required
+    restored sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+
+--- M5: hideRequirementsConfirm deleted from startFormalize ---
+    mutated bytes=174894 (delta -29) sha256=c514921676a30716c3e4b493c9d48997a6bb531507012da569f52d870be60633
+    pytest -k test_the_third_requirements_writer_closes_the_approve_confirmation: exit=1
+    tail: FAILED backend\tests\test_ui_generate.py::test_the_third_requirements_writer_closes_the_approve_confirmation
+1 failed, 45 deselected in 1.28s
+    OK: test_the_third_requirements_writer_closes_the_approve_confirmation fails as required
+    restored sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+
+--- M6: the report channel walk deleted from renderVerificationReport ---
+    mutated bytes=174797 (delta -126) sha256=ada96372b01414222ed5a6ca97b134e430bafae253eb31b4d9bbd9d8db3640b6
+    pytest -k test_the_reports_own_channel_is_rendered_for_the_engineer: exit=1
+    tail: FAILED backend\tests\test_ui_generate.py::test_the_reports_own_channel_is_rendered_for_the_engineer
+1 failed, 45 deselected in 1.27s
+    OK: test_the_reports_own_channel_is_rendered_for_the_engineer fails as required
+    pytest -k test_the_verification_journey_reads_every_field_of_a_report_and_its_counterexample: exit=1
+    tail: FAILED backend\tests\test_ui_generate.py::test_the_verification_journey_reads_every_field_of_a_report_and_its_counterexample
+1 failed, 45 deselected in 1.27s
+    OK: test_the_verification_journey_reads_every_field_of_a_report_and_its_counterexample fails as required
+    restored sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+
+--- M7: the channel walk keeps iterating but draws a fixed label instead of each entry ---
+    mutated bytes=174923 (delta +0) sha256=e619c2b3ba4d284f7599ce573c97d364dff09a9953328296c59afd3bfc1123e8
+    pytest -k test_the_reports_own_channel_is_rendered_for_the_engineer: exit=1
+    tail: FAILED backend\tests\test_ui_generate.py::test_the_reports_own_channel_is_rendered_for_the_engineer
+1 failed, 45 deselected in 1.27s
+    OK: test_the_reports_own_channel_is_rendered_for_the_engineer fails as required
+    restored sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+
+--- M8: a relabelled pane clear re-inserted above startVerification's refusals ---
+    mutated bytes=174974 (delta +51) sha256=bd2ab4c29cc2b775eddb4da3f1fedf2f096890a72d2b7ad3e986c10ee418f5c6
+    pytest -k test_a_refused_check_leaves_the_report_pane_alone: exit=1
+    tail: FAILED backend\tests\test_ui_generate.py::test_a_refused_check_leaves_the_report_pane_alone
+1 failed, 45 deselected in 1.28s
+    OK: test_a_refused_check_leaves_the_report_pane_alone fails as required
+    restored sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+
+RESULT: ALL PINS EFFECTIVE
+final backend/app/ui/app.js sha256=89b7a453d8c26a4e4f91c6fab04f20766aac0615ec699e7cfee5ff160565d812 == pristine: True
+[exit=0]
+
+----- SECTION 6: markup-insertion census (P15-G tokens incl. srcdoc) and the standing pytest census -----
+
+$ grep -n -e innerHTML -e insertAdjacentHTML -e outerHTML -e 'document.write' -e srcdoc backend/app/ui/app.js
+26:// textContent throughout, never innerHTML. Node names, ids and file paths come
+2293:// textContent throughout, never innerHTML: a formal property is a model reply
+2798:  // textContent, never innerHTML (app.js:26-29). What lands here is numbers
+2814://   1. textContent, NEVER innerHTML (app.js:26-29). What lands here is the
+3197:// textContent throughout, never innerHTML. Every string here is a symbol name
+3301:// textContent throughout, never innerHTML. Every string here reached this page
+3448:// textContent throughout, never innerHTML, and for a sharper reason than
+3668:// textContent per line, never innerHTML. This is arbitrary text out of the
+[exit=0]
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_ui_browse.py -k test_the_script_never_uses_inner_html -q 2>&1 | tail -2; exit ${PIPESTATUS[0]}
+.                                                                        [100%]
+1 passed, 18 deselected in 0.96s
+[exit=0]
+
+----- SECTION 7: five-lens adversarial review verdicts (machine-extracted from the workflow result) -----
+
+$ ./.venv/Scripts/python.exe '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5d212331-51bd-4709-89b2-536fa41a5c27/scratchpad/extract_review.py'
+lens js-control-flow: verdict FINDINGS, 4 finding(s)
+  [should-fix] backend/tests/test_ui_generate.py:1520 (docstring of test_a_refused_check_leaves_the_report_pane_alone)
+    The docstring's claim -- 'so "Checking..." on screen always means a check really is in flight' -- is false: three verified paths leave the pane stuck at "Checking..." with nothing running.
+  [note] backend/app/ui/app.js:3058-3066 (startVerification token refusal)
+    The reorder makes a new status-vs-pane contradiction reachable: a refused check (token cleared) now leaves a prior rendered report standing while the refusal writes setStatus(VERIFY_JOB, "Nothing checked yet.") beside it.
+  [note] backend/app/ui/app.js:2646 (startFormalize) with FORMALIZE_JOB.onSucceeded at app.js:974-985
+    P15G-06's harm survives one step removed: the approve confirmation can be re-opened while the formalize job is in flight, and a Yes pressed after the draft lands still stores the pre-draft document -- the completion path never closes the confirmation.
+  [note] backend/tests/test_ui_generate.py:980-1016 (test_the_reports_own_channel_is_rendered_for_the_engineer) vs brief X4
+    The brief's X4 proof line promises 'a render pin for a report carrying a warning', but no test constructs a VerificationReport carrying a non-empty warning; the wire half is a model_fields default check and the render half is three static body assertions.
+lens brief-compliance: verdict FINDINGS, 6 finding(s)
+  [should-fix] backend/tests/test_ui_generate.py:1520
+    The new docstring's universal claim -- 'so "Checking..." on screen always means a check really is in flight' -- is false on two reachable paths the diff does not (and per the brief need not) cover, so a pin's prose asserts a machine behavior the machine does not have.
+  [note] backend/app/ui/app.js:3081 (context)
+    The stuck-"Checking..." shape survives on the accepted-then-failed and poll-give-up paths -- candidate-row material, not a defect of this diff.
+  [note] backend/app/ui/app.js:2646
+    P15G-06 residual: the approve confirmation can be re-opened while the formalize job is in flight, and the success re-render never closes it, so a stale Yes can still store a pre-draft document -- a shared, pre-existing window, out of this block's scope.
+  [note] backend/app/ui/app.js, backend/tests/test_ui_generate.py, backend/tests/test_ui_workspace.py (working copies)
+    The editing tool flipped three working copies to all-LF; harmless here but the closing session should digest stored blobs, not working copies.
+  [note] docs/verification/evidence/v2-p15r-i-ui-refusals.txt (absent)
+    The proof halves of X1-X4 -- the evidence file, the mutate-the-pin recordings, and the census grep re-run into evidence -- are not yet in the tree; expected at this pre-close stage, listed so the close does not skip them.
+  [note] review-wide
+    Everything else checked out; the remaining candidate findings dissolved under verification.
+lens test-effectiveness: verdict CLEAN, 1 finding(s)
+  [note] backend/tests/test_ui_generate.py:1511-1541 (test_a_refused_check_leaves_the_report_pane_alone)
+    The pin guards only the 'Checking...'-labelled clear: the refusal-position asserts measure against the literal clearVerificationReport("Checking...") and the failure-path assert at line 1539 is presence-only, so a future clearVerificationReport call with any OTHER label inserted above the refusals (the exact shape of the pre-fix bug, relabelled) or the catch-path call relocated out of the catch would both pass the test while regressing P15G-03.
+lens injection-surface: verdict FINDINGS, 4 finding(s)
+  [should-fix] backend/tests/test_ui_generate.py:1520 (docstring of test_a_refused_check_leaves_the_report_pane_alone, new in this diff)
+    The docstring asserts '"Checking..." on screen always means a check really is in flight', which is false on three reachable paths the diff does not touch: a verify job that terminates failed, a poll give-up after POLL_MAX_ERRORS, and a fatal 404/401 mid-poll.
+  [note] backend/app/ui/app.js:1041 (startIngest, unchanged by the diff)
+    startIngest retains the destroy-before-refuse shape the block fixed in its three siblings: el("ingest-findings").textContent = "" runs before the token and project-path guards, so a refused ingest click wipes the previous run's findings line.
+  [note] backend/app/ui/app.js:2646 with 2481-2508 and 2368-2412 (the P15G-06 fix and the confirmation lifecycle)
+    A residual race the fix does not close (and per the finding's charter need not): the approve confirmation is hidden at formalize submission, but nothing closes it when the job later lands -- a confirmation opened while the formalize or draft job is in flight can still approve the pre-draft document after the store is rewritten.
+  [note] backend/app/ui/app.js, backend/tests/test_ui_generate.py, backend/tests/test_ui_workspace.py (working copies)
+    The editing tool flipped all three files' working copies from CRLF to LF, invisible to git diff.
+lens records-consistency: verdict FINDINGS, 4 finding(s)
+  [should-fix] backend/tests/test_ui_generate.py:1520
+    The new docstring's sentence -- "the submit failure path resets it, so 'Checking...' on screen always means a check really is in flight" -- is false: at least three reachable paths leave the pane stuck at "Checking..." while no check is in flight, so the docstring asserts a guarantee neither the code nor the pin provides.
+  [note] backend/app/ui/app.js:3214
+    The zero-state sentence's clause "the refutation covers every reachable state, not any single run of the code" is exact for a refuted EF but loose for refuted EG/EX, both of which the formalizer permits -- an engineer can read it as 'no reachable state satisfies the property', which EG's refutation (a claim over paths, not states) does not entail.
+  [note] backend/tests/test_ui_workspace.py:209
+    After the docstring rework, the file's assert-failure message still reads "the page gives up at {page_ceiling_seconds}s" -- the last remaining prose in test_ui_workspace.py describing POLL_MAX_ATTEMPTS as a give-up condition, which 0116 decision 4 retired and which this block's F4/X4 set out to correct.
+  [note] backend/app/ui/app.js:2143
+    The new comment's sentence "A refused click now leaves sections 4 and 5 exactly as they were" is over-broad: a refused click still rewrites section 4's status line to "Not started.", writes the refusal sentence into the error box, and resets the progress bar to 0.
+blocking findings: 0
+[exit=0]
+
+----- SECTION 8: preflight (run detached in this session; transcript tail and exit marker) -----
+
+$ tail -12 '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5d212331-51bd-4709-89b2-536fa41a5c27/scratchpad/p15ri-preflight.txt'
+  PASS  23  a throw and an in-progress answer are counted DIFFERENTLY
+  PASS  24  empty conclusion on a FINISHED run   -> still DEF-55 Unavailable
+  PASS  25  a result with NO status field at all -> DEF-55 Unavailable, unchanged
+  PASS  26  the DEFAULTS are the bounds record 0090 decision 8 names
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 26 of 26 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+[exit=0]
+
+$ grep -e PREFLIGHT_EXIT '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5d212331-51bd-4709-89b2-536fa41a5c27/scratchpad/p15ri-preflight-exit.txt'
+PREFLIGHT_EXIT=0
+[exit=0]
+
+----- SECTION 9: staged-check for the implementation set (captured before the commit) -----
+
+$ cat '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5d212331-51bd-4709-89b2-536fa41a5c27/scratchpad/p15ri-staged-check.txt'
+staged-check docs/plans/v2/P15R-I.md (block P15R-I)
+  write_set: backend/app/ui/app.js, backend/tests/test_ui_apply.py, backend/tests/test_ui_generate.py, backend/tests/test_ui_workspace.py, docs/verification/evidence/v2-p15r-i-ui-refusals.txt
+  forbidden: backend/app/graph/, backend/app/routes/, backend/app/verification/, backend/app/ui/index.html, contracts/, frontend/, scripts/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P15R-I.md
+  OK       backend/app/ui/app.js  -- via 'backend/app/ui/app.js'
+  OK       backend/tests/test_ui_apply.py  -- via 'backend/tests/test_ui_apply.py'
+  OK       backend/tests/test_ui_generate.py  -- via 'backend/tests/test_ui_generate.py'
+  OK       backend/tests/test_ui_workspace.py  -- via 'backend/tests/test_ui_workspace.py'
+staged-check: PASS -- 4 staged path(s), none forbidden, none outside write_set
+[exit=0]
+
+----- RESULTS (each restates a value present verbatim above) -----
+
+RESULT: 97 passed (SECTION 4)
+RESULT: ALL PINS EFFECTIVE (SECTION 5, 8 mutations M1-M8)
+RESULT: markup-insertion census -- every hit a // comment line (SECTION 6)
+RESULT: adversarial review -- blocking findings: 0 (SECTION 7)
+RESULT: PREFLIGHT_EXIT=0 (SECTION 8)
+RESULT: staged-check: PASS -- 4 staged path(s), none forbidden, none outside write_set (SECTION 9)
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15R-I closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15R-I
+- Appended (UTC):      2026-08-30T04:33:04Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        2351cc49e62516153f52a564f91841eb901f4467
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+2351cc4 P15R-I: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+0be7dbc P15R-I: evidence - base-blob rederives, 8 pin mutations, 5-lens adversarial pass, census clean, preflight 1754 passed
+9be9f73 P15R-I: the page refuses before it destroys, and says what zero means
+417bc6d P15R-H: candidate - eval-card nulls vs the tightened schema, the 51-sites census, and the ST-text wording (pre-existing or by-mandate, out of scope)
+60268a1 P15R-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1ad9941 P15R-H: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+ceb5006 P15R-H: evidence - base-blob rederives, additive census, 7 pin mutations, 5-lens adversarial pass, preflight 1749 passed
+40da2ac P15R-H: the envelope opens once - record 0127, six items, all additive
+c57896b P15R-G: candidate - two stale spawn censuses and the eval absorb arm (pre-existing, out of scope)
+2c672b4 P15R-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77a7abb P15R-G: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6bb717 P15R-G: evidence - rederives vs the pre-block blob, 9 new tests, 7 pin mutations, 5-lens adversarial pass, census
+c4527bb P15R-G: engine observability - a crash is not a verdict, the absorb leaves a trace
+96d9458 P15R-F: candidate - a clocked TP with T#0S forces a one-scan pulse (pre-existing, out of scope)
+e3e8bc6 P15R-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aefd579 P15R-F: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+b5e11af P15R-F: evidence - rederives vs the pre-block blob, 10 engine probes both trees, 4 pin mutations, census
+9ce4994 P15R-F: translator timers - masked reads, a may-start pulse, no mid-pulse retrigger
+e2c837d P15R-E: candidate - two _word_lit wrap sites survive the block (out of its named scope)
+1f2a696 P15R-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+80c09eb P15R-E: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+22fde56 P15R-E: evidence - rederives vs the pre-block blob, 8 pin mutations, census
+a2f4651 P15R-E: translator control flow - a jump guards or poisons what runs after it
+b7b367f P15R-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+f5b4b3d P15R-D: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+5e144cb P15R-D: transport and prompt delivery - the declaration is delivered or nothing is sent
+1a7822c P15R-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+3217a7d P15R-C: the serialization gate - an ending-less block takes the container's dominant ending
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+3ceda9f P15-M: disposition gate executed - record 0122, register, board, ledger
+33b11ce P15-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+dbcde89 P15-L: evidence + proof pointer for the close
+fd5ff13 P15-L: name 0121 as the second post-scope exception in the section header
+3ae2070 P15-L: 14 records + the 3.0.0 story + the board's own claims read against the machine - 10 findings, none fixed
+0495f7d P15-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

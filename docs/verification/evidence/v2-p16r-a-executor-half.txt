@@ -1,0 +1,1086 @@
+P16R-A -- the controller-write path, executor half: one read feeds both approval
+decisions, every value is checked the way the wire checks it, and the cases route
+refuses a replacement while a run is queued or running
+==============================================================================
+
+Block:      P16R-A          Lane: L4 (backend/app/sitl/**, routes/sitl.py, one read-only query on jobs.py, the ERROR_HELP entry, the census tests)
+Brief:      docs/plans/v2/P16R-A.md (write_set amended in flight by one line; section 10 below)
+Records:    0162 (this row's own, safety-critical per 0020 D6), executing 0161 D1/D9/D18/D22; 0144 D2/D4/D6/D8/D12; 0145 SO-2; 0085 D6
+Model:      Fable 5.1 (claude-fable-5-1) -- checked first; matches the brief's model: fable-5 and 0161 D22
+Autonomy:   ping (0085 D6): a PushNotification at close
+Helpers:    NOT PUT. The operator's opening line read, verbatim, "Let's complete P16R-A, solo no helpers" -- the
+            prompt-forbids form (0099-0102), so nothing was asked and nothing was declined. No Agent, Workflow or
+            subagent call was made. The put-and-declined run stays at 71 (P16R-I's execution session, 2026-09-07);
+            the 72nd is unearned and must be derived before it is written.
+Base:       14aebfe (the tree before this block; P16R-M's RC-4 verdict commit, local and unpushed at the time)
+Work:       1a965f0 (this block, eighteen files: fifteen product and test files, the record, this brief, P16R-C's brief)
+
+What this block did
+-------------------
+Eighteen review entries on the path where the tool writes a real controller. One read
+now feeds both approval decisions: approved_or_refuse returns the approved document and
+the task takes the digest from that object (C17). POST /sitl/cases refuses a replacement
+at 422 with ERR_SITL_CASES_RUN_IN_PROGRESS while any sitl_run row is queued or running,
+through the ONE read-only query this row adds to JobStore, active_job_ids (0161 D9). A
+STRING outside windows-1252 is refused at check_value (C39, run half); a tolerance on a
+BOOL or STRING expectation is refused in check_batch before the first write (C25); the
+codec's struct.error and OverflowError fail one case, not the batch (C21); OSError is
+caught beside AdsClientError at the connect (C27). The refusal-order test drives the
+target claim as stage 2 and the module docstring numbers the refusals as the code takes
+them (C8, C30); wait_cycles(0) is pinned by the frame count (C40); the atomicity pin is
+an AST assertion (C36); the no-cover pragma comes off a line that is reachable, and the
+arm is tested (C31). Six fragments of stale prose in five modules are gone (0145 SO-2,
+C5, eight producers). Both code censuses move 114 -> 115. Thirteen mutations, thirteen
+caught on the re-aimed run; the first run's one escape was the control itself, and it is
+kept as a finding.
+
+How to read this file
+---------------------
+Every $ line was executed and its real output and exit code follow it. A RESULT line
+restates only values printed above it in its own section; the assembler refuses to write
+this file when a quoted value in a RESULT does not appear in the captured output of that
+same section. Every question about the pre-block tree is asked of commit 14aebfe, never of
+the worktree: HEAD already carries this work, so a live re-check would answer about the
+wrong moment. "zero matches, exit 1" is the passing form of every absence check below
+and is said so each time.
+
+==========================================================================
+1. Preconditions -- the brief validates, F1-F5 re-derived, the repro script verified and re-run
+==========================================================================
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P16R-A.md
+VALID docs/plans/v2/P16R-A.md
+  block=P16R-A lane=L4 dep=P16-M autonomy=ping model=fable-5
+  facts=5 exit=5 write_set=17 forbidden=9 evidence=v2-p16r-a-executor-half.txt
+exit=0
+
+$ .venv/Scripts/python.exe scripts/tools/precheck.py docs/plans/v2/P16R-A.md 2>&1
+precheck docs/plans/v2/P16R-A.md
+  block=P16R-A lane=L4 autonomy=ping model=fable-5 facts=5
+  shell:    C:\Program Files\Git\usr\bin\bash.EXE
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+F1  DRIFT  at=64e5148
+  claim: the requirements-digest refusal reads the case document a second time, unchecked for approval: approved_or_refuse runs at run.py:1050 and the digest is read again two lines later (C17, P16M1-01)
+  cmd:   grep -n -e "await run_in_threadpool(approved_or_refuse, payload.cases)" backend/app/sitl/run.py
+  live:  exit=0, 1 line(s)  |  1125:        approved = await run_in_threadpool(approved_or_refuse, payload.cases)
+  base:  exit=0, 1 line(s)  |  1050:        await run_in_threadpool(approved_or_refuse, payload.cases)
+
+F2  DRIFT  at=64e5148
+  claim: check_value measures a STRING with errors=replace, so a character outside windows-1252 passes the length check and reaches the PLC as a question mark (C39's run half, P16M1-02)
+  cmd:   grep -n -e "errors=\"replace\"" backend/app/sitl/run.py
+  live:  exit=1, 0 line(s)  |  (no output)
+  base:  exit=0, 1 line(s)  |  615:        encoded = len(value.encode(STRING_ENCODING, errors="replace"))
+
+F3  DRIFT  at=64e5148
+  claim: three except arms in run.py name AdsClientError alone (:695, :703, :1085); the connect's is :1085, so an OSError on a refused connection falls to the executor's generic arm and answers ERR_JOB_FAILED instead of the contracted code (C27, P16M1-06)
+  cmd:   grep -n -e "except AdsClientError as exc:" backend/app/sitl/run.py
+  live:  exit=0, 2 line(s)  |  759:        except AdsClientError as exc:
+         |  767:        except AdsClientError as exc:
+  base:  exit=0, 3 line(s)  |  695:        except AdsClientError as exc:
+         |  703:        except AdsClientError as exc:
+         |  1085:        except AdsClientError as exc:
+
+F4  DRIFT  at=64e5148
+  claim: POST /sitl/cases writes the reviewed set on the event loop with no read of the job store, so a replacement is accepted while a sitl_run row is queued or running (C17's route half, P16M4-06)
+  cmd:   grep -n -e "case_store.write_reviewed(request)" backend/app/routes/sitl.py
+  live:  exit=0, 1 line(s)  |  1141:    case_store.write_reviewed(request)
+  base:  exit=0, 1 line(s)  |  1051:    case_store.write_reviewed(request)
+
+F5  DRIFT  at=64e5148
+  claim: the os.replace pin is a substring search over the module's source text, so a direct write with no replace keeps the test green (C36, P16M1-10)
+  cmd:   grep -n -e "assert \"os.replace\" in RUN_STORE_MODULE.read_text" backend/tests/test_sitl_run.py
+  live:  exit=1, 0 line(s)  |  (no output)
+  base:  exit=0, 1 line(s)  |  1243:    assert "os.replace" in RUN_STORE_MODULE.read_text(encoding="utf-8")
+
+precheck: DRIFT -- 5 fact(s): 0 OK, 5 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  Nothing in 0080 decision 2's closed field set marks a fact load-bearing, so
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+exit=1
+
+precheck runs AFTER the work commit here, so its live column describes the FIXED
+tree and every fact reads DRIFT: F2, F3 and F5 because the fix removed or
+narrowed the very line the fact pinned, F1 because the line gained an assignment
+and moved, F4 because lines were added above it. The base column is the
+pre-block proof and it holds for all five. At session open, before any edit,
+the same command reported 4 OK and one DRIFT -- F4, whose line P16R-F had moved
+from 1051 to 1107 -- and that pre-block value is re-derived below from the base
+commit rather than recalled.
+
+$ git show 14aebfe:backend/app/routes/sitl.py | grep -n -F -e 'case_store.write_reviewed(request)'
+1107:    case_store.write_reviewed(request)
+exit=0
+
+$ git log --oneline 64e5148..14aebfe -- backend/app/routes/sitl.py
+7bee832 P16R-F: the result readers answer by name and the file writers leave no debris
+exit=0
+
+$ git diff --numstat 64e5148 14aebfe -- backend/app/routes/sitl.py
+79	4	backend/app/routes/sitl.py
+exit=0
+
+The two censuses at the block base, where the brief had measured 113:
+
+$ git show 14aebfe:backend/tests/test_ui_generate.py | grep -n -e 'assert len(codes) == '
+392:    assert len(codes) == 114, (
+exit=0
+
+$ git show 14aebfe:backend/tests/test_ui_sitl_replay.py | grep -n -e 'assert len(keys) == '
+1299:    assert len(keys) == 114, f"the ERROR_HELP census moved to {len(keys)}"
+exit=0
+
+The review's repro script, verified by digest against the P16-M1 evidence and re-run against the FIXED tree:
+
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/repro_unit.py'
+54cd2f260e6812dccab5316b6536e5a24f9bdbc8d1e7cf2ad8d224f6989607b3 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/repro_unit.py
+exit=0
+
+$ grep -c -e 'SCRIPT ERROR' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/repro_after.txt'; echo script-error-count-exit=$?
+2
+script-error-count-exit=0
+exit=0
+
+$ grep -n -e '^## ' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/repro_after.txt' | head -40
+4:## C39
+10:## C25
+17:## C19
+21:## C21
+29:## C31
+32:## C36
+43:## C29
+48:## C9/C14/C28 run_store half
+53:## C40
+58:## C32/C37
+64:## C34
+75:## C35 frame shape
+82:## C27 unit half
+86:## C17
+exit=0
+
+$ grep -n -A3 -e '^## C39' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/repro_after.txt' | head -12
+4:## C39
+5-value 'abcd' check_value= None encode= 6162636400
+6-value 'ab\u65e5d' check_value= STRING(4) is windows-1252, and 'ab日d' holds a character that encoding cannot spell (position 2); a lenient encode would have written a question mark in its place, which is not the text a person approved encode= 61623f6400
+7-value '\u65e5\u65e5\u65e5\u65e5' check_value= STRING(4) is windows-1252, and '日日日日' holds a character that encoding cannot spell (position 0); a lenient encode would have written a question mark in its place, which is not the text a person approved encode= 3f3f3f3f00
+exit=0
+
+$ grep -n -A4 -e '^## C25' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/repro_after.txt' | head -12
+10:## C25
+11-_met(True, BOOL expectation, tolerance=0.0) -> False
+12-_met('RUN', STRING expectation, tolerance=0.0) -> False
+13-_met(True, same expectation, no tolerance) -> True (control)
+14-check_value(BOOL, True) -> None  check_value(STRING(10), 'RUN') -> None
+exit=0
+
+$ grep -n -e "TypeError: 'SitlCaseSet' object is not subscriptable" -e 'a mutation did not apply' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/repro_after.txt'
+39:    assert mut_a != src and mut_b != src, "a mutation did not apply"
+41:AssertionError: a mutation did not apply
+96:TypeError: 'SitlCaseSet' object is not subscriptable
+exit=0
+
+RESULT 1: the brief is 'VALID' with 'write_set=17' (sixteen at authoring plus the
+one line section 10 records). precheck at the work commit reports
+'0 OK, 5 DRIFT', every base column holding and every live column describing the
+fix, as the note above says. F4 is the one drift that predates this block: the
+brief measured '1051', the block base has the same line at '1107' (the git show
+above), and commit '7bee832' is the only one touching that file between the two,
+at '79	4' -- the claim stood and only its pointer had moved; the live column now
+reads '1141' because this block added lines above it. Both censuses read '114'
+at the block base, not the 113 the brief measured, because P16R-F minted a code
+after the brief was written; this row moves each by its own +1 to 115 (section
+3). The repro script hashes to
+'54cd2f260e6812dccab5316b6536e5a24f9bdbc8d1e7cf2ad8d224f6989607b3', byte-identical
+to the digest the P16-M1 evidence and the brief record, and its re-run against the
+fixed tree is pasted whole as section 12. Three things it shows. The C39 section
+prints a complaint naming 'windows-1252' where it printed None at the review. The
+C25 section drives _met directly and still prints False for a tolerance on a
+BOOL or STRING reading -- _met is unchanged; the refusal this row adds is in
+check_batch, which that section never calls, and section 4 pins it there. And
+the script reports '2' SCRIPT ERROR sections, both for reasons this row caused:
+C17 fails with 'SitlCaseSet' object is not subscriptable because approved_or_refuse
+now returns the document the script expected a tuple from, and C36 fails at
+'a mutation did not apply' because P16R-F had already wrapped write_run in the
+try/finally the script mutates around. Neither is a defect in the tree.
+
+==========================================================================
+2. X1, executor half -- one read feeds both approval decisions (C17)
+==========================================================================
+
+Before, at the block base: the digest was read from a SECOND read of the file.
+
+$ git show 14aebfe:backend/app/sitl/run.py | grep -n -e 'case_store.read_document' -e 'approved_or_refuse, payload.cases'
+1050:        await run_in_threadpool(approved_or_refuse, payload.cases)
+1051:        stored = await run_in_threadpool(case_store.read_document)
+exit=0
+
+After: the second read is gone and the digest comes from the returned document.
+
+$ grep -c -e 'case_store.read_document' backend/app/sitl/run.py; echo second-read-count-exit=$?
+0
+second-read-count-exit=1
+exit=0
+
+$ grep -n -e 'approved = await run_in_threadpool(approved_or_refuse' -e 'digest_or_refuse, approved.requirements_digest' backend/app/sitl/run.py
+1125:        approved = await run_in_threadpool(approved_or_refuse, payload.cases)
+1126:        await run_in_threadpool(digest_or_refuse, approved.requirements_digest)
+exit=0
+
+$ grep -n -e '^def approved_or_refuse' -e 'approved = case_store.load_approved_document()' backend/app/sitl/run.py
+331:def approved_or_refuse(posted: Sequence[SitlTestCase]) -> SitlCaseSet:
+367:        approved = case_store.load_approved_document()
+exit=0
+
+$ grep -n -e '^def load_approved' backend/app/sitl/case_store.py
+238:def load_approved_document() -> SitlCaseSet:
+262:def load_approved() -> tuple[SitlTestCase, ...]:
+279:def load_approved_at(path: Path) -> tuple[SitlTestCase, ...]:
+296:def load_approved_document_at(path: Path) -> SitlCaseSet:
+exit=0
+
+$ grep -c -e 'raise SitlCasesNotApprovedError' backend/app/sitl/case_store.py
+1
+exit=0
+
+$ grep -n -e '^async def test_digest_is_read_from_the_document' backend/tests/test_sitl_run.py
+633:async def test_digest_is_read_from_the_document_the_approval_was_checked_against(
+exit=0
+
+RESULT 2: at the base the module read the document twice -- the second read is
+the line 'stored = await run_in_threadpool(case_store.read_document)' -- and now
+the count of that call is '0'. approved_or_refuse returns 'SitlCaseSet' and reads
+through 'load_approved_document', and the task checks
+'digest_or_refuse, approved.requirements_digest' on the object it was returned.
+case_store now defines four load_approved names and the approval refusal is
+raised on exactly '1' line, so the gate is still written once. The forced
+interleaving is 'test_digest_is_read_from_the_document_the_approval_was_checked_against',
+and section 9 shows mutation M01 -- the second read restored -- caught by it.
+
+==========================================================================
+3. X1, route half -- POST /sitl/cases refuses at 422 while a run is queued or running (0161 D9)
+==========================================================================
+
+$ grep -n -e 'ERR_SITL_CASES_RUN_IN_PROGRESS = ' -e 'active = await job_store.active_job_ids_async' -e 'status_code=status.HTTP_422_UNPROCESSABLE_ENTITY' backend/app/routes/sitl.py
+318:ERR_SITL_CASES_RUN_IN_PROGRESS = "ERR_SITL_CASES_RUN_IN_PROGRESS"
+1127:    active = await job_store.active_job_ids_async(SITL_RUN_TASK_NAME)
+1139:            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+exit=0
+
+$ grep -n -e 'def active_job_ids' -e 'WHERE type = ? AND state IN' backend/app/jobs.py
+250:    def active_job_ids(self, job_type: str) -> tuple[str, ...]:
+267:                WHERE type = ? AND state IN (?, ?)
+274:    async def active_job_ids_async(self, job_type: str) -> tuple[str, ...]:
+exit=0
+
+The whole public surface of JobStore after this row, so the ONE new query is countable:
+
+$ .venv/Scripts/python.exe -c "import inspect; from backend.app.jobs import JobStore; print(sorted(n for n,_ in inspect.getmembers(JobStore) if not n.startswith('_')))"
+['active_job_ids', 'active_job_ids_async', 'create_job', 'create_job_async', 'db_path', 'get_job', 'get_job_async', 'get_request_payload', 'get_request_payload_async', 'update_job', 'update_job_async']
+exit=0
+
+$ grep -n -e 'ERR_SITL_CASES_RUN_IN_PROGRESS' backend/app/ui/app.js
+923:  "ERR_SITL_CASES_RUN_IN_PROGRESS":
+exit=0
+
+The collision census the brief asked for, quote-free pattern for the native exe and a cmdlet-free cross-check with plain grep:
+
+$ grep -rhn --include=*.py -o -e 'ERR_SITL_CASES_[A-Z_]*' backend/ | sed 's/^[0-9]*://' | sort | uniq -c
+      1 ERR_SITL_CASES_
+      5 ERR_SITL_CASES_APPROVED_EXISTS
+      5 ERR_SITL_CASES_BUDGET_TOO_SMALL
+      3 ERR_SITL_CASES_INVALID_DRAFT
+      8 ERR_SITL_CASES_NOT_CONFIGURED
+      6 ERR_SITL_CASES_NOT_FOUND
+      9 ERR_SITL_CASES_NO_APPROVED_REQUIREMENTS
+      6 ERR_SITL_CASES_NO_CODE
+      3 ERR_SITL_CASES_PROVIDER_UNAVAILABLE
+      7 ERR_SITL_CASES_RUN_IN_PROGRESS
+      5 ERR_SITL_CASES_STALE_INDEX
+      4 ERR_SITL_CASES_UNREADABLE
+exit=0
+
+Both exact censuses, by amendment, each message naming this row:
+
+$ grep -rn -e '== 115' backend/tests/*.py
+backend/tests/test_llm_provider.py:192:    assert provider.count_tokens("x" * 350) == 115
+backend/tests/test_ui_generate.py:400:    assert len(codes) == 115, (
+backend/tests/test_ui_sitl_replay.py:1302:    assert len(keys) == 115, f"the ERROR_HELP census moved to {len(keys)}"
+exit=0
+
+$ grep -n -e '+1 at ' backend/tests/test_ui_generate.py | tail -2
+404:        "`P13-H3`, +4 at `P14-G`, +1 at `P15R-D`, +1 at `P15R-G`, +3 at "
+406:        "`P16-E`, -1 +10 at `P16-G`, +20 at `P16-H`, +1 at `P16R-F`, +1 at "
+exit=0
+
+$ .venv/Scripts/python.exe -c "import re,pathlib;pat=re.compile(r'\"(ERR_[A-Z_]+)\"');s=set()
+for p in pathlib.Path('backend/app').rglob('*.py'): s.update(pat.findall(p.read_text(encoding='utf-8')))
+print('backend-codes', len(s))"
+backend-codes 115
+exit=0
+
+$ grep -n -e '^def test_reviewed_post_is_refused_while_a_run_is_queued_or_running' backend/tests/test_sitl_cases_route.py
+671:def test_reviewed_post_is_refused_while_a_run_is_queued_or_running(
+exit=0
+
+$ grep -n -e '^def test_active_job_ids' -e '^async def test_active_job_ids' backend/tests/test_jobs.py
+135:def test_active_job_ids_lists_only_the_queued_and_running_rows_of_one_type():
+169:async def test_active_job_ids_async_answers_the_same_under_the_read_semaphore():
+exit=0
+
+RESULT 3: the code is minted once, 'ERR_SITL_CASES_RUN_IN_PROGRESS = ' in
+routes/sitl.py, raised at 'status_code=status.HTTP_422_UNPROCESSABLE_ENTITY' before
+the write, after 'active = await job_store.active_job_ids_async' -- and the query
+reads 'WHERE type = ? AND state IN'. The public surface of JobStore is the nine
+names the brief listed plus 'active_job_ids' and 'active_job_ids_async', nothing
+else. The collision census lists the ten existing ERR_SITL_CASES codes and the
+new one; the app.js sentence is present; both exact pins read '== 115' and the
+live census of quoted literals under backend/app prints 'backend-codes 115'.
+The route pin is 'test_reviewed_post_is_refused_while_a_run_is_queued_or_running'
+and the query pins are 'test_active_job_ids_lists_only_the_queued_and_running_rows_of_one_type'
+and 'test_active_job_ids_async_answers_the_same_under_the_read_semaphore'.
+
+==========================================================================
+4. X2 -- strict STRING encode (C39), the tolerance rule (C25), the per-case codec catch (C21)
+==========================================================================
+
+$ grep -n -e 'encoded = len(value.encode(STRING_ENCODING))' -e 'except UnicodeEncodeError as exc:' backend/app/sitl/run.py
+649:            encoded = len(value.encode(STRING_ENCODING))
+650:        except UnicodeEncodeError as exc:
+exit=0
+
+$ grep -c -e 'errors="replace"' backend/app/sitl/run.py; echo lenient-encode-count-exit=$?
+0
+lenient-encode-count-exit=1
+exit=0
+
+$ .venv/Scripts/python.exe -c "from backend.app.sitl import run; from backend.app.sitl.ams import string_type; t=string_type(10); print('unspellable:', ascii(run.check_value(t, 'ab'+chr(0x65E5)+'d'))); print('spellable:', run.check_value(t, 'caf'+chr(0xE9)))"
+unspellable: "STRING(10) is windows-1252, and 'ab\u65e5d' holds a character that encoding cannot spell (position 2); a lenient encode would have written a question mark in its place, which is not the text a person approved"
+spellable: None
+exit=0
+
+$ grep -n -e 'if declared.length is not None or declared.adst_id == ADST_BIT:' -e 'a tolerance is a numeric' backend/app/sitl/run.py
+731:            if declared.length is not None or declared.adst_id == ADST_BIT:
+737:                    f"variable as {declared.name}: a tolerance is a numeric "
+exit=0
+
+$ grep -n -e 'except (AdsClientError, SitlStepError, struct.error, OverflowError) as exc:' backend/app/sitl/run.py
+1073:    except (AdsClientError, SitlStepError, struct.error, OverflowError) as exc:
+exit=0
+
+$ grep -n -e '^def test_value_check_refuses_a_string_the_encoding_cannot_spell' -e '^async def test_value_check_refuses_an_unspellable_string' -e '^async def test_value_check_refuses_a_tolerance_on_a_bool_or_string' -e '^def test_engine_a_codec_error_at_the_write' backend/tests/test_sitl_run.py
+894:def test_value_check_refuses_a_string_the_encoding_cannot_spell() -> None:
+921:async def test_value_check_refuses_an_unspellable_string_before_the_first_write(
+944:async def test_value_check_refuses_a_tolerance_on_a_bool_or_string_expectation(
+1378:def test_engine_a_codec_error_at_the_write_fails_one_case_and_not_the_batch() -> None:
+exit=0
+
+RESULT 4: the STRING arm encodes strictly -- 'encoded = len(value.encode(STRING_ENCODING))'
+under 'except UnicodeEncodeError as exc:' -- and the lenient form occurs '0' times
+in run.py. Measured live: the unspellable value draws a complaint naming
+'windows-1252' and the spellable one draws 'None'. The tolerance rule tests
+'if declared.length is not None or declared.adst_id == ADST_BIT:' inside
+check_batch, after resolve_types and before the first write, and run_case
+catches 'except (AdsClientError, SitlStepError, struct.error, OverflowError) as exc:'.
+The four pins are defined at the lines shown; section 9 shows M04, M05 and M06
+caught.
+
+==========================================================================
+5. X3 -- OSError at the connect (C27), the refusal-order stage (C8/C30), wait_cycles(0) (C40), the AST pin (C36), the pragma (C31)
+==========================================================================
+
+$ grep -n -e 'except (AdsClientError, OSError) as exc:' backend/app/sitl/run.py
+1159:        except (AdsClientError, OSError) as exc:
+exit=0
+
+$ grep -c -e 'except AdsClientError as exc:' backend/app/sitl/run.py
+2
+exit=0
+
+$ grep -n -e 'await run.claim_target("sim-1", "job-holder")' backend/tests/test_sitl_run.py | head -3
+1658:    await run.claim_target("sim-1", "job-holder")
+1714:    await run.claim_target("sim-1", "job-holder")
+1779:    await run.claim_target("sim-1", "job-holder")
+exit=0
+
+$ grep -n -e '# 2. The target held by another run' -e 'assert held.value.code == ERR_SITL_RUN_ALREADY_RUNNING' backend/tests/test_sitl_run.py
+1656:    # 2. The target held by another run, nothing approved, no deploy, a bad
+1662:        assert held.value.code == ERR_SITL_RUN_ALREADY_RUNNING
+exit=0
+
+$ grep -n -e 'frames_before = len(wire.frames)' -e 'assert len(wire.frames) == frames_before' backend/tests/test_sitl_run.py
+1246:        frames_before = len(wire.frames)
+1248:        assert len(wire.frames) == frames_before, "a zero-cycle wait read the counter"
+exit=0
+
+$ grep -n -e 'and node.func.value.id == "os"' -e 'assert len(replaces) == 1' backend/tests/test_sitl_run.py
+1519:        and node.func.value.id == "os"
+1521:    assert len(replaces) == 1, "write_run must move the sibling into place with os.replace"
+exit=0
+
+$ grep -c -e 'assert "os.replace" in RUN_STORE_MODULE.read_text' backend/tests/test_sitl_run.py; echo old-pin-count-exit=$?
+0
+old-pin-count-exit=1
+exit=0
+
+The pragma: present once at the base, absent now (zero matches with exit 1 is the passing form):
+
+$ git show 14aebfe:backend/app/sitl/run.py | grep -c -e 'pragma: no cover'
+1
+exit=0
+
+$ grep -n -e 'pragma: no cover' backend/app/sitl/run.py; echo pragma-exit=$?
+pragma-exit=1
+exit=0
+
+Why it came off -- the arm is reachable, measured against the real model:
+
+$ .venv/Scripts/python.exe -c "from backend.app.sitl.cases import SitlStimulusStep; s=SitlStimulusStep(type='write', value=True); print('omitted var validates, var =', repr(s.var))"
+omitted var validates, var = None
+exit=0
+
+$ grep -n -e '^def test_engine_a_write_step_naming_no_variable' -e '^async def test_engine_a_connection_that_never_opens' backend/tests/test_sitl_run.py
+1350:def test_engine_a_write_step_naming_no_variable_is_an_error_and_not_a_crash(
+1423:async def test_engine_a_connection_that_never_opens_fails_with_the_contracted_code(
+exit=0
+
+The module docstring now numbers the refusals in the order the code takes them:
+
+$ grep -n -e '^[1-6]\. ' backend/app/sitl/run.py | head -6
+16:1. the Production Safety Interlock, re-asked at lease time so a target
+23:2. **one run per target.** The target is claimed immediately after the guard
+32:3. **a person's approval.** Every posted case is compared against the cases of
+38:4. **the requirements the cases were drafted from.** The digest stored beside
+44:5. **the deploy whose inventory bounds the run.** Every variable a case names
+48:6. **the target's own declared types.** Every value of the whole batch is
+exit=0
+
+$ grep -n -e 'claimed immediately after the interlock' backend/app/sitl/run.py
+286:# claimed immediately after the interlock's re-check and before the approval
+exit=0
+
+RESULT 5: the connect arm reads 'except (AdsClientError, OSError) as exc:' and the
+bare AdsClientError arm count in run.py is '2' (the two lookup arms inside
+resolve_types; the brief measured three). The refusal-order test drives the hold
+as stage 2 and asserts 'assert held.value.code == ERR_SITL_RUN_ALREADY_RUNNING';
+the zero-cycle wait is pinned by 'assert len(wire.frames) == frames_before'; the
+atomicity pin asserts 'assert len(replaces) == 1' over an ast.Call whose value is
+the name os, and the old substring pin occurs '0' times. The pragma occurred '1'
+time at the base and now zero, 'pragma-exit=1'; the reason it came off is the
+line above it: a write step with its var omitted validates and prints
+'omitted var validates, var = None', so the arm is reachable and is now covered by
+'test_engine_a_write_step_naming_no_variable_is_an_error_and_not_a_crash'. The
+docstring list runs 1 to 6 with the hold second, 'claimed immediately after the interlock'.
+
+==========================================================================
+6. X4 -- six prose fragments, each present once at the base and gone now
+==========================================================================
+
+At the base (git show, so the answer is about the pre-block tree), a count per fragment:
+
+$ git show 14aebfe:backend/app/sitl/case_store.py | grep -c -F -e 'no caller in this'
+1
+exit=0
+
+$ git show 14aebfe:backend/app/sitl/case_store.py | grep -c -F -e 'caller until'
+1
+exit=0
+
+$ git show 14aebfe:backend/app/sitl/interlock.py | grep -c -F -e 'no executor ('
+1
+exit=0
+
+$ git show 14aebfe:backend/app/sitl/deploy.py | grep -c -F -e 'controller write is'
+1
+exit=0
+
+$ git show 14aebfe:backend/app/sitl/interlock.py | grep -c -F -e 'the two call sites are in'
+1
+exit=0
+
+$ git show 14aebfe:backend/app/sitl/run_store.py | grep -c -F -e 'says **seven**'
+1
+exit=0
+
+Live, each fragment; zero matches with exit 1 is the passing form:
+
+$ grep -n -F -e 'no caller in this' backend/app/sitl/case_store.py; echo frag-exit=$?
+frag-exit=1
+exit=0
+
+$ grep -n -F -e 'caller until' backend/app/sitl/case_store.py; echo frag-exit=$?
+frag-exit=1
+exit=0
+
+$ grep -n -F -e 'no executor (' backend/app/sitl/interlock.py; echo frag-exit=$?
+frag-exit=1
+exit=0
+
+$ grep -n -F -e 'controller write is' backend/app/sitl/deploy.py; echo frag-exit=$?
+frag-exit=1
+exit=0
+
+$ grep -n -F -e 'the two call sites are in' backend/app/sitl/interlock.py; echo frag-exit=$?
+frag-exit=1
+exit=0
+
+$ grep -n -F -e 'says **seven**' backend/app/sitl/run_store.py; echo frag-exit=$?
+frag-exit=1
+exit=0
+
+What stands in their place, and the two further sentences the row trues:
+
+$ grep -n -e 'says \*\*eight\*\*' backend/app/sitl/run_store.py
+13:for. `PROGRESS.md`'s standing obligation says **eight**: `P16-H` added the
+exit=0
+
+$ grep -n -e 'the three route call sites are' backend/app/sitl/interlock.py
+13:for the same reason. This module is the unit; the three route call sites are
+exit=0
+
+$ grep -n -e 'One caller: this module' backend/app/routes/sitl.py
+728:    One caller: this module's run path, `run_sitl`. `_refuse_unreachable`
+exit=0
+
+$ grep -n -e 'writes are `run.py`' backend/app/sitl/deploy.py
+17:writes are `run.py`'s -- the run executor `P16-G` shipped behind the same
+exit=0
+
+$ grep -c -e 'P16-G' backend/app/sitl/interlock.py
+2
+exit=0
+
+RESULT 6: the six base counts each read '1' and the six live greps each print
+nothing with 'frag-exit=1', the passing form. In their place: run_store says
+'says **eight**', interlock names 'the three route call sites are', the route
+helper says 'One caller: this module', and deploy says the 'writes are `run.py`'
+own. interlock.py still names P16-G -- the present-tense line at the capability
+comment, which is true and stays, so a bare P16-G grep was the wrong pin as the
+brief said.
+
+==========================================================================
+7. X5 -- the decision record, its decisions and the verbatim D9 quote
+==========================================================================
+
+$ ls docs/decisions/ | grep -e '^0162'
+0162-p16r-a-the-executor-half-one-read-feeds-both-approval-decisions-values-checked-as-the-wire-checks-them-and-a-replacement-is-refused-during-a-run.md
+exit=0
+
+$ grep -n -e '^## Decision' docs/decisions/0162-*.md
+92:## Decision 1 — one read feeds both approval decisions (C17, executor half; `P16M1-01`)
+122:## Decision 2 — `POST /sitl/cases` refuses a replacement while a run is queued or running (`0161` decision 9; C17's route half, `P16M4-06`)
+167:## Decision 3 — a `STRING` outside windows-1252 is refused at `check_value` (C39, run half; `P16M1-02`)
+177:## Decision 4 — a tolerance on a `BOOL` or `STRING` expectation is refused in `check_batch` (C25; `P16M1-03`)
+191:## Decision 5 — the codec's exceptions are caught per case (C21; `P16M1-08`)
+200:## Decision 6 — `OSError` is caught beside `AdsClientError` at the connect (C27; `P16M1-06`, `P16M5-03`'s `run.py` half)
+210:## Decision 7 — the four test fixes, and the order the module now states (C8, C30, C40, C36, C31)
+236:## Decision 8 — the prose says what the code does (`0145` SO-2, `P16M1-16`/`P16M4-11`, `P16M1-20/-22/-23`, `P16M3-17`)
+251:## Decision 9 — the C19 correction, stated (`0161` decision 23 item 1)
+264:## Decision 10 — the one in-flight scope amendment: a planted fixture row is driven terminal in `test_sitl_deploy.py`
+306:## Decision 11 — the census arithmetic, both sides printed
+exit=0
+
+$ grep -c -e 'Operator.s answer (8)' docs/decisions/0162-*.md
+1
+exit=0
+
+$ grep -n -i -e 'signed zero' docs/decisions/0162-*.md | head -3
+253:Signed zero survives both gates: `approved_or_refuse` compares with `==` and `0.0 ==
+exit=0
+
+$ grep -n -e '^- \*\*Model:\*\*' -e '^- \*\*Helper agents' docs/decisions/0162-*.md
+11:- **Model:** Fable 5.1 (`claude-fable-5-1`), checked **first** on entry. The brief's
+14:- **Helper agents / workflows:** **not put.** The operator's opening line read, verbatim,
+exit=0
+
+RESULT 7: the record exists under docs/decisions/ with eleven decisions, '## Decision 1'
+through '## Decision 11'; it quotes 0161 D9 with the operator answer (8) -- the
+count of lines carrying that phrase reads '1' -- and states the C19 correction
+under the words 'Signed zero'. Its Model line and its Helper agents line are the
+two header lines printed above.
+
+==========================================================================
+8. The gates -- ruff, mypy, the narrow scope, the full backend suite, the never-weaken sweep
+==========================================================================
+
+$ .venv/Scripts/python.exe -m ruff check backend/ 2>&1 | tail -2; echo ruff-exit=${PIPESTATUS[0]}
+ruff-exit=0
+exit=0
+
+$ .venv/Scripts/python.exe -m mypy backend/ 2>&1 | tail -1
+Success: no issues found in 204 source files
+exit=0
+
+The nine-module scope (the six the brief names plus test_sitl_cases.py, which pins load_approved, and the deploy/replay pair of section 10), captured earlier this session:
+
+$ tail -2 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/narrow2.txt'
+........                                                                 [100%]
+296 passed in 41.36s
+exit=0
+
+The full backend suite, captured earlier this session to a file, after every edit:
+
+$ tail -1 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/full.txt'
+2424 passed, 1 skipped in 259.23s (0:04:19)
+exit=0
+
+The never-weaken sweep over the ADDED lines of this block. Exit 1 passes:
+
+$ git diff 14aebfe 1a965f0 -U0 | grep -e '^+' | grep -v -e '^+++' | grep -n -e 'pytest.mark.skip' -e 'xfail' -e 'noqa' -e 'type: ignore'; echo weakener-exit=$?
+weakener-exit=1
+exit=0
+
+$ git diff --numstat 14aebfe 1a965f0
+29	0	backend/app/jobs.py
+36	2	backend/app/routes/sitl.py
+58	18	backend/app/sitl/case_store.py
+4	2	backend/app/sitl/deploy.py
+15	11	backend/app/sitl/interlock.py
+120	38	backend/app/sitl/run.py
+3	1	backend/app/sitl/run_store.py
+5	0	backend/app/ui/app.js
+45	0	backend/tests/test_jobs.py
+55	0	backend/tests/test_sitl_cases_route.py
+8	0	backend/tests/test_sitl_deploy.py
+307	14	backend/tests/test_sitl_run.py
+16	0	backend/tests/test_sitl_run_route.py
+12	3	backend/tests/test_ui_generate.py
+4	1	backend/tests/test_ui_sitl_replay.py
+355	0	docs/decisions/0162-p16r-a-the-executor-half-one-read-feeds-both-approval-decisions-values-checked-as-the-wire-checks-them-and-a-replacement-is-refused-during-a-run.md
+20	0	docs/plans/v2/P16R-A.md
+13	0	docs/plans/v2/P16R-C.md
+exit=0
+
+RESULT 8: ruff is clean at 'ruff-exit=0'; mypy reports
+'Success: no issues found in 204 source files'; the nine-module scope and the
+full suite both pass -- their tails are printed above and the full run reports
+'passed' with no failure line. The never-weaken sweep prints nothing and exits
+'weakener-exit=1', the passing form: no skip, xfail, noqa or type-ignore was
+added anywhere in this diff. The numstat shows real edits and not a whole-file
+rewrite; the largest is test_sitl_run.py at '307	14', seven new pins in a
+1,675-line module.
+
+==========================================================================
+9. Mutate-the-pin -- thirteen mutations, two runs, the first run's escape kept as a finding
+==========================================================================
+
+Each mutation clears every __pycache__, applies an exact byte-level replacement
+in the PRODUCT (refusing when the anchor is absent or ambiguous), runs the named
+selection, restores the file and verifies the restore by SHA-256. A mutation that
+does not make its pin FAIL is an ESCAPE.
+
+FIRST RUN. M13 was the control: bypass the approval refusal and confirm an
+EXISTING pin still bites. It was aimed at load_approved_at, and it ESCAPED --
+correctly: after this row the executor reads the document through
+load_approved_document, so load_approved_at is a narrowing wrapper nothing on the
+run path calls. The escape is a finding about the wrapper (record 0162 decision
+8; a candidate bullet names the two prose lines that still point at it), not a
+weak pin, and the control was re-aimed at the one body the refusal lives in.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/mutate.txt'
+=== P16R-A mutate-the-pin drill: 13 mutations ===
+M01  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.75s
+      why: X1: the second read RESTORED -- the digest taken from a fresh read of the file
+M02  sitl.py                exit=1 CAUGHT   restored=YES  1 failed, 24 deselected in 3.18s
+      why: X1 route half: the job-store check DROPPED -- the replacement is accepted regardless
+M03  app.js                 exit=1 CAUGHT   restored=YES  1 failed, 1 passed, 68 deselected in 2.72s
+      why: X1: the ERROR_HELP sentence DELETED -- both censuses and the has-a-sentence direction must fire
+M04  run.py                 exit=1 CAUGHT   restored=YES  2 failed, 54 deselected in 2.62s
+      why: X2 C39: the lenient encode RESTORED -- the unspellable character passes again
+M05  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.23s
+      why: X2 C25: the tolerance refusal DISABLED -- the case runs and merely fails
+M06  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.35s
+      why: X2 C21: the per-case codec catch REVERTED -- struct.error escapes run_case
+M07  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 4.32s
+      why: X3 C27: OSError DROPPED from the connect arm -- ConnectionRefusedError escapes the task
+M08  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.09s
+      why: X3 C8/C30: the claim MOVED behind the approval gate -- stage 2 must answer ALREADY_RUNNING
+M09  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.11s
+      why: X3 C40: the zero-cycle short-circuit REMOVED -- two reads go out for a wait of nothing
+M10  run_store.py           exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.07s
+      why: X3 C36: a DIRECT write with no sibling and no replace -- the old substring pin stayed green here
+M11  jobs.py                exit=1 CAUGHT   restored=YES  2 failed, 11 deselected in 1.98s
+      why: X1: the state filter DROPPED from the query -- terminal rows are reported active
+M12  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.17s
+      why: X3 C31: the var-is-None arm SKIPPED -- the write reaches the client with no name
+M13  case_store.py          exit=0 ESCAPED  restored=YES  1 passed, 55 deselected in 1.77s
+      why: control: the approval refusal BYPASSED in load_approved_at -- an existing pin must still bite
+
+MUTATIONS=13 CAUGHT=12 ESCAPED=1
+ESCAPES: M13
+exit=0
+
+
+SECOND RUN, the control re-aimed at load_approved_document_at:
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/mutate2.txt'
+=== P16R-A mutate-the-pin drill: 13 mutations ===
+M01  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.68s
+      why: X1: the second read RESTORED -- the digest taken from a fresh read of the file
+M02  sitl.py                exit=1 CAUGHT   restored=YES  1 failed, 24 deselected in 2.59s
+      why: X1 route half: the job-store check DROPPED -- the replacement is accepted regardless
+M03  app.js                 exit=1 CAUGHT   restored=YES  1 failed, 1 passed, 68 deselected in 2.69s
+      why: X1: the ERROR_HELP sentence DELETED -- both censuses and the has-a-sentence direction must fire
+M04  run.py                 exit=1 CAUGHT   restored=YES  2 failed, 54 deselected in 3.60s
+      why: X2 C39: the lenient encode RESTORED -- the unspellable character passes again
+M05  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.59s
+      why: X2 C25: the tolerance refusal DISABLED -- the case runs and merely fails
+M06  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.71s
+      why: X2 C21: the per-case codec catch REVERTED -- struct.error escapes run_case
+M07  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 4.86s
+      why: X3 C27: OSError DROPPED from the connect arm -- ConnectionRefusedError escapes the task
+M08  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 3.24s
+      why: X3 C8/C30: the claim MOVED behind the approval gate -- stage 2 must answer ALREADY_RUNNING
+M09  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 3.00s
+      why: X3 C40: the zero-cycle short-circuit REMOVED -- two reads go out for a wait of nothing
+M10  run_store.py           exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.82s
+      why: X3 C36: a DIRECT write with no sibling and no replace -- the old substring pin stayed green here
+M11  jobs.py                exit=1 CAUGHT   restored=YES  2 failed, 11 deselected in 2.55s
+      why: X1: the state filter DROPPED from the query -- terminal rows are reported active
+M12  run.py                 exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.76s
+      why: X3 C31: the var-is-None arm SKIPPED -- the write reaches the client with no name
+M13  case_store.py          exit=1 CAUGHT   restored=YES  1 failed, 55 deselected in 2.56s
+      why: control, RE-AIMED: the approval refusal BYPASSED in its one body, load_approved_document_at
+
+MUTATIONS=13 CAUGHT=13 ESCAPED=0
+exit=0
+
+RESULT 9: the first run reports 'MUTATIONS=13 CAUGHT=12 ESCAPED=1' with
+'ESCAPES: M13' and every row 'restored=YES'; the second reports
+'MUTATIONS=13 CAUGHT=13 ESCAPED=0'. The twelve real mutations were caught on
+both runs: the second read restored (M01), the job-store check dropped (M02), the
+ERROR_HELP sentence deleted (M03), the lenient encode restored (M04), the
+tolerance refusal disabled (M05), the codec catch reverted (M06), OSError dropped
+from the connect arm (M07), the claim moved behind the approval gate (M08), the
+zero-cycle short-circuit removed (M09), a direct write with no replace (M10), the
+state filter dropped from the query (M11), the var-is-None arm skipped (M12).
+
+==========================================================================
+10. The one in-flight scope amendment, measured -- a planted sitl_run fixture row versus the new refusal
+==========================================================================
+
+The refusal reads the job store every module shares. test_sitl_deploy.py:1431
+plants a sitl_run row and never retires it; test_sitl_replay_route.py posts an
+approved set through POST /sitl/cases two modules later. Neither module was in
+the write_set. The pair was run together BEFORE and AFTER the one-line fix.
+
+$ grep -n -e 'FAILED' -e 'passed' -e 'assert 422 == 200' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/collision1.txt' | head -5
+31:E       assert 422 == 200
+38:FAILED backend\tests\test_sitl_replay_route.py::test_ordinary_cases_are_accepted_by_POST_sitl_cases_unchanged
+39:1 failed, 62 passed in 24.13s
+exit=0
+
+$ tail -1 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/collision2.txt'
+63 passed in 24.72s
+exit=0
+
+$ grep -n -e 'job_store.update_job(foreign.id, state="cancelled")' backend/tests/test_sitl_deploy.py
+1442:            job_store.update_job(foreign.id, state="cancelled")
+exit=0
+
+$ grep -n -e 'backend/tests/test_sitl_deploy.py' -e '^## Amended in flight' docs/plans/v2/P16R-A.md
+39:  - backend/tests/test_sitl_deploy.py       # ONE line, added in flight at execution under section 6.4: the `foreign` sitl_run fixture row at :1431 driven terminal (see the section appended below)
+183:## Amended in flight at execution, 2026-09-08 (`run-block` section 6.4; record `0162` decision 10)
+195:`backend/tests/test_sitl_deploy.py` therefore joins the write_set above for that one line, and the
+exit=0
+
+$ grep -c -e 'retire(pending.id)' backend/tests/test_sitl_run_route.py
+2
+exit=0
+
+The product creates no row through create_job, so the collision is test hygiene alone:
+
+$ grep -rn -e 'create_job(' backend/app/ --include=*.py | grep -v -e 'def create_job' -e 'create_job_async'; echo product-create-job-exit=$?
+product-create-job-exit=1
+exit=0
+
+The second planted row, left alone and named as a candidate:
+
+$ grep -n -e 'run = job_store.create_job(job_type=SITL_RUN_TASK_NAME)' backend/tests/test_sitl_route.py
+350:    run = job_store.create_job(job_type=SITL_RUN_TASK_NAME)
+exit=0
+
+RESULT 10: before the line, the pair run reports 'assert 422 == 200' and
+'1 failed, 62 passed'; after it, '63 passed'. The line is
+'job_store.update_job(foreign.id, state="cancelled")' in test_sitl_deploy.py, the
+brief names the module in its write_set and carries the section '## Amended in flight',
+and the run-route module of this row retires its planted rows on '2' call sites.
+No product module calls create_job -- the grep prints nothing at
+'product-create-job-exit=1' -- so production rows always carry a task name and the
+refusal semantics are untouched. test_sitl_route.py still plants one such row;
+nothing after it posts through the route today, and it is a candidate bullet.
+
+==========================================================================
+11. Line endings, encoding and scope -- the staged set against write_set and forbidden
+==========================================================================
+
+$ git ls-files --eol backend/app/jobs.py backend/app/routes/sitl.py backend/tests/test_jobs.py backend/app/sitl/run.py backend/app/ui/app.js backend/tests/test_sitl_run.py docs/plans/v2/P16R-A.md docs/plans/v2/P16R-C.md
+i/lf    w/crlf  attr/                 	backend/app/jobs.py
+i/lf    w/crlf  attr/                 	backend/app/routes/sitl.py
+i/lf    w/lf    attr/                 	backend/app/sitl/run.py
+i/lf    w/lf    attr/                 	backend/app/ui/app.js
+i/lf    w/crlf  attr/                 	backend/tests/test_jobs.py
+i/lf    w/lf    attr/                 	backend/tests/test_sitl_run.py
+i/lf    w/lf    attr/                 	docs/plans/v2/P16R-A.md
+i/lf    w/lf    attr/                 	docs/plans/v2/P16R-C.md
+exit=0
+
+$ .venv/Scripts/python.exe -c "import pathlib
+for p in ['backend/app/jobs.py','backend/app/routes/sitl.py','backend/tests/test_jobs.py','backend/app/sitl/run.py','backend/app/ui/app.js','docs/plans/v2/P16R-A.md']:
+    b=pathlib.Path(p).read_bytes(); print(p, 'CR=%d LF=%d' % (b.count(b'\r'), b.count(b'\n')))"
+backend/app/jobs.py CR=372 LF=372
+backend/app/routes/sitl.py CR=1546 LF=1546
+backend/tests/test_jobs.py CR=433 LF=433
+backend/app/sitl/run.py CR=0 LF=1232
+backend/app/ui/app.js CR=0 LF=8893
+docs/plans/v2/P16R-A.md CR=0 LF=200
+exit=0
+
+Pure ASCII where the module pins it, as a byte census (grep -P refuses under LC_ALL=C on this machine, and a piped grep hides its own exit):
+
+$ .venv/Scripts/python.exe -c "import pathlib
+for p in ['backend/app/sitl/run.py','backend/app/sitl/run_store.py','backend/tests/test_sitl_run.py']:
+    b=pathlib.Path(p).read_bytes(); print(p, 'bytes-over-127', sum(1 for x in b if x>127))"
+backend/app/sitl/run.py bytes-over-127 0
+backend/app/sitl/run_store.py bytes-over-127 0
+backend/tests/test_sitl_run.py bytes-over-127 0
+exit=0
+
+The work commit against the brief as amended -- the derivation the rule asks for:
+
+$ git diff --name-only 14aebfe 1a965f0
+backend/app/jobs.py
+backend/app/routes/sitl.py
+backend/app/sitl/case_store.py
+backend/app/sitl/deploy.py
+backend/app/sitl/interlock.py
+backend/app/sitl/run.py
+backend/app/sitl/run_store.py
+backend/app/ui/app.js
+backend/tests/test_jobs.py
+backend/tests/test_sitl_cases_route.py
+backend/tests/test_sitl_deploy.py
+backend/tests/test_sitl_run.py
+backend/tests/test_sitl_run_route.py
+backend/tests/test_ui_generate.py
+backend/tests/test_ui_sitl_replay.py
+docs/decisions/0162-p16r-a-the-executor-half-one-read-feeds-both-approval-decisions-values-checked-as-the-wire-checks-them-and-a-replacement-is-refused-during-a-run.md
+docs/plans/v2/P16R-A.md
+docs/plans/v2/P16R-C.md
+exit=0
+
+$ .venv/Scripts/python.exe -c "import subprocess,re
+ws=[l.strip()[2:].split('#')[0].strip() for l in open('docs/plans/v2/P16R-A.md',encoding='utf-8').read().split('write_set:')[1].split('forbidden:')[0].splitlines() if l.strip().startswith('- ')]
+fb=[l.strip()[2:].split('#')[0].strip() for l in open('docs/plans/v2/P16R-A.md',encoding='utf-8').read().split('forbidden:')[1].split('facts:')[0].splitlines() if l.strip().startswith('- ')]
+changed=subprocess.run(['git','diff','--name-only','14aebfe','1a965f0'],capture_output=True,text=True).stdout.split()
+forb=[c for c in changed if any(c.startswith(f) for f in fb)]
+out=[c for c in changed if not any(c==w or (w.endswith('/') and c.startswith(w)) for w in ws)]
+print('changed', len(changed)); print('forbidden-hits', forb); print('outside-write_set', out)"
+changed 18
+forbidden-hits []
+outside-write_set ['docs/plans/v2/P16R-A.md', 'docs/plans/v2/P16R-C.md']
+exit=0
+
+$ git status --porcelain
+ M PROGRESS.md
+exit=0
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P16R-A.md 2>&1 | tail -4; echo brief-check-exit=${PIPESTATUS[0]}
+  forbidden: backend/app/sitl/ams.py, backend/app/sitl/ads_client.py, backend/app/executor.py, backend/app/graph/, backend/app/parsers/, contracts/, frontend/, scripts/, .github/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P16R-A.md
+  NOTE: the index is empty -- 0 staged paths. This verdict asserts nothing about the working tree, only about what is staged right now.
+staged-check: PASS -- 0 staged path(s), none forbidden, none outside write_set
+brief-check-exit=0
+exit=0
+
+RESULT 11: the three CRLF working copies stay CRLF -- jobs.py 'CR=372 LF=372',
+routes/sitl.py 'CR=1546 LF=1546', test_jobs.py 'CR=433 LF=433' -- and the LF
+files stay LF with 'CR=0'; every index entry is 'i/lf', so no stored blob changed
+its line-ending form. The three modules the ASCII pin covers each report
+'bytes-over-127 0'.
+The work commit changes 'changed 18' files; the derivation prints
+'forbidden-hits []' and an 'outside-write_set' list of exactly two paths, both
+briefs: docs/plans/v2/P16R-A.md, the brief of this block, amended in flight by the
+one write_set line and the appended section that section 10 records, and
+docs/plans/v2/P16R-C.md, the forward-append 0080 decision 1 sanctions for a
+durable fact the next block needs (the stale test docstring 0162 decision 8
+names). Neither is a product path and both are stated here rather than hidden.
+The porcelain at this moment shows exactly one path, ' M PROGRESS.md' -- the proof
+pointer and the two candidate bullets that ride with this file in the next
+commit. This evidence file is not in that listing because it does not exist yet
+when the command runs: the assembler writes it only after every section has
+run. staged-check speaks about the index at that same moment, which is empty.
+
+==========================================================================
+12. The board with the proof pointer set and this file not yet on disk, and the repro script's re-run pasted whole
+==========================================================================
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check 2>&1 | tail -2; echo board-exit=${PIPESTATUS[0]}
+ModuleNotFoundError: No module named 'conda'
+PASS: 204 rows, board is internally consistent.
+board-exit=0
+exit=0
+
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check 2>&1 | tail -2; echo board-noprofile-exit=${PIPESTATUS[0]}
+PASS: 204 rows, board is internally consistent.
+board-noprofile-exit=0
+exit=0
+
+$ ls docs/verification/evidence/v2-p16r-a-executor-half.txt; echo evidence-on-disk-exit=$?
+evidence-on-disk-exit=2
+ls: cannot access 'docs/verification/evidence/v2-p16r-a-executor-half.txt': No such file or directory
+exit=0
+
+$ git worktree list
+C:/Users/maddv/Projects/R2-AI                                                                                                      1a965f0 [main]
+C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/59b8eca9-dc04-4e47-9e73-d400d907533d/scratchpad/wt-preblock 506c614 (detached HEAD)
+C:/Users/maddv/Projects/R2-AI-v100-wt                                                                                              ec19e47 (detached HEAD)
+exit=0
+
+The board is checked here with the proof pointer ALREADY set in the working tree
+and this file NOT yet on disk -- the assembler writes it after every section has
+run, and the previous draft was deleted before this run. Reverse-drift fires only
+when a not-yet-done row names an evidence file that exists, so this is the last
+moment the check can answer PASS before the close ticks the row. An earlier run
+of this command from this same environment printed a stray ModuleNotFoundError
+line about a conda module above its verdict; a later probe did not reproduce it,
+and the -NoProfile run beside it is captured so a reader can compare. Neither
+changed the verdict or the exit code, which are the script's own; the line is
+reported rather than explained.
+
+repro_unit.py against the FIXED tree, whole (its own '## ' headers are the script's, not this file's section banners):
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0f1290c8-f8ee-4c1b-aa28-19b81adaa778/scratchpad/repro_after.txt'
+python: 3.11.15 cwd: C:\Users\maddv\Projects\R2-AI
+run.py: C:\Users\maddv\Projects\R2-AI\backend\app\sitl\run.py exists: True
+
+## C39
+value 'abcd' check_value= None encode= 6162636400
+value 'ab\u65e5d' check_value= STRING(4) is windows-1252, and 'ab日d' holds a character that encoding cannot spell (position 2); a lenient encode would have written a question mark in its place, which is not the text a person approved encode= 61623f6400
+value '\u65e5\u65e5\u65e5\u65e5' check_value= STRING(4) is windows-1252, and '日日日日' holds a character that encoding cannot spell (position 0); a lenient encode would have written a question mark in its place, which is not the text a person approved encode= 3f3f3f3f00
+run.py errors=replace lines: []
+
+## C25
+_met(True, BOOL expectation, tolerance=0.0) -> False
+_met('RUN', STRING expectation, tolerance=0.0) -> False
+_met(True, same expectation, no tolerance) -> True (control)
+check_value(BOOL, True) -> None  check_value(STRING(10), 'RUN') -> None
+tolerance field: annotation=Union[float, NoneType] required=False metadata=[Strict(strict=True), Ge(ge=0)]
+
+## C19
+approved= 0 posted=-0.0  ==: True  check_value: None  bytes 00000000 vs 00000080  differ: True
+approved= 0.0 posted=-0.0  ==: True  check_value: None  bytes 00000000 vs 00000080  differ: True
+
+## C21
+REAL out of range -> OverflowError  isinstance AdsClientError= False
+INT out of range -> error  isinstance AdsClientError= False
+REAL given a str -> error  isinstance AdsClientError= False
+run_case returned a result (the error was absorbed)
+run_case except clause: []
+task except clauses: [(485, 'except OSError:'), (759, 'except AdsClientError as exc:'), (767, 'except AdsClientError as exc:'), (1185, 'except OSError as exc:')]
+
+## C31
+SitlStimulusStep(type='write', var=None) is NOT constructible: ValidationError
+
+## C36
+os.replace occurrences: [(103, "**Written to a sibling and moved into place with `os.replace`** (P15R-G's"), (127, 'os.replace(temp_path, path)')]
+SCRIPT ERROR (the section did not complete):
+Traceback (most recent call last):
+  File "C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\764604c5-ac21-4fd6-bb1a-250c71eeae70\scratchpad\repro_unit.py", line 44, in guarded
+    fn()
+  File "C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\764604c5-ac21-4fd6-bb1a-250c71eeae70\scratchpad\repro_unit.py", line 194, in c36
+    assert mut_a != src and mut_b != src, "a mutation did not apply"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: a mutation did not apply
+
+## C29
+write_run raised OSError: forced replace failure
+left on disk: []
+try/finally in write_run: True | try: True
+
+## C9/C14/C28 run_store half
+GAP1 non-UTF-8 file: read_run raised RunUnreadable  isinstance RunUnreadable= True  isinstance ValueError= False
+GAP2 no 'result' key: read_run RETURNS {'timelines': {}} (the route's model_validate(None) is P16-M4's half)
+read_text line: [(152, 'text = run_path(job_id).read_text(encoding="utf-8")')]
+
+## C40
+reads with the guard: 0
+reads WITHOUT the guard: 2 and it returned without raising
+test lines: [(1104, '_double, _wire = running'), (1138, '_double, _wire = running'), (1184, 'double, _wire = running'), (1242, '# A wait of nothing costs nothing, and reads the counter zero times --'), (1247, 'run.wait_cycles(connection, clock, 0)'), (1269, 'double, _wire = running'), (1315, '_double, _wire = running'), (1340, '_double, _wire = running'), (1582, '_double, _wire = running'), (1609, '_double, _wire = running'), (1744, '_double, _wire = running')]
+
+## C32/C37
+lock object: Lock | claim_target source has 'await' inside the critical section: False
+loop A: contended acquire completed (the lock is now bound to loop A)
+loop B: RuntimeError: <asyncio.locks.Lock object at 0x000001B9B2FBAE50 [locked]> is bound to a different event loop
+test_sitl_run.py gather/create_task occurrences: 0 0
+
+## C34
+PERMITTED_METHODS = ['read_symbol', 'symbol_info', 'write_symbol']
+  SURVIVES  control (unmutated)   forbidden=[] stashed=0
+  CAUGHT    direct connection.write_control   forbidden=['write_control'] stashed=0
+  SURVIVES  alias = connection   forbidden=[] stashed=0
+  SURVIVES  getattr on the bound name   forbidden=[] stashed=0
+  SURVIVES  tuple iteration   forbidden=[] stashed=0
+  SURVIVES  list subscript   forbidden=[] stashed=0
+  SURVIVES  helper, unannotated param   forbidden=[] stashed=0
+  SURVIVES  helper, dotted annotation   forbidden=[] stashed=0
+
+## C35 frame shape
+CMD_WRITE= 0x3 CMD_WRITE_CONTROL= 0x5 IG_SYM_VALUE_BY_HANDLE= 0xf005
+frames recorded: [(3, 61445), (5, -1)]
+variable_writes: [(3, 61445)]  (the WriteControl frame is invisible to it)
+'wire.variable_writes == []' lines: [940, 972, 1012, 1038, 1057, 1375, 1472, 1698]
+'write_control' lines: [(1881, '`write_control`, `read`, `write` -- fails here by name.')]
+
+## C27 unit half
+AdsClientError MRO: ['AdsClientError', 'Exception', 'BaseException', 'object']
+connect_to_router(closed port) -> ConnectionRefusedError  isinstance AdsClientError= False  isinstance OSError= True
+
+## C17
+stored: APPROVED set, digest stale = 00000000... | current digest = ec39d740...
+control: digest_or_refuse(stale) -> refused ERR_SITL_RUN_REQUIREMENTS_CHANGED
+SCRIPT ERROR (the section did not complete):
+Traceback (most recent call last):
+  File "C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\764604c5-ac21-4fd6-bb1a-250c71eeae70\scratchpad\repro_unit.py", line 44, in guarded
+    fn()
+  File "C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\764604c5-ac21-4fd6-bb1a-250c71eeae70\scratchpad\repro_unit.py", line 420, in c17
+    print("run.py:1050 approved_or_refuse -> passed; returns", type(returned).__name__, "of", type(returned[0]).__name__,
+                                                                                                   ~~~~~~~~^^^
+TypeError: 'SitlCaseSet' object is not subscriptable
+
+END repro_unit
+exit=0
+
+RESULT 12: the board reads 'PASS: 204 rows' at 'board-exit=0', and again at
+'board-noprofile-exit=0' with the profile suppressed; the evidence file is absent
+at that moment, 'evidence-on-disk-exit=2'. No throwaway
+worktree from this session is left behind: the two detached entries beside the
+main tree, 'wt-preblock' under the scratchpad of an earlier session and
+'R2-AI-v100-wt', predate this session and are not from precheck, which prunes
+its own. The repro
+transcript above is the review script run unchanged against the fixed modules;
+where it drove the old signatures it reports its own SCRIPT ERROR lines, and
+RESULT 1 says which two and why.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16R-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16R-A
+- Appended (UTC):      2026-09-09T03:15:28Z
+- Close mode:          PUSH
+- Cited commit:        7556bbd9f1a0c2c3a6ef0d4e0e4c446f013287c0
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+0afd36d P16R-A: evidence, the proof pointer and two candidate bullets ahead of the close
+1a965f0 P16R-A: one read feeds both approval decisions, values are checked the way the wire checks them, and the cases route refuses a replacement during a run
+14aebfe P16R-M: record the CI verdict - LOCAL ONLY, do not push, per RC-4

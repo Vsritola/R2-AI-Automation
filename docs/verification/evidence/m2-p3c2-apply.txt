@@ -1,0 +1,590 @@
+==============================================================================
+P3-C2 -- the diff view and Apply: the journey's last stretch, driven
+==============================================================================
+
+Block:   P3-C2 (PROGRESS.md Phase 3, line 111), lane L2, dep:P3-C (done)
+Brief:   docs/plans/v1-slice/P3-C2.md @ 4acde4a
+Record:  docs/decisions/0043-the-diff-view-and-apply.md
+Date:    2026-08-16
+Mode:    LOCAL-ONLY (0019). No push, no ledger entry, no CI run.
+
+WHAT THIS BLOCK SHIPPED. Section 5 of the page: a Compare button that fetches
+a real unified diff of the engineer's own containers, a confirm step that names
+every file about to be overwritten, an Apply that echoes that list back to the
+server, and a report naming the files, the backups and the now-stale index.
+This is the button BLUEPRINT_V2_4.md:157/:159 has been describing since before
+the viewer existed, and the one 0038 decision 1 said it was building the
+machine half of ahead of time.
+
+WHAT COULD NOT BE PROVEN BY A TEST, AND WHY. There is no JS runner in this
+repository and 0018 constraint 3 forbids adding one, so nothing under
+backend/tests proves anything this page DOES at runtime. The brief conferred
+the OBSERVED: designation (run-block section 6) and enumerated the artifacts
+below. Screenshots are deliberately absent: this harness cannot export one,
+proven now at P3-A, P3-B, P3-B2, P3-C and again here. Readbacks replace them
+and are stronger, because they can be diffed.
+
+NO REAL MODEL WAS CALLED. Stated plainly, as the brief required. 0042 Q2's
+answer carries: a local OpenAI-compatible stand-in on 127.0.0.1:8931 and
+nothing else. The Claude CLI is installed on this machine at
+C:\Users\maddv\.local\bin\claude.exe and was not invoked. No request in this
+block reached any external service and the machine was never asked to make
+one. The stand-in's complete source is in m2-p3c-journey.txt section D and was
+re-used unchanged; it is a scratchpad file and is not committed. Its whole
+stderr is in p3c2-backend.txt. This block renders a diff the BACKEND computes
+from the STORED answer, so the model's own prose is not on this block's
+critical path at all -- the gap recorded at m2-p3c-journey.txt section H stays
+open and P4-A's rehearsal is its place.
+
+------------------------------------------------------------------------------
+CONTENTS
+------------------------------------------------------------------------------
+  A. The defect this block found, and the halt it took
+  B. The boundary pin, red before it was green
+  C. The apply request body, read back before it was sent
+  D. The written container, before against after -- and P4-A's first sighting
+  E. The backups, and what did NOT get written
+  F. The tracked corpus is unmodified
+  G. The full suite
+  H. Digests of the bytes git stores
+  I. What this block did not close
+
+==============================================================================
+A. The defect this block found, and the halt it took
+==============================================================================
+
+THE BLOCK HALTED MID-SESSION AND HANDED BACK. That is recorded first because
+it is the most important thing that happened here.
+
+The brief's fact 5 said `project` was already sent on every generation, that
+P3-C had done the work, and that nothing here needed doing. Driving the page
+proved the field's VALUE wrong. Section 2's field is the directory the ingest
+walks; GenerateRequest.project filters nodes.project, which the PARSER stamps
+from the PLC project a file belongs to. apply.py:425-427 states the distinction
+in as many words. For this corpus the two values are "project" and
+"PlantLine_PLC".
+
+So every generation the page submitted answered perfectly well and could then
+NEVER be compared or applied. The first drive ended on the page with:
+
+  "1 of 1 edits do not resolve to exactly one container; nothing has been
+   produced, because dropping an edit is a lost user change:
+     - FB_AlarmManager.AcknowledgeAll/implementation: no indexed container in
+       project 'project' holds that block."
+
+Isolated three ways before anything was changed:
+  1. the page's Compare, above, refused with ERR_DIFF_NOT_PRODUCIBLE;
+  2. the SAME generation submitted by hand with project "PlantLine_PLC"
+     produced a diff -- one container, +8 -2, text_is_lossy false;
+  3. the page already held the right value: graph.byId[*].project was
+     "PlantLine_PLC" while #project-path was "project".
+
+CLAUDE.md makes a genuine plan-versus-reality contradiction a HALT, and this
+one also contradicted a frozen decision record (0042 decision 5) and carried a
+real product question inside it -- which PLC project a change overwrites, when
+a TwinCAT solution routinely holds several. The session stopped, said what was
+undetermined, and put it to the operator in plain language with alternatives
+and a recommendation. Both answers took the recommended option:
+
+  - fix it here, reading the project off the code graph the page already loads;
+  - when the graph holds more than one PLC project and nothing is selected,
+    REFUSE and name them rather than guess.
+
+0043 decision 9 records it. Two new pins watch it, one of them
+(test_an_ambiguous_project_is_refused_by_name) guarding a branch this corpus
+cannot produce.
+
+THE LESSON, because it generalises past this page: a pin on the PRESENCE of a
+value is not a pin on its MEANING. 0042 pinned that `project` is always sent
+and could not have pinned that it resolves, because P3-C had no comparison pane
+to notice. A field consumed only by a LATER block is exactly where that gap
+hides, and the later block is the first thing that can see it.
+
+==============================================================================
+B. The boundary pin, red before it was green
+==============================================================================
+
+0043 decision 3. test_ui_generate.py::test_this_block_ships_no_apply_or_diff
+_affordance asserted that P3-C shipped no Apply -- its entire subject. This
+block ships one, so the subject ceased to exist.
+
+The replacement was written FIRST and watched fail against a page that had no
+Apply, and only then was the negative pin deleted. Deleting first would have
+left a window in which neither test said anything. Moving a pin and weakening a
+gate are indistinguishable in a diff; that is why this capture exists and why
+0043 records it.
+
+COMMAND: .venv/Scripts/python.exe -m pytest backend/tests/test_ui_apply.py -q
+(run against index.html and app.js as they stood BEFORE section 5 was written)
+
+------------------------------------------------------------------------------
+F                                                                        [100%]
+================================== FAILURES ===================================
+______________ test_the_page_ships_the_apply_and_diff_affordance ______________
+
+    def test_the_page_ships_the_apply_and_diff_affordance():
+        """The replacement for `P3-C`'s boundary pin. `0043` decision 3.
+    
+        Three assertions, mirroring the three the deleted test made and inverting
+        each: the ids exist, a control is labelled Apply, and the script holds both
+        templated paths whole.
+        """
+        served = _served_page()
+        script = _script_text()
+    
+        ids = set(re.findall(r"""\bid=["']([^"']+)["']""", served))
+        for required in ("diff-run", "diff", "apply-run", "apply-confirm", "apply-go"):
+>           assert required in ids, (
+                f"the served page has no #{required}; the review-and-apply "
+                "affordance this block exists to ship is not there"
+            )
+E           AssertionError: the served page has no #diff-run; the review-and-apply affordance this block exists to ship is not there
+E           assert 'diff-run' in {'answer', 'browse', 'browse-banner', 'browse-error', 'browse-panes', 'browse-summary', ...}
+
+backend\tests\test_ui_apply.py:66: AssertionError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_ui_apply.py::test_the_page_ships_the_apply_and_diff_affordance
+1 failed in 1.03s
+------------------------------------------------------------------------------
+
+RESULT: exit 1, one failure, and it failed for the PREDICTED reason -- the
+first assertion, #diff-run absent from the served page. P3-B2's red was
+informative because it failed for a different reason than predicted; this one
+was read rather than assumed, and it agreed.
+
+After section 5 was built the same test passes. The whole module is 19 tests
+and the full suite is section G.
+
+==============================================================================
+C. The apply request body, read back before it was sent
+==============================================================================
+
+EXIT CRITERION 2, and the reason 0038 decision 1's echo is a check rather than
+a declaration of intent. Read back from the page immediately before the confirm
+was clicked, via window.applyBody() -- the very function the click path calls,
+not a reconstruction of it:
+
+  { "files": [
+      "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+  ] }
+
+and the diff response's own containers[].file, rendered on screen, in the
+response's order:
+
+  [ "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU" ]
+
+and the confirm step's list, built from the stored array:
+
+  [ "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU" ]
+
+RESULT: the same file, in the same order, in all three places. Nothing is
+re-derived, sorted, deduplicated or filtered between the response and the body.
+The full readbacks with their expressions are p3c2-readback.txt sections 4, 6
+and 9.
+
+THE CHECK IS REAL, NOT DECORATIVE -- exit criterion 3.
+ERR_APPLY_CONFIRMATION_MISMATCH was provoked deliberately and rendered through
+SWEEP-A's sentence: p3c2-readback.txt section 7, which also records exactly how
+it was provoked and why the brief's suggested method produces a different code.
+
+==============================================================================
+D. The written container, before against after
+==============================================================================
+
+The first genuine sighting of P4-A's acceptance criterion. RECORDED AS A
+SIGHTING, NOT AS THE CRITERION -- P4-A owns it, on a clean clone, twice.
+
+COMMAND: diff -u <backup copy of the original> <the file the tool wrote>
+
+--- /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/96920040-bb2a-4bd9-afb3-a7c5e97aae63/scratchpad/data/backups/job-bb4a628c/FB_AlarmManager.f18164c8855c.TcPOU	2026-08-16 15:35:32.585491900 -0700
++++ /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/96920040-bb2a-4bd9-afb3-a7c5e97aae63/scratchpad/corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU	2026-08-16 15:35:32.587492500 -0700
+@@ -26,8 +26,14 @@
+ VAR_INPUT
+ END_VAR
+ ]]></Declaration>
+-      <Implementation><![CDATA[GVL_Alarms.bGlobalAck := TRUE;
+-AcknowledgeAll := TRUE;
++      <Implementation><![CDATA[nAcknowledged := 0;
++FOR i := 1 TO nAlarmCount DO
++    IF aAlarms[i].eSeverity <= eMaxSeverity THEN
++        aAlarms[i].bAcknowledged := TRUE;
++        nAcknowledged := nAcknowledged + 1;
++    END_IF
++END_FOR
++nOutstanding := nAlarmCount - nAcknowledged;
+ ]]></Implementation>
+     </Method>
+   </POU>
+
+diff exit code: 1 (they differ)
+
+------------------------------------------------------------------------------
+GUID census, before against after
+------------------------------------------------------------------------------
+
+COMMAND: grep -o '{d0c0ffee-[0-9a-f-]*}' <backup> | sort
+{d0c0ffee-f00d-4b0f-8bad-00000000002b}
+{d0c0ffee-f00d-4b0f-8bad-00000000002c}
+
+COMMAND: grep -o '{d0c0ffee-[0-9a-f-]*}' <written> | sort
+{d0c0ffee-f00d-4b0f-8bad-00000000002b}
+{d0c0ffee-f00d-4b0f-8bad-00000000002c}
+
+RESULT: ONE HUNK, and the GUIDs are intact -- both {d0c0ffee-...002b} (the POU)
+and {d0c0ffee-...002c} (the AcknowledgeAll method) are byte-identical before and
+after. The change touches only the CDATA of the method's Implementation block;
+the XML envelope, the attribute order, the declaration and the CRLF line
+endings are untouched, which is what the byte-level substitution inside the
+serialization gate exists to guarantee. Nothing in this block goes near that
+gate.
+
+==============================================================================
+E. The backups, and what did NOT get written
+==============================================================================
+
+0038 decision 2, and Q3's second sentence made checkable.
+
+COMMAND: find <data_dir>/backups -type f -printf '%P  %s bytes\n'
+
+job-bb4a628c/FB_AlarmManager.f18164c8855c.TcPOU  1053 bytes
+
+COMMAND: sha256sum <backup> <pre-apply snapshot>
+8c8fe7194e5494b444412608da46ab2360b5b48e523f677b468ee31b49dde8ab */c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/96920040-bb2a-4bd9-afb3-a7c5e97aae63/scratchpad/data/backups/job-bb4a628c/FB_AlarmManager.f18164c8855c.TcPOU
+8c8fe7194e5494b444412608da46ab2360b5b48e523f677b468ee31b49dde8ab */c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/96920040-bb2a-4bd9-afb3-a7c5e97aae63/scratchpad/before-FB_AlarmManager.TcPOU
+
+RESULT: one backup, under backups/<job id>/, named
+FB_AlarmManager.f18164c8855c.TcPOU -- a digest-derived flat name, NOT the
+original filename, which is why the page's sentence promises no recognisable
+filename. Its SHA-256 is 8c8fe7194e5494b444412608da46ab2360b5b48e523f677b468e
+e31b49dde8ab, byte-identical to the snapshot taken of the container before the
+drive began. The undo the page promises exists and is exact.
+
+WHAT DID NOT GET WRITTEN, observed on disk at each step:
+
+  after the generation      data/generated/job-bb4a628c.json only. No
+                            data/apply/, no data/backups/. The container's
+                            SHA-256 was 8c8fe719... unchanged.
+
+  after Compare             data/apply/FB_AlarmManager.f18164c8855c.TcPOU
+                            appeared -- the verified copy 0035 decision 2
+                            describes, in the TOOL's workspace. Still no
+                            data/backups/. Container still 8c8fe719...
+
+                            This is Q2's cost, made visible: it is paid on the
+                            button and not before, which is exactly what the
+                            operator was told when choosing.
+
+  after Cancel              unchanged. Container still 8c8fe719...
+
+  after the MISMATCH        unchanged, BOTH containers. FB_AlarmManager still
+  refusal                   8c8fe719..., FB_Sequencer still d2a9f6e1...,
+                            data/backups/ still absent. The refusal fires
+                            BEFORE the backup step, so a rejected confirmation
+                            leaves no trace at all.
+
+  after the apply           container SHA-256 6abb1722bb9d7d3d79b5d1f58b1e1188
+                            1b8c1083df04d9dcdd65aee269565862, and the backup
+                            above.
+
+==============================================================================
+F. The tracked corpus is unmodified
+==============================================================================
+
+0043 decision 4, the rule this block established. Every UI block before it
+pointed the probe backend at testdata/ and was safe only because none of them
+wrote. This one writes, so it drove against a scratchpad copy of the 49 tracked
+files and the pin is that the tracked tree did not move.
+
+AN EMPTY RESULT IS THE EVIDENCE HERE, so the exit code is recorded and a
+CONTROL is run: the same command against a path this block DID change. Without
+the control, a silently broken command is indistinguishable from a clean tree.
+
+COMMAND: git status --porcelain -- testdata/
+EXIT CODE: 0
+
+CONTROL (same command, a path this block DID change):
+COMMAND: git status --porcelain -- backend/app/ui/
+ M backend/app/ui/app.js
+ M backend/app/ui/index.html
+EXIT CODE: 0
+
+RESULT: testdata/ produced NO output and exit code 0 -- unmodified. The control
+produced two modified paths from the same command and the same exit code, so
+the command works and the empty result above means what it says.
+
+==============================================================================
+G. The full suite
+==============================================================================
+
+COMMAND: .venv/Scripts/python.exe -m pytest backend/tests -q
+
+........................................................................ [ 89%]
+........................................................................ [ 98%]
+................                                                         [100%]
+808 passed in 20.90s
+
+
+RESULT: 808 passed, exit 0. That is 806 before this block's own pins plus the
+19 in test_ui_apply.py, less the one boundary pin deleted from
+test_ui_generate.py and less nothing else. Nothing was skipped, x-failed,
+noqa'd, type-ignored, or had an assertion removed.
+
+==============================================================================
+H. Digests of the bytes git stores
+==============================================================================
+
+Of the BYTES GIT STORES, not the working copy -- the distinction that matters
+on this machine, where core.autocrlf is true. The on-disk and stored digests
+were compared before committing and the comparison is reproduced whole,
+including the one file where they DIFFER, because hiding that would make the
+record less useful than no record.
+
+REPRODUCTION:
+  git show :<path> | sha256sum        # the stored bytes, on any clone
+  sha256sum <path>                    # this machine's working copy
+
+  path                                            stored / disk
+  ----------------------------------------------  -------------------
+  backend/app/ui/index.html
+    stored 03df3b5da69e505a306b9deefabdb503de6e3897ed48c2849e6782dc05279590
+    disk   03df3b5da69e505a306b9deefabdb503de6e3897ed48c2849e6782dc05279590   same
+  backend/app/ui/app.js
+    stored 92518c612bdee55100c5a023c8471b6211c01859a198807d861f4998bad569fe
+    disk   92518c612bdee55100c5a023c8471b6211c01859a198807d861f4998bad569fe   same
+  backend/tests/test_ui_apply.py
+    stored b9a539931ab6bc192213ff89efe52feb5556754231d3aca3ff65b2cdfccfb7b3
+    disk   b9a539931ab6bc192213ff89efe52feb5556754231d3aca3ff65b2cdfccfb7b3   same
+  backend/tests/test_ui_generate.py
+    stored 53e0d8d04b313e561d16c23ced5a84b2905ecfbd4c141a12cdccc0053c70210b
+    disk   53e0d8d04b313e561d16c23ced5a84b2905ecfbd4c141a12cdccc0053c70210b   same
+  docs/decisions/0043-the-diff-view-and-apply.md
+    stored e7f78fc74fddc68c042ad1f8c3b2fe1a930beb4da8ee7f25363257ede7f4f754
+    disk   e7f78fc74fddc68c042ad1f8c3b2fe1a930beb4da8ee7f25363257ede7f4f754   same
+  docs/verification/evidence/p3c2-backend.txt
+    stored 16abb187156a458d1fea4c102e419d88acca9cec421c20c0fc3ac075344c0396
+    disk   e4bd5ed079882602e037c70a7d35ff954607e20ce22f01ac7556159be3ce82a8   DIFFER
+  docs/verification/evidence/p3c2-readback.txt
+    stored 432bcbef52572f564d47eb4aef05ec22d295aee10df635df65ea62798264b731
+    disk   432bcbef52572f564d47eb4aef05ec22d295aee10df635df65ea62798264b731   same
+
+THE ONE THAT DIFFERS, AND WHY IT IS NOT A PROBLEM. p3c2-backend.txt is the only
+file here assembled by appending a program's own captured output rather than
+authored. uvicorn on Windows terminates its log lines with CRLF; git normalises
+them to LF on the way in, so the stored blob is genuinely not the bytes on this
+disk. The STORED digest is the authoritative one -- it is what any clone gets
+and what `git show :<path>` reproduces anywhere. No `.gitattributes` rule is
+warranted: unlike the parser fixtures and the vendored library above it in that
+file, nothing pins this file's bytes and nothing decodes it by offset. It is a
+log, and it is readable either way.
+
+This file, m2-p3c2-apply.txt, is absent from the table for the obvious reason.
+
+==============================================================================
+I. What this block did not close
+==============================================================================
+
+Stated rather than left to be discovered.
+
+  EXIT CRITERION 5 IS HALF-MET, AND SAID SO. A lossy container carries a
+  visible warning and stays appliable -- pinned by
+  test_a_lossy_container_is_warned_about_and_stays_appliable, which also pins
+  that no code path uses text_is_lossy to withhold a file. It was NOT observed:
+  every one of the 45 indexed files decodes cleanly, so the corpus cannot
+  produce one. The brief required this be said plainly rather than blurred.
+  Promoted as a candidate row.
+
+  P4-A's CRITERION IS SIGHTED, NOT CLAIMED. Section D is one hunk with the
+  GUIDs intact, on a real .TcPOU, driven from the page. P4-A owns proving it on
+  a clean clone, twice.
+
+  DEF-31 IS UNTOUCHED. routes/generate.py was on this block's do-not-write
+  list, the fix is a two-line move that must ship with a test, and taking it
+  inside the block whose whole risk profile is writing to a user's disk is the
+  wrong trade. Still registered in MILESTONE_2_MASTER_OUTLINE.md section 1.3
+  and as a candidate row.
+
+  THE DATA DIRECTORY GAINS ITS FOURTH PRODUCER AND STILL HAS NO RETENTION
+  POLICY. backups/<job_id>/ now accumulates one directory per apply and nothing
+  prunes it. 0038 decision 4 deferred this deliberately -- a cleanup rule is
+  itself a deletion feature and would be deleting the only recovery path the
+  product has. The candidate row already names it; this block makes it more
+  owed, not less.
+
+  NOTHING CALLS POST /context/preview, so a user still cannot see what leaves
+  the machine before it leaves. Unchanged by this block and still a candidate.
+
+  THE TWO BROWSER STORAGES ARE STILL UNRECONCILED. This block deliberately adds
+  no fourth key -- the remembered job id is in memory -- which keeps that record
+  writable.
+
+  TWO CANDIDATES WERE RAISED HERE: the "project" naming collision that caused
+  section A, and the missing lossy fixture. Both are in PROGRESS.md.
+
+==============================================================================
+END
+==============================================================================
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P3-C2 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P3-C2
+- Appended (UTC):      2026-08-16T22:54:19Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        e77f47784b7ab0b9b7b8a5ec7d2642781e404852
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+e77f477 P3-C2: the diff view and Apply, and the halt it took to get there
+4acde4a P3-C2: the brief, and what "explicit user confirmation" turns out to mean
+f90e169 P3-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aabed46 P3-C: the prompt box, and 32 refusals that say what to do about them
+2ac5bcd P3-C: the brief, and the split that gives Apply its own row
+73026fe P3-B2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+45f2be8 P3-B2: the interactive graph view, behind a page setting, tree still the default
+b5a8216 0041: the vendored bytes need a -text rule, or their digests hold only here
+92e6a8d 0041: record the measured cause of the naive-scan failure, and the embedded sub-components
+8dc7b15 P3-B2: decision 0041 - the vendored graph library, alone and ahead of the bytes
+6a29d74 P3-B2 brief: reconcile the storage choice with the /settings candidate; one new candidate
+1762de5 P3-B2: the brief - one authorised fetch, and the offline pin that cannot be a text scan
+cac4dbc PROGRESS.md: name the 422 envelope's pydantic URL as a candidate
+a415849 P3-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a8c35a8 P3-B: evidence - criterion 5 both halves, the tripwire, the observation
+23df496 P3-B: the browse pane - a click shows the real .TcPOU line, as source
+99738fb 0040: correct how total_lines counts a trailing newline, still ahead of the code
+e5b4af9 0040: the source-window endpoint - P3-B's record, ahead of its code
+32e6b6a P3-B: author the block brief (row was spec:-); five questions answered
+2e2d0e1 P3-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c2d7214 P3-A: evidence - B0 corrections, red/green, the observation, preflight 9/9
+6b353fb P3-A: the workspace pane - the page authenticates, submits, polls, and explains
+519c289 0039: how the page authenticates, and the credential pin re-expressed (P3-A)
+a4261f5 P3-A: author the block brief (row was spec:-); execution owed to a fresh session
+09836ea P2-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+389875f P2-G: evidence - red/green, before/after write primitives, preflight, self-review disposition
+afe32e8 P2-G: the apply step 0038 governs - write_into_project, the route, the pins
+ed83ceb 0038: the apply step - the record, ahead of the code it governs (P2-G)
+c7bd202 P2-G: author the block brief (row was spec:-); execution owed to a fresh session
+4e7ed90 P2R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8860ab0 P2R-B: evidence - state, gap-before/pin-after proofs, audits, preflight
+e9e4815 P2R-B: the fixes 0037 governs - two test pins, anyio dev-extra, board row
+16f6716 0037: three verification-gap candidates close as one row (P2R-B) - the record, ahead of the changes
+5841a9c P2R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b1d29fb P2R-A: evidence - state, fix proofs, security review, preflight
+b057a4e P2R-A: the fixes 0036 governs - contract-doc rename, routing, stale prose
+3fa548d 0036: carried-item disposition at the P2-F/P2-G boundary + PLAN routing
+746e698 P2-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0d72384 P2-F: evidence for the unified-diff endpoint, committed ahead of close-block.ps1
+165ead1 P2-F: the unified-diff endpoint, governed by 0035 which landed first
+fc44a4b 0035: the unified-diff endpoint - what is shown, what it writes, how it finds its project
+77ce170 P2-F: author the block brief (row was spec:-); execution owed to a fresh session
+b222146 0034: the language and vendor rule library - real, deferred past the v1.0 slice
+80a286c P2-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+59d5cff P2-E: evidence for the EditKey bridge, committed ahead of close-block.ps1
+47967d1 P2-E: the generated-text to EditKey bridge, plus the row the apply step now has
+f9ccf32 P2-E: decision 0033 - edit-to-container resolution, the apply workspace, and who owns the apply step
+43e6945 P2-E: author the block brief (row was spec:-); execution owed to a fresh session
+6705124 P2-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+979f02a P2-D: /generate through the executor, plus the endpoint that returns the code
+2ce21fb P2-D: decision 0032 - result retrieval, provider config, one assembly path
+32c7244 P2-D: author the block brief (row was spec:-); execution owed to a fresh session
+c05160f P2-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1f053a4 P2-C: the evidence file, committed ahead of close-block.ps1
+3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+ced22b4 P2-C: author the block brief (row was spec:-); execution owed to a fresh session
+a1b26a9 P2-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire ΓÇö the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

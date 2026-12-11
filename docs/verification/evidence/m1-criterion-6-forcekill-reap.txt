@@ -1,0 +1,144 @@
+================================================================================
+MILESTONE 1 CRITERION 6 — EXTERNAL FORCE-KILL OF THE FRONTEND REAPS THE BACKEND
+================================================================================
+Task: HANDOFF_TO_ACT.md, verification-only task. This is the second half of one
+continuous non-elevated shell session; the first half (preconditions, artifact
+download and hash, silent install, manifest cross-check, launch, real PID
+capture) is recorded in docs/verification/evidence/m1-d4-fixed-installed-launch.txt
+and is the source of the frontend and backend PIDs used below.
+
+What this criterion demands that nothing else in the suite proves: JobObjectTests
+covers KILL_ON_JOB_CLOSE against a synthetic cmd.exe child, and
+BackendIntegrationTests covers the cooperative path where Dispose() runs. An
+external `taskkill /F` against the frontend bypasses OnExit and Dispose entirely,
+which leaves JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE as the only mechanism that can
+still reap the backend. That is the scenario captured here, and it is captured
+against the *installed* build rather than a local Release build, which is the
+stronger form of the claim. It only became executable at all once D4 was fixed,
+because before the fix the installed application started no backend to reap.
+
+`taskkill /F /PID <frontend pid>` is used deliberately, matching the literal
+wording of the checklist row, rather than Stop-Process.
+
+Commands run, each piped through Tee-Object -Append (see encoding note below):
+  Step 4  criterion 6
+    1. process rows for the frontend and backend PIDs immediately pre-kill,
+       counted, to establish both were alive at the moment of the kill
+    2. taskkill /F /PID <frontend pid>, real output and real exit code
+    3. Stopwatch-bounded observation loop on the captured backend PID
+       (<=10 s, 100 ms interval), real elapsed milliseconds at disappearance
+    4. post-kill counted zero-proof by frontend PID
+    5. post-kill counted zero-proof by backend PID
+    6. post-kill counted zero-proof by process name, both names
+  Step 5  silent uninstall
+    7. Start-Process unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+       -Wait -PassThru, real ExitCode
+    8. Test-Path against the install root post-uninstall
+    9. Test-Path against the Start Menu shortcut post-uninstall
+
+Every count below is printed as a digit by Measure-Object. Absent output is not
+treated as a zero.
+
+ENCODING NOTE: Windows PowerShell 5.1 Tee-Object writes UTF-16LE and would
+corrupt this UTF-8 file if appended to it directly (verified in-session).
+Output was therefore teed into a capture sink and concatenated into this file
+verbatim; the only transformation applied to any captured line is the UTF-16LE
+to UTF-8 transcode. No line below the BEGIN CAPTURE marker was hand-typed.
+
+================================================================================
+BEGIN CAPTURE
+================================================================================
+### STEP 4 - criterion 6: external taskkill /F of the frontend, backend reap timing
+PROMPT: pre-kill liveness, counted, for both PIDs captured in part A
+FRONTEND PID: 10268
+BACKEND PID: 27504
+frontend rows: 1
+backend rows : 1
+
+ProcessId Name                    ParentProcessId
+--------- ----                    ---------------
+    10268 AutomationAI.exe                  16568
+    27504 AutomationAIBackend.exe           10268
+PROMPT: taskkill /F /PID 10268
+SUCCESS: The process with PID 10268 has been terminated.
+taskkill exit code: 0
+PROMPT: Stopwatch-bounded observation loop on backend PID 27504 (<=10 s, 100 ms interval)
+ELAPSED AT BACKEND DISAPPEARANCE (ms): 76
+BACKEND ROW COUNT AT LOOP EXIT: 0
+REAPED WITHIN THE 10 s BOUND: True
+PROMPT: post-kill zero-proof 1 of 3: Win32_Process ProcessId=10268, counted
+0
+PROMPT: post-kill zero-proof 2 of 3: Win32_Process for the captured backend PID, counted
+0
+PROMPT: post-kill zero-proof 3 of 3: Get-Process -Name AutomationAI,AutomationAIBackend, counted
+0
+PROMPT: post-kill zero-proof by name via CIM: Name='AutomationAI.exe' OR Name='AutomationAIBackend.exe', counted
+0
+
+### STEP 5 - silent uninstall
+PROMPT: Start-Process unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART -Wait -PassThru
+UNINSTALLER EXIT CODE: 0
+PROMPT: bounded wait for removal, then Test-Path install root and Start Menu shortcut
+WAITED FOR REMOVAL (ms): 60060
+Test-Path install root : True
+Test-Path shortcut     : False
+residual file count    : 1
+
+================================================================================
+END CAPTURE
+================================================================================
+### ADDENDUM - forensics on the residue the silent uninstall left behind
+PROMPT: everything remaining under the install root after uninstall, counted
+install root still present: True
+residual item count (files + directories): 3
+residual FILE count: 1
+
+
+Mode          : d-----
+LastWriteTime : 7/30/2026 4:55:51 PM
+Length        : 
+FullName      : C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\backend
+
+Mode          : d-----
+LastWriteTime : 7/30/2026 4:55:48 PM
+Length        : 
+FullName      : C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\backend\data
+
+Mode          : -a----
+LastWriteTime : 7/30/2026 4:55:48 PM
+Length        : 12288
+FullName      : C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\backend\data\jobs.db
+PROMPT: any Inno uninstaller helper process still running (_iu*), counted
+0
+PROMPT: is the residual file present anywhere in the shipped manifest? (count of entries matching jobs.db or data/)
+manifest entries matching 'jobs.db' : 0
+manifest entries matching '^data/'  : 0
+total manifest entries              : 97
+PROMPT: source of the relative path, quoted from the tree under test (backend/app/jobs.py)
+jobs.py:31: def __init__(self, db_path: str = "data/jobs.db", max_concurrent_reads: int = 4):
+jobs.py:32: self.db_path = db_path
+jobs.py:35: os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
+jobs.py:39: conn = sqlite3.connect(self.db_path, check_same_thread=False)
+PROMPT: machine-recorded cleanup: remove the residue, then re-test, counted
+Test-Path install root after cleanup: False
+residual item count after cleanup: 0
+AutomationAI/AutomationAIBackend process count after cleanup: 0
+
+================================================================================
+END ADDENDUM CAPTURE
+================================================================================
+
+================================================================================
+RESULTS (each line restates a value already present verbatim above)
+================================================================================
+RESULT: Both subjects were provably alive at the instant of the kill, counted rather than assumed: FRONTEND PID: 10268 with "frontend rows: 1", BACKEND PID: 27504 with "backend rows : 1", and the by-name CIM table listing AutomationAI.exe 10268 alongside AutomationAIBackend.exe 27504 whose ParentProcessId is 10268.
+RESULT: The kill was the literal one the criterion describes, not a cooperative shutdown: taskkill /F /PID 10268 returned "SUCCESS: The process with PID 10268 has been terminated." with taskkill exit code: 0. /F means no WM_CLOSE, no OnExit, no Dispose, so BackendSupervisor's cooperative teardown path could not have run.
+RESULT: CRITERION 6 IS DEMONSTRATED. The Stopwatch-bounded observation loop on backend PID 27504 recorded ELAPSED AT BACKEND DISAPPEARANCE (ms): 76, with BACKEND ROW COUNT AT LOOP EXIT: 0 and REAPED WITHIN THE 10 s BOUND: True. Seventy-six milliseconds is the kernel tearing down the job, which is the only mechanism left once /F has removed the supervisor: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.
+RESULT: The post-kill state is proven zero four independent ways, each printed as a digit by Measure-Object rather than inferred from empty output: by frontend PID (0), by the captured backend PID (0), by Get-Process -Name AutomationAI,AutomationAIBackend (0), and by CIM name filter for both executables (0).
+RESULT: This is stronger than the criterion as originally scoped, which asked only for the local Release build: the process pair killed here was the installed application from %LOCALAPPDATA%\AutomationAI\app-v0.1.0, launched by the installed frontend itself. It was only executable at all after D4 was fixed, because the pre-fix installed build started no backend to reap.
+RESULT: The silent uninstall returned UNINSTALLER EXIT CODE: 0 and removed the Start Menu shortcut ("Test-Path shortcut     : False").
+RESULT: FINDING, RECORDED RATHER THAN SMOOTHED OVER: the uninstall did not fully remove the install root. After a bounded wait of 60,060 ms, "Test-Path install root : True" with a residual file count of 1. This is a real captured result and is not a symptom of the force-kill; see the addendum.
+RESULT: The addendum identifies the residue exactly: one file, backend\data\jobs.db, 12,288 bytes, LastWriteTime 7/30/2026 4:55:48 PM, plus the two directories backend\data that contain it, for a residual item count of 3 and a residual FILE count of 1. No Inno uninstaller helper process was still running (_iu* count 0), so this is not a race with a deferred delete.
+RESULT: The residue is runtime-created, not shipped: the manifest contains 0 entries matching "jobs.db" and 0 matching "^data/" out of 97 total, so Inno never installed it and therefore never had it on its uninstall log to remove. Its 4:55:48 PM timestamp is one second after the backend's 4:55:47 PM CreationDate recorded in the companion file, i.e. the backend wrote it during this drill.
+RESULT: The cause is quoted from the tree under test: backend/app/jobs.py line 31, def __init__(self, db_path: str = "data/jobs.db", ...), with line 35 os.makedirs(os.path.dirname(self.db_path), exist_ok=True). The path is relative, so the SQLite database is created under whatever the backend's working directory happens to be, which for the installed application is the install payload directory that the SHA-256 manifest describes. Mutable state therefore lands inside the hash-whitelisted static bundle, and uninstall is not clean. Tracked as D5 in docs/verification/m1-tier2-checklist.md; deliberately NOT fixed here, because a verification task that edits the code it is verifying stops being evidence.
+RESULT: Machine-recorded cleanup left the machine clean: "Test-Path install root after cleanup: False", residual item count after cleanup 0, and AutomationAI/AutomationAIBackend process count after cleanup 0.

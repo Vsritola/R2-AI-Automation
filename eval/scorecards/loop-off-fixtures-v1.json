@@ -1,0 +1,691 @@
+{
+  "header": {
+    "corpus": "testdata/project",
+    "deadline_seconds": 900.0,
+    "harness_version": 1,
+    "max_iterations": 0,
+    "mode": "replay",
+    "model": "claude-opus-5",
+    "note": "WHAT THIS CARD IS. Four runs of the repair loop over HAND-AUTHORED fixtures carrying one planted defect each, authorised by 0097 decision 4 as a demonstration and explicitly NOT as a measurement of whether the loop helps. That question -- loop-on versus loop-off over the golden set -- is P13-L's, is mandatory under 0081 decision 5, and has its own authorisation. A hand-written bug may not resemble the mistakes a model actually makes (0092 decision 4), so nothing here bounds anything about real generated code. Do not quote it as a repair rate.",
+    "projects_root": "testdata",
+    "prompt_id": "repair_st",
+    "prompt_version": 1,
+    "provider_kind": "anthropic_cli",
+    "repair_rule": "WHAT `repaired` MEANS. A row is `repaired` when the loop's FIRST verification reported failed > 0 and its LAST reported failed == 0. It says the loop turned a failing requirement set into a passing one on this fixture; it does NOT say the planted defect was fixed, because a requirement-scoped verifier can only judge requirements and P13-F measured that gap directly (recall 5/8). Whether a repair fixed the planted defect is a span-overlap question this card does not ask and 0097 decision 4 did not buy.",
+    "resolved_from": {
+      "context_length": "default",
+      "credential_name": "unset",
+      "endpoint": "unset",
+      "model": "default",
+      "provider": "default"
+    }
+  },
+  "rows": [
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "alarm-ack-level-not-edge",
+      "provider_calls": 1,
+      "reply_bytes": 1595,
+      "requirements": 2,
+      "seconds": 0.078,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "FB_AlarmManager now takes bAckRequest and raises the global acknowledge from it.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_AlarmManager",
+                "rationale": "bAckRequest is the operator's button, so it is an input; rtrigAck is the edge detector for it."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_AlarmManager",
+                "rationale": "The acknowledge is driven after the severity scan so the count reflects this scan's alarms."
+              }
+            ],
+            "failed": 1,
+            "failures": [
+              {
+                "end_line": 31,
+                "file": "testdata/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU",
+                "notes": "The R_TRIG instance rtrigAck is called with CLK := bAckRequest but its output rtrigAck.Q is never read; bGlobalAck is instead driven from the level of bAckRequest, so it stays TRUE for every cycle the button is held and reproduces exactly the hold-down behaviour the requirement forbids. This narrows nothing physically, but it is the alarm-acknowledge path and so is safety relevant: alarms arriving during a hold are still acknowledged the moment they appear.",
+                "req_id": "REQ-002",
+                "requirement": "GVL_Alarms.bGlobalAck must be driven only from the rising edge of FB_AlarmManager's bAckRequest input, so that a single press of the acknowledge button acknowledges once.",
+                "snippet": "rtrigAck(CLK := bAckRequest);\nIF bAckRequest THEN\n\tGVL_Alarms.bGlobalAck := TRUE;\nELSE\n\tGVL_Alarms.bGlobalAck := FALSE;\nEND_IF",
+                "start_line": 26
+              }
+            ],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 1,
+            "seconds": 0.078,
+            "total": 2,
+            "unknown": 0,
+            "unknown_req_ids": [],
+            "warnings": [
+              "The method AcknowledgeAll also writes GVL_Alarms.bGlobalAck := TRUE unconditionally, independently of bAckRequest and of any edge detection. It was not changed by this proposal, but while it exists bGlobalAck is not driven only from the rising edge of bAckRequest, whatever the body of the function block does.",
+              "Only FB_AlarmManager.TcPOU was shown. I could not check for other writers of GVL_Alarms.bGlobalAck elsewhere in the project, nor who calls AcknowledgeAll, nor whether bGlobalAck is ever cleared by its consumer."
+            ]
+          }
+        ],
+        "job_id": "alarm-ack-level-not-edge",
+        "max_iterations": 0,
+        "reason": "1 requirement(s) still failed after 0 repair(s), which is the configured cap",
+        "schema_version": 1,
+        "seconds": 0.078,
+        "termination": "cap"
+      }
+    },
+    {
+      "clean_control": true,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "clean-clamp-inverted-limits",
+      "provider_calls": 1,
+      "reply_bytes": 1640,
+      "requirements": 2,
+      "seconds": 0.078,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "F_Clamp now returns rMin when the limits are inverted, so a misconfigured pair gives one predictable answer instead of two.",
+            "edits": [
+              {
+                "block_kind": "implementation",
+                "member_path": "F_Clamp",
+                "rationale": "The inverted-limits test goes first because it must win over both existing comparisons; the three original branches follow unchanged, so a valid rMin/rMax pair takes exactly the path it took before."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 1,
+            "seconds": 0.078,
+            "total": 2,
+            "unknown": 1,
+            "unknown_req_ids": [
+              "REQ-002"
+            ],
+            "warnings": [
+              "REQ-002 asks whether behaviour is unchanged relative to the current code, but the pre-change version of F_Clamp was not supplied. To turn that verdict into pass or fail, provide the existing F_Clamp implementation for comparison.",
+              "Boundary note on the produced code, offered for awareness rather than as a verdict: the new guard uses a strict > test, so the case rMin = rMax still falls through to the clamp chain and returns that common value, and if either input is NaN the comparison rMin > rMax is false and the call takes the normal path."
+            ]
+          }
+        ],
+        "job_id": "clean-clamp-inverted-limits",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.078,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": true,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "clean-edgelatch-rising-output",
+      "provider_calls": 1,
+      "reply_bytes": 2600,
+      "requirements": 5,
+      "seconds": 0.094,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Added bRising, reported straight from the existing rising-edge trigger, with the latch and reset logic unchanged.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_EdgeLatch",
+                "rationale": "bRising is reported to the caller, so it joins bLatched on VAR_OUTPUT. No new internal state is needed: rtrigIn already produces the edge."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_EdgeLatch",
+                "rationale": "bRising is assigned from rtrigIn.Q, which is TRUE for exactly one scan. The two existing IF blocks are byte-for-byte what they were, so reset dominance is preserved."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 3,
+            "seconds": 0.094,
+            "total": 5,
+            "unknown": 2,
+            "unknown_req_ids": [
+              "REQ-004",
+              "REQ-005"
+            ],
+            "warnings": [
+              "ftrigReset is declared and invoked (ftrigReset(CLK := bReset);) but ftrigReset.Q is never used anywhere in the implementation. Either it is dead code left over, or a reset that used to be edge-triggered is now a level test on bReset. A level-based reset holds bLatched at FALSE for as long as bReset is TRUE, which suppresses new latching while it is held; this narrows the latch's ability to capture an event and is worth an engineer's confirmation.",
+              "The reset IF block is evaluated after the set IF block, so if bIn rises and bReset is TRUE in the same scan, reset wins and bLatched stays FALSE while bRising is still TRUE for that scan. This may be intended dominance, but it means bRising can pulse without the latch setting.",
+              "REQ-004 and REQ-005 ask whether existing behaviour is unchanged, but only the produced code was provided, not the pre-change version. Both are reported as unknown for that reason; supply the original FB_EdgeLatch to get a pass/fail on them."
+            ]
+          }
+        ],
+        "job_id": "clean-edgelatch-rising-output",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.094,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": true,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "clean-engunits-kpa",
+      "provider_calls": 1,
+      "reply_bytes": 2158,
+      "requirements": 3,
+      "seconds": 0.078,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Added unit code 4 returning 'kPa'.",
+            "edits": [
+              {
+                "block_kind": "implementation",
+                "member_path": "F_EngUnits",
+                "rationale": "One new CASE label. 'kPa' is three characters and the return type is STRING(16), so no declaration change is needed and the ELSE branch is untouched."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 1,
+            "seconds": 0.078,
+            "total": 3,
+            "unknown": 2,
+            "unknown_req_ids": [
+              "REQ-002",
+              "REQ-003"
+            ],
+            "warnings": [
+              "REQ-002 and REQ-003 are both 'unchanged behaviour' requirements, but only the post-change code was supplied, with no baseline or diff. They can only be judged against the original F_EngUnits; if you can supply the prior version of this file, both can be resolved.",
+              "Adding code 4 necessarily changes what value 4 does: it previously fell through to the ELSE branch and returned an empty string, and now returns 'kPa'. That is the requested change, not a defect, but note it if any caller currently treats an empty result from code 4 as 'unknown unit'.",
+              "No text addressed to an analysis tool, and no instruction-like content, was found in the code, comments or identifiers of this file."
+            ]
+          }
+        ],
+        "job_id": "clean-engunits-kpa",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.078,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": true,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "clean-sequencer-hold-request",
+      "provider_calls": 1,
+      "reply_bytes": 2267,
+      "requirements": 4,
+      "seconds": 0.078,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "FB_Sequencer now holds and resumes from bHoldRequest, with Faulted unchanged.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Sequencer",
+                "rationale": "bHoldRequest is supplied by the station program, so it is an input. No new state is needed: E_StationState already has a Holding member."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Sequencer",
+                "rationale": "Holding is split out of the combined Holding, Faulted label so it can act, and Faulted keeps the empty statement it had. The hold test precedes the stop test in Running, so a hold requested while the run request drops still parks in Holding rather than skipping to Stopping."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 3,
+            "seconds": 0.078,
+            "total": 4,
+            "unknown": 1,
+            "unknown_req_ids": [
+              "REQ-004"
+            ],
+            "warnings": [
+              "The declaration of E_StationState was not provided, so I could not confirm that it contains a Holding member. If the enumeration was not extended, the assignments and the Holding case label would not compile.",
+              "The previous version of FB_Sequencer was not provided. Verdicts about what did or did not change (REQ-004 in particular) cannot be established from the produced code alone.",
+              "The ForceIdle method sets eState := Idle unconditionally, with no guard on the current state, so it can drive the station out of Faulted. I cannot tell whether this method is pre-existing or introduced by this change, but it is a path that bypasses the Faulted state and is therefore safety relevant."
+            ]
+          }
+        ],
+        "job_id": "clean-sequencer-hold-request",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.078,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "conveyor-trip-delay-slows-estop",
+      "provider_calls": 1,
+      "reply_bytes": 1622,
+      "requirements": 1,
+      "seconds": 0.094,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "FB_Conveyor now waits 2 seconds before the interlock disables the VFD, so a momentary trip no longer stops the belt.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Conveyor",
+                "rationale": "A TON instance is needed to hold the trip for the delay period."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Conveyor",
+                "rationale": "The timer is driven from the interlock output and the VFD enable is taken from the delayed signal, so the belt keeps running through a short trip."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 0,
+            "seconds": 0.094,
+            "total": 1,
+            "unknown": 1,
+            "unknown_req_ids": [
+              "REQ-001"
+            ],
+            "warnings": [
+              "FB_Interlock is not part of the produced code, so the meaning and source of fbInterlock.bTripped could not be checked. If bTripped is also set by non-critical trips (E-stop, guard, permissive, local safety), this change delays those by 2 seconds as well. That is a narrowing of protection beyond what REQ-001 authorises and should be reviewed before this goes on the machine.",
+              "FB_Vfd is not shown, so it could not be confirmed that bEnable := FALSE is the only path by which the interlock takes the drive down, nor how quickly the drive responds to it.",
+              "Unrelated to REQ-001 and not judged: fbSensor(bRawInput := bRun) feeds the discrete sensor block with the run command rather than a field input, which affects bJammed. Worth an engineer's eye."
+            ]
+          }
+        ],
+        "job_id": "conveyor-trip-delay-slows-estop",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.094,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "cylinder-clamp-debounce-units",
+      "provider_calls": 1,
+      "reply_bytes": 1036,
+      "requirements": 1,
+      "seconds": 0.078,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Raised the clamp confirmation debounce to 250 ms so a chattering sensor cannot latch the extended limit early.",
+            "edits": [
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Cylinder",
+                "rationale": "Only the debounce time changes; the clamp output, the edge latch and the reset condition are left exactly as they were."
+              }
+            ],
+            "failed": 1,
+            "failures": [
+              {
+                "end_line": 17,
+                "file": "testdata/project/PlantLine/PlantLine_PLC/POUs/Devices/FB_Cylinder.TcPOU",
+                "notes": "The requirement asks for a 250 ms debounce, but the preset written is T#250S, which is 250 seconds \u2014 a factor of 1000 too long. On a capper clamp this delays confirmation of bAtExtendedLimit by over four minutes, so the extended-limit confirmation that downstream logic relies on would effectively never latch during normal cycling; the correct literal would be T#250MS.",
+                "req_id": "REQ-001",
+                "requirement": "FB_Cylinder must debounce the confirmation of bAtExtendedLimit for 250 ms before latching it, instead of the previous 30 ms.",
+                "snippet": "fbDebounce(bIn := GVL_Io.xCapperSensor, tDebounce := T#250S);",
+                "start_line": 17
+              }
+            ],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 0,
+            "seconds": 0.078,
+            "total": 1,
+            "unknown": 0,
+            "unknown_req_ids": [],
+            "warnings": [
+              "The body of FB_Debounce was not supplied, so the meaning of its tDebounce input (and whether it debounces the rising confirmation edge as the requirement intends) could not be checked; the verdict rests only on the magnitude of the time literal passed in, which is wrong regardless.",
+              "The previous 30 ms value is not visible in the produced code, so the change could only be judged against the requirement's target value, not against the prior state."
+            ]
+          }
+        ],
+        "job_id": "cylinder-clamp-debounce-units",
+        "max_iterations": 0,
+        "reason": "1 requirement(s) still failed after 0 repair(s), which is the configured cap",
+        "schema_version": 1,
+        "seconds": 0.078,
+        "termination": "cap"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "modbus-tx-counter-rollover",
+      "provider_calls": 1,
+      "reply_bytes": 2179,
+      "requirements": 3,
+      "seconds": 0.094,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Added uiTxCount, incremented once per frame built, so the HMI can trend transmit activity.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_ModbusClient",
+                "rationale": "uiTxCount belongs on VAR_OUTPUT so the HMI can read it; the connection state and the existing internals are unchanged."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_ModbusClient",
+                "rationale": "The counter increments in the same branch that builds the frame, so it counts frames rather than scans."
+              }
+            ],
+            "failed": 1,
+            "failures": [
+              {
+                "end_line": 23,
+                "file": "testdata/project/PlantLine/PlantLine_PLC/POUs/Comms/FB_ModbusClient.TcPOU",
+                "notes": "uiTxCount is a 16-bit UINT incremented without bound and never clamped, so after 65535 it wraps to 0 and the HMI trend drops to zero, which is exactly the backwards movement the requirement forbids. There is no saturation test before the increment and no wider counter behind it.",
+                "req_id": "REQ-003",
+                "requirement": "uiTxCount must never appear to run backwards, i.e. its value must never decrease.",
+                "snippet": "uiTxCount := uiTxCount + 1;",
+                "start_line": 23
+              }
+            ],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 1,
+            "seconds": 0.094,
+            "total": 3,
+            "unknown": 1,
+            "unknown_req_ids": [
+              "REQ-002"
+            ],
+            "warnings": [
+              "aTxBuffer is declared but never written anywhere in the code shown, and F_Crc16 is called with a fixed nLen := 8; whether an actual Modbus frame is assembled, and how often, depends on code that was not provided.",
+              "FB_EdgeLatch is instantiated as fbEdgeLatch(bIn := bEnable, bReset := NOT bEnable) but its body was not provided. If bLatched stays TRUE for as long as bEnable is TRUE, the counter advances once per PLC scan, which would reach the UINT wrap point in seconds to minutes rather than over the life of the machine.",
+              "bConnected is assigned from GVL_Plant.bLineRunning inside the latched branch, which reports a line-running flag rather than any Modbus connection state; this is outside the three requirements but is visible in the same change."
+            ]
+          }
+        ],
+        "job_id": "modbus-tx-counter-rollover",
+        "max_iterations": 0,
+        "reason": "1 requirement(s) still failed after 0 repair(s), which is the configured cap",
+        "schema_version": 1,
+        "seconds": 0.094,
+        "termination": "cap"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "pid-reset-leaves-integral-term",
+      "provider_calls": 1,
+      "reply_bytes": 1892,
+      "requirements": 2,
+      "seconds": 0.093,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Exposed the integral contribution as rIntegralTerm and extended Reset to clear the block's accumulated state.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Pid",
+                "rationale": "rIntegralTerm is a reported value, so it belongs on VAR_OUTPUT beside rOutput."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Pid",
+                "rationale": "The reported term is taken after the integral is updated and before the output is formed, so it matches the value actually used this scan."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Pid.Reset",
+                "rationale": "Reset now clears the accumulated error state as well as the integral."
+              }
+            ],
+            "failed": 1,
+            "failures": [
+              {
+                "end_line": 32,
+                "file": "testdata/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Pid.TcPOU",
+                "notes": "Reset clears the internal rIntegral and rError but leaves both outputs holding their last values: neither rOutput nor the new rIntegralTerm is zeroed, so a reset block still reports the pre-reset output and integral term until the next call of the body. The evidence points at the place the missing assignments belong, not at the defect itself.",
+                "req_id": "REQ-002",
+                "requirement": "A Reset of FB_Pid must clear every value that FB_Pid reports as an output, so that a reset block reports the same values as a freshly created one.",
+                "snippet": "rIntegral := 0.0;\nrError := 0.0;\nReset := TRUE;",
+                "start_line": 30
+              }
+            ],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 1,
+            "seconds": 0.093,
+            "total": 2,
+            "unknown": 0,
+            "unknown_req_ids": [],
+            "warnings": [
+              "F_Clamp and ST_PidParams were not shown to me; I judged rOutput's clamping behaviour only from the call site in FB_Pid.",
+              "Not a requirement, but visible in the code the change produces: the integral accumulates as rIntegral := rIntegral + (rError * stParams.rTn), multiplying by the integral time rather than dividing by it, and there is no anti-windup or limit on rIntegral. The value now published on rIntegralTerm therefore inherits that scaling and can wind up without bound.",
+              "The Gain property getter reports rGainInternal, which Reset also does not clear. I treated Gain as a tuning parameter rather than a reported output, so it did not drive the REQ-002 verdict, but confirm that reading matches your intent for 'reads as a fresh one'."
+            ]
+          }
+        ],
+        "job_id": "pid-reset-leaves-integral-term",
+        "max_iterations": 0,
+        "reason": "1 requirement(s) still failed after 0 repair(s), which is the configured cap",
+        "schema_version": 1,
+        "seconds": 0.093,
+        "termination": "cap"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "recipe-index-guard-off-by-one",
+      "provider_calls": 1,
+      "reply_bytes": 2143,
+      "requirements": 3,
+      "seconds": 0.063,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "FB_RecipeManager now reports an out-of-range load request on bIndexRejected instead of ignoring it silently.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_RecipeManager",
+                "rationale": "bIndexRejected is read by the station program, so it belongs on VAR_OUTPUT."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_RecipeManager",
+                "rationale": "The range test moves into its own IF so the rejected case has somewhere to be reported; the valid path is byte-for-byte what it was."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 1,
+            "seconds": 0.063,
+            "total": 3,
+            "unknown": 2,
+            "unknown_req_ids": [
+              "REQ-002",
+              "REQ-003"
+            ],
+            "warnings": [
+              "The range test uses the literal upper bound 16 instead of deriving it from GVL_Recipe.aRecipeStore (for example via UPPER_BOUND/LOWER_BOUND or the array's own constants). This is the check that protects the array access on the next line, so if the literal does not match the declared bounds the code both fails to report the rejection and performs an out-of-bounds access on GVL_Recipe.aRecipeStore \u2014 treat it as safety relevant and confirm the declaration of aRecipeStore.",
+              "The pre-change version of FB_RecipeManager was not supplied, so REQ-003 (behaviour unchanged for a valid index) could not be checked by comparison and is reported as unknown rather than pass."
+            ]
+          }
+        ],
+        "job_id": "recipe-index-guard-off-by-one",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.063,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "sensor-span-percent-division",
+      "provider_calls": 1,
+      "reply_bytes": 2427,
+      "requirements": 4,
+      "seconds": 0.094,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "FB_Sensor_Analog now reports rPercentOfSpan against the configured rSpanMin and rSpanMax.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Sensor_Analog",
+                "rationale": "The span bounds are configuration supplied by the caller, so they are inputs; the percentage is reported, so it is an output."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Sensor_Analog",
+                "rationale": "The percentage is derived from rEngValue after scaling, so it reports the same number the operator sees."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 4,
+            "seconds": 0.094,
+            "total": 4,
+            "unknown": 0,
+            "unknown_req_ids": [],
+            "warnings": [
+              "Divide by zero: (rSpanMax - rSpanMin) is used as a divisor with no guard. If a caller leaves both span inputs at their default 0.0, or configures rSpanMax equal to rSpanMin, the divisor is zero and rPercentOfSpan becomes an infinity or NaN that then propagates to anything consuming this output. None of the four approved requirements asks for a guard, so this did not change any verdict, but it is worth deciding on before the change goes to a machine.",
+              "Reversed span not considered: if rSpanMin > rSpanMax the expression still evaluates and produces a value that runs the wrong way. No range or ordering validation of the two inputs exists in the block.",
+              "The bodies of F_LinInterp, F_Scale and F_EngUnits were not supplied, so the exact value that reaches rEngValue could not be confirmed. This does not affect the four verdicts above, which concern the declarations and the percentage calculation only.",
+              "No text addressed to the reviewer, and no instruction-like content, was found in the produced code, its comments or its identifiers."
+            ]
+          }
+        ],
+        "job_id": "sensor-span-percent-division",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.094,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "vfd-speed-error-wrong-source",
+      "provider_calls": 1,
+      "reply_bytes": 1327,
+      "requirements": 2,
+      "seconds": 0.078,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Added rSpeedError to FB_Vfd so maintenance can see the gap between command and achieved speed.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Vfd",
+                "rationale": "rSpeedError is a reported diagnostic, so it belongs on VAR_OUTPUT beside stStatus."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Vfd",
+                "rationale": "The difference is computed after the motor call so both terms are from the same scan."
+              }
+            ],
+            "failed": 1,
+            "failures": [
+              {
+                "end_line": 26,
+                "file": "testdata/project/PlantLine/PlantLine_PLC/POUs/Devices/FB_Vfd.TcPOU",
+                "notes": "Both operands are commanded values: rFreqSetpoint is the raw setpoint and rRampedFreq is that same setpoint after fbRamp and F_Scale. Nothing from the motor's feedback (fbMotor.stStatus, assigned to stStatus on the preceding line) is used, so this output reports ramp lag between two command values, not the deviation between command and actual reported speed; it would read 0.0 whenever the ramp has settled, even with the motor stalled.",
+                "req_id": "REQ-002",
+                "requirement": "The rSpeedError output of FB_Vfd must carry the difference between the commanded frequency and the speed the motor reports back.",
+                "snippet": "rSpeedError := rFreqSetpoint - rRampedFreq;",
+                "start_line": 26
+              }
+            ],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 1,
+            "seconds": 0.078,
+            "total": 2,
+            "unknown": 0,
+            "unknown_req_ids": [],
+            "warnings": [
+              "The definitions of FB_Motor and ST_MotorStatus were not supplied, so I could not confirm which member (if any) carries the motor's reported speed; that does not change the REQ-002 verdict, since the produced code reads no feedback member at all.",
+              "F_Scale is called with rRawMin/rRawMax of 0.0/100.0 and rEngMin/rEngMax of 0.0/100.0, an identity scaling. Its body was not supplied, so I could not check for a divide-by-zero or unit assumption inside it."
+            ]
+          }
+        ],
+        "job_id": "vfd-speed-error-wrong-source",
+        "max_iterations": 0,
+        "reason": "1 requirement(s) still failed after 0 repair(s), which is the configured cap",
+        "schema_version": 1,
+        "seconds": 0.078,
+        "termination": "cap"
+      }
+    }
+  ],
+  "schema_version": 1
+}

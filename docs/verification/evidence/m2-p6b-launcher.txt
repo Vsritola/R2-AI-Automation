@@ -1,0 +1,492 @@
+================================================================================
+ EVIDENCE -- block P6-B
+ The v1.0 shell becomes a launcher, and the target-machine runbook is written
+================================================================================
+
+ Block   : P6-B  (PROGRESS.md, Phase 6)
+ Brief   : docs/plans/v1-slice/P6-B.md
+ Record  : 0055 decisions 2, 3, 4 and 5
+ Base    : 5bb702a  (the commit this block's work sits on top of)
+ Machine : Windows 10 19045, .NET 8.0.29, PowerShell 5.1
+ Date    : 2026-08-18 (UTC)
+
+ WHAT THIS FILE PROVES, in one line each:
+
+   1. The state before the block, asked of git rather than of the live tree.
+   2. The dependency held: the packaged backend actually starts (P6-A).
+   3. DEF-44 RED  -- the shipped launcher CRASHED on startup before this block,
+                     proven by building the pre-change commit in a throwaway
+                     worktree and running it.
+   4. DEF-44 CAUSE-- measured in the build output: the RID-specific generated
+                     App class has no InitializeComponent at all.
+   5. The fix is complete, not representative: one StaticResource use exists.
+   6. DEF-44 GREEN-- the launcher driven through UI Automation against the real
+                     installed layout: connects, shows the token, copies it,
+                     opens the browser, and enforces the bearer boundary.
+   7. The backend's own log for that same run, cross-checking section 6.
+   8. Tests 16 -> 30. None removed, none weakened.
+   9. The frozen files 0055 decision 2 named are byte-identical to base.
+
+ HOW TO READ IT: sections 3 and 6 are the red and green halves of the same
+ claim and are meant to be read as a pair. A launcher that cannot start cannot
+ show a token, so section 6 is only meaningful because section 3 is there.
+
+ NO OBSERVED: LINES APPEAR IN THIS FILE. run-block section 6 confers that
+ designation through the brief and this brief does not confer it, because every
+ artefact here is exportable. Every claim below is backed by command output, an
+ exit code, or a readback.
+
+ NO API KEY, TOKEN VALUE OR SECRET APPEARS IN THIS FILE. The session tokens in
+ sections 6 and 7 are per-launch values from processes that have since exited;
+ they are recorded by length and by first/last six characters only.
+
+================================================================================
+ SECTION 1 -- the state before this block, asked of git
+================================================================================
+
+--- replayed from git ls-tree / git show against 5bb702a, captured at assembly time (git answers about the commit, not about now) ---
+# Pre-block state at 5bb702a -- asked of git (ls-tree), NOT of the live
+# filesystem, because this block changed the tree and a live check would
+# answer about the wrong moment.
+
+--- The five placeholder views, present BEFORE this block:
+frontend/AutomationAI/Views/CodeReviewView.xaml
+frontend/AutomationAI/Views/CodeReviewView.xaml.cs
+frontend/AutomationAI/Views/DashboardView.xaml
+frontend/AutomationAI/Views/DashboardView.xaml.cs
+frontend/AutomationAI/Views/GraphView.xaml
+frontend/AutomationAI/Views/GraphView.xaml.cs
+frontend/AutomationAI/Views/SettingsView.xaml
+frontend/AutomationAI/Views/SettingsView.xaml.cs
+frontend/AutomationAI/Views/WorkspaceView.xaml
+frontend/AutomationAI/Views/WorkspaceView.xaml.cs
+exit=0  (10 paths listed above)
+
+--- docs/runbooks BEFORE this block:
+exit=0
+NOTE: git ls-tree exits 0 whether or not it matches, so the exit code proves
+nothing here -- the EMPTY OUTPUT above is the evidence that docs/runbooks did
+not exist at 5bb702a. Control, same command shape against a path that DOES
+exist at that commit, to show the method reports presence when there is any:
+docs/decisions/0055-the-v1-installer-is-a-launcher.md
+exit=0  (one path listed above = the control found something)
+
+--- The P6-B row BEFORE this block (status todo, proof unset):
+- [ ] P6-B | todo | L2 | dep:P6-A | spec:docs/plans/v1-slice/P6-B.md | proof:-
+
+--- MainWindow.xaml BEFORE this block: the five Frames it hosted:
+55:                    <Frame Source="Views/DashboardView.xaml"/>
+58:                    <Frame Source="Views/CodeReviewView.xaml"/>
+61:                    <Frame Source="Views/GraphView.xaml"/>
+64:                    <Frame Source="Views/WorkspaceView.xaml"/>
+67:                    <Frame Source="Views/SettingsView.xaml"/>
+
+--- The placeholder literal DashboardView shipped BEFORE this block:
+8:            <TextBlock Text="Project Status: Active" FontSize="16" Margin="0,0,0,10"/>
+--- end replay (the [exit: ] line above, if any, belongs to the captured run, not to this cat) ---
+
+================================================================================
+ SECTION 2 -- the dependency held: the packaged backend starts
+================================================================================
+
+P6-B Phase 0.2 requires confirming that a built bundle actually starts, because
+a launcher for a backend that cannot start is worth nothing. The bundle was
+rebuilt from this tree and installer/verify_bundle.py was run against it -- the
+check P6-A added, which starts the executable rather than inspecting it.
+
+--- replayed from installer/verify_bundle.py, captured at 2026-08-18, after rebuilding the bundle from this tree ---
+Bundle:     C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend
+Executable: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+  found index.html: ['_internal\\ui\\index.html']
+  found generate_st.md: ['_internal\\backend\\prompts\\generate_st.md']
+  handshake: {'port': 57567, 'pid': 30864, 'api_version': '1.0.0'}
+
+=== verify_bundle results ===
+[PASS] ui/ shipped in bundle
+[PASS] prompts/ shipped in bundle
+[PASS] process starts and emits handshake
+[PASS] GET /ui serves the packaged page
+[PASS] prompt template resolves inside the bundle
+
+OK: all 5 assertions hold against the running bundle.
+VERIFY_BUNDLE_EXITCODE=0
+--- end replay (the [exit: ] line above, if any, belongs to the captured run, not to this cat) ---
+
+================================================================================
+ SECTION 3 -- DEF-44, RED: the shipped launcher crashed before this block
+================================================================================
+
+installer/installer.iss:26 creates exactly one shortcut, to AutomationAI.exe.
+That executable has never been able to start. This was NOT introduced by P6-B:
+the pre-change commit 5bb702a was checked out into a throwaway git worktree,
+built in Release, and run. The worktree's own commit SHA is printed by the
+capture below, so the transcript identifies which tree produced it.
+
+--- replayed from scratchpad/before-run.ps1 against a worktree at 5bb702a, captured at 2026-08-18 ---
+before-run-worktree-commit: 5bb702a72ae492307a2d403bfa709d43d0663b7e
+before-run-exe: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\8dce6d5f-ab84-4119-af28-6d6355174fc0\scratchpad\before-wt\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.exe
+before-run-exe-exists: True
+before-run-pid: 36664
+before-run-process-alive-after-12s: 0
+before-run-exit-code: -532462766
+before-run-exit-code-hex: 0xE0434352
+--- before-run unhandled exception, Windows Application event log ---
+Application: AutomationAI.exe
+CoreCLR Version: 8.0.2926.32403
+.NET Version: 8.0.29
+Description: The process was terminated due to an unhandled exception.
+Exception Info: System.Windows.Markup.XamlParseException: Provide value on 'System.Windows.StaticResourceExtension' threw an exception.
+ ---> System.Exception: Cannot find resource named 'BooleanToVisibility'. Resource names are case sensitive.
+   at System.Windows.StaticResourceExtension.ProvideValueInternal(IServiceProvider serviceProvider, Boolean allowDeferredReference)
+   at MS.Internal.Xaml.Runtime.ClrObjectRuntime.CallProvideValue(MarkupExtension me, IServiceProvider serviceProvider)
+   --- End of inner exception stack trace ---
+--- end replay (the [exit: ] line above, if any, belongs to the captured run, not to this cat) ---
+
+RESULT: the pre-change launcher exited -532462766 (0xE0434352, the CLR's
+unhandled-exception code) 12 seconds after start, with a
+System.Windows.Markup.XamlParseException whose inner exception is
+"Cannot find resource named 'BooleanToVisibility'." Both values are printed
+verbatim in the capture above. It wrote no log line: the crash happens inside
+MainWindow.InitializeComponent(), before BackendLog's first write, which is why
+the product's own diagnostics never witnessed it.
+
+================================================================================
+ SECTION 4 -- DEF-44, CAUSE: measured in the build output, not inferred
+================================================================================
+
+The obvious reading -- "the resource is missing" -- is wrong: App.xaml declares
+it. The markup compiler emits TWO application classes for this project because
+it sets RuntimeIdentifier=win-x64, and the RID-specific one, which is the one
+that actually builds and ships, contains no InitializeComponent at all. Its
+Main() calls only app.Run(), so App.xaml is never loaded and
+Application.Current.Resources is empty for the entire process lifetime.
+
+--- replayed from grep over both generated App.g.cs files, captured at assembly time (build artefacts of the current tree) ---
+# Does the generated App class contain InitializeComponent?
+--- frontend/AutomationAI/obj/Release/net8.0-windows/App.g.cs
+  InitializeComponent occurrences: 3
+  Main() body:
+            public static void Main() {
+                AutomationAI.App app = new AutomationAI.App();
+                app.InitializeComponent();
+                app.Run();
+            }
+--- frontend/AutomationAI/obj/Release/net8.0-windows/win-x64/App.g.cs
+  InitializeComponent occurrences: 0
+  Main() body:
+            public static void Main() {
+                AutomationAI.App app = new AutomationAI.App();
+                app.Run();
+            }
+        }
+--- end replay (the [exit: ] line above, if any, belongs to the captured run, not to this cat) ---
+
+RESULT: net8.0-windows/App.g.cs reports "InitializeComponent occurrences: 3"
+and a Main() that calls app.InitializeComponent(). The RID-specific
+net8.0-windows/win-x64/App.g.cs reports "InitializeComponent occurrences: 0"
+and a Main() that calls only app.Run(). Both counts are printed above.
+
+================================================================================
+ SECTION 5 -- the fix is complete, not representative
+================================================================================
+
+The fix declares the converter in the consuming window's own Window.Resources,
+which is loaded by that window's own InitializeComponent() and is therefore
+correct however the SDK generates the application class. That fix is COMPLETE
+rather than merely representative only if nothing else in the frontend resolves
+an application-scoped resource. Counted rather than assumed:
+
+--- replayed from grep -rn over frontend source, captured at assembly time (the post-fix tree, which is the tree being shipped) ---
+# Every StaticResource/DynamicResource use in frontend source (after the fix)
+frontend/AutomationAI/MainWindow.xaml:28:            is parsed - so {StaticResource BooleanToVisibility} threw
+frontend/AutomationAI/MainWindow.xaml:89:                Visibility="{Binding Connection.IsBannerVisible, Converter={StaticResource BooleanToVisibility}}">
+GREP-EXIT: 0
+--- end replay (the [exit: ] line above, if any, belongs to the captured run, not to this cat) ---
+
+RESULT: exactly one StaticResource use exists in the whole frontend, in
+MainWindow.xaml, and it now resolves against Window.Resources. GREP-EXIT: 0
+above means grep found matches; the single listed line is the evidence, not the
+exit code.
+
+================================================================================
+ SECTION 6 -- DEF-44, GREEN: the launcher driven through UI Automation
+================================================================================
+
+Run against the REAL installed layout, assembled exactly as installer.iss lays
+it down: publish output as {app}, and backend/dist/AutomationAIBackend/* copied
+to {app}\backend (installer.iss lines 21-22). The harness starts the real
+executable, finds the real window through UI Automation, reads its text and its
+token box, and clicks the real buttons. Nothing here is simulated and no
+OBSERVED: line is used.
+
+--- replayed from scratchpad/drive-launcher.ps1 (UI Automation), captured at 2026-08-18T14:08:32Z-14:08:51Z, printed in the capture ---
+harness-start-utc: 2026-08-18T14:08:32Z
+launcher-exe: C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\AutomationAI.exe
+launcher-exe-exists: True
+backend-exe-exists: True
+AUTOMATIONAI_LOG_DIR: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\8dce6d5f-ab84-4119-af28-6d6355174fc0\scratchpad\runlogs
+
+-- start the launcher
+launcher-pid: 24348
+window-found: AutomationAI
+window-class: Window
+
+-- wait for the backend to connect (Open button enables only on a real port)
+open-button-enabled: True
+seconds-waited-for-connect: 2.5
+
+-- what the window says
+  text: AutomationAI
+  text: Runs entirely on this machine. Start the backend, copy the session token, open the page.
+  text: Backend
+  text: Backend connected on 127.0.0.1:58728 (pid 32424, API 1.0.0)
+  text: LLM provider: anthropic_cli (default)
+  text: Session token
+  text: Paste this into the page's "Session token" field. It is new every launch.
+  text: Copy token
+  text: Open AutomationAI
+  text: Address: http://127.0.0.1:58728/ui
+  text: 
+  text: Log file: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\8dce6d5f-ab84-4119-af28-6d6355174fc0\scratchpad\runlogs\frontend-2026-08-18.log
+
+-- session token, read out of the window
+token-length: 64
+token-matches-64-hex: True
+token-first6: 746c35
+token-last6: a689ed
+
+-- the backend process the launcher started
+backend-process-count: 1
+backend-pid: 32424
+backend-path: C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\backend\AutomationAIBackend.exe
+
+-- the address the launcher will open
+ui-address: http://127.0.0.1:58728/ui
+bound-port: 58728
+address-contains-token: False
+address-contains-query: False
+
+-- click "Copy token" and read the clipboard back
+copy-button-enabled: True
+clipboard-length: 64
+clipboard-equals-token: True
+  action-message: Session token copied. Paste it into the page's Session token field.
+
+-- click "Open AutomationAI" and see whether a browser starts
+browser-pids-before: 57
+browser-pids-after: 56
+browser-pids-new: 1
+  action-message: Opened http://127.0.0.1:58728/ui in your browser.
+
+-- HTTP checks against the running backend
+GET /ui (no auth, served unauthenticated by 0028 d1): 200
+GET /settings without a token: 401
+GET /settings with the token from the window: 200
+GET /settings body with the token: {"api_version":"1.0.0","settings":{}}
+GET /settings with a wrong 64-hex token: 401
+GET /settings body without a token: {"code":"ERR_UNAUTHORIZED","message":"Invalid or missing session bearer token.","detail":null,"correlation_id":"e237ac25-82ef-4cfe-a3bf-63a956cee7be"}
+
+-- close the launcher and check the backend dies with it
+launcher-still-running: 0
+backend-processes-after-close: 0
+
+-- backend log written by this run
+log-file: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\8dce6d5f-ab84-4119-af28-6d6355174fc0\scratchpad\runlogs\frontend-2026-08-18.log  bytes=922
+
+harness-end-utc: 2026-08-18T14:08:51Z
+--- end replay (the [exit: ] line above, if any, belongs to the captured run, not to this cat) ---
+
+RESULT, each value restated from the capture above:
+  - window-found: AutomationAI, and open-button-enabled: True after
+    seconds-waited-for-connect: 2.5
+  - the window reports "Backend connected on 127.0.0.1:58728 (pid 32424,
+    API 1.0.0)" and "LLM provider: anthropic_cli (default)"
+  - backend-path is ...\publish\backend\AutomationAIBackend.exe -- the PACKAGED
+    backend, not a Python fallback
+  - token-length: 64 and token-matches-64-hex: True
+  - address-contains-token: False and address-contains-query: False -- 0055
+    decision 3's refusal holds in the running product, not only in a test
+  - clipboard-equals-token: True after clicking Copy token
+  - browser-pids-new: 1 after clicking Open AutomationAI, with the window
+    reporting "Opened http://127.0.0.1:58728/ui in your browser."
+  - GET /ui without a token: 200 (served unauthenticated by 0028 decision 1)
+  - GET /settings without a token: 401; with a wrong 64-hex token: 401; with
+    the token read out of the window: 200, body
+    {"api_version":"1.0.0","settings":{}}
+  - after closing the window, launcher-still-running: 0 and
+    backend-processes-after-close: 0 -- the Job Object still takes the backend
+    down with the launcher, which this block did not touch
+
+================================================================================
+ SECTION 7 -- the backend log written by that same run
+================================================================================
+
+Independent of the harness: this is the product's own log, written by
+BackendLog during the section 6 run. It cross-checks the harness rather than
+repeating it.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/8dce6d5f-ab84-4119-af28-6d6355174fc0/scratchpad/runlogs/frontend-2026-08-18.log'
+﻿2026-08-18 07:08:33.214 [INFO] Backend startup requested.
+2026-08-18 07:08:33.368 [INFO] Backend process started. pid=32424 frozen=True
+2026-08-18 07:08:35.568 [INFO] Backend connected. attempt=1 port=58728 pid=32424 api=1.0.0 frozen=True
+2026-08-18 07:08:43.617 [BACKEND] APIException [ERR_UNAUTHORIZED] 3d12d624-6cec-4a84-98ac-4beb99169bec: Invalid or missing session bearer token.
+2026-08-18 07:08:43.694 [BACKEND] APIException [ERR_UNAUTHORIZED] 661b7af7-55d2-4e40-b103-ff1f774302fc: Invalid or missing session bearer token.
+2026-08-18 07:08:43.719 [BACKEND] APIException [ERR_UNAUTHORIZED] e237ac25-82ef-4cfe-a3bf-63a956cee7be: Invalid or missing session bearer token.
+2026-08-18 07:08:43.737 [INFO] POST /shutdown returned 202.
+2026-08-18 07:08:44.096 [WARN] Backend process exited unexpectedly. exitCode=0 restart=False
+2026-08-18 07:08:44.099 [INFO] Backend exited gracefully via /shutdown. exitCode=0
+[exit: 0]
+
+RESULT: "Backend connected. attempt=1 port=58728 pid=32424 api=1.0.0
+frozen=True" -- the same port and pid the window displayed in section 6, and
+frozen=True proves the launcher started the PACKAGED backend. Three
+ERR_UNAUTHORIZED entries correspond to the three refused requests in section 6,
+and the third correlation id e237ac25-82ef-4cfe-a3bf-63a956cee7be is the same
+value the curl response body carried there. The run ends "POST /shutdown
+returned 202" and "Backend exited gracefully via /shutdown. exitCode=0".
+
+================================================================================
+ SECTION 8 -- tests: 16 -> 30, none removed
+================================================================================
+
+--- replayed from git show against 5bb702a + the working tree, captured at assembly time ---
+# xUnit attribute count at 5bb702a (pre-P6-B), derived from git not from memory
+frontend/AutomationAI.Tests/BackendIntegrationTests.cs 1
+frontend/AutomationAI.Tests/BackendSupervisorLifecycleTests.cs 5
+frontend/AutomationAI.Tests/BackendSupervisorResolutionTests.cs 2
+frontend/AutomationAI.Tests/BackendSupervisorTests.cs 3
+frontend/AutomationAI.Tests/JobObjectTests.cs 2
+frontend/AutomationAI.Tests/ViewModelTests.cs 3
+TOTAL-AT-BASE: 16
+# and the working tree now:
+TOTAL-NOW: 23
+--- end replay (the [exit: ] line above, if any, belongs to the captured run, not to this cat) ---
+
+$ tail -n 6 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/8dce6d5f-ab84-4119-af28-6d6355174fc0/scratchpad/dotnet-test.txt'
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    30, Skipped:     0, Total:    30, Duration: 14 s - AutomationAI.Tests.dll (net8.0)
+DOTNET_TEST_EXITCODE=0
+[exit: 0]
+
+RESULT: the xUnit attribute count rose from TOTAL-AT-BASE: 16 to TOTAL-NOW: 23,
+and the EXECUTED test count rose from 16 to "Passed: 30" because seven of the
+additions are [Theory] cases that expand. No test file lost a test: every
+per-file count at base (1, 5, 2, 3, 2, 3) is unchanged in the working tree, and
+the only new file is LauncherTests.cs. 0055 decision 2 permits adding tests and
+forbids removing or weakening one.
+
+================================================================================
+ SECTION 9 -- the frozen files were not touched
+================================================================================
+
+0055 decision 2 unfroze exactly four things for this block and left the rest of
+frontend/** frozen, naming BackendSupervisor.cs, BackendLog.cs and
+JobObject.cs specifically. Asked of git: an empty diff against base means
+unchanged. A control follows, so the empty result is not mistaken for a broken
+command.
+
+$ git diff --stat 5bb702a -- frontend/AutomationAI/Services/BackendSupervisor.cs frontend/AutomationAI/Services/BackendLog.cs frontend/AutomationAI/Native/JobObject.cs
+[exit: 0]
+(Empty output above = all three are byte-identical to 5bb702a. git diff exits 0
+for "no differences", so the exit code alone does not carry this claim -- the
+absence of any diffstat line does. Control, same command against files this
+block DID change:)
+
+$ git diff --stat 5bb702a -- frontend/AutomationAI/MainWindow.xaml frontend/AutomationAI/App.xaml
+ frontend/AutomationAI/App.xaml        |   7 +
+ frontend/AutomationAI/MainWindow.xaml | 242 ++++++++++++++++++++++++----------
+ 2 files changed, 182 insertions(+), 67 deletions(-)
+[exit: 0]
+
+$ git status --porcelain
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M frontend/AutomationAI/App.xaml
+ M frontend/AutomationAI/App.xaml.cs
+ M frontend/AutomationAI/MainWindow.xaml
+ M frontend/AutomationAI/MainWindow.xaml.cs
+D  frontend/AutomationAI/Views/CodeReviewView.xaml
+D  frontend/AutomationAI/Views/CodeReviewView.xaml.cs
+D  frontend/AutomationAI/Views/DashboardView.xaml
+D  frontend/AutomationAI/Views/DashboardView.xaml.cs
+D  frontend/AutomationAI/Views/GraphView.xaml
+D  frontend/AutomationAI/Views/GraphView.xaml.cs
+D  frontend/AutomationAI/Views/SettingsView.xaml
+D  frontend/AutomationAI/Views/SettingsView.xaml.cs
+D  frontend/AutomationAI/Views/WorkspaceView.xaml
+D  frontend/AutomationAI/Views/WorkspaceView.xaml.cs
+?? docs/runbooks/
+?? docs/verification/evidence/m2-p6b-launcher.txt
+?? frontend/AutomationAI.Tests/LauncherTests.cs
+[exit: 0]
+
+RESULT: the three frozen files produce no diffstat line; the control produces
+two, so the method reports differences when there are any. installer/installer.iss
+is unchanged as well -- the shortcut it already creates points at
+AutomationAI.exe, which is exactly what this block makes work, so no installer
+change was required or made.
+
+NOTE on git status --porcelain above: it says nothing about gitignored paths.
+The build outputs used in sections 2 and 6 live under frontend/**/bin/,
+frontend/**/obj/ and backend/dist/, all of which .gitignore covers, so they
+cannot appear there by construction and their absence is not evidence of
+anything.
+
+================================================================================
+ WHAT THIS BLOCK DID NOT DO
+================================================================================
+
+ - It did not fix POST /settings, which remains a stub that echoes its input
+   and stores nothing. Out of scope by 0055 and by the brief.
+ - It did not touch backend/app/ui/**, backend/app/graph/** or
+   routes/ingest.py (lane L1).
+ - It did not add a provider, a model list, or a settings UI. 0055 decision 5:
+   the OpenAI path is setup, not code.
+ - It did not resolve the version drift (api_version 1.0.0 vs installer.iss and
+   pyproject.toml 0.1.0), DEF-17b, DEF-37 or DEF-38.
+ - It did not change AUTOMATIONAI_PROJECTS_DIR's containment rule. 0027
+   decision 7 stands; its consequence for an INSTALLED product -- the backend's
+   working directory is <INSTALL>\backend, so a project must be copied inside
+   that folder before ingest will accept it -- is documented in section 6 of
+   docs/runbooks/target-machine-setup.md rather than changed here.
+ - It ran no model call. No generation was performed and no API key was read,
+   created or written.
+
+================================================================================
+ RESULT
+================================================================================
+
+ PASS. The v1.0 shell is a launcher, it starts, and it does the three things the
+ block required of it, proven by driving the real window rather than by
+ inspection:
+
+   - backend state, the session token with a working copy action, an Open
+     action that reaches the served page, and the configured LLM provider;
+   - the five placeholder views are deleted (section 1 lists what was there);
+   - docs/runbooks/target-machine-setup.md is written;
+   - DEF-44, found in flight, is fixed red-to-green (sections 3, 4 and 6);
+   - 30 tests pass, up from 16, with none removed or weakened;
+   - the frozen files named by 0055 decision 2 are byte-identical to base.
+
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P6-B closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P6-B
+- Appended (UTC):      2026-08-18T14:19:01Z
+- Close mode:          PUSH
+- Cited commit:        f2bdbc2a7eae7ef19057c29027fb5b19546c69bc
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+04acf3c P6-B: the v1.0 shell becomes a launcher, and DEF-44 - it never started
+5bb702a Record 0056: installer publication leaves the v1.0 slice (P5-B cut)
+490e639 P6-A: record the CI verdict - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,47 @@
+# Byte-exact parser fixtures. The TwinCAT line-offset map anchors blocks by
+# byte range and records the observed line ending, and content hashes are
+# taken over raw bytes, so git must not translate line endings for these
+# paths. Backend tests run on both ubuntu-latest and windows-latest, and a
+# translated fixture would produce different byte offsets on each runner.
+testdata/** -text
+*.TcPOU -text
+*.TcDUT -text
+*.TcGVL -text
+*.exp -text
+
+# The vendored graph library (P3-B2, decision 0041), for the same reason one
+# step further on. Its SHA-256 is pinned in backend/tests/test_ui_graphview.py,
+# recorded in 0041 and published in THIRD-PARTY-NOTICES, and all three must
+# agree on every clone rather than only on the machine that vendored it.
+# core.autocrlf is true here and cytoscape.min.js carries 31 LF bytes, so
+# without this rule a fresh clone on Windows checks the file out with CRLF,
+# changes its digest, and fails the pin -- a defect that passes locally and
+# breaks for everyone else, which is exactly the shape the .gitignore trap
+# above it was written to prevent.
+backend/app/ui/vendor/** -text
+
+# The hand-authored defect fixtures (P13-D, decision 0092). Same reason again,
+# and .gitattributes carried NO rule for eval/ until this line: a fixture's
+# Structured Text is substituted into a container whose produced bytes are then
+# searched for an exact ground-truth anchor, and the backend suite runs on both
+# ubuntu-latest and windows-latest. Without this, a checkout on Windows
+# translates these files and the anchor assertion answers differently on the
+# two runners. Proved by a CR/LF BYTE COUNT, never by git diff -- git
+# normalises line endings for diffing under core.autocrlf=true and is blind to
+# exactly this question.
+eval/defects/**/*.st -text
+
+# The vendored NuSMV engine binary (P14-B, decision 0107 decision 4), on the
+# backend/app/ui/vendor/** precedent above and for the same reason one scale
+# further on. NuSMV.exe's SHA-256 is pinned in PINNED_ASSETS
+# (backend/app/external_assets.py) and published in THIRD-PARTY-NOTICES, and a
+# resolve-time digest check against that pin is what decides whether the product
+# is permitted to execute the file -- so a translated checkout does not merely
+# change a number, it makes the engine unresolvable. core.autocrlf is true here.
+# The rule covers the whole directory, not just the .exe: the LGPL v2.1 text and
+# README.md beside it carry digests this block records, and git would translate
+# those two while leaving the binary alone. Proved by a CR/LF BYTE COUNT over the
+# stored blob and the working copy side by side, never by git diff -- git
+# normalises line endings for diffing under core.autocrlf=true and is blind to
+# exactly this question.
+vendor/nusmv/** -text

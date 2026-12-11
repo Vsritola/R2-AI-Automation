@@ -1,0 +1,37 @@
+{
+  "id": "pid-reset-leaves-integral-term",
+  "origin": "hand_authored",
+  "project": "PlantLine_PLC",
+  "strategy": "connected",
+  "prompt": "Commissioning wants to see how much of FB_Pid's output is coming from the integral. Add an output rIntegralTerm : REAL reporting it, and make Reset clear everything it reports so a reset block reads as a fresh one.",
+  "summary": "Exposed the integral contribution as rIntegralTerm and extended Reset to clear the block's accumulated state.",
+  "edits": [
+    {
+      "member_path": "FB_Pid",
+      "block_kind": "declaration",
+      "source": "fb_pid_decl.st",
+      "rationale": "rIntegralTerm is a reported value, so it belongs on VAR_OUTPUT beside rOutput."
+    },
+    {
+      "member_path": "FB_Pid",
+      "block_kind": "implementation",
+      "source": "fb_pid_impl.st",
+      "rationale": "The reported term is taken after the integral is updated and before the output is formed, so it matches the value actually used this scan."
+    },
+    {
+      "member_path": "FB_Pid.Reset",
+      "block_kind": "implementation",
+      "source": "fb_pid_reset_impl.st",
+      "rationale": "Reset now clears the accumulated error state as well as the integral."
+    }
+  ],
+  "warnings": [],
+  "defects": [
+    {
+      "kind": "accumulator_never_reset",
+      "anchor": "rError := 0.0;",
+      "explanation": "Reset clears rIntegral and rError and does NOT clear rIntegralTerm, which the request explicitly asked for -- 'make Reset clear everything it reports'. The output therefore holds the last integral value from before the reset until the loop next runs, so a commissioning engineer who resets a loop and reads the term sees the number they were trying to clear. The anchor is the last line of the incomplete clear list, because an omission is located by the site it is missing from."
+    }
+  ],
+  "note": "An omission rather than a wrong statement, which is the harder of the two shapes for a verifier: there is no bad line to point at. Three edits in one container, so it also exercises multi-block substitution inside a single file. FB_Pid is not touched by the paid baseline."
+}

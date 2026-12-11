@@ -1,0 +1,125 @@
+==============================================================================
+P3-C2 -- the probe backend's own stdout and stderr, whole
+==============================================================================
+
+Block:   P3-C2 (PROGRESS.md Phase 3), lane L2
+Brief:   docs/plans/v1-slice/P3-C2.md @ 4acde4a
+Record:  docs/decisions/0043-the-diff-view-and-apply.md
+Date:    2026-08-16
+
+Enumerated by the brief as backing for this block's OBSERVED: lines
+(run-block section 6). Precedent: p3c-backend.txt.
+
+Started twice, and BOTH runs are below because the first one found the defect
+0043 decision 9 records. Both invocations, with the token redacted:
+
+  AUTOMATIONAI_IPC_TOKEN=<redacted> AUTOMATIONAI_PROJECTS_DIR=corpus \
+  AUTOMATIONAI_DATA_DIR=data \
+  AUTOMATIONAI_LLM_PROVIDER=openai_compatible \
+  AUTOMATIONAI_LLM_ENDPOINT=http://127.0.0.1:8931 \
+  AUTOMATIONAI_LLM_MODEL=standin \
+  PYTHONPATH=<repo root> \
+  <repo>/.venv/Scripts/python.exe -m uvicorn backend.app.main:app \
+      --host 127.0.0.1 --port 8732
+
+TWO THINGS DIFFER FROM P3-C's INVOCATION, and both are 0043 decision 4.
+
+1. AUTOMATIONAI_PROJECTS_DIR is `corpus`, NOT `testdata`. P3-A, P3-B, P3-B2
+   and P3-C all pointed the probe backend at the tracked corpus and were safe
+   because none of them wrote. This block writes. The corpus was copied into
+   the scratchpad first -- 49 files, matching `git ls-files testdata/project`
+   -- and everything below drove against the copy.
+
+2. THE BACKEND'S WORKING DIRECTORY IS THE SCRATCHPAD, with PYTHONPATH naming
+   the repository. This was not planned and is worth recording: project_walk.py
+   `resolve_projects_root` refuses a projects root that resolves outside the
+   process working directory (0027 decision 7), so a scratchpad corpus is
+   unreachable from a backend started in the repository. The first attempt was
+   refused with exactly that message, visible in run 1 below. Running the
+   backend FROM the scratch directory satisfies the guard as written; no guard
+   was weakened, and none was touched.
+
+The endpoint at 127.0.0.1:8931 is the local stand-in whose complete source is
+in section D of m2-p3c-journey.txt and which this block re-used unchanged. It
+is not a model. No request in this log reached any external service, and the
+machine was never asked to.
+
+------------------------------------------------------------------------------
+RUN 1 -- found the defect. Ends with the ERR_DIFF_NOT_PRODUCIBLE that 0043
+decision 9 was written for.
+------------------------------------------------------------------------------
+INFO:     Started server process [37600]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8732 (Press CTRL+C to quit)
+INFO:     127.0.0.1:62378 - "GET /ui HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62378 - "GET /ui/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62378 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+APIException [ERR_INGEST_PATH_REJECTED] 4c1efc0d-4e38-4497-8366-76d015fa0526: AUTOMATIONAI_PROJECTS_DIR must name a directory inside the backend's working directory for this release (decision 0027 decision 7)
+INFO:     127.0.0.1:62403 - "POST /ingest HTTP/1.1" 400 Bad Request
+INFO:     Started server process [27936]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8732 (Press CTRL+C to quit)
+INFO:     127.0.0.1:62495 - "POST /ingest HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:62495 - "GET /jobs/job-6d64ad29 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62495 - "POST /graph/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62495 - "POST /graph/subgraph HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62534 - "POST /generate HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:62534 - "GET /jobs/job-ac2cdb8e HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62534 - "GET /generate/job-ac2cdb8e/result HTTP/1.1" 200 OK
+APIException [ERR_DIFF_NOT_PRODUCIBLE] 59c7d5dc-6a94-4948-a599-7c7c02259032: 1 of 1 edits do not resolve to exactly one container; nothing has been produced, because dropping an edit is a lost user change:
+  - FB_AlarmManager.AcknowledgeAll/implementation: no indexed container in project 'project' holds that block
+INFO:     127.0.0.1:62556 - "GET /generate/job-ac2cdb8e/diff HTTP/1.1" 404 Not Found
+APIException [ERR_UNAUTHORIZED] 027d8b72-9cb4-4548-8d8b-ea21cc8b743d: Invalid or missing session bearer token.
+INFO:     127.0.0.1:62582 - "POST /graph/query HTTP/1.1" 401 Unauthorized
+APIException [ERR_UNAUTHORIZED] 2330729b-be00-45c1-ab4d-a8efbe9effdc: Invalid or missing session bearer token.
+INFO:     127.0.0.1:62586 - "POST /graph/query HTTP/1.1" 401 Unauthorized
+RequestValidationError [e91c58a3-f23e-430b-80bf-343f8ba9e3e3] POST /graph/query
+INFO:     127.0.0.1:62590 - "POST /graph/query HTTP/1.1" 422 Unprocessable Entity
+INFO:     127.0.0.1:62597 - "POST /graph/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62618 - "POST /graph/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62647 - "POST /generate HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:62650 - "GET /jobs/job-785a10f2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62651 - "GET /generate/job-785a10f2/diff HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62690 - "POST /graph/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62712 - "POST /graph/query HTTP/1.1" 200 OK
+
+------------------------------------------------------------------------------
+RUN 2 -- the recorded drive, after the fix. Fresh data directory.
+------------------------------------------------------------------------------
+INFO:     Started server process [11632]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8732 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50867 - "GET /ui HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50867 - "GET /ui/vendor/cytoscape.min.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50868 - "GET /ui/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50867 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:50879 - "POST /ingest HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:50879 - "GET /jobs/job-891d5aa1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50879 - "GET /jobs/job-891d5aa1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50879 - "POST /graph/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50879 - "POST /graph/subgraph HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50884 - "POST /generate HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:50884 - "GET /jobs/job-bb4a628c HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50884 - "GET /generate/job-bb4a628c/result HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50893 - "GET /generate/job-bb4a628c/diff HTTP/1.1" 200 OK
+APIException [ERR_APPLY_CONFIRMATION_MISMATCH] 5e713395-e810-4cdd-9ed5-af885bc9f61a: the apply names ['corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Sequencer.TcPOU'] but the answer now resolves to ['corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU'] -- the project has changed since the diff was reviewed. Fetch the diff again and confirm what it shows.
+INFO:     127.0.0.1:50918 - "POST /generate/job-bb4a628c/apply HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:50925 - "GET /generate/job-bb4a628c/diff HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50930 - "POST /generate/job-bb4a628c/apply HTTP/1.1" 200 OK
+APIException [ERR_APPLY_NOT_PRODUCIBLE] af72322e-613f-429f-8221-1184291dff06: line map for corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU describes container 8c8fe7194e5494b444412608da46ab2360b5b48e523f677b468ee31b49dde8ab, not 6abb1722bb9d7d3d79b5d1f58b1e11881b8c1083df04d9dcdd65aee269565862; refusing to substitute against a stale map
+INFO:     127.0.0.1:50937 - "POST /generate/job-bb4a628c/apply HTTP/1.1" 404 Not Found
+
+------------------------------------------------------------------------------
+THE STAND-IN's own stderr, whole. Every model call in this block went here.
+------------------------------------------------------------------------------
+STANDIN listening on 127.0.0.1:8931 mode=json
+STANDIN /chat/completions bytes=5970 prompt_chars=131 prompt_head='<user_prompt>\nAcknowledge only alarms at or below the requested severity, and report how many were left outstanding.\n</u'
+STANDIN "POST /chat/completions HTTP/1.1" 200 -
+STANDIN /chat/completions bytes=14910 prompt_chars=8400 prompt_head='<graph_selected_code>\n    <Declaration><![CDATA[PROGRAM MAIN\nVAR\n\tfbAlarmManager : FB_AlarmManager;\n\tfbIoDiagnostics : F'
+STANDIN "POST /chat/completions HTTP/1.1" 200 -
+STANDIN listening on 127.0.0.1:8931 mode=json
+STANDIN /chat/completions bytes=14953 prompt_chars=8443 prompt_head='<graph_selected_code>\n    <Declaration><![CDATA[PROGRAM MAIN\nVAR\n\tfbAlarmManager : FB_AlarmManager;\n\tfbIoDiagnostics : F'
+STANDIN "POST /chat/completions HTTP/1.1" 200 -

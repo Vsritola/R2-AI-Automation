@@ -1,0 +1,49 @@
+PROVENANCE
+==========
+Captured: 2026-08-03, dev machine (maddv), during W1-G Step 1b.
+Command: `powershell -ExecutionPolicy Bypass -File ./scripts/preflight.ps1`
+(invoked through a throwaway `.cline_run_preflight.cmd` batch wrapper solely to
+capture an accurate %ERRORLEVEL% — cmd.exe expands %ERRORLEVEL% at line-parse
+time when chained with `&` on a single typed command line, which produced an
+unreliable EXITCODE=0 on a first attempt; the batch-file re-run below is the
+trustworthy capture. The wrapper is not part of this repository's tooling and
+was deleted after use.)
+
+Tree state at capture time (`git status --short`), confirming only the pre-flight
+gate and its documentation differ from the dependency-relevant tree — no
+backend/frontend source, no lock file, no `ci.yml`, no `.csproj` had been
+touched yet:
+  M HANDOFF_TO_ACT.md                                          (routine handoff bookkeeping)
+  M HANDOFF_TO_PLAN.md                                          (routine handoff bookkeeping)
+  D  Scripts/preflight.ps1 / A  scripts/preflight.ps1           (Step 1 rewrite + DEF-15 case-tracking fix)
+  A  docs/verification/evidence/m2-w1-dotnet-baseline.txt       (Step 0 relocation)
+  ?? docs/dev-environment.md                                    (Step 1 authoring)
+`backend/requirements.lock` still carries the pre-DEF-10 pins; `global.json` does
+not exist yet (that is Step 2, not yet executed).
+
+DISPOSITION — NON-GATING
+=========================
+This run is explicitly exempt from the retry budget. The failure below is the
+recorded datapoint, not a blocker: it is not fixed, not retried, and consumes
+no attempt against the Failure Protocol. Steps 2 onward proceed regardless of
+this result.
+
+WHAT THE RESULT PROVES
+=======================
+The new gate's first check — the .NET SDK Band Assertion added for DEF-11 —
+hard-stopped immediately because `global.json` does not exist yet (it is created
+at Step 2). Under Wave 0's original `preflight.ps1`, there was no such check at
+all: the script would have proceeded straight into `ruff check backend/` using
+whatever bare `python` happened to resolve first on PATH — which DEF-09 already
+proved was Anaconda 3.12.7, seven versions drifted from the CI-pinned set, with
+`sqlite_vec` and `tree_sitter` both absent. Five consecutive Wave-0 local runs
+reported `ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!` against that environment.
+This capture is the retroactive proof that the new gate would have caught a
+missing/wrong toolchain state on the first line, where the old gate caught
+nothing.
+
+CAPTURED OUTPUT (verbatim, `.cline_run_preflight.cmd` → `.cline_preflight_log.txt`)
+====================================================================================
+Running Gate: .NET SDK Band Assertion...
+Gate Failed: .NET SDK Band Assertion (global.json not found at C:\Users\maddv\Projects\R2-AI\global.json)
+EXITCODE=1

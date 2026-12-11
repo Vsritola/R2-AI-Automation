@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SitlReplayResult",
+  "description": "What one telemetry replay import produced: the built test cases, the column mapping they were built from, the columns nothing could be bound to, and the warnings. The response of GET /sitl/replay/{job_id}/result, declared by decision 0149 decision 3 and resourced by decision 0150 decision 1. Hand-written rather than generated, on SitlCaseSet's and SitlRunResult's rule, so that `cases` can $ref the parked SitlTestCase.schema.json as a sibling FILE. THE IMPORT WRITES NO TEST-CASE SET (0149 decision 3): this document is the whole of what an import produces, it lives in the import job's own file under the data directory, and case_store is neither imported nor called - write_reviewed keeps its one caller and write_draft gains none. The engineer reviews these cases and stores them through POST /sitl/cases, which stays the only place in the product that can store an approved set. A produced case carries req_ids [] and that is legal rather than tolerated (0149 decision 5): the frozen SitlTestCase schema declares no minItems on req_ids, a replay reproduces a fault that happened rather than a requirement, and requiring an approved requirement id would make the importer unusable in exactly the case it exists for.",
+  "type": "object",
+  "required": [
+    "source"
+  ],
+  "properties": {
+    "cases": {
+      "type": "array",
+      "items": {
+        "$ref": "./SitlTestCase.schema.json"
+      },
+      "default": [],
+      "description": "The built cases, as ordinary schema-valid SitlTestCases - the same shape the drafter produces, so the run executor does not care which producer made them. One per import: a replay reproduces one fault window, and an engineer who wants another runs another import. Every id is assigned by the tool, positionally. A case carries NO expectations and says so in warnings: an import reproduces what the machine did and cannot know what the engineer wants to prove about it, and inventing an expectation is what turns a passing machine into a failing test"
+    },
+    "mapping": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": [
+          "column",
+          "var",
+          "how"
+        ],
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "The CSV column header, spelled as the file spells it"
+          },
+          "var": {
+            "type": "string",
+            "description": "The variable it was bound to. Always a name the selected code actually used: every binding, whether the tool matched it, the model proposed it or the engineer confirmed it, is checked segment by segment against the identifiers of the code that was sent - the same rule check_case applies (0149 decision 2), so a column header spelled to look like a code section vouches for nothing"
+          },
+          "how": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "normalized",
+              "model",
+              "confirmed"
+            ],
+            "description": "How the binding was made. exact and normalized are the tool's own and involve no model at all - a TwinCAT Scope log whose columns already ARE symbol paths imports with zero provider calls (0149 decision 2); model was proposed by the model from five sample rows and a min/max and is confirmed by the engineer before anything is run; confirmed arrived on the request as the engineer's own. The model's reply can never produce confirmed: every proposal it makes is written model by the tool at the merge, whatever the reply spelled, so confirmed names a column a person sent on the request and nothing else (decision 0167)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Every column that was bound, and how"
+    },
+    "unmapped": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Columns nothing could be bound to. They contribute no steps, and they are listed rather than dropped because an engineer who is not told will read the case as a complete reproduction of their fault"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where these cases came from: sitl-replay: followed by the import job's id. Stamped by the tool and never by the model (0094 decision 5), and it names something a reader can go and look at - GET /jobs/{job_id} resolves the row, and the row carries the log path and the selection the cases were built from"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "What the import and the mapping agent reported: which unit the time axis was read in and where that came from, that the case asserts nothing and the engineer must add the expectations, any column left unbound, and any instruction addressed to the assistant that the agent was told to record rather than obey - the prompt-injection reporting channel the untrusted-content declaration in backend/prompts/telemetry_replay.md writes into"
+    }
+  },
+  "additionalProperties": false
+}

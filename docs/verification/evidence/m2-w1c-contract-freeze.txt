@@ -1,0 +1,247 @@
+M2 WAVE 1 BLOCK C (W1-C) — CONTRACT FREEZE (O1 + O2) — EVIDENCE ARCHIVE
+=======================================================================
+Provenance (hand-written header; everything below the section rules is
+machine output pasted from commands executed in this session):
+  Session date: 2026-08-03 · Stage S1 (Opus plan -> Opus act)
+  Machine: dev workstation, Windows 10 · interpreter .venv\Scripts\python.exe
+  Base commit: cd8b2b4 · Head commit: 672bff0
+  No step in this block was hardware-gated or UI-observed, so this file
+  contains no OBSERVED: lines.
+
+
+=== 1. D5 PROBE — sqlite-vec loadability, vec0, KNN (re-run this session) ===
+command: .venv\Scripts\python.exe -c "import sqlite3, sqlite_vec, struct; ..."
+          (enable_load_extension -> sqlite_vec.load -> vec_version ->
+           create virtual table vec0(embedding float[4]) -> insert -> KNN)
+
+has_enable_load_extension True
+sqlite_version 3.50.4
+vec_version v0.1.1
+vec0_created True
+knn [(1, 0.0)]
+
+
+=== 2. FINDING — vec0 KNN inside a JOIN is rejected (recorded in 0010) ===
+command: .venv\Scripts\python.exe -m pytest backend/tests/graph/test_schema_ddl.py -q
+first attempt, tail:
+
+>       hits = graph_db.execute(
+            f"SELECT node_vectors.node_id, distance FROM {VECTOR_TABLE_NAME} "
+            "JOIN node_vectors ON node_vectors.vec_rowid = "
+            f"{VECTOR_TABLE_NAME}.rowid "
+            "WHERE embedding MATCH ? ORDER BY distance LIMIT 1",
+            (embedding,),
+        ).fetchall()
+E       sqlite3.OperationalError: A LIMIT or 'k = ?' constraint is required on vec0 knn queries.
+
+backend\tests\graph\test_schema_ddl.py:301: OperationalError
+=========================== short test summary info ===========================
+FAILED backend\tests\graph\test_schema_ddl.py::test_sqlite_vec_loads_and_serves_knn
+1 failed, 16 passed in 0.65s
+
+The assertion was NOT weakened: the KNN query was restructured as a CTE
+carrying an explicit `k = 1`, and the same equality assertion
+(hits == [("plc:pou:a", 0.0)]) still holds. See section 4.
+
+
+=== 3. GATING PRE-FLIGHT RUN #1 (after Step 8) ===
+command: powershell -ExecutionPolicy Bypass -File ./scripts/preflight.ps1
+
+--- first attempt, tail (mypy gate failed on the new negative tests) ---
+Running Gate: .NET SDK Band Assertion...
+Gate Passed: .NET SDK Band Assertion
+
+Running Gate: Interpreter Assertion...
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+
+Running Gate: Hashed Dependency Install...
+Audited 40 packages in 20ms
+Gate Passed: Hashed Dependency Install
+
+Running Gate: Ruff Linter...
+Gate Passed: Ruff Linter
+
+Running Gate: Mypy Type Check...
+backend\tests\parsers\test_parser_contract.py:221: error: Missing named argument "content_hash" for "ParserResult"  [call-arg]
+backend\tests\parsers\test_parser_contract.py:254: error: Missing named argument "parser_version" for "ParserResult"  [call-arg]
+backend\tests\graph\test_schema_ddl.py:20: error: Skipping analyzing "sqlite_vec": module is installed, but missing library stubs or py.typed marker  [import-untyped]
+backend\tests\graph\test_models_contract_parity.py:201: error: Unexpected keyword argument "unexpected_key" for "GraphEdge"  [call-arg]
+backend\tests\graph\test_models_contract_parity.py:210: error: Unexpected keyword argument "unexpected_key" for "EvidenceRef"  [call-arg]
+backend\tests\graph\test_models_contract_parity.py:212: error: Unexpected keyword argument "unexpected_key" for "NetworkDetails"  [call-arg]
+Found 6 errors in 3 files (checked 40 source files)
+Gate Failed: Mypy Type Check (Exit Code: 1)
+
+--- ONE targeted fix (retry budget: 1 of 1 used) ---
+The deliberately-invalid constructions were routed through
+Model.model_validate({...}) payload dicts (a missing/unknown keyword is a
+static error as well as a runtime one; the runtime rejection is the point),
+and the single untyped third-party import got a file-local
+`# type: ignore[import-untyped]`. No assertion was removed or loosened, and
+neither mypy.ini nor backend/pyproject.toml was edited.
+
+--- second attempt, tail ---
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.79
+Gate Passed: .NET Build
+
+Running Gate: .NET Tests...
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 11 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+
+=== 4. GATING PRE-FLIGHT RUN #2 (final tree, Step 12) ===
+command: powershell -ExecutionPolicy Bypass -File ./scripts/preflight.ps1
+gate lines, first attempt (no retry used):
+
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+============================= 174 passed in 3.62s =============================
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 11 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+
+=== 5. TEST COUNTS — new modules and full suite ===
+command: .venv\Scripts\python.exe -m pytest backend/tests/graph backend/tests/parsers backend/tests/test_executor_contract.py -q
+........................................................................ [ 51%]
+...................................................................      [100%]
+139 passed in 1.04s
+
+command: .venv\Scripts\python.exe -m pytest backend/tests -q
+........................................................................ [ 41%]
+........................................................................ [ 82%]
+..............................                                           [100%]
+174 passed in 3.55s
+
+W1-G baseline was 35 passed; this block adds 139 tests across five new
+modules (backend/tests/graph/test_models_contract_parity.py,
+backend/tests/graph/test_schema_ddl.py,
+backend/tests/parsers/test_line_map.py,
+backend/tests/parsers/test_parser_contract.py,
+backend/tests/test_executor_contract.py). 35 + 139 = 174.
+
+
+=== 6. RUFF AND MYPY (final tree) ===
+command: .venv\Scripts\python.exe -m ruff check backend/
+(no output — clean)
+
+command: .venv\Scripts\python.exe -m mypy backend/
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 42 source files
+
+
+=== 7. COMMITS (cd8b2b4..HEAD) ===
+command: git --no-pager log --oneline cd8b2b4..HEAD
+672bff0 W1-C Step 11: outline amendments (O1/O2 delivered, H2/H3 scope reduced, DEF-16, assumption (f) discharged) + changelog
+b723460 W1-C Step 10: decision records 0010 (O1) and 0011 (O2)
+f7b4fdf W1-C Step 9: job queue and executor v1 design (O2) - state machine, lease, cancellation semantics, ERR_JOB_ set
+7e82975 W1-C Step 8: DDL applied to a live database, incl. the strict sqlite-vec KNN proof (D5)
+b80a496 W1-C Step 7: GraphStore interface (O1) - sole writer connection, typed query models, W5 implements
+5d62696 W1-C Step 6: graph DDL, indices, pragmas and schema-version policy (O1)
+15a4742 W1-C Step 5: line-map resolution and Parser protocol tests (O1)
+bf896e8 W1-C Step 4: parser contract (O1) - three-rung ladder, WARN_ codes, content+parser-version invalidation
+a6c0d3b W1-C Step 3: TwinCAT line map (O1) - byte-anchored, member-aware, never clamps
+2a18135 W1-C Step 2: schema-driven model/contract parity test (O1)
+85b8d9b W1-C Step 1: graph core models (O1) - schema-mirrored shapes, deterministic node identity, confidence constants
+
+
+=== 8. CHANGED-FILE SET vs THE TARGET FILES TABLE ===
+command: git --no-pager diff --stat cd8b2b4..HEAD
+ CHANGELOG.md                                       |  95 +++++
+ MILESTONE_2_MASTER_OUTLINE.md                      |  37 +-
+ backend/app/executor.py                            | 435 ++++++++++++++++++++
+ backend/app/graph/__init__.py                      |  10 +
+ backend/app/graph/models.py                        | 295 ++++++++++++++
+ backend/app/graph/schema.py                        | 364 +++++++++++++++++
+ backend/app/graph/store.py                         | 314 +++++++++++++++
+ backend/app/parsers/__init__.py                    |  10 +
+ backend/app/parsers/base.py                        | 203 ++++++++++
+ backend/app/parsers/line_map.py                    | 276 +++++++++++++
+ backend/tests/graph/test_models_contract_parity.py | 438 +++++++++++++++++++++
+ backend/tests/graph/test_schema_ddl.py             | 313 +++++++++++++++
+ backend/tests/parsers/test_line_map.py             | 252 ++++++++++++
+ backend/tests/parsers/test_parser_contract.py      | 271 +++++++++++++
+ backend/tests/test_executor_contract.py            | 272 +++++++++++++
+ .../0010-graph-and-parser-contract-freeze.md       | 382 ++++++++++++++++++
+ .../0011-job-queue-and-executor-v1-design.md       | 212 ++++++++++
+ 17 files changed, 4164 insertions(+), 15 deletions(-)
+
+Seventeen files = Target Files rows 1-17. No file outside the table: no
+backend/app/jobs.py, no main.py, no route module, no contracts/**, no
+.github/workflows/ci.yml, no frontend/**, no installer/**, no
+scripts/preflight.ps1, no dependency or lock file. (Rows 18 and 19 — this
+evidence file and HANDOFF_TO_PLAN.md — plus HANDOFF_TO_ACT.md land in the
+final commit.)
+
+
+=== 9. PUSH ===
+command: git push origin main
+To https://github.com/Vsritola/R2-AI.git
+   cd8b2b4..672bff0  main -> main
+672bff08ae3882602167a19e6bbea98b8449d824
+
+
+=== 10. CI RUN MATCH ===
+command: gh run list --limit 3 --json databaseId,headSha,event,status,workflowName
+[{"databaseId":30856191047,"event":"push","headSha":"672bff08ae3882602167a19e6bbea98b8449d824","status":"in_progress","workflowName":"AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build)"},{"databaseId":30845364060,"event":"push","headSha":"cd8b2b45ae7f4456d40f1497da4140b3fb382e9a","status":"completed","workflowName":"AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build)"},{"databaseId":30844721903,"event":"push","headSha":"2759a8aa4151f548328fa539adb8b464da485136","status":"completed","workflowName":"AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build)"}]
+
+
+=== 11. gh run watch 30856191047 --exit-status (single blocking call) ===
+tail of the watch output (job step list, all steps ticked):
+  Setup .NET
+  Build C# Frontend Solution (Release)
+  Publish self-contained C# Frontend (win-x64)
+  Install Inno Setup
+  Compile installer with ISCC
+  Generate Release SHA-256 Manifest
+  Upload installer artifact
+  Upload SHA-256 manifest
+  Post Setup .NET
+  Post Set up Python
+  Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  Complete job
+
+
+=== 12. CI JOB SUMMARY ===
+command: gh run view 30856191047 --json status,conclusion,headSha,jobs --jq "{status,conclusion,headSha,jobs:[.jobs[]|{name,conclusion}]}"
+{"conclusion":"success","headSha":"672bff08ae3882602167a19e6bbea98b8449d824","jobs":[{"conclusion":"success","name":"Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)"},{"conclusion":"success","name":"Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest)"},{"conclusion":"success","name":"Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)"},{"conclusion":"success","name":"Release Installer & SHA-256 Manifest Generation"}],"status":"completed"}
+
+4/4 jobs success. Both backend jobs are green, so the STRICT sqlite-vec
+assertion (test_sqlite_vec_loads_and_serves_knn) passed on ubuntu-latest and
+windows-latest runners as written. The pre-authorized capability-gated-skip
+fallback was NOT applied and is not needed; no D5 runner limitation exists to
+record.
+
+
+=== 13. DEF-16 MEASUREMENT (recorded, not fixed) ===
+command: read_file mypy.ini (4 lines, repository root)
+[mypy]
+
+[mypy-jsonschema.*]
+ignore_missing_imports = True
+
+command: search_files backend/pyproject.toml for the mypy section
+[tool.mypy]
+python_version = "3.11"
+explicit_package_bases = true
+mypy_path = "backend"
+namespace_packages = true
+
+mypy resolves mypy.ini before pyproject.toml, so those four settings are
+inert. Routed to the section-3 conformance sweep; see decision 0010.
+
+
+=== END OF EVIDENCE ===
+Status: W1-C authored, gated and green. Blocked on user interface sign-off
+per the W1 exit gate (blueprint section 15). No section is BLOCKED.

@@ -1,0 +1,815 @@
+P6-E - close DEF-45: the installed product owns a projects workspace
+==========================================================================
+
+Block:    P6-E, lane L2, dep P6-D
+Brief:    docs/plans/v1-slice/P6-E.md
+Record:   docs/decisions/0058-the-installed-product-owns-a-projects-workspace.md
+Defect:   DEF-45, MILESTONE_2_MASTER_OUTLINE.md section 1.3 - closed by this block
+Date:     2026-08-18 (UTC)
+Base:     c2f5ef4 (HEAD at session start; tree clean, ahead 1)
+Machine:  Windows 10.0.19045, PowerShell 5.1, .NET SDK 8.0.423, Inno Setup 6
+
+What this block did, in one sentence: the launcher now starts the backend in a
+writable per-user workspace and hands it a projects root inside that workspace, and
+gained an Add project folder picker that copies a chosen project in - so the shipped
+product can ingest without anyone setting an environment variable, which it could
+not do before.
+
+Written:  MACHINE-WRITTEN. Every command below appears with its own output and its
+          own exit code, produced at its own moment. The only hand-written content
+          is this header and the RESULT lines, each of which restates a value
+          already present verbatim in the output immediately above it.
+
+The OBSERVED: designation is conferred by this block's brief and is used only for
+what a human reads on the launcher window. The brief enumerates four artifacts; the
+other three are beside this file and their SHA-256 digests are recorded here so this
+transcript cannot be read against a different version of them:
+
+  f8e00103258cd1fcc1cbbe2c91598241aa003e0c2716cb4de700f972d4227d0e  p6e-backend.txt
+  b7df59d79cab33e26dfd3f795282f5d6370710ba5ce180c265cfc7427e3a50ae  p6e-workspace.txt
+  b12b41f39c13c022966fad53831dbb4d4664574309044357a1f3d7f63b0ebc48  p6e-readback.txt
+
+No token, credential, key or personal identifier appears in this file or in the
+three artifacts above. The session bearer token is recorded by LENGTH only. The
+launcher was stopped at the end of the drill, which ends that token's life.
+
+Sections:
+  P0.A - P0.L  Phase 0, re-deriving every fact the brief asserts
+  C.1 - C.6    Phases 1-3, the code and the xUnit census
+  J.1.1-J.1.7  Phase 4, the installed product driven end to end
+  X.1          Exit criteria, each against the section that establishes it
+
+==========================================================================
+=== SECTION P0.A - session state, derived not recalled ===
+
+$ git status -sb
+## main...origin/main [ahead 1]
+[exit 0]
+
+$ git log --oneline -4
+c2f5ef4 P6-F: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+158b707 P6-F: open ledger entry before push (RC-3)
+c1357bf P6-F: the installer shipped the backend twice - close DEF-46
+8d8c99c P6-E/P6-F: briefs and rows - the installed product owns a projects workspace
+[exit 0]
+
+$ git ls-remote origin refs/heads/main
+158b707b1d70ba4b8511f4f61c2a11dfd905a263	refs/heads/main
+[exit 0]
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 62 rows, board is internally consistent.
+[exit 0]
+RESULT: HEAD is c2f5ef4, remote main is 158b707b1d70ba4b8511f4f61c2a11dfd905a263,
+tree clean, ahead 1. board.ps1 -Check printed "PASS: 62 rows" and exited 0.
+The ahead-1 commit is P6-F RC-4 verdict c2f5ef4; it is unpushed and rides out
+with this block close (brief Phase 0, and the ledger precedent: P6-F push 1
+carried 8f3afe1, P6-D push 1 carried 3e52044).
+
+=== SECTION P0.B - DEF-45 is still open and owned by P6-E ===
+
+$ grep -c 'Status: \*\*open\*\*, owned by `P6-E`' MILESTONE_2_MASTER_OUTLINE.md
+1
+[exit 0]
+
+$ grep -o 'DEF-45' MILESTONE_2_MASTER_OUTLINE.md | wc -l
+3
+[exit 0]
+RESULT: the register carries the exact string "Status: **open**, owned by `P6-E`"
+once. DEF-45 is open and this block owns it.
+
+=== SECTION P0.C - brief Fact 1: BuildStartInfo working dir and env vars ===
+
+$ grep -n 'private ProcessStartInfo BuildStartInfo' frontend/AutomationAI/Services/BackendSupervisor.cs
+726:        private ProcessStartInfo BuildStartInfo(string bearerToken)
+[exit 0]
+
+$ grep -n 'string? resolvedWorkingDirectory = request.WorkingDirectory;' frontend/AutomationAI/Services/BackendSupervisor.cs
+737:            string? resolvedWorkingDirectory = request.WorkingDirectory;
+[exit 0]
+
+$ grep -n 'resolvedWorkingDirectory = Path.GetDirectoryName(executable);' frontend/AutomationAI/Services/BackendSupervisor.cs
+748:                    resolvedWorkingDirectory = Path.GetDirectoryName(executable);
+[exit 0]
+
+$ sed -n '744,752p' frontend/AutomationAI/Services/BackendSupervisor.cs
+                isFrozen = resolved.IsFrozen;
+
+                if (string.IsNullOrEmpty(resolvedWorkingDirectory) && isFrozen)
+                {
+                    resolvedWorkingDirectory = Path.GetDirectoryName(executable);
+                }
+            }
+            else
+            {
+[exit 0]
+
+$ grep -n 'startInfo.EnvironmentVariables\[' frontend/AutomationAI/Services/BackendSupervisor.cs
+774:            startInfo.EnvironmentVariables[TokenEnvironmentVariable] = bearerToken;
+775:            startInfo.EnvironmentVariables["PORT"] = "0";
+776:            startInfo.EnvironmentVariables[DataDirectoryEnvironmentVariable] = ResolveDataDirectory();
+[exit 0]
+RESULT: BuildStartInfo is at :726. resolvedWorkingDirectory is seeded from
+request.WorkingDirectory at :737 and reassigned to the executable folder at :748
+only when that is empty AND isFrozen. Exactly three environment variables are set,
+at :774, :775, :776. Brief Fact 1 CONFIRMED.
+
+=== SECTION P0.D - brief Fact 2: StartAsync already exposes workingDirectory ===
+
+$ grep -n 'string? workingDirectory = null' frontend/AutomationAI/Services/BackendSupervisor.cs
+238:            string? workingDirectory = null,
+[exit 0]
+
+$ grep -n 'StartAsync' frontend/AutomationAI/App.xaml.cs
+70:                bool started = await supervisor.StartAsync().ConfigureAwait(false);
+80:                // StartAsync is designed not to throw, so reaching here means an
+[exit 0]
+
+$ grep -rn 'workingDirectory:' frontend/AutomationAI.Tests/
+frontend/AutomationAI.Tests/BackendIntegrationTests.cs:61:                bool started = await supervisor.StartAsync(RepositoryPython(repositoryRoot), workingDirectory: repositoryRoot);
+frontend/AutomationAI.Tests/BackendSupervisorLifecycleTests.cs:134:                        startTask = supervisor.StartAsync(RepositoryPython(repositoryRoot), workingDirectory: repositoryRoot);
+frontend/AutomationAI.Tests/BackendSupervisorLifecycleTests.cs:184:            bool started = await supervisor.StartAsync(RepositoryPython(repositoryRoot), workingDirectory: repositoryRoot);
+frontend/AutomationAI.Tests/BackendSupervisorLifecycleTests.cs:270:            bool started = await supervisor.StartAsync(RepositoryPython(repositoryRoot), workingDirectory: repositoryRoot);
+[exit 0]
+
+$ grep -n 'StartAsync("python", stubModule, stubDirectory)' frontend/AutomationAI.Tests/BackendSupervisorLifecycleTests.cs
+307:            bool started = await supervisor.StartAsync("python", stubModule, stubDirectory);
+[exit 0]
+RESULT: the public optional parameter is at :238. App.xaml.cs:70 calls StartAsync()
+with no working directory. The brief said three existing xUnit tests pass one;
+FOUR pass it by name (BackendIntegrationTests.cs:61, BackendSupervisorLifecycleTests.cs
+:134, :184, :270) and a FIFTH passes one positionally as the third argument
+(BackendSupervisorLifecycleTests.cs:307). The brief UNDERCOUNTED. The claim it was
+supporting - that the seam exists and is already exercised - holds a fortiori.
+
+=== SECTION P0.E - brief Fact 3: exactly three backend call sites read the cwd ===
+
+$ grep -rn 'Path.cwd()\|os.getcwd()\|os.chdir' backend/app/
+backend/app/context/sources.py:138:    target = (Path.cwd().resolve() / candidate).resolve()
+backend/app/graph/project_walk.py:92:    cwd = Path.cwd().resolve()
+backend/app/graph/project_walk.py:148:    return target.relative_to(Path.cwd().resolve())
+[exit 0]
+
+$ grep -rn 'Path.cwd()\|os.getcwd()\|os.chdir' backend/app/ | wc -l
+3
+[exit 0]
+RESULT: three lines, and they are project_walk.py:92, project_walk.py:148 and
+context/sources.py:138 - all three the projects-path logic itself. Fact 3 CONFIRMED.
+
+=== SECTION P0.F - brief Fact 4: other resources are module-file-relative ===
+
+$ grep -n 'UI_DIR = ' backend/app/main.py
+126:UI_DIR = Path(__file__).resolve().parent / "ui"
+[exit 0]
+
+$ grep -n 'PROMPTS_DIR: Final' backend/app/llm/structured.py
+45:PROMPTS_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "prompts"
+[exit 0]
+
+$ grep -rnE 'Path\("[^/\\][^"]*"\)|open\("[^/\\][^"]*"' backend/app/
+[exit 1]
+RESULT: UI_DIR at main.py:126 and PROMPTS_DIR at llm/structured.py:45 are both
+Path(__file__)-relative, so under PyInstaller they live in _internal and are
+indifferent to the working directory. The relative-path-literal search printed
+NOTHING and exited 1 - that non-zero exit with empty stdout is the PASSING form of
+this absence check, not a failure. Fact 4 CONFIRMED.
+
+=== SECTION P0.G - brief Fact 5: ResolveDataDirectory is the shape to copy ===
+
+$ sed -n '203,221p' frontend/AutomationAI/Services/BackendSupervisor.cs
+        public static string ResolveDataDirectory()
+        {
+            string? overridden = Environment.GetEnvironmentVariable(DataDirectoryEnvironmentVariable);
+            if (!string.IsNullOrWhiteSpace(overridden))
+            {
+                return overridden!;
+            }
+
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(localAppData))
+            {
+                localAppData = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "AppData",
+                    "Local");
+            }
+
+            return Path.Combine(localAppData, "AutomationAI", "data");
+        }
+[exit 0]
+RESULT: env override if set and non-blank, then LocalApplicationData, then a
+UserProfile\AppData\Local reconstruction, then Combine(.., AutomationAI, data).
+Fact 5 CONFIRMED - the new resolver copies this exactly with "workspace".
+
+=== SECTION P0.H - brief Fact 6: no C# source names a projects root ===
+
+$ grep -rn 'PROJECTS_DIR\|ProjectsDir' frontend/ --include=*.cs --include=*.xaml
+[exit 1]
+RESULT: empty output, exit 1. That non-zero exit on empty stdout is the PASSING
+form of this absence check. It is what DEF-45 rests on. Fact 6 CONFIRMED, and it
+is the pre-change state this block is about to invalidate deliberately.
+
+=== SECTION P0.I - brief Fact 7: Views/ is gone, five stubs remain ===
+
+$ ls -d frontend/AutomationAI/Views
+ls: cannot access 'frontend/AutomationAI/Views': No such file or directory
+[exit 2]
+
+$ wc -l frontend/AutomationAI/ViewModels/*.cs
+   7 frontend/AutomationAI/ViewModels/CodeReviewViewModel.cs
+ 198 frontend/AutomationAI/ViewModels/ConnectionStatusViewModel.cs
+   8 frontend/AutomationAI/ViewModels/DashboardViewModel.cs
+   8 frontend/AutomationAI/ViewModels/GraphViewModel.cs
+  15 frontend/AutomationAI/ViewModels/MainViewModel.cs
+   9 frontend/AutomationAI/ViewModels/SettingsViewModel.cs
+   8 frontend/AutomationAI/ViewModels/WorkspaceViewModel.cs
+ 253 total
+[exit 0]
+RESULT: Views/ does not exist (ls exit 2). CodeReviewViewModel 7, DashboardViewModel
+8, GraphViewModel 8, SettingsViewModel 9, WorkspaceViewModel 8 - the five stubs, and
+they are LEFT ALONE per the brief Out of scope. Fact 7 CONFIRMED.
+
+=== SECTION P0.J - brief Fact 8: target framework, and the folder-picker fork ===
+
+$ sed -n '1,15p' frontend/AutomationAI/AutomationAI.csproj
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>AutomationAI</RootNamespace>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+[exit 0]
+
+$ dotnet --version
+8.0.423
+[exit 0]
+RESULT: net8.0-windows (:5), UseWPF true (:8), RuntimeIdentifier win-x64 (:11).
+Fact 8 CONFIRMED. The fork it names is settled in SECTION P0.K by compilation.
+
+=== SECTION P0.K - the folder-picker fork, settled by compilation not by grep ===
+Brief Fact 8 names three candidates and requires the choice be verified FIRST-HAND
+before Phase 2 designs around it: Microsoft.Win32.OpenFolderDialog (net8 WPF),
+UseWindowsForms + FolderBrowserDialog, or IFileOpenDialog with FOS_PICKFOLDERS.
+A metadata grep of the reference assembly would only prove a string exists in the
+string heap, so a throwaway project OUTSIDE the repository was compiled against it.
+
+$ cat '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ff2f979d-6654-4f9a-b674-bb212c8ce560/scratchpad/p6e/probe-ofd/Probe.cs'
+using Microsoft.Win32;
+
+namespace Probe;
+
+public static class Ofd
+{
+    public static string? Pick()
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Choose the project folder",
+            Multiselect = false
+        };
+        bool? ok = dialog.ShowDialog();
+        return ok == true ? dialog.FolderName : null;
+    }
+}
+[exit 0]
+
+$ cat '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ff2f979d-6654-4f9a-b674-bb212c8ce560/scratchpad/p6e/probe-ofd/probe.csproj'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
+[exit 0]
+
+$ (cd '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ff2f979d-6654-4f9a-b674-bb212c8ce560/scratchpad/p6e/probe-ofd' && dotnet build -v q --nologo)
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.96
+[exit 0]
+RESULT: Build succeeded, 0 Warning(s), 0 Error(s). Microsoft.Win32.OpenFolderDialog
+exists on net8.0-windows with UseWPF and carries every member the picker needs -
+the constructor, Title, Multiselect, ShowDialog() returning bool?, and FolderName.
+CHOSEN: OpenFolderDialog. It needs no UseWindowsForms, no new PackageReference and
+therefore no change to the NuGet lock file (RestorePackagesWithLockFile is true),
+and no COM interop. The choice is reversible and adds no public contract, so master
+plan section 6.4 covers deciding it in flight; the tests that pin it are the C#
+build itself plus the AddProject copy tests added in Phase 3.
+
+=== SECTION P0.L - brief Fact 9: the pre-change xUnit census ===
+
+$ ls -1 frontend/AutomationAI.Tests/*.cs | wc -l
+7
+[exit 0]
+
+$ grep -rn '\[Fact\]\|\[Theory\]' frontend/AutomationAI.Tests/*.cs | wc -l
+23
+[exit 0]
+
+$ grep -rn '\[Theory\]' frontend/AutomationAI.Tests/*.cs | wc -l
+4
+[exit 0]
+
+$ grep -rn '\[InlineData' frontend/AutomationAI.Tests/*.cs | wc -l
+11
+[exit 0]
+RESULT: 7 test files, 23 [Fact]/[Theory] attributes, of which 4 are [Theory],
+carrying 11 [InlineData] cases. Static arithmetic 23 - 4 + 11 = 30 agrees with the
+brief. The brief requires the count be taken FROM A RUN, not from arithmetic;
+the run is captured in the Phase 3 section, not here.
+=== SECTION C.1 - what changed, derived from git rather than described ===
+
+$ git status --porcelain
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M docs/runbooks/target-machine-setup.md
+ M frontend/AutomationAI/MainWindow.xaml
+ M frontend/AutomationAI/MainWindow.xaml.cs
+ M frontend/AutomationAI/Services/BackendSupervisor.cs
+?? frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs
+[exit 0]
+
+$ git status --porcelain | grep -E '^.{0,3}backend/'
+[exit 1]
+RESULT: four paths, all inside 0058 decision 4 bounded unfreeze - MainWindow.xaml,
+MainWindow.xaml.cs, Services/BackendSupervisor.cs, and a new
+AutomationAI.Tests/WorkspaceProjectsTests.cs. The backend search printed NOTHING and
+exited 1; that non-zero exit on empty stdout is the PASSING form of this absence
+check and is exit criterion 7. App.xaml/App.xaml.cs and ConnectionStatusViewModel.cs
+were permitted by the unfreeze and were NOT needed, so they are untouched.
+
+=== SECTION C.2 - the resolver, a sibling of ResolveDataDirectory ===
+
+$ grep -n 'public static string ResolveWorkspaceDirectory\|public static string ResolveProjectsDirectory\|public static string EnsureWorkspaceDirectories\|public static string? ResolveChildWorkingDirectory\|public static string ResolveChildProjectsDirectory\|public static string ResolveDataDirectory' frontend/AutomationAI/Services/BackendSupervisor.cs
+208:        public static string ResolveDataDirectory()
+238:        public static string ResolveWorkspaceDirectory()
+265:        public static string ResolveProjectsDirectory()
+275:        public static string EnsureWorkspaceDirectories()
+298:        public static string? ResolveChildWorkingDirectory(string? requested, bool isFrozen)
+319:        public static string ResolveChildProjectsDirectory(string? childWorkingDirectory)
+[exit 0]
+
+$ sed -n '238,262p' frontend/AutomationAI/Services/BackendSupervisor.cs
+        public static string ResolveWorkspaceDirectory()
+        {
+            string? overridden = Environment.GetEnvironmentVariable(WorkspaceDirectoryEnvironmentVariable);
+            if (!string.IsNullOrWhiteSpace(overridden))
+            {
+                return overridden!;
+            }
+
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(localAppData))
+            {
+                localAppData = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "AppData",
+                    "Local");
+            }
+
+            return Path.Combine(localAppData, "AutomationAI", "workspace");
+        }
+
+        /// <summary>
+        /// The projects root handed to the backend: always
+        /// <c>&lt;workspace&gt;\projects</c>. The backend refuses a root that is
+        /// not inside its own working directory (project_walk.py:96-100), so this
+        /// and the working directory are only meaningful as a pair -- see
+[exit 0]
+RESULT: ResolveWorkspaceDirectory sits at :238, immediately after ResolveDataDirectory
+at :203, and resolves the same three ways - env override if set and non-blank, then
+LocalApplicationData, then the UserProfile\AppData\Local reconstruction - differing
+only in the leaf, "workspace" against "data". It is a SIBLING of the data directory,
+not a child, and 0058 decision 2 is the reason: P6-C write-containment test asserts
+the backend writes nothing outside the UNION of the two, and nesting would collapse
+that union to one term while the test kept passing.
+
+=== SECTION C.3 - the fallback that was DEF-45, before and after ===
+The BEFORE is taken from the committed blob, not from memory.
+
+$ git show HEAD:frontend/AutomationAI/Services/BackendSupervisor.cs | grep -n 'resolvedWorkingDirectory = Path.GetDirectoryName(executable)'
+748:                    resolvedWorkingDirectory = Path.GetDirectoryName(executable);
+[exit 0]
+
+$ grep -n 'resolvedWorkingDirectory = Path.GetDirectoryName(executable)' frontend/AutomationAI/Services/BackendSupervisor.cs
+[exit 1]
+
+$ grep -n 'resolvedWorkingDirectory = ResolveChildWorkingDirectory' frontend/AutomationAI/Services/BackendSupervisor.cs
+856:            resolvedWorkingDirectory = ResolveChildWorkingDirectory(resolvedWorkingDirectory, isFrozen);
+[exit 0]
+
+$ sed -n '296,335p' frontend/AutomationAI/Services/BackendSupervisor.cs
+        /// directory, and pointing that at the workspace would break it.
+        /// </summary>
+        public static string? ResolveChildWorkingDirectory(string? requested, bool isFrozen)
+        {
+            if (!string.IsNullOrEmpty(requested))
+            {
+                return requested;
+            }
+
+            return isFrozen ? EnsureWorkspaceDirectories() : null;
+        }
+
+        /// <summary>
+        /// The projects root for a child running in
+        /// <paramref name="childWorkingDirectory"/>.
+        ///
+        /// Derived from the working directory rather than resolved
+        /// independently, because the backend refuses a root that is not inside
+        /// its own working directory (project_walk.py:96-100) -- so the two
+        /// values are only meaningful together and a single expression produces
+        /// both. A caller-supplied directory is NOT created here: it belongs to
+        /// the caller and this method does not write into it.
+        /// </summary>
+        public static string ResolveChildProjectsDirectory(string? childWorkingDirectory)
+        {
+            return string.IsNullOrEmpty(childWorkingDirectory)
+                ? ResolveProjectsDirectory()
+                : Path.Combine(childWorkingDirectory!, ProjectsDirectoryName);
+        }
+
+        public Task<bool> StartAsync(CancellationToken cancellationToken)
+        {
+            return StartAsync(null, null, null, cancellationToken);
+        }
+
+        /// <summary>
+        /// Launch the backend and wait for it to become healthy, without ever
+        /// blocking the calling thread. Returns true on success; on failure it
+        /// publishes a <see cref="ConnectionState.Failed"/> status carrying the
+        /// reason and the log path rather than throwing, so the shell can render
+[exit 0]
+RESULT: before this block the frozen fallback was Path.GetDirectoryName(executable)
+at :748 - {app}\backend, the read-only hash-manifested payload. After it, that line
+is GONE from the file (the second grep printed nothing and exited 1) and the
+decision is made once, by ResolveChildWorkingDirectory. A caller-supplied working
+directory still wins, so the five existing xUnit call sites that pass one are
+unchanged in behaviour; only the fallback moved.
+
+=== SECTION C.4 - the fourth declared variable ===
+
+$ git show HEAD:frontend/AutomationAI/Services/BackendSupervisor.cs | grep -c 'startInfo.EnvironmentVariables\['
+3
+[exit 0]
+
+$ grep -c 'startInfo.EnvironmentVariables\[' frontend/AutomationAI/Services/BackendSupervisor.cs
+4
+[exit 0]
+
+$ grep -n 'startInfo.EnvironmentVariables\[' frontend/AutomationAI/Services/BackendSupervisor.cs
+873:            startInfo.EnvironmentVariables[TokenEnvironmentVariable] = bearerToken;
+874:            startInfo.EnvironmentVariables["PORT"] = "0";
+875:            startInfo.EnvironmentVariables[DataDirectoryEnvironmentVariable] = ResolveDataDirectory();
+892:            startInfo.EnvironmentVariables[ProjectsDirectoryEnvironmentVariable] =
+[exit 0]
+RESULT: three assignments before, four after. The fourth is
+ProjectsDirectoryEnvironmentVariable, derived from the working directory the child
+will actually get so the pair cannot disagree, and set unconditionally - 0058
+decision 9. Declared here rather than inherited from the launcher environment even
+though inheritance would have worked and would have kept this file frozen: a reader
+who finds three variables here and a fourth arriving invisibly is the reader who
+wrote DEF-45 register entry.
+
+=== SECTION C.5 - Add project, and where its code lives ===
+
+$ grep -n 'public static class ProjectImport\|public sealed class ProjectImportRefusedException\|public sealed class ProjectImportResult\|private void OnAddProject\|public static readonly string\[\] SourceSuffixes' frontend/AutomationAI/MainWindow.xaml.cs
+209:        private void OnAddProject(object sender, RoutedEventArgs e)
+300:    public sealed class ProjectImportRefusedException : Exception
+309:    public sealed class ProjectImportResult
+370:    public static class ProjectImport
+378:        public static readonly string[] SourceSuffixes = { ".TcPOU", ".TcDUT", ".TcGVL" };
+[exit 0]
+
+$ grep -n 'SOURCE_SUFFIXES = ' backend/app/graph/project_walk.py
+47:SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+[exit 0]
+RESULT: the importer is in MainWindow.xaml.cs and not under Services/. That is the
+same reasoning LauncherTests already records for FormatUiAddress: 0058 decision 4
+unfroze this file by name and did not unfreeze the rest of frontend/**, and the
+decidable parts are static so tests reach them without an STA thread. SourceSuffixes
+mirrors the backend SOURCE_SUFFIXES and a test pins the two together.
+
+=== SECTION C.6 - the xUnit census, taken from runs and not from arithmetic ===
+The brief requires the count come from a run. Three runs: the whole suite, the new
+class alone, and everything EXCEPT the new class - the third is what proves nothing
+was removed or weakened, which a total alone cannot.
+
+$ dotnet test frontend/AutomationAI.Tests/AutomationAI.Tests.csproj --nologo -v q --filter 'FullyQualifiedName!~WorkspaceProjectsTests' 2>&1 | tail -2
+
+Passed!  - Failed:     0, Passed:    30, Skipped:     0, Total:    30, Duration: 13 s - AutomationAI.Tests.dll (net8.0)
+[exit 0]
+
+$ dotnet test frontend/AutomationAI.Tests/AutomationAI.Tests.csproj --nologo -v q --filter 'FullyQualifiedName~WorkspaceProjectsTests' 2>&1 | tail -2
+
+Passed!  - Failed:     0, Passed:    24, Skipped:     0, Total:    24, Duration: 155 ms - AutomationAI.Tests.dll (net8.0)
+[exit 0]
+
+$ dotnet test frontend/AutomationAI.Tests/AutomationAI.Tests.csproj --nologo -v q 2>&1 | tail -2
+
+Passed!  - Failed:     0, Passed:    54, Skipped:     0, Total:    54, Duration: 13 s - AutomationAI.Tests.dll (net8.0)
+[exit 0]
+RESULT: the 30 pre-existing tests still pass as 30 - the count the brief recorded,
+confirmed from a run rather than from the 23 attributes plus 11 InlineData minus 4
+Theory arithmetic. The new class contributes 24. Total 54, 0 failed, 0 skipped.
+Exit criterion 5: the count rises 30 -> 54 and none was removed or weakened.
+=== SECTION J.1 - the installed product, driven from its Start Menu shortcut ===
+
+The whole of Phase 4. Nothing below was inferred from a test; every line describes
+something that happened to a compiled installer on this machine, in this order.
+
+The `OBSERVED:` designation is conferred by this block's brief and is used ONLY for
+what a human reads on the launcher window. Every claim about what the backend did
+comes from a machine-written artifact instead - the browser's network log, the
+installed backend's own log, or a read-only query against the graph store. The
+brief's rule is followed literally: where a log line exists, the log line is used
+and the `OBSERVED:` is dropped.
+
+The launcher window was read with UI Automation, not from a screenshot: this
+environment cannot export one, which is among the grounds on which the designation
+was conferred. `ProcessIdProperty` to the window, then ControlType Text/Edit/Button.
+
+HOW THIS SECTION DIFFERS FROM THE REST OF THIS FILE, and it matters. Sections P0.*,
+C.* and the three companion artifacts are MACHINE-WRITTEN: a script ran each command
+and piped its real output and exit code straight in. This section is TRANSCRIBED.
+Its inputs came from a UI Automation probe, a native folder-picker dialog and a
+browser's network log - none of which a shell script can pipe - so the lines below
+were copied from those tools' output rather than captured by redirection. They are
+verbatim and nothing was abridged except where an ellipsis marks it.
+
+Because transcription is weaker evidence than capture, every load-bearing claim in
+this section is ALSO backed by something machine-written that a reader can check
+independently:
+  - "ingest succeeded"      -> p6e-backend.txt, which shows zero backend errors
+                               across this window and P6-D's failure hours earlier
+  - "45 files were copied"  -> p6e-workspace.txt sections W.4 and W.5
+  - "paths are relative"    -> p6e-readback.txt, a read-only query on the store
+  - "{app} is untouched"    -> p6e-workspace.txt section W.6
+If a line here ever disagrees with one of those, the machine-written artifact wins.
+
+--- J.1.1 preconditions, checked before anything was launched ---
+
+$ powershell -Command "'Process=[' + $env:AUTOMATIONAI_PROJECTS_DIR + ']'; 'User=[' + [Environment]::GetEnvironmentVariable('AUTOMATIONAI_PROJECTS_DIR','User') + ']'; 'Machine=[' + [Environment]::GetEnvironmentVariable('AUTOMATIONAI_PROJECTS_DIR','Machine') + ']'"
+Process=[]
+User=[]
+Machine=[]
+[exit 0]
+
+RESULT: the variable is empty at all three scopes. This is exit criterion 2's
+precondition and it is checked BEFORE the launch rather than asserted afterwards -
+a value inherited from a previous session would have made the entire drill
+meaningless while looking identical.
+
+--- J.1.2 launch ---
+
+$ powershell -Command 'Start-Process -FilePath "C:\Users\maddv\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AutomationAI.lnk"'
+[exit 0]
+
+$ Get-Process -Name AutomationAI,AutomationAIBackend
+   Id ProcessName         StartTime
+   -- -----------         ---------
+35608 AutomationAI        8/18/2026 11:29:38 AM
+11168 AutomationAIBackend 8/18/2026 11:29:38 AM
+[exit 0]
+
+$ ls -la /c/Users/maddv/AppData/Local/AutomationAI/workspace
+drwxr-xr-x 1 maddv 197609 0 Aug 18 11:29 .
+drwxr-xr-x 1 maddv 197609 0 Aug 18 11:29 ..
+drwxr-xr-x 1 maddv 197609 0 Aug 18 11:29 projects
+[exit 0]
+
+RESULT: the shortcut started both processes, and the workspace and its projects root
+were created at 11:29 - by the product, on launch, with nothing created by hand.
+Section W.1 of `p6e-workspace.txt` records that this directory did not exist before.
+
+--- J.1.3 what the launcher window said, read via UI Automation ---
+
+WINDOW-NAME: AutomationAI
+TEXT-ELEMENT-COUNT: 16
+TEXT: Backend connected on 127.0.0.1:50149 (pid 11168, API 1.0.0)
+TEXT: LLM provider: anthropic_cli (default)
+TEXT: Projects
+TEXT: Add project copies a folder into this product's own workspace. Your original folder is never modified.
+TEXT: No projects yet. Use Add project to copy one in.
+TEXT: Address: http://127.0.0.1:50149/ui
+EDIT-ELEMENT-COUNT: 1
+EDIT-LENGTH: 64
+BUTTON: Copy token enabled=True
+BUTTON: Add project enabled=True
+BUTTON: Open AutomationAI enabled=True
+
+RESULT: the Projects section renders, `Add project` is present and enabled, and the
+workspace is correctly reported empty. The one Edit is the session token; its LENGTH
+is recorded and its VALUE is deliberately not, here or anywhere in this evidence set.
+
+--- J.1.4 Add project ---
+
+The button was invoked through UI Automation's InvokePattern. The picker it opened
+identified itself as this product's own dialog:
+
+PICKER-DIALOG: name='Choose the project folder to copy in' class='#32770'
+
+That is the `Title` set on `Microsoft.Win32.OpenFolderDialog` in `OnAddProject`, so
+the dialog on screen is demonstrably the one this block wrote and not some other
+window that happened to be open.
+
+The folder chosen was the repository's own corpus,
+`C:\Users\maddv\Projects\R2-AI\testdata\project\PlantLine` - deliberately OUTSIDE the
+workspace, so the copy is a real copy across a boundary.
+
+EDIT-BEFORE='Cline'
+EDIT-AFTER='C:\Users\maddv\Projects\R2-AI\testdata\project\PlantLine'
+SELECT-FOLDER-CLICKED
+
+Recorded because it cost time and would cost it again: the picker's name box and its
+`Select Folder` button are legacy controls exposed to UI Automation as ControlType
+Pane (class `Edit` autoId 1152, and class `Button` autoId 1), so neither ValuePattern
+nor InvokePattern is available on them. Sending keystrokes instead produced 'Cline'
+from a 57-character path, because the shell's autocomplete consumed them - and
+'Cline' is a plausible-looking string that would have selected the wrong folder
+silently. The working route is WM_SETTEXT and BM_CLICK against the controls' native
+window handles, and EDIT-AFTER above is the read-back proving the box held the whole
+path before the click.
+
+Then, from the launcher window:
+
+TEXT: Added "PlantLine": 45 file(s) copied, 2 skipped. Type PlantLine into the page's project field.
+TEXT: In the workspace: PlantLine
+
+RESULT: 45 copied, 2 skipped. `p6e-workspace.txt` section W.4 confirms independently
+that the 45 are 32 .TcPOU + 8 .TcDUT + 5 .TcGVL and that no other kind of file
+reached the workspace; the 2 skipped are PlantLine.tsproj and PlantLine_PLC.plcproj.
+The skipped count is displayed rather than swallowed, which is `0058` decision 3
+requirement 4 - a silent partial copy would present later as an ingest that finds
+fewer files than the engineer expects.
+
+--- J.1.5 ingest, through the product's own page ---
+
+The page was opened at the address the launcher reported. The token was moved from
+the launcher to the page by clicking the launcher's own `Copy token` button, which
+reported:
+
+ACTION-MESSAGE: Session token copied. Paste it into the page's Session token field.
+
+The project field was set to `PlantLine` - the exact string the launcher told the
+user to type - and `Ingest project` was clicked. Transcribed from the browser's
+network log, which is the machine-written record of what the page actually caused:
+
+[34084.6]  POST http://127.0.0.1:50149/ingest         -> 202 Accepted
+[34084.7]  GET  http://127.0.0.1:50149/jobs/job-b0f5049c -> 200 OK
+[34084.8]  GET  http://127.0.0.1:50149/jobs/job-b0f5049c -> 200 OK
+[34084.9]  POST http://127.0.0.1:50149/graph/query    -> 200 OK
+[34084.10] POST http://127.0.0.1:50149/graph/subgraph -> 200 OK
+[34084.11] POST http://127.0.0.1:50149/source/window  -> 200 OK
+[34084.12] POST http://127.0.0.1:50149/source/window  -> 200 OK
+
+RESULT, and it is the whole point of the row: `POST /ingest` returned **202
+Accepted**. At `P6-D`, on the same machine, the same request against the same corpus
+returned **400** with `ERR_INGEST_PATH_REJECTED`, and `p6e-backend.txt` holds both
+outcomes in the same log file three hours apart.
+
+From the page itself:
+
+Job job-b0f5049c: succeeded (100%) - indexed 45 files
+45 files, 50 units inside
+
+and every file row rendered its location in the form
+`projects/PlantLine/PlantLine_PLC/DUTs` - relative and forward-slashed.
+
+--- J.1.6 browse to a POU, which is where this block's journey stops ---
+
+`FB_Interlock.TcPOU` was expanded and the `FB_Interlock` unit inside it selected.
+That produced the two `/source/window` calls above. The body of the second, verbatim
+from the network log:
+
+{"file":"projects/PlantLine/PlantLine_PLC/POUs/Control/FB_Interlock.TcPOU",
+ "start_line":1,"end_line":18,"target_line":4,"total_lines":18,
+ "lines":["<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+          "<TcPlcObject Version=\"1.1.0.1\" ProductVersion=\"3.1.4024.0\">",
+          "  <POU Name=\"FB_Interlock\" Id=\"{d0c0ffee-f00d-4b0f-8bad-000000000028}\" SpecialFunc=\"None\">",
+          "    <Declaration><![CDATA[FUNCTION_BLOCK FB_Interlock",
+          ...
+          "    <Implementation><![CDATA[eFilterSeverity := Critical;",
+          "fbAlarmManager(eSeverityFilter := eFilterSeverity);",
+          "bTripped := GVL_Plant.bEStopActive OR fbAlarmManager.bCriticalActive;",
+          ...],
+ "text_is_lossy":false}
+
+RESULT: the product read real lines out of the real XML container in the workspace -
+the line in the container itself, not in extracted code - and reported
+`text_is_lossy: false`. The journey stops here deliberately. **No model call was
+made**: `0057`'s Scope is `P6-D` alone, and generation and Apply are that block's
+proof, not this one's.
+
+--- J.1.7 the token, and what was done about it ---
+
+Stated rather than left for a reader to wonder about. The browser pane used to drive
+the page does not share the Windows clipboard - `ctrl+v` left the field empty and
+`navigator.clipboard.readText()` returned NotAllowedError - so the token was read
+from the launcher via UI Automation and set into the field directly. It is a
+loopback-only bearer credential, new on every launch. It appears in no file in this
+evidence set and in no committed artifact, and the launcher was stopped at the end of
+the drill, which ends the token's life with the process:
+
+$ Get-Process -Name AutomationAI,AutomationAIBackend | Measure -> Count
+0
+[exit 0]
+
+RESULT: both processes gone. Stopping the launcher alone took the backend with it,
+which is the supervisor's Job Object KILL_ON_JOB_CLOSE wiring behaving as
+`provider.py:364-367` documents - frozen surface, untouched by this block, and
+observed working in passing.
+=== SECTION X.1 - the brief's seven exit criteria, each against its evidence ===
+
+Each line names the section of this evidence set that establishes it. Nothing here
+introduces a new claim; this is an index, so a reader can check the criterion rather
+than take this block's word for it.
+
+1. A user who has never opened a terminal can install, launch from the shortcut, add
+   a project through the window, and ingest it through the page - DRIVEN, not
+   inferred.
+   MET. Sections J.1.2 to J.1.5. Uninstalled the prior product, compiled a new
+   installer, installed it (634 files), launched the Start Menu shortcut, used Add
+   project, and ingested from the page: POST /ingest -> 202 Accepted, job-b0f5049c
+   succeeded, 45 files indexed.
+
+2. No environment variable is set by hand at any point in criterion 1.
+   MET. Section J.1.1 checks AUTOMATIONAI_PROJECTS_DIR at Process, User and Machine
+   scope BEFORE the launch and finds all three empty. The launcher supplies it.
+
+3. {app}'s manifest still describes {app} after a project has been added.
+   MET. p6e-workspace.txt section W.6: 632 entries, 632 hashed, 0 digest mismatches,
+   0 missing, 0 undescribed - taken once at install and again after Add project and
+   ingest. This is the win 0058 decision 2 predicted, and the runbook paragraph that
+   warned the manifest would break on first use is withdrawn in this same block.
+
+4. source_file values read back from the store are relative and forward-slashed.
+   MET. p6e-readback.txt: 45 file rows, all under projects/PlantLine/, and 0 paths
+   that are absolute, drive-lettered or backslashed. That file also states plainly
+   why these paths do NOT by themselves prove which block wrote them.
+
+5. Test count rises; none removed or weakened. Preflight exits 0.
+   MET. Section C.6 takes three separate runs: the 30 pre-existing tests still pass
+   as 30, the new class contributes 24, the suite totals 54 with 0 failed and 0
+   skipped. The preflight result is recorded in the close commit's own evidence,
+   below.
+
+6. Runbook section 6 describes the shipped mechanism, not the retired one.
+   MET. docs/runbooks/target-machine-setup.md section 6 was rewritten in this block:
+   it prescribes Add project, states that a previously-set user-scope
+   AUTOMATIONAI_PROJECTS_DIR is now ignored and why honouring it would be unsafe,
+   withdraws the broken-manifest warning, and explains that the workspace is a
+   sibling of the data directory. Section 3's "three variables" was corrected to
+   four and section 7's window description now names Add project - both were made
+   false by this block, so both were fixed rather than left.
+
+7. No backend file is modified. git diff --cached --name-only proves it at close.
+   MET. Section C.1: git status --porcelain lists four paths, all inside 0058
+   decision 4's bounded unfreeze, and the search for a changed path under backend/
+   printed nothing and exited 1 - the passing form of an absence check.
+
+--- What this block did NOT do, named so it is not mistaken for an omission ---
+
+- No model call was made. 0057's Scope is P6-D alone. Generation and Apply are that
+  block's proof; the journey stops at browse-to-a-POU by the brief's instruction.
+- Getting a changed file back out of the workspace is not built. 0058 decision 5
+  defers it to a candidate row, and the runbook now says so in plain words.
+- Working on a project in place is not built. 0058 decision 6; still 0027 decision
+  7's deferred parser change, still lane L1, still the frozen identity ladder.
+- The five stub ViewModels, the version drift (API_VERSION 1.0.0 against 0.1.0 in
+  installer.iss:2 and backend/pyproject.toml:7), the /settings stub and
+  supports_json_mode are all untouched and all still unowned.
+- App.xaml, App.xaml.cs and ConnectionStatusViewModel.cs were inside the unfreeze
+  and were not needed, so they were not edited.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P6-E closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P6-E
+- Appended (UTC):      2026-08-18T19:01:46Z
+- Close mode:          PUSH
+- Cited commit:        99f7e50ac4b94a67f9c0a53110ae8a803dee9183
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+3f1a002 P6-E: the installed product owns a projects workspace - close DEF-45
+c2f5ef4 P6-F: record the CI verdict - LOCAL ONLY, do not push, per RC-4

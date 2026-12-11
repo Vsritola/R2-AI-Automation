@@ -1,0 +1,1276 @@
+M2 BLOCK P9-F -- THE CANDIDATE AUDIT, THE FIXABLE DOCUMENTATION DRIFT, AND
+                 THE CLASSIFIED LIST OF LIVE PRODUCT-FACING GAPS
+==============================================================================
+
+Header
+------
+- Block id            : P9-F (lane L4)
+- Date                : 2026-08-20
+- Brief               : docs/plans/v1-slice/P9-F.md
+- Record              : 0074 governs. This block authors no record.
+- Model               : Opus 5. DEVIATION, declared: V1_SLICE_MASTER_PLAN.md
+                        section 11.2 routes lane L4 to Sonnet. The brief
+                        anticipates this and requires it be recorded here.
+                        Put at this session's gate with the cost stated; the
+                        operator chose Opus on the ground that 37 discharge
+                        judgements are where a wrong DISCHARGED silently
+                        deletes a real defect from the list.
+- Helper agents       : none. Put at this session's gate and declined -- the
+                        46th consecutive time. Ultracode was ON and does not
+                        override it.
+- Mode                : PUSH. 0019's local-only mode ended at 0050. Two
+                        commits ride out with this block's close: 506cd7d
+                        (0074's authoring commit) and bbb3436 (P9-E's RC-4
+                        verdict commit). Neither is pushed alone.
+
+Machine-written. Every command below was run and its output pasted with its
+exit code. Where an absence is the passing result, the exit code is recorded
+and said to be the passing result in words, because empty stdout with a
+non-zero exit is indistinguishable from a search that never ran.
+
+A note on one class of claim in this file. Sections 5 and 6 assert that named
+blocks discharged named candidates. Those assertions are backed two ways: the
+commit SHA of the discharging block's own proof pointer, read out of
+PROGRESS.md, and a fresh derivation against today's code. Neither alone would
+be enough -- a proof pointer says a block closed, not that it closed THIS.
+
+1. Preconditions, confirmed first-hand rather than inherited
+------------------------------------------------------------
+
+The brief names four. Each is re-derived below rather than taken from the
+brief's own assertion that it held when written.
+$ git status -sb
+## main...origin/main [ahead 2]
+ M .claude/skills/run-block/SKILL.md
+ M CLAUDE.md
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md
+?? docs/verification/evidence/m2-p9f-candidate-audit.txt
+[exit 0]
+
+$ git log --oneline -3
+506cd7d 0074 adopted: the v1.0 completion sequence, four rows, three briefs
+bbb3436 P9-E: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+ea89cb2 P9-E: open ledger entry before push (RC-3)
+[exit 0]
+
+$ git ls-remote origin refs/heads/main
+ea89cb240f96eab166fcac7628fba4d6c8e113cf	refs/heads/main
+[exit 0]
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 87 rows, board is internally consistent.
+[exit 0]
+
+Precondition 3 -- the Candidates section carried 37 top-level bullets. Counted
+against the PRE-BLOCK state (git show HEAD:PROGRESS.md), not the working copy,
+because this block rewrites that section and a live count would answer about
+the wrong moment.
+$ git show HEAD:PROGRESS.md | awk '/^## Candidates/{f=1;next} /^## /{if(f)exit} f&&/^- \*\*/{n++} END{print "top-level bullets in the pre-block Candidates section: " n}'
+top-level bullets in the pre-block Candidates section: 37
+[exit 0]
+
+Precondition 4 -- the register holds 43 DEF-nn entries and none is open and
+actionable. The count is taken over section 1.3 only; a 44th line matching the
+same prefix sits at line 301, outside the register, and is a prose note rather
+than an entry.
+$ grep -c '^- \*\*DEF-' MILESTONE_2_MASTER_OUTLINE.md
+44
+[exit 0]
+
+$ awk 'NR>=45 && NR<=97 && /^- \*\*DEF-/{n++} END{print "DEF entries inside section 1.3 (lines 45-97): " n}' MILESTONE_2_MASTER_OUTLINE.md
+DEF entries inside section 1.3 (lines 45-97): 43
+[exit 0]
+
+RESULT: all four preconditions hold. board.ps1 -Check PASS at 87 rows; tree
+clean and ahead 2; 37 candidate bullets in the pre-block section; 43 register
+entries, of which the categories in section 2 below account for every one that
+does not read "closed".
+
+2. The register's real state, with its categories
+-------------------------------------------------
+
+A bare count of entries not reading "closed" UNDER-reports, because the
+register mixes two conventions: 8 entries predate the Status: field entirely
+and narrate their closure in prose. Reporting the count without the categories
+is how an open defect hides. Both numbers are produced below by the same pass.
+$ python "/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d6c3602b-ad89-4b0a-8db7-b5caa3841f3d/scratchpad/reg.py" 20 39 40 41 42
+section 1.3 = lines 45..97 ; entries = 43
+
+20       line 56    nStatus=1 last=**remediated in W5-D by conduct**; the register entry stays open until one subsequent wave closes with no unob
+39       line 75    nStatus=1 last=**fix landed at the `P5-A` follow-on** (2026-08-17, decision `0051`, fix commit `6ff404566f24212533932472c0482
+40       line 76    nStatus=1 last=**fix landed at the `P5-A` follow-on** (2026-08-17, decision `0052`, fix commit `6ff404566f24212533932472c0482
+41       line 77    nStatus=1 last=**fix landed at the `P5-A` second follow-on** (2026-08-17, decision `0053`, operator-gated: deterministic labe
+42       line 78    nStatus=1 last=**unblock landed at the `P5-A` third follow-on** (2026-08-17, decision `0054`, operator-gated: stop uploading,
+
+entries with NO Status: field at all (8): 12, 14, 16, 17, 17b, 18, 25, 44
+entries whose LAST Status: does not contain 'closed' (5): 20, 39, 40, 41, 42
+[exit 0]
+
+RESULT: 43 entries. 8 carry no Status: field at all (12, 14, 16, 17, 17b, 18,
+25, 44). 5 have a last Status: that does not contain "closed" -- DEF-20, whose
+own text says it is a PROCESS condition that closes by a clean wave rather
+than by a fix, and DEF-39/40/41/42, whose last Status: reads "fix landed at
+the P5-A follow-on" and names the fix commit. 8 + 5 = 13 do not read "closed"
+in a last Status: field, and all 13 are accounted for. NO open, actionable
+defect of any kind. This restates P9-E's finding and re-derives it.
+
+3. The verdict table -- all 37 candidates, one verdict each
+-----------------------------------------------------------
+
+Numbering is the pre-block section's own order, top to bottom. The verdict
+vocabulary and its proof standard are 0074 decision 3. DISCHARGED requires a
+block id AND a commit SHA AND the test or evidence that discharged it (RC-1),
+and appears here rather than on any surviving bullet because a discharged
+candidate leaves the list.
+
+Two verdicts are pre-assigned by 0074 and were not the auditor's to change:
+#6 is DEFERRED-BY-RECORD owner P9-I (decision 5), and #36/#37 are
+DEFERRED-BY-RECORD citing decision 7.
+
+ #  VERDICT              CANDIDATE (abbreviated)                      PROOF / RESTATEMENT KEY
+--- -------------------- -------------------------------------------- -------------------------------------------------
+ 1  LIVE -> retired here  0003 addendum citation dangling              struck at P9-F; see section 6 item (9)
+ 2  DISCHARGED            P6-B row's literal U+0008                    P7R-A @ 450f321 + byte census, section 5.1
+ 3  DEFERRED-BY-RECORD    language/vendor rule library                 0034
+ 4  LIVE                  CI path-gating for installer-manifest-build  ci.yml:105-108 vs :73-74
+ 5  LIVE                  GET/POST /settings persists nothing          routes/settings.py, 17 lines; frozen contract
+ 6  DEFERRED-BY-RECORD    acceptance criterion 3 orphaned              0074 decision 5, owner P9-I; cite :316 not :358
+ 7  LIVE                  422 detail advertises a network URL          errors.py:82; frozen ErrorEnvelope
+ 8  LIVE                  ResolveBackendLaunch bare-"python"           BackendSupervisor.cs:200, :190, :851; frozen lane
+ 9  LIVE                  evidence-transcript auditor                  PROGRESS.md:445-451, no mechanism
+10  LIVE                  ST/.TcPOU grammar for /smart-explore         none registered
+11  LIVE -> retired here  run-block s4 /make-plan fan-out unrecorded   written at P9-F; section 6 item (10)
+12  LIVE                  two settings, two browser storages           app.js:387/:399 vs :414/:426
+13  LIVE                  diagram hides the tree                       index.html:220, :255
+14  LIVE (restated)       user cannot see the code that leaves         caller exists since P8R-D; text cannot cross
+15  LIVE                  recovering the codec                         UnwrapResult:85-98, no codec field; halt-class
+16  LIVE                  dummy-job route bypasses the executor        jobs.py:46-50; openapi.json:1027; frozen
+17  LIVE                  jsonschema missing from dev extras           requirements.txt:21 vs pyproject dev
+18  LIVE (restated)       supervisor forwards no budget/LLM vars       :102-105 names FOUR, not two
+19  DEFERRED-BY-RECORD    data-directory retention policy              0038 decision 4
+20  DISCHARGED            close-block.ps1 stderr guard (DEF-37)        P9-E @ ea89cb2 + containment check, section 5.2
+21  LIVE                  interlock paragraph never exercised          generate_st.md:115; proof gap, not a defect
+22  LIVE (restated)       two things called "project"                  project_walk.py:227 not :207; apply.py:425-427
+23  DISCHARGED            no lossy container in the corpus             P8-D @ 8a26b6d + three test readers, section 5.3
+24  DISCHARGED            re-measure graph_selected_code               P8-A @ 09f5a8b measured; P8R-C @ 50a4cb5 tuned
+25  DISCHARGED            decide /docs /redoc /openapi.json            P9-B @ e887db0; decided by 0071 decision 2
+26  DISCHARGED            no test enumerates the unauth surface        P9-B @ e887db0; test_auth_surface.py, 3 tests
+27  DISCHARGED            200-container seed cap (DEF-50)              P9-D @ 1d54059; app.js:130 = 5000
+28  LIVE (rewritten)      resolver warnings + budget calibration       both defects closed; the corpus question is not
+29  DISCHARGED            DEF-23 reads "open, due W5-F"                P8-E @ b8ed4ee; last Status: closed at 3d8a379
+30  LIVE -> retired here  outline s5 Block column is a fossil          fixed at P9-F; section 6 item (11)
+31  LIVE (restated)       XML declaration mismatch names wrong cause   twincat_unwrap.py:228/:230; LATENT, no reader
+32  LIVE                  no fixture trips the 5 cp1252-undefined      byte census: zero files under testdata/
+33  LIVE (restated)       node kinds share one undocumented colour     diagramStyle() now app.js:1217, :1229/:1234/:1235
+34  LIVE (restated)       provider discards total_cost_usd             provider.py:501-507 not :496-502
+35  LIVE -> retired here  CLAUDE.md lacks the aborting-grep trap       written at P9-F; section 6 item (12)
+36  DEFERRED-BY-RECORD    three tooling scripts uncovered              0074 decision 7
+37  DEFERRED-BY-RECORD    preflight does not publish its gate count    0074 decision 7
+
+RESULT: 37 verdicts assigned, one each, no candidate left unverdicted.
+Tally: 8 DISCHARGED outright; 4 LIVE-at-audit and discharged by this block's
+own edits (1, 11, 30, 35), so 12 retire; 5 DEFERRED-BY-RECORD; 20 LIVE and
+kept. 12 + 5 + 20 = 37.
+
+On the shape of that answer, which the brief said to check rather than
+celebrate: a large minority discharged, most LIVE or DEFERRED. Twelve of
+thirty-seven retire. If the audit had found nearly everything discharged the
+right response would have been to suspect the audit.
+
+4. Line-ending discipline -- proof this block flipped nothing
+-------------------------------------------------------------
+
+All five edited files were pure LF BEFORE any edit in this session, measured
+by byte count rather than by git diff, which normalises under core.autocrlf
+and is blind to the question. They are pure LF after. The CRLF warnings git
+prints on these paths describe the checkout direction and are the pre-existing
+state, not something this block caused.
+$ python -c "import io
+for p in ['CLAUDE.md','MILESTONE_2_MASTER_OUTLINE.md','PROGRESS.md','docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md','.claude/skills/run-block/SKILL.md']:
+    b=open(p,'rb').read()
+    print('%-46s CR=%-6d LF=%-6d CRLF=%d' % (p, b.count(b'\r'), b.count(b'\n'), b.count(b'\r\n')))"
+CLAUDE.md                                      CR=0      LF=358    CRLF=0
+MILESTONE_2_MASTER_OUTLINE.md                  CR=0      LF=579    CRLF=0
+PROGRESS.md                                    CR=0      LF=935    CRLF=0
+docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md    CR=0      LF=1153   CRLF=0
+.claude/skills/run-block/SKILL.md              CR=0      LF=182    CRLF=0
+[exit 0]
+
+RESULT: CR=0 on all five after the edits, matching the CR=0 measured on all
+five before them. No file's line endings changed.
+
+5. Re-proof of the eight already-discharged candidates
+------------------------------------------------------
+
+0074's Context table carried three of these with proofs and four more followed
+from five defect statuses. The brief required them re-derived rather than
+copied, on the ground that the record is this session's predecessor's work and
+is exactly as fallible as any other prior claim. Each is re-derived below.
+
+5.1  #2 -- the P6-B row's literal U+0008 backspace.
+     Discharging block P7R-A, proof ev:m2-p7r-a-record-integrity.txt@450f321e948095210ecb607f25e32cf5fec0c014.
+$ python -c "b=open('PROGRESS.md','rb').read()
+bad=[x for x in b if x<0x20 and x not in (0x09,0x0a,0x0d)]
+print('bytes=%d  control bytes below 0x20 other than TAB/CR/LF=%d  U+0008 count=%d' % (len(b), len(bad), b.count(8)))"
+bytes=236285  control bytes below 0x20 other than TAB/CR/LF=0  U+0008 count=0
+[exit 0]
+
+RESULT: 0 control bytes below 0x20 other than TAB/CR/LF, and 0 U+0008 bytes.
+The candidate's subject does not exist. DISCHARGED.
+
+5.2  #20 -- close-block.ps1's git add / git commit sites lack the stderr guard
+     (DEF-37). Discharging block P9-E, proof
+     ev:m2-p9e-close-tooling-tested.txt@ea89cb240f96eab166fcac7628fba4d6c8e113cf.
+$ grep -n 'function Invoke-NativeGuarded' scripts/close-block.lib.ps1
+63:function Invoke-NativeGuarded {
+[exit 0]
+
+$ grep -c 'Invoke-NativeGuarded' scripts/close-block.ps1
+28
+[exit 0]
+
+$ grep -n -E '^[[:space:]]*(&[[:space:]]*)?(git|gh)[[:space:]]' scripts/close-block.ps1
+[exit 1]
+
+RESULT: the guard is defined at close-block.lib.ps1:63 and named at 28 sites
+in close-block.ps1. The third command searched for a bare git or gh invocation
+at the start of a line and exited 1 having printed nothing. EXIT 1 WITH EMPTY
+OUTPUT IS THE PASSING RESULT HERE and is stated so it cannot be misread later:
+grep exits 1 when it finds no match, and finding no match is what "every call
+site is inside the guard" looks like. The exit code is recorded above by run()
+for exactly this reason. DISCHARGED.
+
+5.3  #23 -- no container in testdata/project is lossy.
+     Discharging block P8-D, proof
+     ev:m2-p8d-lossy-container.txt@8a26b6df74965208e6ea41a1fb0baa441c4efa11.
+$ ls -l testdata/lossy/
+total 4
+-rw-r--r-- 1 maddv 197609 587 Aug 19 18:29 FB_Foerderband.TcPOU
+[exit 0]
+
+$ grep -rn 'testdata/lossy' backend/tests/
+backend/tests/test_diff_route.py:587:LOSSY_CONTAINER = "testdata/lossy/FB_Foerderband.TcPOU"
+backend/tests/test_ingest_route.py:480:LOSSY_FILE = "testdata/lossy/FB_Foerderband.TcPOU"
+backend/tests/test_source_route.py:449:LOSSY = "testdata/lossy/FB_Foerderband.TcPOU"
+Binary file backend/tests/__pycache__/test_diff_route.cpython-311-pytest-8.0.0.pyc matches
+Binary file backend/tests/__pycache__/test_ingest_route.cpython-311-pytest-8.0.0.pyc matches
+Binary file backend/tests/__pycache__/test_source_route.cpython-311-pytest-8.0.0.pyc matches
+[exit 0]
+
+RESULT: the fixture exists and three test modules read it -- test_diff_route.py:587,
+test_ingest_route.py:480, test_source_route.py:449. The candidate asked for a
+container that makes text_is_lossy observable; it is observable. DISCHARGED.
+
+5.4  #24 -- re-measure graph_selected_code against a real project.
+     The candidate's ask was one measurement BEFORE anyone tunes the default
+     budget. Both happened, in that order: the measurement at P8-A, proof
+     ev:m2-p8a-real-project-measurement.txt@09f5a8bb41bd295ccf2fd4418d7e87222978fc78,
+     and the tuning at P8R-C, proof
+     ev:m2-p8rc-context-ceiling.txt@50a4cb5ff9ef226d185fcd02742e96f7ad1b3905.
+$ sed -n '35,41p' backend/app/context/budget.py
+BUDGET_ENV = "AUTOMATIONAI_CONTEXT_BUDGET"
+
+#: Used when the request omits a budget and `BUDGET_ENV` is unset or
+#: unusable. 32000 is `0069` decision 1's, chosen at an operator gate against
+#: a measured pool and sized for headroom against the 200-container seed cap,
+#: not any project measured to date. Callers omitting a budget do see it move.
+DEFAULT_TOTAL_BUDGET = 32000
+[exit 0]
+
+$ grep -n 'DEFAULT_TOTAL_BUDGET' backend/app/context/budget.py
+41:DEFAULT_TOTAL_BUDGET = 32000
+206:    `DEFAULT_TOTAL_BUDGET`. An unparseable or non-positive environment value
+218:            return DEFAULT_TOTAL_BUDGET
+221:    return DEFAULT_TOTAL_BUDGET
+[exit 0]
+
+RESULT: DEFAULT_TOTAL_BUDGET is 32000 at backend/app/context/budget.py:41, and
+its own comment cites 0069 decision 1 and the operator gate that set it. The
+candidate's text still said the file "caps a request at 8000 tokens regardless"
+-- stale twice over, since 8000 is gone and it was a default rather than a cap.
+DISCHARGED, and the staleness is the reason the audit exists.
+
+5.5  #25 and #26 -- the two DEF-49 bullets.
+     Discharging block P9-B, proof
+     ev:m2-p9b-auth-surface-pin.txt@e887db0d528758756d30d821e3492dceabb99167.
+     The fork in #25 was DECIDED rather than dropped: 0071 decision 2 keeps the
+     three generated URLs reachable, by choice.
+$ ls -l backend/tests/test_auth_surface.py
+-rw-r--r-- 1 maddv 197609 3478 Aug 20 15:14 backend/tests/test_auth_surface.py
+[exit 0]
+
+$ grep -c 'def test_' backend/tests/test_auth_surface.py
+3
+[exit 0]
+
+RESULT: the enumeration exists, three tests. #25's question has an answer with
+a record behind it and #26's pin is built. Both DISCHARGED.
+
+5.6  #27 -- the whole-project diagram is seeded from at most 200 containers.
+     Discharging block P9-D, proof
+     ev:m2-p9d-seed-cap-measured-and-fixed.txt@1d5405902520687902e9028e5358ff8386560c00.
+$ grep -n 'GRAPH_SEED_LIMIT' backend/app/ui/app.js
+130:var GRAPH_SEED_LIMIT = 5000;
+1131:  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"], limit: GRAPH_SEED_LIMIT })
+1382:  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"], limit: GRAPH_SEED_LIMIT })
+[exit 0]
+
+RESULT: GRAPH_SEED_LIMIT is 5000 at app.js:130 and BOTH seed queries send it,
+at :1131 and :1382. The candidate's premise -- "sends no limit on either of its
+two /graph/query calls" -- is false. DISCHARGED.
+
+5.7  #29 -- DEF-23's register entry still reads "open, due W5-F".
+     Discharging block P8-E, proof
+     ev:m2-p8e-records-wrapup.txt@b8ed4ee715abd422685efb72f99d331ffb2d6180, per
+     0068 decision 7.
+$ python /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d6c3602b-ad89-4b0a-8db7-b5caa3841f3d/scratchpad/reg.py 23
+section 1.3 = lines 45..97 ; entries = 43
+
+23       line 59    nStatus=2 last=**closed at `3d8a379`** (register entry corrected at `P8-E`, per `0068` decision 7).
+
+entries with NO Status: field at all (8): 12, 14, 16, 17, 17b, 18, 25, 44
+entries whose LAST Status: does not contain 'closed' (5): 20, 39, 40, 41, 42
+[exit 0]
+
+RESULT: DEF-23's LAST Status: reads "closed at 3d8a379 (register entry
+corrected at P8-E, per 0068 decision 7)". The register no longer reports an
+open defect against shipped, tested code. DISCHARGED.
+
+5.8  #28 is NOT in this section, and that is the finding worth stating.
+     Both defects behind it -- DEF-51 and DEF-52 -- read closed, and it would
+     have been the cheap answer to retire the bullet on that basis. It is not
+     retired, because its third sentence is a separate claim that neither
+     defect's closure touches, and the section's own 0066 note already marked
+     that sentence "not discharged". Verified below.
+$ grep -rn 'append_warnings' backend/app/graph/project_walk.py
+198:        # anywhere earlier because `append_warnings` is not idempotent:
+200:        store.append_warnings(warnings)
+[exit 0]
+
+$ python /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d6c3602b-ad89-4b0a-8db7-b5caa3841f3d/scratchpad/reg.py 51 52
+section 1.3 = lines 45..97 ; entries = 43
+
+51       line 87    nStatus=3 last=**closed at `P8R-A`** (register entry corrected at `P8-E`).
+52       line 88    nStatus=5 last=**closed by `P8R-C` (ceiling) and `P8R-D` (surfacing).**
+
+entries with NO Status: field at all (8): 12, 14, 16, 17, 17b, 18, 25, 44
+entries whose LAST Status: does not contain 'closed' (5): 20, 39, 40, 41, 42
+[exit 0]
+
+$ bash -c 'echo "testdata files total: $(find testdata -type f | wc -l)"; echo "testdata/project files: $(find testdata/project -type f | wc -l)"'
+testdata files total: 60
+testdata/project files: 49
+[exit 0]
+
+$ ls -l scripts/generate_synthetic_corpus.py
+-rw-r--r-- 1 maddv 197609 3055 Aug 20 15:50 scripts/generate_synthetic_corpus.py
+[exit 0]
+
+RESULT: DEF-51 is closed -- append_warnings has its product caller at
+project_walk.py:200. DEF-52 is closed by P8R-C and P8R-D. And the residue is
+real: testdata/project holds 49 files, the whole of testdata/ 60, and P9-D's
+generator produces its corpus at measure time rather than committing one, so
+what CI exercises is still the small fixture. The bullet is kept, rewritten to
+that residue alone. LIVE, not DISCHARGED.
+
+6. The four discharged by this block's own edits
+------------------------------------------------
+
+These four were LIVE when the audit read them and are discharged by edits in
+this same commit. They are retired on the shape P4-C2 set -- "two candidates,
+both discharged by that block's own edits" -- and the limitation is stated
+rather than papered over: NO COMMIT SHA CAN BE CITED FOR A DISCHARGE THAT IS
+THE SAME COMMIT AS ITS OWN RETIREMENT. The proof is the diff of this block,
+and each edit is shown below.
+
+ (9) V1_SLICE_MASTER_PLAN.md s3.7's 0003 addendum citation -- STRUCK.
+$ git diff -- docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md
+warning: in the working copy of 'docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md', LF will be replaced by CRLF the next time Git touches it
+diff --git a/docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md b/docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md
+index 945086a..b2f7b64 100644
+--- a/docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md
++++ b/docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md
+@@ -256,8 +256,22 @@ pure lead time and it does not block v1.0.
+ - **New §17 "Corporate (Bit9) Migration Path — v2"** → the current §2 verbatim, the
+   fifteen seam rules, the rendered `STRICT_STATIC_VIOLATIONS` table, cert lead time.
+ - **§16** → V2.4 → V2.5 changelog entry.
+-- **Records** → addendum to `0003-python-packaging.md`; `0009`'s signing-allowlist rule
+-  relocated to §17; new `docs/decisions/0017-bit9-descope.md`.
++- **Records** → ~~addendum to `0003-python-packaging.md`~~ — **struck at `P9-F`,
++  2026-08-20, and the reason recorded rather than the citation left dangling.** The
++  addendum was to carry D3's restatement, *"`--onedir` retained by choice, not
++  constraint"*. That restatement **exists**, in `BLUEPRINT_V2_5.md` at `:41`, `:204` and
++  `:250`, and the pin to the shipped code (`installer/build_backend.py:63`,
++  `frontend/AutomationAI/AutomationAI.csproj:13`) at `:41` and again at `:316`, the seam-9
++  row — four line references, three of them the wording and two the pin, overlapping at
++  `:41`. A separate record would be a fourth copy
++  of a settled statement, and `0003:5` needs no edit because `0017` governs where the two
++  disagree — this repository's own rule that a later record wins. Writing it was the
++  alternative and was declined for that reason; leaving the citation dangling, which it had
++  done since `P4-C`, was not a third option. `0009`'s signing-allowlist rule relocated to
++  §17 — **that half has no target**: `0009` contains no signing or allowlist rule (`P4-C`,
++  zero matches for sign / authenticode / certificate / publisher), and §17 carries the
++  blueprint's own §2 signing sentence instead. New `docs/decisions/0017-bit9-descope.md` —
++  written.
+ 
+ ---
+ 
+[exit 0]
+
+The choice, recorded because the brief required which and why: STRIKE, not
+write. The addendum was to carry D3's restatement, "--onedir retained by
+choice, not constraint". That statement already exists in BLUEPRINT_V2_5.md,
+and so does the pin to the shipped code, so a record would be another copy of
+a settled statement; and 0003 itself needs no edit because 0017 governs where
+they disagree, which is this repository's own rule that a later record wins.
+The two commands below separate the wording from the pin rather than reporting
+one count for both, because they do not sit on the same lines:
+$ grep -n -o 'by choice' BLUEPRINT_V2_5.md
+41:by choice
+204:by choice
+250:by choice
+[exit 0]
+
+$ grep -n -o 'installer/build_backend.py:63' BLUEPRINT_V2_5.md
+41:installer/build_backend.py:63
+316:installer/build_backend.py:63
+[exit 0]
+
+$ ls docs/decisions/
+0001-ui-framework.md
+0002-ipc-transport.md
+0003-python-packaging.md
+0004-client-generation.md
+0005-accepted-m1-deviations.md
+0006-clean-room-protocol.md
+0007-job-queue-deferral.md
+0008-build-model-roster.md
+0009-toolchain-and-supply-chain-hardening.md
+0010-graph-and-parser-contract-freeze.md
+0011-job-queue-and-executor-v1-design.md
+0012-st-core-parse-model.md
+0013-golden-fixture-path-independence.md
+0014-twincat-rewrap-serializer.md
+0015-graphstore-implementation.md
+0016-engine-resolution-contract.md
+0017-bit9-descope.md
+0018-ui-substrate.md
+0019-local-only-verification.md
+0020-claude-code-skills-operating-model.md
+0021-integration-gate-interpreter-pin.md
+0022-close-tooling-ownership.md
+0023-board-check-rule-set.md
+0024-engine-amendments-alias-read-and-warning-channel.md
+0025-engine-amendment-self-reference-exclusion.md
+0026-http-envelope-freeze.md
+0027-ingest-and-graph-read-wiring.md
+0028-ui-serving-and-observation.md
+0029-llm-provider-credentials-and-transports.md
+0030-context-preview-read-boundary-and-request-contract.md
+0031-generated-code-shape-and-structured-output-retry.md
+0032-generate-route-result-retrieval-and-provider-configuration.md
+0033-edit-to-container-resolution-and-the-apply-workspace.md
+0034-language-and-vendor-rule-library-deferred.md
+0035-the-unified-diff-endpoint.md
+0036-carried-item-disposition-and-plan-routing.md
+0037-verification-gap-bundle-p2r-b.md
+0038-the-apply-step.md
+0039-page-authentication-and-the-credential-pin.md
+0040-the-source-window-endpoint.md
+0041-the-vendored-graph-library.md
+0042-the-prompt-box-and-the-error-sweep.md
+0043-the-diff-view-and-apply.md
+0044-the-rehearsal-and-the-first-real-model-call.md
+0045-carried-defect-fixes.md
+0046-the-def33-span-fix-and-the-second-real-model-call.md
+0047-the-def36-transport-fix.md
+0048-the-p4c-split-and-the-unbuilt-migration-seams.md
+0049-the-repository-record-and-the-tag.md
+0050-cloud-resume.md
+0051-def39-win32-last-error-platform-guard.md
+0052-def40-ci-creates-the-pinned-venv.md
+0053-def41-ui-mount-pins-its-js-media-type.md
+0054-def42-installer-job-stops-uploading-artifacts.md
+0055-the-v1-installer-is-a-launcher.md
+0056-installer-publication-leaves-the-v1-slice.md
+0057-a-real-model-call-from-the-installed-product.md
+0058-the-installed-product-owns-a-projects-workspace.md
+0059-getting-a-changed-file-back-to-the-engineer.md
+0060-evidence-digests-name-the-stored-file.md
+0061-a-bounded-frontend-unfreeze-for-comment-only-citations.md
+0062-the-installed-package-predated-its-own-export-feature.md
+0063-an-exhausted-board-and-the-two-candidates-adopted.md
+0064-the-unauthenticated-surface-as-measured.md
+0065-phase-8-graph-testability-adopted.md
+0066-phase-8r-the-real-projects-three-findings.md
+0067-the-three-senses-of-project-documented-not-renamed.md
+0068-the-two-unreachable-criteria-and-the-surface-their-cut-parsers-left.md
+0069-the-context-budget-ceiling-priced-and-chosen.md
+0070-def-38-adopted-the-digest-pinned-cache-and-the-cli-reconciliation.md
+0071-the-product-defect-endgame-def-49-def-47-def-50-adopted.md
+0072-the-cdata-boundary-byte-encode-block-text-guarantees-twincats-form.md
+0073-the-close-tooling-endgame-and-a-tenth-preflight-gate.md
+0074-the-v1-completion-sequence-audit-gaps-proof-declaration.md
+[exit 0]
+
+RESULT: the by-choice restatement stands at BLUEPRINT_V2_5.md:41, :204 and
+:250, and the pin to the shipped code -- installer/build_backend.py:63 -- at
+:41 and :316, the seam-9 row. docs/decisions/ contains
+0003-python-packaging.md and NO addendum file, which is the dangling half. The
+citation is struck in place with the reason beside it. DISCHARGED by P9-F.
+
+The struck text also carried a second clause, "0009's signing-allowlist rule
+relocated to s17", and the strike records what P4-C already measured: that
+clause has no target, 0009 containing no signing or allowlist rule at all.
+That half is not newly derived here and is cited to P4-C rather than claimed.
+
+(10) run-block s4's missing /make-plan fan-out note -- WRITTEN.
+$ git diff -- .claude/skills/run-block/SKILL.md
+warning: in the working copy of '.claude/skills/run-block/SKILL.md', LF will be replaced by CRLF the next time Git touches it
+diff --git a/.claude/skills/run-block/SKILL.md b/.claude/skills/run-block/SKILL.md
+index 33dd735..ccbea4f 100644
+--- a/.claude/skills/run-block/SKILL.md
++++ b/.claude/skills/run-block/SKILL.md
+@@ -95,6 +95,20 @@ conversation does not satisfy the durable-artifact rule. Its Phase 0 documentati
+ discovery and "Allowed APIs" citation discipline are exactly this repo's
+ halt-don't-improvise rule in different words — use them fully.
+ 
++**Its Delegation Model mandates subagent fan-out, and here that mandate is *substantive*,
++not *mechanical*.** The skill opens by requiring Phase 0 documentation discovery to be run
++by "Documentation Discovery" subagents under a reporting contract it labels **MANDATORY**.
++Every session in this repository has put the helper-agent question at its gate and the
++operator has answered solo — **46 consecutive times as of `P9-F`** — so the skill has been
++followed in substance and disobeyed in mechanism every single time, with nothing written
++down saying that is the intended reading. It is. **Do the discovery; the fan-out is the
++operator's call at the gate and is never assumed.** Note precisely what does *not* block it:
++documentation discovery is read-only, and `CLAUDE.md`'s lane rule permits reads to fan out
++while forbidding writes into `L1` — so a session that reads the mandate as prohibited by the
++lane rule has misread it. The only thing standing between `/make-plan` and its subagents is
++an answer nobody has given yet. Recorded at `P9-F`; raised 2026-08-15 at `P3-B2` and carried
++unowned until then.
++
+ **`/do`** — implements and verifies. **Its Branch/Sync and Commit subagents are
+ forbidden.** `/do` pushes to a working branch after each verified phase and commits on a
+ verification pass; under `0019` nothing pushes, and `close-block.ps1` owns the closing
+[exit 0]
+
+RESULT: s4 now records that /make-plan's Delegation Model labels its
+Documentation Discovery fan-out MANDATORY, that this repository has satisfied
+it in substance and not in mechanism 46 consecutive times, that the fan-out is
+the operator's call at the gate, and -- the part a session would otherwise get
+wrong -- that CLAUDE.md's lane rule does NOT prohibit it, because discovery is
+read-only and only writes into L1 are forbidden. DISCHARGED by P9-F.
+
+(11) MILESTONE_2_MASTER_OUTLINE.md s5's fossilised Block column -- FIXED.
+     Shown in full in section 7 below.
+
+(12) CLAUDE.md's missing aborting-grep trap -- WRITTEN.
+$ git diff -- CLAUDE.md
+warning: in the working copy of 'CLAUDE.md', LF will be replaced by CRLF the next time Git touches it
+diff --git a/CLAUDE.md b/CLAUDE.md
+index dcc46f9..597c4ec 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -278,6 +278,18 @@ fresh session before trusting either.
+   (`git grep -n -e additionalProperties`) and do the precise quoted match with a cmdlet
+   (`Select-String -Pattern '"additionalProperties":\s*false'`), which receives the string
+   directly with no native marshalling. Cross-check the two counts and record both.
++- **GNU grep 3.0 in this Git-Bash ABORTS on `-i` with two or more `-e` patterns** — exit
++  **134**, not 1, and it prints nothing. An aborted search is therefore byte-identical to a
++  passing absence check, and in this repository absences are load-bearing everywhere: *"zero
++  matches, exit 1"* is the shape half the evidence files use to prove something is not there.
++  It produced a false finding that reached a draft of record `0069` and was caught only by
++  the structural verification pass. Same family as the three traps above and the two below —
++  `git status --porcelain` on a gitignored path, `git diff` on a line-ending flip,
++  `Measure-Object -Line` on blank lines: **the clean-looking check is the one blind to the
++  question.** Run one `-e` per invocation, or use a single alternation pattern, and **always
++  capture the exit code** — a bare `grep … | head` reports *head's* status, so the pipe hides
++  the 134 as effectively as it hides a 1. Found at `P8R-B`, recorded by `0069` decision 8,
++  written here at `P9-F`.
+ - **`git ls-remote origin refs/heads/main`**, never `git rev-parse origin/main` — the
+   latter reads a possibly-stale local ref and will confirm a SHA another lane
+   superseded.
+[exit 0]
+
+RESULT: the trap is written into the platform-facts section beside the three
+of the same family it belongs with. It carries the exit code (134, not 1), the
+reason the failure is expensive HERE specifically (absences are load-bearing
+in this repository's evidence), the two workarounds, and the second-order trap
+that a piped grep reports the pipe's last stage and so hides a 134 exactly as
+it hides a 1. DISCHARGED by P9-F.
+
+7. s5's Block column: what it said, what it says, and the rule
+--------------------------------------------------------------
+
+The column was a fossil of the original wave plan the v1.0 re-slice replaced.
+Re-derived rather than taken from the candidate's own arithmetic, which was
+loose -- it counted W5-G and W3-E, neither of which appears in the column.
+$ git show HEAD:MILESTONE_2_MASTER_OUTLINE.md | awk -F'|' '/^\| [0-9] \|/{gsub(/^ +| +$/,"",$5); print "criterion " $2 " -> block " $5}'
+criterion  1  -> block W7-B
+criterion  2  -> block W6-D
+criterion  3  -> block W8-D
+criterion  4  -> block W7-B
+criterion  5  -> block W8-D
+criterion  6  -> block —
+criterion  7  -> block W5-I
+criterion  8  -> block —
+[exit 0]
+
+Board status of every block that column named:
+$ for b in W7-B W6-D W8-D W5-I; do n=$(grep -c "^- \[.\] $b |" PROGRESS.md); s=$(grep -o "^- \[.\] $b | [a-z]*" PROGRESS.md | head -1); echo "$b : rows on board = $n : $s"; done
+W7-B : rows on board = 0 : 
+W6-D : rows on board = 1 : - [ ] W6-D | cut
+W8-D : rows on board = 0 : 
+W5-I : rows on board = 1 : - [ ] W5-I | cut
+[exit 0]
+
+RESULT: six of the eight criteria named an owning block. Two named a block
+that is CUT (criterion 2 -> W6-D, criterion 7 -> W5-I) and four named a block
+with NO ROW ON THE BOARD AT ALL (criteria 1 and 4 -> W7-B, criteria 3 and 5 ->
+W8-D). NOT ONE was done. The candidate's headline claim holds; its breakdown
+did not, and is corrected here.
+
+The rule chosen, and written into the document above the table so the next
+reader is not left to infer it: the column names the block whose EVIDENCE FILE
+ACTUALLY CARRIES THE CRITERION, taken from that file's own header. Provenance
+derived, not assumed:
+$ for f in docs/verification/evidence/m2-criterion-*.txt; do echo "--- $f"; head -20 "$f" | grep -i -m1 -E 'block' ; done
+--- docs/verification/evidence/m2-criterion-1-ingest.txt
+# Block:  P1-F (lane L1)          Date: 2026-08-13
+--- docs/verification/evidence/m2-criterion-2-degradation.txt
+- Block id:            W3-E (criterion-2 evidence, W3 portion)
+--- docs/verification/evidence/m2-criterion-4-preview.txt
+Block      : P2-B (lane L1; see section H item 3)
+--- docs/verification/evidence/m2-criterion-5-linemap.txt
+# Block:  P3-B (lane L2, PROGRESS.md:108)      Date: 2026-08-15
+--- docs/verification/evidence/m2-criterion-6-ladder.txt
+- Block id:            W3-E (criterion-6 evidence)
+--- docs/verification/evidence/m2-criterion-8-rewrap.txt
+- **Block id:** W4-D (Milestone 2, Wave 4 — TwinCAT round-trip serializer, O3)
+[exit 0]
+
+$ ls docs/verification/evidence/m2-criterion-3-crossdomain.txt docs/verification/evidence/m2-criterion-7-netexchange.txt
+ls: cannot access 'docs/verification/evidence/m2-criterion-3-crossdomain.txt': No such file or directory
+ls: cannot access 'docs/verification/evidence/m2-criterion-7-netexchange.txt': No such file or directory
+[exit 2]
+
+RESULT: criterion 1 -> P1-F; 2 -> W3-E (W3/ST portion only); 4 -> P2-B;
+5 -> P3-B; 6 -> W3-E; 8 -> W4-D. Criteria 3 and 7 have NO evidence file --
+ls exits 2 naming both as absent, which is the passing result for the claim
+"these two are unreachable in the slice". W3-E and W4-D are Milestone-2 wave
+blocks that predate this board and correctly have no row; that is provenance,
+not drift, and the rule paragraph says so.
+
+The criteria TEXT is unchanged and the Evidence-file column is unchanged. The
+disposition of criteria 3 and 7 -- formally descoped or formally unmet -- is
+0074 decision 5's assignment to P9-I and is NOT taken here. What the Block
+cells for 3 and 7 now record is only what 0074 decision 5 already states as
+fact (unreachable, the depended-on blocks cut, the evidence file absent) plus
+the name of the block that owns the decision. Restating a record is not making
+one.
+$ git diff -- MILESTONE_2_MASTER_OUTLINE.md
+warning: in the working copy of 'MILESTONE_2_MASTER_OUTLINE.md', LF will be replaced by CRLF the next time Git touches it
+diff --git a/MILESTONE_2_MASTER_OUTLINE.md b/MILESTONE_2_MASTER_OUTLINE.md
+index f0f08cf..2d7f4d1 100644
+--- a/MILESTONE_2_MASTER_OUTLINE.md
++++ b/MILESTONE_2_MASTER_OUTLINE.md
+@@ -309,16 +309,27 @@ never here; §4's wave table and §4.1's remaining-block schedule were moved who
+ 
+ Evidence archives under `docs/verification/evidence/m2-*.txt`, machine-written per the Evidence Integrity clause.
+ 
+-| # | Criterion | Wave | Block | Evidence file |
++**Block-column rule, set at `P9-F` (2026-08-20).** Until this block the column recorded the
++original wave plan the v1.0 re-slice replaced, and **not one block it named was `done`** —
++re-derived here: of the eight criteria six named an owning block, two of those (`W6-D`,
++`W5-I`) are `cut` and four (`W7-B` twice, `W8-D` twice) have **no row on the board at all**.
++The column now names **the block whose evidence file actually carries the criterion, taken
++from that file's own header**, not the block originally assigned. Where a criterion has no
++evidence file the column says so and cites the record. `W3-E` and `W4-D` are Milestone-2
++wave blocks that predate this board and correctly have no row; that is provenance, not
++drift. **The criteria text is unchanged and is not this block's to change** — `P9-I` owns
++stating which hold, which were descoped and by which record (`0074` decision 5).
++
++| # | Criterion | Wave | Block (evidence provenance) | Evidence file |
+ |---|---|---|---|---|
+-| 1 | `/testdata` sample repo ingests cleanly; golden parser tests pass | W7 | W7-B | `m2-criterion-1-ingest.txt` |
+-| 2 | Malformed fixture degrades gracefully (warning, no abort) | W3/W6 | W6-D | `m2-criterion-2-degradation.txt` — **W3 portion green** at W3-E: ST `Unbalanced.st`/`Truncated.TcPOU` fixtures never raise, degrade to at most `regex_chunk`, warn; **W6-D completes** the standard-language portion under its own handoff's authority |
+-| 3 | Full HMI tag → QuickScript → ST → SQL path renders in the graph UI with confidence values | W8 | W8-D | `m2-criterion-3-crossdomain.txt` |
+-| 4 | `/context/preview` respects a configured token budget | W7 | W7-B | `m2-criterion-4-preview.txt` |
+-| 5 | Finding on a `.TcPOU`-derived node jumps to the correct original XML line | W8 | W8-D | `m2-criterion-5-linemap.txt` |
+-| 6 | `{attribute ...}` + `%I*` fixture survives the fallback ladder without loss | W3 | — | `m2-criterion-6-ladder.txt` — **green** at W3-E: `stage == structured`, zero `WARN_PARSE_FALLBACK_*` warnings, every pragma/direct address/pointer deref present verbatim in `attrs` |
+-| 7 | Two-project NetVar/ADS fixture shows a `network_exchange` edge; symbol-rename impact query names the remote reader | W5 | W5-I | `m2-criterion-7-netexchange.txt` |
+-| 8 | Unwrap→edit→rewrap preserves GUIDs, yields a minimal diff | W4 | — | `m2-criterion-8-rewrap.txt` — **GREEN.** Six `Id="{...}"` GUIDs equal before/after with every span disjoint from every block byte range; `unchanged_segments` tuples equal (10 == 10); re-parse `structured` / 0 warnings / 9 blocks / `matches_container` true with every offset shifted exactly +0 or +1 as predicted; `git diff --no-index --numstat` = `1  1`, one hunk. Re-proven every CI run by `test_gate_guids_preserved`, `test_gate_byte_identical_outside_edit`, `test_gate_lossless_reparse`, `test_gate_minimal_diff` |
++| 1 | `/testdata` sample repo ingests cleanly; golden parser tests pass | W7 | `P1-F` | `m2-criterion-1-ingest.txt` |
++| 2 | Malformed fixture degrades gracefully (warning, no abort) | W3/W6 | `W3-E` (W3 portion only) | `m2-criterion-2-degradation.txt` — **W3 portion green** at W3-E: ST `Unbalanced.st`/`Truncated.TcPOU` fixtures never raise, degrade to at most `regex_chunk`, warn; **W6-D completes** the standard-language portion under its own handoff's authority |
++| 3 | Full HMI tag → QuickScript → ST → SQL path renders in the graph UI with confidence values | W8 | none - unreachable in the slice; parsers `W6-A`/`W6-C` and drill `W9-A` are `cut`, the named evidence file does not exist, and `P9-I` owns the disposition (`0074` decision 5) | `m2-criterion-3-crossdomain.txt` |
++| 4 | `/context/preview` respects a configured token budget | W7 | `P2-B` | `m2-criterion-4-preview.txt` |
++| 5 | Finding on a `.TcPOU`-derived node jumps to the correct original XML line | W8 | `P3-B` | `m2-criterion-5-linemap.txt` |
++| 6 | `{attribute ...}` + `%I*` fixture survives the fallback ladder without loss | W3 | `W3-E` | `m2-criterion-6-ladder.txt` — **green** at W3-E: `stage == structured`, zero `WARN_PARSE_FALLBACK_*` warnings, every pragma/direct address/pointer deref present verbatim in `attrs` |
++| 7 | Two-project NetVar/ADS fixture shows a `network_exchange` edge; symbol-rename impact query names the remote reader | W5 | none - unreachable in the slice; `W5-I` and `W5-G` behind it are `cut`, the named evidence file does not exist, and `P9-I` owns the disposition (`0074` decision 5) | `m2-criterion-7-netexchange.txt` |
++| 8 | Unwrap→edit→rewrap preserves GUIDs, yields a minimal diff | W4 | `W4-D` | `m2-criterion-8-rewrap.txt` — **GREEN.** Six `Id="{...}"` GUIDs equal before/after with every span disjoint from every block byte range; `unchanged_segments` tuples equal (10 == 10); re-parse `structured` / 0 warnings / 9 blocks / `matches_container` true with every offset shifted exactly +0 or +1 as predicted; `git diff --no-index --numstat` = `1  1`, one hunk. Re-proven every CI run by `test_gate_guids_preserved`, `test_gate_byte_identical_outside_edit`, `test_gate_lossless_reparse`, `test_gate_minimal_diff` |
+ 
+ ---
+ 
+[exit 0]
+
+
+8. BLUEPRINT_V2_5.md drift -- recorded here, never edited
+---------------------------------------------------------
+
+That file is READ-ONLY and editing it is a halt line. Its drift is recorded.
+The brief named three stale claims. FIVE were found, in four line regions, and
+the extra two are recorded because an audit that reports only what it was told
+to look for is not an audit.
+$ grep -n -o 'nine-gate' BLUEPRINT_V2_5.md
+176:nine-gate
+258:nine-gate
+[exit 0]
+
+$ grep -n -o 'no CI run is ever produced' BLUEPRINT_V2_5.md
+176:no CI run is ever produced
+[exit 0]
+
+$ grep -n -o 'Thirteen hold; two do not' BLUEPRINT_V2_5.md
+304:Thirteen hold; two do not
+[exit 0]
+
+$ grep -n -o 'Seams 3 and 4 are binding on v1.0 and unbuilt' BLUEPRINT_V2_5.md
+324:Seams 3 and 4 are binding on v1.0 and unbuilt
+[exit 0]
+
+$ grep -n -o 'v1.0 therefore ships carrying a known unmet commitment' BLUEPRINT_V2_5.md
+326:v1.0 therefore ships carrying a known unmet commitment
+[exit 0]
+
+The five, each with what falsifies it:
+
+ (a) :176 and (b) :258 -- "a local NINE-GATE preflight". Falsified by P9-E,
+     which made preflight ten gates. CLAUDE.md:146 and close-block.ps1's three
+     string literals were all updated there; this file was not, being frozen.
+
+ (c) :176 and (d) :258 -- "the repository runs local-only: nothing is pushed,
+     so NO CI RUN IS EVER PRODUCED" / "no CI run exists for the slice".
+     Falsified by 0050, which resumed pushes. P9-E's run is recorded in the
+     ledger; the citation is derived rather than recalled:
+$ grep -n 'Run id: 32437376536' docs/verification/PENDING_CI_RECORDS.md
+1239:- Run id: 32437376536
+[exit 0]
+
+ (e) :304 -- "Thirteen hold; two do not." STALE IN THE FAVOURABLE DIRECTION,
+     which is the more dangerous direction because nobody goes looking. The
+     two that did not hold were seams 3 and 4; P9-A built both, and the table's
+     own status cells now say so:
+$ grep -n -o 'Built at .P9-A.' BLUEPRINT_V2_5.md
+151:Built at `P9-A`
+310:Built at `P9-A`
+311:Built at `P9-A`
+[exit 0]
+
+$ grep -n -c 'NOT IMPLEMENTED' BLUEPRINT_V2_5.md
+1
+[exit 0]
+
+$ grep -n 'V1-DESCOPE-08' BLUEPRINT_V2_5.md
+74:4. **Strict Static Execution Mode — a toggle enforcing the §17 guarantees.** When ON, any feature that would violate them is disabled with an explanation — never silently degraded. **`[v1.0: descoped — V1-DESCOPE-08]`.** State it precisely, because a half-answer here is worse than none: v1.0 implements **neither** state. There is no config value, no `ERR_STRICT_STATIC_UNSUPPORTED`, and no refusal path — see §17 seam 5, which is the v2 re-add and is **unbuilt**. The only surviving artifact is an always-true `StrictStaticMode` property in the **frozen** WPF settings view-model (`SettingsViewModel.cs:7`), which ships in nothing and controls nothing; `0017` seam 5 requires its deletion when the toggle becomes real.
+298:| `V1-DESCOPE-08` | Strict Static Execution Mode as an *implemented* toggle | v2 — seam 5 |
+[exit 0]
+
+RESULT: fourteen of the fifteen seams now hold. The one that does not is
+SEAM 5 -- Strict Static Execution Mode as an implemented toggle -- whose status
+cell reads NOT IMPLEMENTED and which is V1-DESCOPE-08, deliberately absent
+from v1.0. So the line understates the position by one seam and misidentifies
+which seam is outstanding.
+
+ (f) :324 and :326 -- "Seams 3 and 4 are binding on v1.0 and unbuilt ... Both
+     misses are registered as an open defect ... v1.0 therefore ships carrying
+     a known unmet commitment." All stale on the same evidence as (e). The
+     defect they refer to is DEF-38, whose last Status: reads:
+$ python /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d6c3602b-ad89-4b0a-8db7-b5caa3841f3d/scratchpad/reg.py 38
+section 1.3 = lines 45..97 ; entries = 43
+
+38       line 74    nStatus=3 last=**closed**.
+
+entries with NO Status: field at all (8): 12, 14, 16, 17, 17b, 18, 25, 44
+entries whose LAST Status: does not contain 'closed' (5): 20, 39, 40, 41, 42
+[exit 0]
+
+RESULT: DEF-38 reads closed. BLUEPRINT_V2_5.md is UNMODIFIED by this block --
+proven in section 12's staged set, where it does not appear. Recording drift
+against a frozen document is the whole of what this section does.
+
+9. THE LIVE PRODUCT-FACING GAPS -- this block's real product
+------------------------------------------------------------
+
+This is P9-G's input and this block's exit criterion. Every LIVE candidate a
+USER OF THE PRODUCT could encounter, with its file and line RE-DERIVED, the
+lane that owns that path, and whether fixing it touches a frozen HTTP envelope
+or contracts/openapi.json -- because that decides whether it can be fixed in
+flight at all (V1_SLICE_MASTER_PLAN.md s6.4's bar) or needs its own record.
+
+FIFTEEN gaps: fourteen surviving LIVE candidates plus the one this audit
+raised. 0074's row for P9-G listed SEVEN believed live and product-facing.
+All seven are confirmed. The other eight are what reading all 37 against the
+code bought, and they are the reason the audit ran before the fix list was
+scoped rather than after.
+
+ #   GAP                                  WHERE (re-derived 2026-08-20)                          LANE            FROZEN SURFACE?
+---  -----------------------------------  -----------------------------------------------------  --------------  -----------------------------------------
+ 5   /settings persists nothing           backend/app/routes/settings.py (whole file, 17 lines)   UNLANED (!)     YES - openapi.json declares get + post
+ 7   422 detail advertises a network URL  backend/app/errors.py:82                                UNLANED (!)     YES - ErrorEnvelope.schema.json; and the
+                                                                                                                  handler is safety-critical (run-block s5)
+ 8   bare-"python" launch fallback        frontend/.../BackendSupervisor.cs:200 and :851          FROZEN LANE     no contract; frontend/** is frozen, so no
+                                                                                                                  lane may write it in the v1.0 slice
+12   two settings, two browser storages   backend/app/ui/app.js:387,:399 vs :414,:426             L2              no
+13   diagram hides the tree               backend/app/ui/index.html:220 and :255                  L2              no
+14   user cannot see the code that leaves backend/app/ui/app.js:1666,:1804;                       L2 (page) and   YES - ContextBundle is extra="forbid" with
+     the machine                          backend/app/context/budget.py:158-182,:185-199          UNLANED (!)     additionalProperties:false at BOTH levels
+15   codec a container was decoded with   backend/app/parsers/twincat_unwrap.py:85-98             L1 (parsers)    no contract, but inside the serialization
+                                                                                                                  gate: HALT-CLASS under run-block s5
+16   dummy-job route bypasses executor    backend/app/routes/jobs.py:46-50                        UNLANED (!)     YES - openapi.json:1027 declares /jobs/dummy
+18   packaged app cannot configure a      frontend/.../BackendSupervisor.cs:102-105, set at       FROZEN LANE     no
+     provider                             :873, :875, :892
+21   interlock paragraph unexercised      backend/prompts/generate_st.md:115                      L3              no. A PROOF gap on a safety-critical
+                                                                                                                  surface, not a defect - listed so whoever
+                                                                                                                  scopes the fix list sees it, not infers it
+22   two things called "project"          backend/app/graph/project_walk.py:70 and :227;          L1              YES - GraphNode, GraphQuery and
+                                          backend/app/apply.py:425-427                                            GenerateRequest schemas
+31   XML declaration mismatch named as    backend/app/parsers/twincat_unwrap.py:228, :230         L1 (parsers)    no - warning codes appear in ZERO files
+     malformed XML                                                                                                under contracts/. LATENT: see #38
+33   node kinds share one undocumented    backend/app/ui/app.js:1217,:1229,:1234,:1235            L2              no
+     colour
+34   provider discards total_cost_usd     backend/app/llm/provider.py:501-507                     L3              surfacing it ADDS a public surface, so it
+                                                                                                                  takes a record either way
+38   nothing reads ingest_warnings, so    backend/app/graph/store.py:702,:768,:873,:957           L1              a reader is internal; EXPOSING it is a
+     no ingest warning reaches a user                                                                             frozen-contract change
+
+Three things this table says that a fix list cannot be scheduled without:
+
+ 1. FOUR of the fifteen live in paths V1_SLICE_MASTER_PLAN.md s4.1 LANES
+    NOWHERE. Derived, not asserted:
+$ ls backend/app backend/app/routes
+backend/app:
+__init__.py
+__pycache__
+apply.py
+auth.py
+bootstrap.py
+context
+diff.py
+errors.py
+executor.py
+external_assets.py
+graph
+jobs.py
+llm
+main.py
+mock_llm.py
+parsers
+routes
+ui
+version.py
+
+backend/app/routes:
+__init__.py
+__pycache__
+context.py
+generate.py
+graph.py
+health.py
+ingest.py
+jobs.py
+repair.py
+settings.py
+shutdown.py
+sitl.py
+source.py
+verify.py
+[exit 0]
+
+    s4.1's four rows name backend/app/graph/** + routes/ingest.py (L1),
+    backend/app/parsers/** (L1), backend/app/ui/** + the /ui route (L2), and
+    backend/app/llm/** + backend/prompts/** + routes/generate.py +
+    routes/context.py (L3). Nothing lanes routes/settings.py, routes/jobs.py,
+    errors.py, apply.py or backend/app/context/**. THIS BLOCK DOES NOT ASSIGN
+    THEM A LANE. That is the same omission 0046 decision 3 recorded for
+    parsers/** -- laned nowhere until P4-C2 added the row -- and it was fixed
+    then by a decision someone took, not by a session inventing one mid-block.
+    P9-G's brief owes the same. Naming it here is the audit's job; deciding it
+    is not.
+
+ 2. SIX of the fifteen touch a frozen envelope or contracts/openapi.json
+    (#5, #7, #14, #16, #22, and #38 if a route is added), so each HALTS FOR A
+    RECORD rather than being decided in flight. #15 is halt-class for a
+    different reason -- the serialization gate. #34 adds a public surface,
+    which s6.4's bar excludes by its own terms. That is EIGHT of fifteen that
+    cannot be taken in flight, and it is why a single row cannot hold this
+    list.
+
+ 3. TWO (#8, #18) live inside frontend/**, which is FROZEN for the v1.0 slice
+    and which no lane writes. They are real, they are product-facing, and no
+    row can take them without the freeze being lifted -- which is an operator
+    decision, not a scoping one.
+
+For completeness, the six LIVE candidates deliberately NOT in this table
+because no user of the product can encounter them: #4 (CI path-gating),
+#9 (evidence-transcript auditor), #10 (/smart-explore grammar), #17
+(jsonschema in dev extras -- a developer-environment gap), #28 (whether the
+fixture corpus is the thing to fix), #32 (no cp1252-undefined fixture). Stating
+the exclusions is part of the list; a gap list whose residue is unstated is a
+count without its categories, which is the failure section 2 exists to avoid.
+
+10. The candidate this audit raised
+-----------------------------------
+
+One gap in the table above is not a restatement of any of the 37. It was found
+by reading #31 against the code and asking who reads the warning it produces.
+$ grep -rn --include=*.py 'ingest_warnings' backend/app/
+backend/app/graph/builder.py:294:       `ingest_warnings` and duplicate rows on each run. Pinned by
+backend/app/graph/identity.py:232:        would flood `ingest_warnings` and make criteria 2/6 unfalsifiable.
+backend/app/graph/schema.py:183:    CREATE TABLE IF NOT EXISTS ingest_warnings (
+backend/app/graph/schema.py:242:    "idx_ingest_warnings_file_code": (
+backend/app/graph/schema.py:283:    CREATE INDEX IF NOT EXISTS idx_ingest_warnings_file_code
+backend/app/graph/schema.py:284:        ON ingest_warnings (file, code)
+backend/app/graph/store.py:20:* Each file's rows (`files`, `nodes`, `edges`, `ingest_warnings`) are written
+backend/app/graph/store.py:702:            "INSERT INTO ingest_warnings ("
+backend/app/graph/store.py:768:                    "DELETE FROM ingest_warnings WHERE file = ?",
+backend/app/graph/store.py:873:                    "DELETE FROM ingest_warnings WHERE file = ?", (normalized_path,)
+backend/app/graph/store.py:957:        """Append builder warnings to `ingest_warnings` (decision 0024 Q3/Q4).
+backend/app/graph/store.py:964:        builds an `ingest_warnings` row.
+backend/app/graph/store.py:967:        `DELETE FROM ingest_warnings WHERE file = ?`, so this method is
+backend/app/parsers/base.py:102:    the graph schema's `ingest_warnings` table) because a warning that exists
+[exit 0]
+
+$ grep -rnE --include=*.py '(SELECT|select)[^"]*ingest_warnings' backend/app/
+[exit 1]
+
+RESULT: every reference to the table under backend/app/ is listed above, .py
+sources only -- __pycache__ excluded because a .pyc match is a stale copy of a
+line already shown and would inflate the count. They are: the CREATE TABLE and
+its index in schema.py; ONE INSERT at store.py:702; TWO DELETEs at store.py:768
+and :873; the append_warnings method at store.py:957; and comments in
+builder.py, identity.py, base.py and store.py's own module docstring. NOT ONE
+IS A SELECT.
+
+The second command searched every .py under backend/app/ for a SELECT naming
+the table and exited 1 having printed nothing. EXIT 1 WITH EMPTY OUTPUT IS THE
+PASSING RESULT for the claim "no code reads this table" and is said so
+explicitly, because empty stdout alone cannot be told apart from a search that
+never ran. Its limitation, labelled rather than left implicit: it would miss a
+SELECT split across source lines. The exhaustive listing above is what closes
+that gap -- there are fourteen references in total and each one is accounted
+for by name. The test suite says the same in words:
+$ sed -n '330,340p' backend/tests/test_ingest_route.py
+    """Every `(file, code)` row in `ingest_warnings`, read directly.
+
+    `GraphStore` exposes no reader for this table -- `append_warnings` is the
+    only public method that touches it, and this block adds none (the W5-F
+    guard) -- so the rows are read over a separate connection, the shape
+    `test_builder.py`'s namesake already uses. `closing` rather than `with
+    conn`: the latter manages the transaction and not the handle, and on
+    Windows a leaked handle breaks `tmp_path` teardown.
+    """
+    with closing(sqlite3.connect(str(store.db_path))) as conn:
+        return [
+[exit 0]
+
+So P8R-A closed DEF-51 by giving append_warnings its first product caller, and
+the warnings now persist -- and nothing reads them back. /ingest returns a
+JobModel; IngestSummary.warnings is a count; the page renders the MODEL's
+GeneratedCode.warnings, a different thing. Every WARN_* the ingest emits is
+written to disk and read by nobody.
+
+This is added to the Candidates section as a new bullet rather than folded
+into #31, and the reason is recorded there: it is WHY #31 is latent rather
+than live-to-a-user, and it is the half of DEF-51 that persisting the warnings
+did not close. Adding it is within this block's write set (PROGRESS.md, lane
+L4) and within the section's stated purpose. It is flagged here rather than
+buried because adding a candidate is the one thing this audit did that the
+brief did not name in advance.
+
+11. Structural verification of the rewritten Candidates section
+---------------------------------------------------------------
+
+Verified structurally, per the brief: section bounds, bullet count, stamp
+count, and the one edit that can break the board.
+$ python -c "import io
+ls=io.open('PROGRESS.md',encoding='utf-8').read().split(chr(10))
+s=next(i for i,l in enumerate(ls) if l.startswith('## Candidates'))
+e=len(ls)
+for i in range(s+1,len(ls)):
+    if ls[i].startswith('## '): e=i; break
+body=chr(10).join(ls[s:e])
+print('section lines %d..%d' % (s+1,e))
+print('first line :', ls[s])
+print('last line  :', [x for x in ls[s:e] if x.strip()][-1][:78])
+print('top-level bullets           :', sum(1 for i in range(s+1,e) if ls[i].startswith('- **')))
+print('LIVE stamps                 :', body.count('**[LIVE'))
+print('DEFERRED-BY-RECORD stamps   :', body.count('**[DEFERRED-BY-RECORD'))
+print('checkbox lines in section   :', sum(1 for i in range(s+1,e) if ls[i].startswith('- [')))
+print('assembler placeholders left :', body.count('PLACEHOLDER'))"
+section lines 481..936
+first line : ## Candidates � named, not yet owned
+last line  :   takes a record. Product-facing.]**
+top-level bullets           : 26
+LIVE stamps                 : 21
+DEFERRED-BY-RECORD stamps   : 5
+checkbox lines in section   : 0
+assembler placeholders left : 0
+[exit 0]
+
+RESULT: 26 top-level bullets -- 25 kept from the original 37 plus the one
+raised here. 21 LIVE stamps and 5 DEFERRED-BY-RECORD stamps: 26, one per
+bullet, none missing and none doubled. ZERO checkbox lines inside the section,
+which is the rule that matters: board.ps1 parses any "- [ ]" as a board row and
+would demand seven fields. Zero placeholders left by the assembler.
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 87 rows, board is internally consistent.
+[exit 0]
+
+RESULT: board.ps1 -Check PASS after the rewrite, at the same 87 rows it
+reported before it. The rewrite added and removed no board row.
+
+12. The staged set, asserted by derivation
+------------------------------------------
+
+Derived rather than recalled, and compared against what the brief said this
+block would touch: PROGRESS.md, MILESTONE_2_MASTER_OUTLINE.md, CLAUDE.md,
+docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md, .claude/skills/run-block/SKILL.md,
+possibly a new 0003 addendum (NOT written -- see section 6), and the evidence
+file.
+$ git status --porcelain --untracked-files=all
+ M .claude/skills/run-block/SKILL.md
+ M CLAUDE.md
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md
+?? docs/verification/evidence/m2-p9f-candidate-audit.txt
+[exit 0]
+
+$ git diff --stat
+warning: in the working copy of '.claude/skills/run-block/SKILL.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'CLAUDE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'MILESTONE_2_MASTER_OUTLINE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md', LF will be replaced by CRLF the next time Git touches it
+ .claude/skills/run-block/SKILL.md           |  14 ++
+ CLAUDE.md                                   |  12 ++
+ MILESTONE_2_MASTER_OUTLINE.md               |  29 ++-
+ PROGRESS.md                                 | 297 +++++++++++++---------------
+ docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md |  18 +-
+ 5 files changed, 199 insertions(+), 171 deletions(-)
+[exit 0]
+
+The halt conditions, each checked rather than assumed:
+$ git status --porcelain --untracked-files=all | grep -E '^(.| )(.| ) (backend|frontend|installer)/'
+[exit 1]
+
+$ git status --porcelain --untracked-files=all | grep -E '\.(db|db-wal|db-shm)$'
+[exit 1]
+
+$ git status --porcelain --untracked-files=all | grep -c 'BLUEPRINT_V2_5.md'
+0
+[exit 1]
+
+RESULT: the working set is exactly six paths -- the five documents named in the
+brief plus docs/verification/evidence/m2-p9f-candidate-audit.txt. The three
+checks above each searched for a halt condition and found none: no path under
+backend/, frontend/ or installer/ (grep exit 1, empty -- THE PASSING RESULT);
+no *.db, -wal or -shm (grep exit 1, empty -- THE PASSING RESULT); and
+BLUEPRINT_V2_5.md appears 0 times, which is the proof that the read-only file
+was not edited. No expected file is missing: the 0003 addendum is absent
+because it was deliberately not written, and that decision is recorded in
+section 6 and in the struck citation itself.
+
+13. Preflight -- ten gates -- and the board
+-------------------------------------------
+
+preflight.ps1 was invoked detached with output redirected at the OS level
+(bash '>'), never a PowerShell-level 2>&1: DEF-37's mechanism is that a caller
+merging a script's streams turns git's CRLF warning into a terminating
+NativeCommandError. That is a workaround for a defect P9-E fixed inside
+close-block.ps1; the invocation discipline is kept here because preflight runs
+the full pytest suite, mypy over backend/, a full .NET build and the xUnit
+tests, and outruns a foreground timeout. Its captured output follows, with the
+exit code appended by the capturing shell.
+$ tail -40 "/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d6c3602b-ad89-4b0a-8db7-b5caa3841f3d/scratchpad/preflight.out"
+DEF-37 -- native stderr must not read as failure
+  PASS  01  unguarded: merged stderr on a SUCCESSFUL native run throws NativeCommandError
+  [native stderr] informational  
+  PASS  02  guarded: the same call does not throw and reports exit 0
+  [native stderr] boom  
+  PASS  03  guarded: a genuinely NON-ZERO exit code is reported faithfully
+  [native stderr] warning: in the working copy of 'lf.txt', LF will be replaced by CRLF the next time Git touches it
+  PASS  04  field reproduction: git add on an LF file under core.autocrlf=true
+
+DEF-55 -- an unfetchable verdict is not a red verdict
+  PASS  05  fetch throws on every attempt          -> Unavailable
+  PASS  06  conclusion is the empty string          -> Unavailable
+  PASS  07  conclusion is null                      -> Unavailable
+  PASS  08  conclusion is failure                   -> Failure
+  PASS  09  conclusion is success                   -> Success
+  PASS  10  attempt 1 throws, attempt 2 succeeds    -> Success
+  PASS  11  the Unavailable ledger note carries NO Conclusion: line
+
+Moved helpers -- DEF-25 and the board tick must not regress
+  PASS  12  Get-EvidenceFileName returns the row own proof:ev: filename
+  PASS  13  Get-EvidenceFileName falls back to m2-<id>-close.txt
+PROGRESS.md: T1-B ticked done, proof -> ev:m2-t1b.txt@0123456.
+  PASS  14  Set-ProgressRowDone ticks, sets done, rewrites proof, changes nothing else
+  PASS  15  Set-ProgressRowDone returns false and warns when the row is absent
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing cafebabe1234 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  16  Add-CloseStanza appends, and the file then contains the cited SHA
+  PASS  17  Add-CloseStanza THROWS when its read-back assertion fails
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing beadfeed7777 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  18  Add-CloseStanza leaves prior content byte-for-byte intact
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 19 of 19 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT_EXITCODE=0
+[exit 0]
+
+$ grep -c 'Gate Passed:' "/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d6c3602b-ad89-4b0a-8db7-b5caa3841f3d/scratchpad/preflight.out"
+10
+[exit 0]
+
+$ grep 'PREFLIGHT_EXITCODE' "/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d6c3602b-ad89-4b0a-8db7-b5caa3841f3d/scratchpad/preflight.out"
+PREFLIGHT_EXITCODE=0
+[exit 0]
+
+$ grep -n 'Gate Failed:' "/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d6c3602b-ad89-4b0a-8db7-b5caa3841f3d/scratchpad/preflight.out"
+[exit 1]
+
+RESULT: PREFLIGHT_EXITCODE=0 and "Gate Passed:" appears 10 times -- the ten
+gates, counted from the run's own output rather than hand-copied, which is the
+very hazard candidate #37 is about. The search
+for a "Gate Failed:" line is recorded with its exit code because its ABSENCE
+is the evidence: grep exiting 1 with no output means no gate reported failure.
+Note the standing trap this guards against -- if preflight exits non-zero
+having printed NO "Gate Failed:" line at all, that is Gate 0 (dotnet not on
+PATH), which has no try/catch and dies silently.
+
+Gate 10 is scripts/tests/close-block.tests.ps1, added by P9-E. This block
+changes no script, so a red gate 10 would mean something else moved and would
+be a halt rather than a fix-up. It is green.
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 87 rows, board is internally consistent.
+[exit 0]
+
+RESULT: board.ps1 -Check PASS, before and after the Candidates rewrite, at 87
+rows both times. The row's proof pointer is still "-" at this moment; it is
+set by hand immediately before the close, which is the order reverse-drift
+requires -- an evidence file on disk for a row whose proof pointer is already
+set, but which is not yet done, is what that rule fires on.
+
+14. Deviations, limitations, and what this block did not close
+--------------------------------------------------------------
+
+DEVIATIONS FROM THE BRIEF
+
+ 1. MODEL. Opus 5 against s11.2's Sonnet for lane L4. Put at the gate with the
+    cost named; the operator chose Opus. Declared in the header, as the brief
+    required.
+
+ 2. ONE CANDIDATE ADDED. The brief describes an audit that assigns verdicts,
+    retires, restates and defers. It does not authorise ADDING a bullet. One
+    was added -- "nothing reads ingest_warnings" (section 10) -- because the
+    audit found a live product-facing gap that no existing bullet covers, and
+    Phase 4's deliverable is "every LIVE candidate a user could encounter".
+    Omitting it would have made the gap list wrong in the expensive direction
+    the brief itself names: "the expensive half is omitting a real one because
+    nobody looked." Flagged here rather than buried, because it is the one
+    thing done that was not asked for.
+
+ 3. TWO BLOCK CELLS IN s5 CARRY MORE THAN A BLOCK ID. Criteria 3 and 7 have no
+    owning block and no evidence file, so their cells record that, cite 0074
+    decision 5, and name P9-I as the owner of the disposition. This is
+    restating an existing record, not making one, and the criteria text and
+    the Evidence-file column are untouched. Stated because the brief said "fix
+    the column" and this is the column doing more than naming a block.
+
+ 4. THE BLUEPRINT DRIFT IS FIVE CLAIMS, NOT THREE. The brief named three. Two
+    more were found (section 8, items (c), (d) and (f)) -- the local-only /
+    no-CI-run claims, falsified by 0050, and the two paragraphs below the seam
+    table that repeat the stale seam count in prose. Recorded, not edited.
+
+LIMITATIONS, LABELLED
+
+ 5. THE FOUR SELF-DISCHARGED CANDIDATES CANNOT CITE A COMMIT SHA. Their
+    discharge and their retirement are the same commit, so RC-1's "a block id
+    AND a commit SHA" is met only in its first limb. The precedent is P4-C2's
+    own retirement paragraph in the same section. The diffs are reproduced in
+    full in sections 6 and 7 so a reader can check the claim against the
+    change rather than against an assertion about it.
+
+ 6. A DISCHARGE PROOF IS TWO CLAIMS AND ONLY ONE OF THEM IS FULLY MACHINE-
+    CHECKED. "Candidate X was discharged by block Y at SHA Z" pairs a
+    derivation against today's code (checked, section 5) with an attribution
+    to a block (read from that block's proof pointer in PROGRESS.md). The
+    second limb is a record read, not a re-execution: nothing here re-runs
+    P8-A's measurement or P9-B's test suite at their own commits. What is
+    proven is that the candidate's subject no longer exists AND that the named
+    block closed with evidence claiming it. That is the standard 0074 decision
+    3 sets and it is not a stronger one.
+
+ 7. THE VERDICT TABLE IS A HUMAN JUDGEMENT OVER MACHINE-DERIVED FACTS. Every
+    file:line in it was re-derived by a command in this file. Which verdict
+    those facts support was decided by reading. There is no gate that can
+    check a verdict, which is the same gap the standing evidence-transcript-
+    auditor obligation names, and it is why candidate #9 survives this audit.
+
+WHAT THIS BLOCK DID NOT CLOSE
+
+ 8. NONE OF THE FIFTEEN PRODUCT-FACING GAPS. This block is documents; the
+    gaps are P9-G's, and P9-G's brief is owed to this block's CLOSE GATE, not
+    to this block's body (0074 decision 2). Writing it here was a halt line.
+
+ 9. FIVE PATHS ARE STILL LANED BY NOTHING. routes/settings.py, routes/jobs.py,
+    errors.py, apply.py and backend/app/context/** appear in no s4.1 row --
+    five paths, carrying four of the fifteen gaps, the difference being that
+    apply.py's gap (#22) also lands in graph/**, which IS laned L1. The
+    audit NAMES this; assigning a lane is a decision, and the precedent (0046
+    decision 3 -> P4-C2) is that it is taken by a record, not in flight.
+
+10. CRITERIA 3 AND 7 ARE NOT DISPOSITIONED. 0074 decision 5 gives both to
+    P9-I. The Block column now says they are unreachable and who owns saying
+    what that means; it does not say descoped, and it does not say unmet.
+
+11. THE TWO TOOLING CANDIDATES ARE UNTOUCHED. 0074 decision 7; the operator
+    declined them at that gate. They carry the DEFERRED-BY-RECORD verdict and
+    nothing else changed about them.
+
+12. board.ps1 STILL DOES NOT VALIDATE THE LANE FIELD. Noticed while auditing;
+    P9-G's row carries lane "?" and passes because nothing checks, not because
+    it is valid. Not filed as a candidate and not fixed: scripts/** changes
+    are a halt line for this block, and the row's "?" is deliberate under 0074
+    decision 2. Recorded so the next session does not re-discover it.
+
+END OF EVIDENCE -- P9-F
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-F closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-F
+- Appended (UTC):      2026-08-21T04:19:29Z
+- Close mode:          PUSH
+- Cited commit:        42431c9af63ec0e982bb0e3bb72931c95224313e
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+ab19e86 P9-F: set the board proof pointer, last, immediately before the close
+8254551 P9-F: audit all 37 candidates, retire 12 with proof, fix four drift items
+506cd7d 0074 adopted: the v1.0 completion sequence, four rows, three briefs
+bbb3436 P9-E: record the CI verdict - LOCAL ONLY, do not push, per RC-4

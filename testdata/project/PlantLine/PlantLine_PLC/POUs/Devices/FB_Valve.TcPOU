@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.0">
+  <POU Name="FB_Valve" Id="{d0c0ffee-f00d-4b0f-8bad-00000000001a}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Valve
+VAR_INPUT
+	bCommandOpen : BOOL;
+END_VAR
+VAR_OUTPUT
+	eState : E_ValveState;
+END_VAR
+VAR
+	fbDebounce : FB_Debounce;
+	bConfirmedOpen : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation><![CDATA[GVL_Io.xFillValve := bCommandOpen;
+fbDebounce(bIn := GVL_Io.xFillerSensor, tDebounce := T#50MS);
+bConfirmedOpen := fbDebounce.bOut;
+
+IF bCommandOpen AND NOT bConfirmedOpen THEN
+	eState := Opening;
+ELSIF bCommandOpen AND bConfirmedOpen THEN
+	eState := Open;
+ELSIF NOT bCommandOpen AND bConfirmedOpen THEN
+	eState := Closing;
+ELSE
+	eState := Closed;
+END_IF
+]]></Implementation>
+    <Action Name="ForceClose" Id="{d0c0ffee-f00d-4b0f-8bad-00000000001b}">
+      <Implementation><![CDATA[bCommandOpen := FALSE;
+eState := Closed;
+]]></Implementation>
+    </Action>
+  </POU>
+</TcPlcObject>

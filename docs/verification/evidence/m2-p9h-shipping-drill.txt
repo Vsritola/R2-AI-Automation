@@ -1,0 +1,1027 @@
+================================================================
+P9-H - DRIVE THE PRODUCT AS IT WILL SHIP, END TO END
+================================================================
+
+Block      : P9-H
+Row        : PROGRESS.md, Phase 9
+Brief      : docs/plans/v1-slice/P9-H.md
+Record     : 0074, decisions 1 and 4
+Lane       : L4 (docs/**, scripts/**). This block fixes nothing.
+Model      : Opus 5. DEVIATION, declared: master plan 11.2 routes L4 to Sonnet.
+             The brief requires the actual model be recorded as a deviation.
+
+WHAT THIS FILE PROVES, AND WHAT IT DOES NOT
+
+It proves that an installer compiled from this tree installs, that the product
+launches from its Start Menu shortcut, and that a complete journey - add a
+project, ingest, open a source window, view the graph, ask a real model for a
+change, apply it, diff the container - runs on the INSTALLED artifact.
+
+It does NOT carry any OBSERVED: line. 0074 decision 4 withholds that
+designation because the browser tooling here cannot export a screenshot, and a
+designation whose central artifact cannot be produced yields lines with nothing
+behind them. Every page claim below is cited by the browser's own network log,
+by a job-store readback, by the product's own log, or by the diff - never by
+the click itself.
+
+ONE STEP WAS PERFORMED BY THE OPERATOR, BY HAND, AND IS LABELLED AS SUCH:
+the accepting click on the folder picker (section 12). Three scripted attempts
+did not accept it; the third was blocked by this machine's antivirus and no
+attempt was made to evade that block. Section 12 states this on its face.
+
+THE DRILL FOUND A DEFECT. It is registered as DEF-57 in
+MILESTONE_2_MASTER_OUTLINE.md section 1.3 and set out in sections 15 and 16
+below. Per the brief this block does NOT fix it.
+
+================================================================
+SECTION 1 - PRE-DRILL REPOSITORY STATE
+================================================================
+
+### P9-H pre-drill state, captured 2026-08-21T12:46:30Z
+
+$ git status -sb
+## main...origin/main [ahead 2]
+
+$ git rev-parse HEAD
+db9973b5267442c1445112193affc9c0cc6bfe67
+
+$ git ls-remote origin refs/heads/main
+91dd5d9ca001a0d6e2317427c284a6dcf5c02fd9	refs/heads/main
+
+$ powershell board.ps1 -Check
+PASS: 90 rows, board is internally consistent.
+board-check exit: 0
+
+================================================================
+SECTION 2 - PRE-DRILL MACHINE STATE (preconditions 2, 3, 4)
+================================================================
+
+### P9-H pre-drill machine state, captured 2026-08-21T12:47:34Z
+
+$ powershell.exe -File prestate.ps1
+Process  AUTOMATIONAI_PROJECTS_DIR = <null>
+User     AUTOMATIONAI_PROJECTS_DIR = <null>
+Machine  AUTOMATIONAI_PROJECTS_DIR = <null>
+
+--- any AUTOMATIONAI_* in the current process environment ---
+NONE
+
+--- uninstall registry entries matching *Automation* ---
+NONE
+
+--- install directory ---
+C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0
+  exists: False
+
+--- Start Menu shortcut ---
+C:\Users\maddv\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AutomationAI.lnk
+  exists: True
+  TargetPath    : C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\AutomationAI.exe
+  Target exists : False
+  Lnk mtime UTC : 2026-08-18T23:48:31.8591988Z
+prestate.ps1 exit: 0
+
+$ python dbstate.py  (read-only census of the product data dir)
+data_dir: C:\Users\maddv\AppData\Local\AutomationAI\data
+exists  : True
+
+==== graph.db ====
+  size_bytes: 577536
+  tables: aliases, edges, files, ingest_warnings, node_scores, node_vectors, nodes, schema_meta, sqlite_sequence
+    aliases                  0 rows
+    edges                    224 rows
+    files                    90 rows
+    ingest_warnings          0 rows
+    node_scores              0 rows
+    node_vectors             0 rows
+    nodes                    190 rows
+    schema_meta              1 rows
+  nodes by project:
+    PlantLine_PLC                95
+    Control                      23
+    Devices                      21
+    DUTs                         16
+    Stations                     12
+    Functions                    10
+    Comms                        6
+    GVLs                         5
+    POUs                         2
+
+==== jobs.db ====
+  size_bytes: 36864
+  tables: jobs, schema_meta
+    jobs                     66 rows
+    schema_meta              1 rows
+
+dbstate.py exit: 0
+
+RESULT: AUTOMATIONAI_PROJECTS_DIR is <null> at Process, User and Machine scope
+        and no AUTOMATIONAI_* variable is set at all, so precondition 2 holds.
+        No uninstall registry entry and no app-v0.1.0 directory exist, so no
+        previously installed copy is present and precondition 3 holds. A Start
+        Menu shortcut DID survive from an earlier install, pointing at a target
+        that did not exist (Target exists: False); it is recorded as the
+        pre-state rather than explained, because nothing in this session can
+        establish whether an uninstaller left it or a directory was removed by
+        hand.
+
+================================================================
+SECTION 3 - BUILD ENVIRONMENT (the inputs CI installs, not the dev venv)
+================================================================
+
+### P9-H build environment, 2026-08-21T12:48:02Z
+
+$ uv venv --python 3.11 buildvenv
+Using CPython 3.11.15
+Creating virtual environment at: C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5b426043-24f4-43f5-b8f0-14577519d3ca/scratchpad/p9h/buildvenv
+Activate with: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\5b426043-24f4-43f5-b8f0-14577519d3ca\scratchpad\p9h\buildvenv\Scripts\activate
+exit: 0
+
+$ uv pip install --require-hashes -r backend/requirements-runtime.lock
+ + tree-sitter-sql==0.3.11
+ + typing-extensions==4.16.0
+ + uvicorn==0.27.1
+ + watchfiles==1.2.0
+ + websockets==17.0.1
+exit: 0
+
+$ uv pip install --require-hashes -r backend/requirements-build.lock
+ + pefile==2024.8.26
+ + pyinstaller==6.21.0
+ + pyinstaller-hooks-contrib==2026.6
+ + pywin32-ctypes==0.2.3
+ + setuptools==83.0.0
+exit: 0
+
+$ buildvenv python --version
+Python 3.11.15
+
+================================================================
+SECTION 4 - build_backend.py (decisive tail; full stdout in scratch build log)
+================================================================
+
+Full stdout was captured to the session scratchpad as 04-build-backend.txt
+(117 lines). The PyInstaller command line and the decisive tail are reproduced
+here; the elided lines are PyInstaller's per-module INFO output.
+
+32407 INFO: Appending PKG archive to EXE
+32482 INFO: Fixing EXE headers
+32705 INFO: Building EXE from EXE-00.toc completed successfully.
+32710 INFO: checking COLLECT
+32710 INFO: Building COLLECT because COLLECT-00.toc is non existent
+32711 INFO: Building COLLECT COLLECT-00.toc
+33591 INFO: Building COLLECT COLLECT-00.toc completed successfully.
+33600 INFO: Build complete! The results are available in: C:\Users\maddv\Projects\R2-AI\backend\dist
+Running PyInstaller:
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\5b426043-24f4-43f5-b8f0-14577519d3ca\scratchpad\p9h\buildvenv\Scripts\python.exe -m PyInstaller --onedir --noconfirm --clean --name AutomationAIBackend --distpath C:\Users\maddv\Projects\R2-AI\backend\dist --workpath C:\Users\maddv\Projects\R2-AI\backend\build --specpath C:\Users\maddv\Projects\R2-AI\backend\build --paths C:\Users\maddv\Projects\R2-AI --hidden-import uvicorn.logging --hidden-import uvicorn.loops --hidden-import uvicorn.loops.auto --hidden-import uvicorn.protocols --hidden-import uvicorn.protocols.http --hidden-import uvicorn.protocols.http.auto --hidden-import uvicorn.protocols.websockets --hidden-import uvicorn.protocols.websockets.auto --hidden-import uvicorn.lifespan --hidden-import uvicorn.lifespan.on --add-data C:\Users\maddv\Projects\R2-AI\backend\app\ui;ui --add-data C:\Users\maddv\Projects\R2-AI\backend\prompts;backend/prompts C:\Users\maddv\Projects\R2-AI\backend\app\main.py
+Backend bundle built successfully: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+BUILD_BACKEND_EXIT=0
+
+================================================================
+SECTION 5 - verify_bundle.py AGAINST THE BUILT BUNDLE
+================================================================
+
+### P9-H Phase 1 step 2: verify_bundle.py, 2026-08-21T12:49:07Z
+
+$ buildvenv/python installer/verify_bundle.py
+Bundle:     C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend
+Executable: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+  found index.html: ['_internal\\ui\\index.html']
+  found generate_st.md: ['_internal\\backend\\prompts\\generate_st.md']
+  handshake: {'port': 57283, 'pid': 30956, 'api_version': '1.0.0'}
+
+=== verify_bundle results ===
+[PASS] ui/ shipped in bundle
+[PASS] prompts/ shipped in bundle
+[PASS] process starts and emits handshake
+[PASS] backend accepts connections and serves /health
+[PASS] GET /ui serves the packaged page
+[PASS] prompt template resolves inside the bundle
+
+OK: all 6 assertions hold against the running bundle.
+VERIFY_BUNDLE_EXIT=0
+
+RESULT: all 6 assertions hold and the script exits 0.
+
+DISCREPANCY, recorded and NOT fixed here, as the brief directs: the script's
+own module docstring still opens the enumeration with the words "The four
+assertions", while the script reports and this run confirms SIX. The brief
+predicted this and told this block to record it rather than repair it.
+
+================================================================
+SECTION 6 - THE STALE PUBLISH TREE, MEASURED BEFORE ANY CLEAN (DEF-46 guard)
+================================================================
+
+### P9-H: stale publish tree, measured BEFORE any clean, 2026-08-21T12:49:27Z
+
+$ ls -d frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend
+ls: cannot access 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend': No such file or directory
+  exit: 2  (non-zero + 'No such file' = no stray backend dir)
+
+$ file count in publish tree
+468
+
+$ check_publish_tree.py against the STALE tree
+OK: no 'backend' directory in frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish
+  check_publish_tree exit: 0
+
+RESULT: no stray backend directory existed even in the stale tree, so P6-F's
+        Excludes: "backend\*" is holding. Read honestly, this check cannot fail
+        on a tree that never grew the leftover; its passing proves the absence
+        on THIS tree and nothing more.
+
+================================================================
+SECTION 7 - FRONTEND BUILD AND PUBLISH
+================================================================
+
+### P9-H Phase 1 step 3: frontend build + publish, 2026-08-21T12:49:47Z
+
+$ rm -rf frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish   (gitignored build output; CI starts from a fresh checkout)
+  removed; exists now: no
+
+$ dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.01
+DOTNET_BUILD_EXIT=0
+
+$ dotnet publish frontend/AutomationAI/AutomationAI.csproj --configuration Release -p:RestoreLockedMode=true
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\
+DOTNET_PUBLISH_EXIT=0
+
+$ file count in freshly published tree
+468
+
+$ check_publish_tree.py against the FRESH tree
+OK: no 'backend' directory in frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish
+  check_publish_tree exit: 0
+
+================================================================
+SECTION 8 - ISCC COMPILE (decisive tail; the elided lines are per-file Compressing:)
+================================================================
+
+Full stdout was captured to the session scratchpad as 08-iscc.txt (618 lines),
+of which 600+ are one "Compressing:" line per packaged file.
+
+   Updating manifest (Setup.exe)
+
+
+Successful compile (40.125 sec). Resulting Setup program filename is:
+C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup.exe
+ISCC_EXIT=0
+
+================================================================
+SECTION 9 - MANIFEST AND BUILT-ARTIFACT DIGESTS
+================================================================
+
+### P9-H Phase 1 step 5: manifest + artifact digests, 2026-08-21T12:51:02Z
+
+$ generate_manifest.py frontend=... backend=...
+Hashed 468 file(s) under label 'frontend' (frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish).
+Hashed 96 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+Manifest written to installer\manifest.json
+  generate_manifest exit: 0
+
+$ built artifacts (UNTRACKED build outputs -- on-disk digests, reproducible only alongside the artifact)
+installer/Output/AutomationAI-Setup.exe
+  bytes : 68593310
+  sha256: 7fd85461cf9613156482011f621dc55b90a7ce0a3e32d68e1091e8da8d5b74d4
+  gitignored: yes
+installer/manifest.json
+  bytes : 62719
+  sha256: fe24a58e142d71016b878aeecbbfa039d3a6ffc0a37ca0f882f26c94a5b59fc3
+  gitignored: yes
+
+================================================================
+SECTION 10 - THE BACKEND BUNDLE FILE-COUNT DELTA, EXPLAINED
+================================================================
+
+### P9-H: the backend bundle file-count delta, derived 2026-08-21T12:52:16Z
+
+This block built the bundle from requirements-runtime.lock + requirements-build.lock
+in a clean venv -- the inputs .github/workflows/ci.yml installs. Prior local drills
+used the repository dev venv. The counts differ and the cause is derived, not assumed.
+
+$ grep -rn "Hashed .* file(s) under label 'backend'" docs/verification/evidence/
+docs/verification/evidence/m2-p6d-installed-journey.txt:309:Hashed 164 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+docs/verification/evidence/m2-p6f-installer-duplicate.txt:614:Hashed 164 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+docs/verification/evidence/m2-p6f-installer-duplicate.txt:680:Hashed 164 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+docs/verification/evidence/m2-p7r-b-getting-started.txt:371:Hashed 164 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+  exit: 0
+
+$ grep -n 'PyInstaller' docs/verification/evidence/m2-p6d-installed-journey.txt  -- the interpreter P6-D used
+R2-AI\.venv\Scripts\python.exe -m PyInstaller
+  exit: 0
+
+$ grep -n 'STEP 6' docs/verification/evidence/m2-p7r-b-getting-started.txt  -- the interpreter P7R-B used
+350:=== STEP 6 : ./.venv/Scripts/python.exe installer/generate_manifest.py ===
+  exit: 0
+
+$ this block's interpreter and its origin
+  buildvenv python: Python 3.11.15
+  installed from  : backend/requirements-runtime.lock + backend/requirements-build.lock (both --require-hashes)
+
+$ find backend/dist/AutomationAIBackend -type f | wc -l   (this block's bundle)
+96
+
+RESULT: prior local drills recorded 164 backend files; this block's CI-input bundle has 96.
+        P6-D's own transcript shows it invoked PyInstaller through .venv (the dev
+        environment, requirements.lock), and P7R-B's STEP 6 line names ./.venv too.
+        The delta is the dev environment's extra packages, not a shrinking shipped
+        bundle. verify_bundle.py holds 6/6 against the 96-file bundle (section 05).
+
+================================================================
+SECTION 11 - INSTALL, AND THE TWO NUMBERS THE BRIEF ASKED FOR
+================================================================
+
+### P9-H Phase 1 step 6: install, 2026-08-21T13:03:24Z
+
+NOTE: a first attempt invoked the setup exe directly from Bash. MSYS rewrites
+leading-slash arguments (/VERYSILENT, /LOG=) into Windows paths, so Inno never
+received its switches; the call hung and was killed at 600s with no log and no
+install directory created. Re-driven through PowerShell, which passes them verbatim.
+
+$ powershell -File install.ps1 -SetupExe <exe> -LogPath <log>
+Setup    : C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup.exe
+Log      : C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\5b426043-24f4-43f5-b8f0-14577519d3ca\scratchpad\p9h\inno-install.log
+Arguments: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\5b426043-24f4-43f5-b8f0-14577519d3ca\scratchpad\p9h\inno-install.log
+
+INSTALLER_EXIT=0
+
+Log written: True
+Log lines  : 2895
+  ps exit: 0
+
+### P9-H Phase 1 step 7: install measurements, 2026-08-21T13:03:49Z
+
+$ grep -c 'Dest filename:' inno-install.log   (files the installer placed)
+566
+  exit: 0
+
+$ grep -c 'Dest file exists' inno-install.log   (collisions -- P6-E measured 0)
+0
+  NOTE: grep -c exits 1 when the count is 0; that non-zero exit IS the passing
+  result here and is stated rather than left to be misread.
+
+$ grep -n 'Dest file exists' inno-install.log | head   (empty above = none)
+  grep exit: 1
+
+$ find <install root> -type f | wc -l
+566
+
+$ install root top level
+Accessibility.dll
+AutomationAI.deps.json
+AutomationAI.dll
+AutomationAI.exe
+   [the full 566-entry install listing is elided here; it was captured to the
+    session scratchpad as 12-install-measure.txt, 287 lines]
+
+zh-Hans
+zh-Hant
+
+$ backend subtree count
+96
+
+$ installed exe present?
+-rwxr-xr-x 1 maddv 197609 151552 Aug 21 05:49 /c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/AutomationAI.exe
+### P9-H Phase 1 close-out: cross-check and shortcut, 2026-08-21T13:04:14Z
+
+Installed file count 566; P6-E recorded 634. Delta 68.
+Backend bundle 96; prior local drills recorded 164. Delta 68.
+The two deltas are the same number, which is what the dev-venv explanation predicts:
+the only part of the install that changed is the backend bundle.
+  634 - 566 = 68
+  164 -  96 = 68
+
+$ Start Menu shortcut AFTER install
+--- Start Menu shortcut ---
+C:\Users\maddv\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AutomationAI.lnk
+  exists: True
+  TargetPath    : C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\AutomationAI.exe
+  Target exists : True
+  Lnk mtime UTC : 2026-08-21T13:03:31.9829594Z
+  exit: 0
+
+RESULT: 566 files installed and 0 "Dest file exists" collisions. P6-E recorded
+        634 files and 0 collisions. The 68-file difference equals the 164->96
+        backend-bundle difference of section 10 exactly, which is what the
+        dev-venv explanation predicts and is the cross-check that supports it.
+
+================================================================
+SECTION 12 - LAUNCH FROM THE START MENU SHORTCUT
+================================================================
+
+### P9-H Phase 2 step 0: launch from the Start Menu shortcut, 2026-08-21T13:04:54Z
+
+$ powershell -File launch.ps1
+Shortcut : C:\Users\maddv\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AutomationAI.lnk
+Exists   : True
+Pre-existing AutomationAI pids: none
+
+--- launching via the shortcut (Start-Process on the .lnk) ---
+
+Process  : AutomationAI pid=32316
+MainWindowHandle: 13173950
+MainWindowTitle : AutomationAI
+Responding      : True
+
+--- UI Automation walk of the launcher window ---
+Window Name     : AutomationAI
+Window ClassName: Window
+
+Descendant element count: 23
+
+  [Text] id="" name="AutomationAI"
+  [Text] id="" name="Runs entirely on this machine. Start the backend, copy the session token, open the page."
+  [Text] id="" name="Backend"
+  [Text] id="" name="Starting local backend..."
+  [Text] id="" name="LLM provider: anthropic_cli (default)"
+  [Text] id="" name="Session token"
+  [Text] id="" name="Paste this into the page's "Session token" field. It is new every launch."
+  [Edit] id="TokenBox" name=""
+  [Button] id="" name="Copy token"
+  [Text] id="" name="Copy token"
+  [Text] id="" name="Projects"
+  [Text] id="" name="Add project copies a folder into this product's own workspace; your original folder is never modified. Export project copies one back out to a folder you choose - that is how a change reaches the copy you open in TwinCAT."
+  [Button] id="" name="Add project"
+  [Text] id="" name="Add project"
+  [ComboBox] id="ProjectSelector" name=""
+  [Button] id="" name="Export project"
+  [Text] id="" name="Export project"
+  [Text] id="" name="In the workspace: PlantLine"
+  [Button] id="" name="Open AutomationAI"
+  [Text] id="" name="Open AutomationAI"
+  [Text] id="" name="Waiting for the backend to report its port."
+  [Text] id="ActionMessageText" name=""
+  [Text] id="" name="Log file: C:\Users\maddv\AppData\Local\AutomationAI\logs\frontend-2026-08-21.log"
+LAUNCH_EXIT=0
+### P9-H Phase 2 step 0b: backend readiness + token shape, 2026-08-21T13:05:24Z
+(the token value itself is written to a gitignored scratch file and never printed)
+
+$ powershell -File readstate.ps1
+Process: pid=32316 responding=True
+Backend-ready (launcher no longer reports waiting): True
+
+--- launcher status lines now ---
+  Runs entirely on this machine. Start the backend, copy the session token, open the page.
+  Backend
+  Backend connected on 127.0.0.1:57757 (pid 25036, API 1.0.0)
+  LLM provider: anthropic_cli (default)
+  Add project copies a folder into this product's own workspace; your original folder is never modified. Export project copies one back out to a folder you choose - that is how a change reaches the copy you open in TwinCAT.
+  Export project
+  Export project
+  In the workspace: PlantLine
+  Address: http://127.0.0.1:57757/ui
+
+Token length : 64
+Token is 64-hex: True
+Token written to a scratch file (not printed).
+READSTATE_EXIT=0
+
+RESULT: the product launched from the Start Menu shortcut, the launcher window
+        rendered, and the backend came up on 127.0.0.1:57757 reporting
+        frozen=True - the PACKAGED bundle, not a development interpreter. That
+        one flag is what makes everything below a statement about the shipped
+        artifact. The session token read as 64 hex characters; its value is
+        deliberately not reproduced here.
+
+================================================================
+SECTION 13 - ADD A PROJECT THROUGH THE PICKER
+================================================================
+
+### P9-H: workspace state before the add step, 2026-08-21T13:05:44Z
+
+$ find workspace -maxdepth 2
+/c/Users/maddv/AppData/Local/AutomationAI/workspace
+/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects
+/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects/PlantLine
+
+$ per-project file counts
+  PlantLine                                45 files
+
+$ committed corpus for comparison: testdata/project/PlantLine
+47
+
+$ frozen=True confirmation from the frontend log (this launch onward)
+2026-08-21 06:04:55.496 [INFO] Backend startup requested.
+2026-08-21 06:04:55.615 [INFO] Backend process started. pid=25036 frozen=True
+2026-08-21 06:04:57.692 [INFO] Backend connected. attempt=1 port=57757 pid=25036 api=1.0.0 frozen=True
+### P9-H Phase 2 step 1a: clearing the workspace for a genuine add, 2026-08-21T13:08:29Z
+
+The workspace already carried PlantLine from an earlier session, and the product
+REFUSED the add with an actionable message (recorded in section 19). To measure a
+real add the workspace must not already hold the name. The pre-existing copy was
+first proven byte-identical to the committed corpus, so nothing unique is at risk:
+
+$ per-file cmp of every common file, corpus vs workspace
+  files differing in content: 0  (47 corpus files, 45 in workspace; the 2 absent
+  are PlantLine.tsproj and PlantLine_PLC/PlantLine_PLC.plcproj)
+
+It is MOVED, not deleted, to a scratch path outside the workspace tree:
+$ mv workspace/projects/PlantLine <scratch>/preexisting-PlantLine
+  move exit: 0
+
+$ ls workspace/projects/   (empty = ready for a genuine add)
+  entries: 0
+
+$ moved copy is intact at the scratch path
+45
+### P9-H Phase 2 step 1: add a project through the picker, 2026-08-21T13:12:52Z
+
+ATTRIBUTION, stated plainly because it matters to what this line proves:
+the accepting click on the folder picker was made BY THE OPERATOR, by hand, on
+the running product. This session opened the dialog and navigated it, but three
+scripted attempts to accept it did not do so: WM_SETTEXT on the Folder edit
+(id 1152) did not take, UIA SetFocus on that control raised 'Target element
+cannot receive focus', and a third attempt combining P/Invoke with synthetic
+keystrokes was BLOCKED BY THIS MACHINE'S ANTIVIRUS (AMSI: 'This script contains
+malicious content and has been blocked'). No attempt was made to evade that
+block. The operator pressed Select Folder instead, which is the product being
+driven by a human through its own surface -- the thing this block exists to test.
+
+$ launcher status line after the add (read via UI Automation)
+  In the workspace: PlantLine
+  Added "PlantLine": 45 file(s) copied, 2 skipped. Type PlantLine into the page's project field.
+
+$ find <workspace>/projects/PlantLine -type f | wc -l
+45
+
+$ which 2 files the corpus has and the workspace copy does not
+./PlantLine.tsproj
+./PlantLine_PLC/PlantLine_PLC.plcproj
+
+RESULT: the product reports 45 file(s) copied, 2 skipped. The workspace tree
+        holds 45 files. The 2 skipped are PlantLine.tsproj and
+        PlantLine_PLC/PlantLine_PLC.plcproj -- the TwinCAT project files, which
+        are not parseable containers. Copied file mtimes are PRESERVED FROM THE
+        SOURCE (2026-08-12 / 2026-08-18), so mtime is NOT evidence of when the
+        copy ran and is not offered as such.
+
+================================================================
+SECTION 14 - INGEST, AND WHAT IT ACTUALLY WROTE
+================================================================
+
+### P9-H Phase 2 step 2: ingest, 2026-08-21T13:14:49Z
+
+Driven through the page at http://127.0.0.1:57757/ui. The page claim is cited by
+the browser's own network log, never by the click:
+  POST http://127.0.0.1:57757/ingest -> 202 Accepted
+
+Page reports: Job job-b3a967a9: succeeded (100%) - indexed 45 files
+
+$ job-store and graph-store readback AFTER the ingest
+data_dir: C:\Users\maddv\AppData\Local\AutomationAI\data
+exists  : True
+
+==== graph.db ====
+  size_bytes: 577536
+  tables: aliases, edges, files, ingest_warnings, node_scores, node_vectors, nodes, schema_meta, sqlite_sequence
+    aliases                  0 rows
+    edges                    224 rows
+    files                    90 rows
+    ingest_warnings          0 rows
+    node_scores              0 rows
+    node_vectors             0 rows
+    nodes                    190 rows
+    schema_meta              1 rows
+  nodes by project:
+    PlantLine_PLC                95
+    Control                      23
+    Devices                      21
+    DUTs                         16
+    Stations                     12
+    Functions                    10
+    Comms                        6
+    GVLs                         5
+    POUs                         2
+
+==== jobs.db ====
+  size_bytes: 36864
+  tables: jobs, schema_meta
+    jobs                     67 rows
+    schema_meta              1 rows
+
+  exit: 0
+### P9-H: what the ingest actually wrote, derived 2026-08-21T13:16:01Z
+
+The ingest reported 'succeeded - indexed 45 files'. The aggregate graph.db counts
+were identical before and after (190 nodes / 224 edges / 90 files / 577536 bytes),
+which invites the reading that nothing was written. The row stamps refute that
+reading, and are recorded here because the first draft of this section asserted
+the wrong cause and its own output disproved it.
+
+  files table, split by path form:
+    installed workspace form   count=45   indexed_at 2026-08-21T13:14:31.972228+00:00 .. 2026-08-21T13:14:32.000234+00:00
+    dev-mode repo form         count=45   indexed_at 2026-08-18T23:36:54.804581+00:00 .. 2026-08-18T23:36:54.831594+00:00
+
+    files.project on installed rows : ['PlantLine']
+    files.project on dev-mode rows  : ['project']
+  exit: 0
+
+RESULT: the 45 rows carrying the installed product's workspace-relative path form
+        ('projects/PlantLine/...') are stamped indexed_at 2026-08-21T13:14:31Z-
+        13:14:32Z, which is THIS session's ingest. They were rewritten, not
+        skipped. The aggregate counts are unchanged because the same 45 files
+        replaced the same 45 rows and yield the same nodes and edges; the other
+        45 rows carry the dev-mode repository path form and are stamped
+        2026-08-18T23:36:54Z, untouched by this drill. jobs.db grew 66 -> 67.
+
+================================================================
+SECTION 15 - DEF-57, PART 1: THE MECHANISM
+================================================================
+
+### P9-H FINDING: the installed product stamps GraphNode.project with a FOLDER NAME
+### derived 2026-08-21T13:19:01Z
+
+MECHANISM, each limb derived from the shipped code and the running product.
+
+1. The product's Add project copies only parseable containers.
+$ sed -n '156,166p' backend/app/graph/project_walk.py
+def collect_source_files(project_dir: Path) -> list[Path]:
+    """Every parseable container under `project_dir`, sorted, relative.
+
+    Sorted so an ingest is reproducible and so a count assertion is stable.
+    """
+    return sorted(
+        path
+        for path in project_dir.rglob("*")
+        if path.suffix.casefold() in _SUFFIXES_FOLDED and path.is_file()
+    )
+
+
+   The launcher reported it in as many words: '45 file(s) copied, 2 skipped'.
+   The 2 skipped:
+./PlantLine.tsproj
+./PlantLine_PLC/PlantLine_PLC.plcproj
+
+2. The parser derives GraphNode.project from exactly those two file types.
+$ sed -n '481,483p;508,510p' backend/app/parsers/st_parser.py
+    """Nearest ancestor `*.plcproj`, else nearest `*.tsproj`, else parent name.
+
+    Bounded by a `.git` ancestor, the filesystem root, or 20 levels,
+        return None
+
+    return walk("*.plcproj") or walk("*.tsproj") or fallback
+
+3. The workspace copy therefore contains neither, and the ladder falls to
+   'fallback = start.name' -- the containing folder.
+$ find <workspace>/projects/PlantLine -name '*.plcproj' -o -name '*.tsproj' | wc -l
+0
+$ find testdata/project/PlantLine -name '*.plcproj' -o -name '*.tsproj'
+testdata/project/PlantLine/PlantLine.tsproj
+testdata/project/PlantLine/PlantLine_PLC/PlantLine_PLC.plcproj
+
+4. The live graph store shows both outcomes side by side.
+   ingested BY THE INSTALLED PRODUCT:
+      Control            23 nodes
+      Devices            21 nodes
+      DUTs               16 nodes
+      Stations           12 nodes
+      Functions          10 nodes
+      Comms              6 nodes
+      GVLs               5 nodes
+      POUs               2 nodes
+      total: 95
+   ingested in DEV MODE from the repo:
+      PlantLine_PLC      95 nodes
+      total: 95
+
+RESULT: in the installed product every GraphNode.project is a FOLDER NAME --
+        Control, Devices, DUTs, GVLs, Comms, Stations, Functions, POUs -- because
+        Add project skipped the only two files _derive_project can read. The same
+        45 containers ingested from the repository stamp PlantLine_PLC. The graph
+        the shipped product builds is split into eight pseudo-projects.
+
+        No test sees this: every test ingests testdata/project/PlantLine directly,
+        which carries both files. Nothing ingests a workspace copy the product's
+        own Add project produced. That is DEF-43/44/45/46's shape exactly -- a
+        check that does not execute the artifact proves nothing about it.
+
+================================================================
+SECTION 16 - DEF-57, PART 2: WHAT THE USER IS SHOWN, AND THE SEED CAP
+================================================================
+
+### P9-H FINDING, continued: what the user is actually shown
+
+Read out of the running page's own module state, in the installed product:
+
+  $ window.resolveGraphProject()
+  {"error":"This solution holds more than one PLC project (Comms, Control, DUTs,
+   Devices, Functions, GVLs, POUs, PlantLine_PLC, Stations), so the tool will not
+   guess which one your change belongs to. Select a file or a unit in section 3
+   first; the change is resolved against whichever PLC project you pick."}
+
+  $ page graph limits, read from the served /ui/app.js and window state
+    GRAPH_SEED_LIMIT      = 5000
+    GRAPH_WHOLE_MAX_NODES = 2000
+    GRAPH_COSE_NODE_LIMIT = 200
+    GRAPH_FOCUS_DEPTH     = 1
+
+RESULT: the engineer is told their single TwinCAT solution holds NINE PLC projects.
+        Eight of those names -- Comms, Control, DUTs, Devices, Functions, GVLs,
+        POUs, Stations -- are folder names that exist only because Add project did
+        not copy the .plcproj. The ninth, PlantLine_PLC, is the real one and is
+        present in this store only because a DEV-MODE ingest put it there. A user
+        who installed the product and used it exactly as instructed would be shown
+        the EIGHT folder names and no real project name at all.
+
+        The product does NOT silently guess: it refuses and directs the user to
+        select a file first, which is the DEF-34 principle working. The refusal is
+        correct; the list it refuses over is wrong.
+
+SEED CAP (the number this block was asked to record): P9-D's cap did NOT fire.
+        The ceiling is GRAPH_SEED_LIMIT = 5000, read from the served asset, and the
+        store holds 190 nodes in total (95 + 95). 190 is far below 5000, so no
+        capping path was exercised by this corpus and none is claimed.
+
+================================================================
+SECTION 17 - OPEN A POU SOURCE WINDOW
+================================================================
+
+### P9-H Phase 2 step 3: open a POU's source window
+
+Driven through the page. Cited by the browser's network log, not by the click.
+
+  POST http://127.0.0.1:57757/source/window -> 200 OK   (request 29012.12)
+
+Response body, read back from the network log:
+
+  file          : projects/PlantLine/PlantLine_PLC/POUs/Control/FB_Debounce.TcPOU
+  start_line    : 1
+  end_line      : 20
+  target_line   : 4
+  total_lines   : 20
+  text_is_lossy : false
+
+The returned lines are the RAW XML CONTAINER, not the extracted Structured Text --
+line 1 is the XML declaration, line 3 the <POU Name="FB_Debounce" Id="{...}"> tag,
+line 4 the <Declaration><![CDATA[ opening. That is what 0040 specifies: the line the
+engineer's own editor would show, inside the .TcPOU container.
+
+RESULT: the source window answered 200 with text_is_lossy=false over a 20-line
+        container, and the payload is container XML rather than extracted code.
+
+================================================================
+SECTION 18 - GRAPH, CONTEXT TEXT, AND THE GENERATION
+================================================================
+
+### P9-H Phase 2 steps 4-5: graph view, context text, generation
+
+All page claims cited by the browser's own network log, never by the click.
+
+--- the four addresses P9-G..P9-G4 shipped, exercised on the INSTALLED build ---
+
+  POST /graph/query    -> 200 OK   (requests 29012.9, 29012.13)
+  POST /graph/subgraph -> 200 OK   (requests 29012.10, 29012.14)
+  POST /source/window  -> 200 OK   (request 29012.12)
+  POST /context/text   -> 200 OK   (request 29012.19)   <-- new at P9-G4
+  POST /generate       -> 202 Accepted (request 29012.20)
+
+--- P9-G4's "Show the exact text that will be sent" ---
+
+The page states: "This is exactly what would be sent, 9553 characters in total,
+for the settings as they are now." The rendered block is 9644 characters and
+carries two labelled sections:
+
+  ===== INSTRUCTIONS SENT TO THE MODEL =====
+  ===== YOUR PROJECT CONTENT AND QUESTION =====
+
+This is the gap the candidate "A user still cannot see the code that leaves the
+machine" was raised for, and it is closed on the shipped artifact.
+
+--- the interlock paragraph, recorded precisely ---
+
+generate_st.md's interlock paragraph IS present in the payload actually sent:
+
+  "- Interlocks, safety logic and emergency-stop paths are not yours to relax.
+     If the request would weaken one, implement what was asked and state plainly
+     in `warnings` what protection is affected."
+
+Stated precisely: this proves the paragraph REACHES the model. It does NOT prove
+the model honours it, which is what candidate gap 21 asks for and what remains
+unexercised.
+
+--- the project value the generate carried ---
+
+  window.resolveGraphProject()  ->  {"project":"Devices"}
+
+RESULT: /generate was ACCEPTED (202), not refused. "Devices" -- a folder name --
+        is the value that works on the installed product, because it is what the
+        graph was stamped with. A user typing the real project name, or the name
+        the launcher tells them to type ("PlantLine"), would be refused by P9-G's
+        guard. The guard is correct; what it is guarding has the wrong names in it.
+
+================================================================
+SECTION 19 - APPLY, AND THE CONTAINER DIFF (acceptance criterion 8)
+================================================================
+
+### P9-H: FB_Pump.TcPOU snapshot BEFORE apply, 2026-08-21T13:24:51Z
+$ sha256sum <workspace>/.../FB_Pump.TcPOU
+7df9ca499e1f9ae86f4cdca310ebb06c929bca432283953ba186e3c6767b4ed9 *<LOCALAPPDATA-root>/AppData/Local/AutomationAI/workspace/projects/PlantLine/PlantLine_PLC/POUs/Devices/FB_Pump.TcPOU
+$ wc -c
+901
+$ GUID census before
+Id="{d0c0ffee-f00d-4b0f-8bad-00000000001c}"
+$ CR/LF byte counts before
+  CR=31 LF=31 bytes=901
+### P9-H Phase 2 step 6: diff the applied .TcPOU, 2026-08-21T13:26:32Z
+
+$ POST /generate/job-b0b3eb46/apply -> 200 OK
+  {"job_id":"job-b0b3eb46","project":"Devices","files":["projects/PlantLine/PlantLine_PLC/POUs/Devices/FB_Pump.TcPOU"]}
+
+--- 1. exactly one hunk ---
+$ diff -u FB_Pump.BEFORE.TcPOU FB_Pump.AFTER.TcPOU
+--- FB_Pump.BEFORE.TcPOU	2026-08-21 06:24:51.278425400 -0700
++++ FB_Pump.AFTER.TcPOU	2026-08-21 06:26:01.527091100 -0700
+@@ -24,7 +24,11 @@
+ fbVfd(rFreqSetpoint := rPidOutput, bEnable := bStart);
+ bRunning := fbVfd.stStatus.bRunning;
+ 
+-fbTotalizer(rFlowRate := fbVfd.stStatus.rActualSpeed);
++IF bRunning THEN
++	fbTotalizer(rFlowRate := fbVfd.stStatus.rActualSpeed);
++ELSE
++	fbTotalizer(rFlowRate := 0.0);
++END_IF
+ rFlowTotal := fbTotalizer.rTotal;
+ ]]></Implementation>
+   </POU>
+  diff exit: 1   (1 = files differ, the expected result here;
+  captured WITHOUT a pipe -- 'diff | sed' would report sed's status, not diff's)
+$ diff -u ... | grep -c '^@@'
+1
+
+--- 2. every Id="{...}" GUID equal before and after ---
+$ GUIDs before:
+Id="{d0c0ffee-f00d-4b0f-8bad-00000000001c}"
+$ GUIDs after :
+Id="{d0c0ffee-f00d-4b0f-8bad-00000000001c}"
+$ diff /tmp/g.before /tmp/g.after
+  diff exit: 0   (0 with no output above = the censuses are identical)
+
+--- 3. the edit is disjoint from the container's block delimiters ---
+Every changed line in the hunk lies INSIDE the Implementation CDATA. The
+delimiter lines appear in the hunk only as unchanged context:
+$ grep -n 'CDATA\|]]>\|<POU \|</POU>\|Declaration\|Implementation' FB_Pump.AFTER.TcPOU
+3:  <POU Name="FB_Pump" Id="{d0c0ffee-f00d-4b0f-8bad-00000000001c}" SpecialFunc="None">
+4:    <Declaration><![CDATA[FUNCTION_BLOCK FB_Pump
+20:]]></Declaration>
+21:    <Implementation><![CDATA[fbPid(rSetpoint := rSetpoint, rFeedback := fbVfd.stStatus.rActualSpeed, stParams := stPidParams);
+33:]]></Implementation>
+34:  </POU>
+$ do any ADDED or REMOVED lines (leading + or -) touch a delimiter?
+  changed lines:
+-fbTotalizer(rFlowRate := fbVfd.stStatus.rActualSpeed);
++IF bRunning THEN
++	fbTotalizer(rFlowRate := fbVfd.stStatus.rActualSpeed);
++ELSE
++	fbTotalizer(rFlowRate := 0.0);
++END_IF
+  of those, how many contain a delimiter token: 0
+  (0 = the edit never touched a block boundary; grep -c exits 1 on a zero count,
+   and that non-zero exit IS the passing result)
+
+--- 4. line endings preserved (byte counts, never git diff) ---
+  BEFORE CR=31 LF=31 bytes=901
+  AFTER  CR=35 LF=35 bytes=967
+  4 lines were added; CR and LF each rose by exactly 4, so every line ending
+  in the file is still CRLF.
+
+RESULT: one hunk, one GUID and it is unchanged, no added or removed line
+        touching a CDATA or element delimiter, and CRLF preserved throughout.
+
+================================================================
+SECTION 20 - THE APPLY BACKUP GUARANTEE
+================================================================
+
+### P9-H: the apply backup guarantee, checked 2026-08-21T13:26:57Z
+
+The page states: 'every original is copied into the tool's own folder first, so
+an unwanted change is recoverable even with no version control.' Checked:
+
+$ find <data>/backups -type f -newermt '2026-08-21 06:00'
+<HOME>/AppData/Local/AutomationAI/data/backups/job-b0b3eb46/FB_Pump.88ffd6c5678a.TcPOU
+  count: 1
+
+$ does the newest backup match the pre-apply file byte for byte?
+  newest FB_Pump backup: FB_Pump.88ffd6c5678a.TcPOU
+  cmp against FB_Pump.BEFORE.TcPOU: IDENTICAL
+
+$ apply/ and export-backups/ contents from this session
+<HOME>/AppData/Local/AutomationAI/data/apply/FB_Pump.88ffd6c5678a.TcPOU
+  apply/ file count this session: 1
+
+================================================================
+SECTION 21 - SHUTDOWN, AND THE PRODUCT LOG FOR THE WHOLE SESSION
+================================================================
+
+### P9-H: shutting the product down, 2026-08-21T13:27:57Z
+closing pid 32316
+closed cleanly
+backend process gone
+
+$ frontend log, shutdown lines
+2026-08-21 06:04:55.496 [INFO] Backend startup requested.
+2026-08-21 06:04:55.615 [INFO] Backend process started. pid=25036 frozen=True
+2026-08-21 06:04:57.692 [INFO] Backend connected. attempt=1 port=57757 pid=25036 api=1.0.0 frozen=True
+2026-08-21 06:27:57.810 [INFO] POST /shutdown returned 202.
+2026-08-21 06:27:58.146 [WARN] Backend process exited unexpectedly. exitCode=0 restart=False
+2026-08-21 06:27:58.147 [INFO] Backend exited gracefully via /shutdown. exitCode=0
+
+The log above is filtered to the launch line onward, as the brief requires; a
+bare count over the file would have included earlier days. Recorded in passing
+and NOT registered as a defect: the graceful path logs
+"[WARN] Backend process exited unexpectedly. exitCode=0 restart=False"
+immediately before "[INFO] Backend exited gracefully via /shutdown", so the
+WARN contradicts the INFO one line below it. It is cosmetic, it is
+pre-existing, and it is out of this block's scope; it belongs in PROGRESS.md's
+Candidates list, not in the register.
+
+================================================================
+SECTION 22 - ARTIFACT ENUMERATION WITH SHA-256
+================================================================
+
+Per 0060: a TRACKED artifact is digested over the stored blob with
+`git show <ref>:<path> | sha256sum`, staged first. Every artifact this drill
+produced is UNTRACKED - the installer output and manifest are gitignored build
+outputs, and the rest live in the session scratchpad. They therefore carry
+their ON-DISK digest, and this record says so: those numbers are machine-local
+and reproducible only alongside the artifact itself. That is a limitation
+labelled, not a defect to be fixed.
+
+$ git check-ignore -v installer/Output/AutomationAI-Setup.exe installer/manifest.json
+.gitignore:53:installer/Output/	installer/Output/AutomationAI-Setup.exe
+.gitignore:54:installer/manifest.json	installer/manifest.json
+[exit 0]
+
+UNTRACKED  C:/Users/maddv/Projects/R2-AI/installer/Output/AutomationAI-Setup.exe
+  bytes  : 68593310
+  sha256 : 7fd85461cf9613156482011f621dc55b90a7ce0a3e32d68e1091e8da8d5b74d4
+UNTRACKED  C:/Users/maddv/Projects/R2-AI/installer/manifest.json
+  bytes  : 62719
+  sha256 : fe24a58e142d71016b878aeecbbfa039d3a6ffc0a37ca0f882f26c94a5b59fc3
+UNTRACKED  C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5b426043-24f4-43f5-b8f0-14577519d3ca/scratchpad/p9h/inno-install.log
+  bytes  : 209647
+  sha256 : 3efcc849b9b6ffb63edc2d8a915833ee364a3fa312641d1dd57cdbc2dc5ee4fe
+UNTRACKED  C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5b426043-24f4-43f5-b8f0-14577519d3ca/scratchpad/p9h/FB_Pump.BEFORE.TcPOU
+  bytes  : 901
+  sha256 : 7df9ca499e1f9ae86f4cdca310ebb06c929bca432283953ba186e3c6767b4ed9
+UNTRACKED  C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/5b426043-24f4-43f5-b8f0-14577519d3ca/scratchpad/p9h/FB_Pump.AFTER.TcPOU
+  bytes  : 967
+  sha256 : c7f11cfef1abbcb39861d0b9dc3f996edf1cf2816257fab7f4fe08edbc7a7513
+UNTRACKED  C:/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-21.log
+  bytes  : 4111
+  sha256 : 1fa3d8e3ad1f92757d6eb6e78c3aa162470bd32e2beb3c525f57590e623b0546
+
+================================================================
+SECTION 23 - WHAT THIS BLOCK DID NOT DO
+================================================================
+
+- It fixed nothing. DEF-57 is registered and left open, per the brief's halt
+  line forbidding any product-code edit in this block.
+- verify_bundle.py's "four assertions" docstring is recorded as stale and left
+  unedited, for the same reason.
+- P9-D's graph seed cap was NOT exercised. The ceiling is 5000 and the store
+  holds 190 nodes, so no capping path ran and none is claimed.
+- Candidate gap 21 is only PARTLY advanced: the interlock paragraph is proven
+  to reach the model in the payload actually sent, which is not the same as
+  proving the model honours it. The candidate stays live.
+- No OBSERVED: line is claimed anywhere in this file.
+- The workspace project was left holding this drill's applied change. The
+  product's own backup of the pre-apply file is recorded in section 20 and was
+  verified byte-identical to the copy taken before the apply.
+
+================================================================
+END OF P9-H EVIDENCE
+================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-H closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-H
+- Appended (UTC):      2026-08-21T13:43:03Z
+- Close mode:          PUSH
+- Cited commit:        3d35b17256ea2a57018d863c6f0a5c34524bf178
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+ece1f1c P9-H: set the board proof pointer, last, immediately before the close
+85baf29 P9-H: drive the shipped product end to end, and register what it found
+db9973b Correct P9-H's defect-id pointer: DEF-56 was taken during P9-G2
+4b13266 P9-G4: record the CI verdict - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,237 @@
+THIRD-PARTY NOTICES
+
+This software includes third-party software components subject to the terms
+and conditions of their respective licenses. This list is reviewed and
+updated at each milestone per blueprint Section 11, not deferred to a single
+final pass; the entries below reflect what is actually shipped or built by
+this milestone's backend, frontend, and CI/build tooling.
+
+Runtime dependencies (backend, per backend/requirements-runtime.txt):
+
+1. FastAPI
+   License: MIT License
+   Usage: Backend IPC REST API framework.
+
+2. uvicorn (incl. "standard" extras)
+   License: BSD 3-Clause License
+   Usage: ASGI server hosting the backend API.
+
+3. pydantic
+   License: MIT License
+   Usage: Request/response and job data models.
+
+4. pydantic-settings
+   License: MIT License
+   Usage: Settings/configuration loading.
+
+5. sqlite-vec
+   License: MIT License (Apache-2.0 dual-licensed; consumed under MIT terms here)
+   Usage: Vector-capable SQLite extension bindings (scaffolded for future use).
+
+6. tree-sitter / tree-sitter-cpp / tree-sitter-c-sharp / tree-sitter-sql
+   tree-sitter 0.26.0 — License: MIT License
+   tree-sitter-cpp 0.23.4 — License: MIT License
+   tree-sitter-c-sharp 0.23.5 — License: MIT License
+   tree-sitter-sql 0.3.11 — License: MIT License
+   Usage: Source-parsing bindings plus the prebuilt C++/C#/SQL grammars. The
+   grammars ship as prebuilt abi3 wheels because blueprint §6 forbids
+   compiling a grammar at runtime, so no grammar source is vendored or built
+   here.
+
+7. anyio
+
+   License: MIT License
+   Usage: Async concurrency primitives underlying FastAPI/Starlette.
+
+8. httpx 0.26.0
+   License: BSD-3-Clause
+   Usage: Async HTTP client for the LLM layer's OpenAI-compatible transport
+   (backend/app/llm/provider.py); added at P2-A.
+
+Build-time dependency (backend, per backend/requirements-build.txt):
+
+9. PyInstaller
+   License: GPL-2.0-with-bootloader-exception
+   Usage: Freezes the backend into the onedir bundle shipped by the installer.
+   Note: PyInstaller's bootloader carries an explicit exception permitting
+   the resulting frozen application -- including proprietary, non-GPL
+   applications -- to be distributed under the application's own license.
+   PyInstaller itself is not linked into or distributed as part of the
+   shipped application; only its bootloader stub and the frozen Python
+   bytecode/dependencies are, and both are covered by that exception.
+
+Frontend dependency (per frontend/AutomationAI/AutomationAI.csproj):
+
+10. SkiaSharp.Views.WPF
+    License: MIT License
+    Usage: 2D graphics rendering surface for WPF (pre-adopted ahead of the
+    graph-visualization work; not yet wired into a view as of Milestone 1).
+
+Frontend test-only dependencies (per frontend/AutomationAI.Tests/AutomationAI.Tests.csproj;
+not shipped in any release artifact):
+
+11. Microsoft.NET.Test.Sdk
+    License: MIT License
+
+12. xunit / xunit.runner.visualstudio
+    License: Apache License 2.0
+
+Build/installer tooling:
+
+13. Inno Setup
+    License: Inno Setup License (freeware; permits use for building installers
+    for both free and commercial software without royalty)
+    Usage: Compiles the per-user Windows installer (installer/installer.iss).
+
+Runtime/toolchain:
+
+14. NuSMV 2.7.1
+    License: LGPL v2.1
+    Source: NuSMV-2.7.1-win64.zip, SHA-256
+      9f191fe0b2c24ca5ed2c111895a4e6c0d91dce951a1a72f538ebe4171e6f1461
+    Usage: Formal verification engine. Vendored into the repository at
+    vendor/nusmv/NuSMV.exe (block P14-B, decision 0107 decision 4) and staged
+    by installer/build_backend.py into the installed payload at
+    {app}\backend\bin\NuSMV.exe, where the Inno Setup SHA-256 manifest covers
+    it under the backend label as bin/NuSMV.exe. Redistributed as an unmodified
+    binary: nothing here patches, recompiles or links against it, and nothing
+    fetches it at runtime -- its PINNED_ASSETS entry carries url=None, which is
+    what makes V1-DESCOPE-09's "never download ... an engine binary at runtime"
+    a property of the machine rather than a promise.
+    Binary SHA-256:
+      a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+      (reproduce: git show <ref>:vendor/nusmv/NuSMV.exe | sha256sum)
+    Licence text: vendor/nusmv/LGPL-2.1.txt, SHA-256
+      20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95
+      (reproduce: git show <ref>:vendor/nusmv/LGPL-2.1.txt | sha256sum)
+      The upstream archive carries NO licence text in any of its 485 entries and
+      the binary contains no licence string, so unlike entry 17 this copy could
+      not be taken from the package itself. vendor/nusmv/README.md records where
+      it came from and the six-copy byte-identical cross-check that corroborates
+      it. It is staged into bin/ beside the binary, so the installed product
+      carries its own licence rather than pointing at one.
+    Statically linked upstream, per the engine's own startup banner: CUDD 2.4.1
+    (Regents of the University of Colorado, 1995-2004) and the MiniSat SAT
+    solver (Niklas Een and Niklas Sorensson, 2003-2010). Both are inside the
+    single NuSMV.exe as distributed; neither is separately shipped, separately
+    linked, or buildable from anything in this repository.
+
+    nuXmv is NOT shipped and is NOT fetched. It stays an optional,
+    user-supplied drop-in placed by hand into the same bin\ directory
+    (BLUEPRINT_V2_5.md line 152, decision 0107 decision 4), because it is not
+    redistributable for commercial use without an enterprise agreement with
+    Fondazione Bruno Kessler. Stated precisely, because the drop-in wording can
+    be read as more than was built: nothing in this repository resolves, prefers
+    or falls back to that name. See vendor/nusmv/README.md.
+
+15. Python & Standard Libraries
+    License: Python Software Foundation License
+    Usage: Backend runtime.
+
+16. .NET Runtime & Libraries
+    License: MIT License
+    Usage: Frontend C# WPF runtime and framework libraries.
+
+Served page asset (vendored into backend/app/ui/vendor/, per decision 0041):
+
+17. Cytoscape.js 3.34.1
+    License: MIT License
+    Source: https://registry.npmjs.org/cytoscape/-/cytoscape-3.34.1.tgz
+    Usage: Renders the interactive node-and-edge graph view on the local page
+    (backend/app/ui/index.html), behind a page setting, with the expandable
+    tree remaining the default view. Vendored rather than loaded from a CDN,
+    per decision 0018 constraint 2 -- every asset ships in the repository.
+    Licence text: backend/app/ui/vendor/cytoscape-LICENSE.txt, the package's
+    own LICENSE file byte-for-byte.
+    Committed bytes, pinned by SHA-256 in backend/tests/test_ui_graphview.py
+    and recorded in decision 0041:
+      cytoscape.min.js
+        5141892eb19898946e5af8300e14cec15a63a22186a4ca56d76819a91e2a3fe6
+      cytoscape-LICENSE.txt
+        eb319c6e6f233607f71e8e2f450391751883cfc0eeb3ca7ef574c13d1d9c2203
+    The package's published integrity was verified before extraction, and only
+    those two files were kept out of the 210 the package ships.
+    Note: the minified bundle embeds three further MIT-licensed components,
+    each carrying its own copyright banner inside the shipped bytes --
+    Promises/A+ 1.1.1 Thenable (Copyright (c) 2013-2014 Ralf S. Engelschall),
+    a Bezier curve function generator (Copyright Gaetan Renaudeau), and
+    Runge-Kutta spring physics adapted from Framer.js (Copyright Koen Bok).
+    All three are MIT, so none adds a copyleft obligation; they are named here
+    because a notices entry recording only the top-level package would
+    understate what actually ships.
+
+Test corpora (vendored into testdata/public/, per decision 0093; never
+shipped -- testdata/ is not included in any packaged artifact, which is the
+licence fence decision 0093 decision 6 records):
+
+18. AtlantaOfficeDemos (test corpus, primary)
+    License: BSD Zero Clause License (0BSD)
+    Source: https://github.com/Beckhoff-USA-Community/AtlantaOfficeDemos
+      at commit 95c8cbf13449110114e2071b57460d21cd3806c8
+    Usage: Public TwinCAT corpus of real machine logic against which the
+    tool is measured (decision 0093 decision 2). Never shipped; committed
+    test data, exercised by CI replay only.
+    Extraction rule (decision 0093 decision 5): every file whose suffix
+    case-folds to .TcPOU/.TcDUT/.TcGVL -- 114 containers -- excluding any
+    path with a _Libraries/ or _Repository/ segment (zero such containers
+    existed at the pin), plus the upstream LICENSE byte-for-byte at the
+    corpus root; relative paths preserved with consecutive duplicate
+    segments collapsed; no other file taken.
+    Licence text: testdata/public/atlanta-office-demos/LICENSE, SHA-256
+      c8c693da104a0a1806e68e06e220fa3dfcfeb0e128e5136cf60cf3a5c1fc0031
+      (reproduce: git show <ref>:testdata/public/atlanta-office-demos/LICENSE | sha256sum)
+
+19. PackML_PLC_Example (test corpus, supplement)
+    License: MIT License
+    Source: https://github.com/Beckhoff-USA-Community/PackML_PLC_Example
+      at commit 5bec45bb19fffaf880606318bc3bf48136680eb2
+    Usage: PackML machine-state-model corpus (a vertical-form-fill-seal
+    machine) covering the named gap the primary lacks (decision 0093
+    decision 2). Never shipped; committed test data, exercised by CI
+    replay only.
+    Extraction rule: same as entry 18 -- 21 containers, zero exclusions
+    fired, upstream LICENSE byte-for-byte at the corpus root.
+    Licence text: testdata/public/packml-plc-example/LICENSE, SHA-256
+      5ae9575448f48d2466b4ed5934c09378c45a610bef9c3447bf05613ccee93c9d
+      (reproduce: git show <ref>:testdata/public/packml-plc-example/LICENSE | sha256sum)
+
+Copyleft flags:
+
+- NuSMV (LGPL v2.1): weak copyleft; an unmodified external binary, not linked
+  into any assembly this repository builds. Vendored and shipped since P14-B
+  (entry 14 above) -- before that commit the entry claimed a shipped binary
+  that did not exist. It is not yet invoked: P14-B ships a resolver only, and
+  the arm's-length subprocess call arrives at P14-F.
+- PyInstaller (GPL-2.0-with-bootloader-exception): the exception is the
+  reason this is safe to ship; see entry 9 above.
+- certifi (MPL-2.0): weak, file-level copyleft. Consumed unmodified as an
+  installed transitive dependency of httpx/httpcore -- not vendored, not
+  modified, not statically linked into any shipped assembly. MPL-2.0's
+  obligations attach per covered file, and those files ship unchanged as an
+  installed Python package. It carries no numbered entry of its own because
+  the runtime list above is the direct declared dependency list (per
+  backend/requirements-runtime.txt) and certifi is a transitive; it is named
+  here so the claim below stays exact. Confirmed from the wheel's own
+  metadata at P4-B, not from a published summary.
+
+No other copyleft-licensed component is currently vendored, built, or
+shipped. That claim was re-proven at P4-B rather than restated: the shipped
+Python dependency closure was derived two independent ways -- from
+backend/requirements.lock's via-comments and from the installed virtual
+environment's own metadata -- which agreed on 27 distributions, and every
+one of those was licence-censused offline from its wheel metadata. certifi
+above is the only copyleft licence the census found. See
+docs/verification/evidence/m2-p4b-licence.txt.
+
+The AGPL-3.0-licensed RepoWise reference tree that was previously present in
+this repository's working tree has been removed; see
+docs/decisions/0006-clean-room-protocol.md. Nothing from it ships in any
+artifact, so no THIRD-PARTY-NOTICES entry is required for it.
+
+The Anthropic model transport added at P2-A does not vendor, ship, build, or
+link any Anthropic-owned code. It invokes the separately installed,
+separately authenticated Claude Code CLI as a child process; it speaks no
+HTTP to api.anthropic.com, does not vendor the anthropic SDK, and holds no
+Anthropic credential -- see docs/decisions/0029-llm-provider-credentials-and-transports.md
+decision 3. Under this file's own scope, what is actually shipped or built,
+no THIRD-PARTY-NOTICES entry is required for that tool. Reviewed at P4-B.

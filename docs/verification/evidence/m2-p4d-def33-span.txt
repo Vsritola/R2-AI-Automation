@@ -1,0 +1,528 @@
+P4-D - DEF-33 span fix - evidence
+Block: P4-D | Row: PROGRESS.md Phase 4 | Brief: docs/plans/v1-slice/P4-D.md
+Date: 2026-08-17 (UTC) | Session HEAD at open: 7c72ec1393fdce61e81e013f9a98b383df359dae
+Mode: LOCAL-ONLY (decision 0019) - no push, no CI run; close stanza appended by
+close-block.ps1 below.
+All command output below is real output from commands this session ran.
+
+========================================================================
+== PHASE 0.1 - board check at session open
+========================================================================
+$ powershell.exe -ExecutionPolicy Bypass -File .\scripts\board.ps1 -Check
+PASS: 52 rows, board is internally consistent.
+(run at session open against HEAD 7c72ec1; re-run by close-block below)
+
+========================================================================
+== PHASE 0.2 - the decl-starts-first assertion (brief fact 4, halt condition 1)
+========================================================================
+[probe0 output] (probe0.out.txt, 4 lines, complete)
+containers found: 50
+containers with a line map: 50
+members with both blocks checked: 45
+violations (declaration does not start first): 0
+[probe0] exit code: 0 (asserted by the runner at execution: 'probe0 exit=0')
+
+========================================================================
+== PHASE 0.3 - appendix probe 1 re-run at 7c72ec1 (pre-fix spans and unions)
+========================================================================
+[probe1 output] (probe1.out.txt, 125 lines, complete)
+========================================================================
+FILE testdata/st/FB_Pump.TcPOU
+------------------------------------------------------------------------
+NODE FB_Pump kind=pou span_today=4..28 union=4..60 WIDENS
+  text the model gets today (4..28):
+    |    <Declaration><![CDATA[FUNCTION_BLOCK FB_Pump
+    |VAR_INPUT
+    |	bStart : BOOL;
+    |	rSetpoint : REAL;
+    |END_VAR
+    |VAR_OUTPUT
+    |	bRunning : BOOL;
+    |	bDone : BOOL;
+    |END_VAR
+    |VAR_IN_OUT
+    |	stStatus : ST_Status;
+    |END_VAR
+    |VAR
+    |	tonRun : TON;
+    |	tofStop : TOF;
+    |	tpPulse : TP;
+    |	rtrigStart : R_TRIG;
+    |	ftrigStop : F_TRIG;
+    |	aBuffer : ARRAY[1..4] OF REAL;
+    |	stInternal : ST_Internal;
+    |	eState : E_PumpState;
+    |END_VAR
+    |VAR CONSTANT
+    |	MAX_SPEED : REAL := 100.0;
+    |END_VAR
+  withheld today, union adds (29..60):
+    |]]></Declaration>
+    |    <Implementation><![CDATA[IF bStart THEN
+    |	tonRun(IN := TRUE, PT := T#500MS);
+    |ELSIF NOT bStart THEN
+    |	tonRun(IN := FALSE);
+    |ELSE
+    |	;
+    |END_IF
+    |
+    |CASE eState OF
+    |	0: bRunning := FALSE;
+    |	1: bRunning := TRUE;
+    |ELSE
+    |	bRunning := FALSE;
+    |END_CASE
+    |
+    |FOR nIndex := 1 TO 4 DO
+    |	aBuffer[nIndex] := 0.0;
+    |END_FOR
+    |
+    |WHILE NOT bDone DO
+    |	bDone := TRUE;
+    |END_WHILE
+    |
+    |REPEAT
+    |	bDone := TRUE;
+    |UNTIL bDone
+    |END_REPEAT
+    |
+    |rtrigStart(CLK := bStart);
+    |SUPER^.Init();
+    |THIS^.bDone := TRUE;
+------------------------------------------------------------------------
+NODE FB_Pump.Run kind=method span_today=63..65 union=63..67 WIDENS
+  text the model gets today (63..65):
+    |      <Declaration><![CDATA[METHOD Run : BOOL
+    |VAR_INPUT
+    |END_VAR
+  withheld today, union adds (66..67):
+    |]]></Declaration>
+    |      <Implementation><![CDATA[Run := TRUE;
+------------------------------------------------------------------------
+NODE FB_Pump.Reset kind=method span_today=71..71 union=71..71 UNCHANGED
+  text the model gets today (71..71):
+    |      <Implementation><![CDATA[bDone := FALSE;
+------------------------------------------------------------------------
+NODE FB_Pump.Speed.Get kind=method span_today=76..76 union=76..77 WIDENS
+  text the model gets today (76..76):
+    |        <Declaration><![CDATA[]]></Declaration>
+  withheld today, union adds (77..77):
+    |        <Implementation><![CDATA[Speed := rSetpoint;
+------------------------------------------------------------------------
+NODE FB_Pump.Speed.Set kind=method span_today=81..81 union=81..82 WIDENS
+  text the model gets today (81..81):
+    |        <Declaration><![CDATA[]]></Declaration>
+  withheld today, union adds (82..82):
+    |        <Implementation><![CDATA[rSetpoint := Speed;
+========================================================================
+FILE testdata/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU
+------------------------------------------------------------------------
+NODE FB_AlarmManager kind=pou span_today=4..14 union=4..22 WIDENS
+  text the model gets today (4..14):
+    |    <Declaration><![CDATA[FUNCTION_BLOCK FB_AlarmManager
+    |VAR_INPUT
+    |	eSeverityFilter : E_AlarmSeverity;
+    |END_VAR
+    |VAR_OUTPUT
+    |	bCriticalActive : BOOL;
+    |END_VAR
+    |VAR
+    |	nIndex : INT;
+    |	stRecord : ST_AlarmRecord;
+    |END_VAR
+  withheld today, union adds (15..22):
+    |]]></Declaration>
+    |    <Implementation><![CDATA[bCriticalActive := FALSE;
+    |FOR nIndex := 1 TO GVL_Alarms.nActiveAlarmCount DO
+    |	stRecord := GVL_Alarms.aAlarms[nIndex];
+    |	IF stRecord.eSeverity = Critical AND NOT stRecord.bAcknowledged THEN
+    |		bCriticalActive := TRUE;
+    |	END_IF
+    |END_FOR
+------------------------------------------------------------------------
+NODE FB_AlarmManager.AcknowledgeAll kind=method span_today=25..27 union=25..30 WIDENS
+  text the model gets today (25..27):
+    |      <Declaration><![CDATA[METHOD AcknowledgeAll : BOOL
+    |VAR_INPUT
+    |END_VAR
+  withheld today, union adds (28..30):
+    |]]></Declaration>
+    |      <Implementation><![CDATA[GVL_Alarms.bGlobalAck := TRUE;
+    |AcknowledgeAll := TRUE;
+========================================================================
+probe 1 complete
+
+========================================================================
+== PHASE 0.3 - appendix probe 2 re-run at 7c72ec1 (corpus-wide union arithmetic)
+========================================================================
+[probe2 output] (probe2.out.txt, 8 lines, complete)
+containers scanned: 50
+containers with a line map: 50
+parse stages: {'regex_chunk': 1, 'structured': 49}
+union spans past end-of-container: 0
+union spans overlapping a sibling: 0
+replication mismatches (computed vs parsed today-spans): 0
+node-span lines today -> union: 481 -> 823 (1.71x)
+SUMMARY 50 / 50 / 0 / 0 / 481 -> 823 (1.71x)
+[probe2] exit code: 0. Summary line reproduces the brief's authoring numbers
+exactly: 50 / 50 / 0 / 0 / 481 -> 823 (1.71x). Recorded drift, not smoothed:
+the parse-stage census is 49 structured + 1 regex_chunk; the one non-structured
+container is testdata/malformed/Truncated.TcPOU, the deliberately malformed
+fixture (WARN_XML_MALFORMED), which still yields a line map. The brief's 'all 50
+parsing cleanly' counted line-map presence.
+
+========================================================================
+== PHASE 1 - red run (pins written before the fix)
+========================================================================
+[red run] (last 30 of 89 lines of red-run.out.txt)
+        )
+>       assert "IF bStart THEN" in pou_text, (
+            "container path withholds the implementation the plain path includes"
+        )
+E       AssertionError: container path withholds the implementation the plain path includes
+E       assert 'IF bStart THEN' in '    <Declaration><![CDATA[FUNCTION_BLOCK FB_Pump\nVAR_INPUT\n\tbStart : BOOL;\n\trSetpoint : REAL;\nEND_VAR\nVAR_OUTP...L;\n\tstInternal : ST_Internal;\n\teState : E_PumpState;\nEND_VAR\nVAR CONSTANT\n\tMAX_SPEED : REAL := 100.0;\nEND_VAR'
+
+backend\tests\parsers\test_st_parser.py:356: AssertionError
+_____ test_acknowledge_all_chunk_contains_the_identifier_its_body_writes ______
+
+    def test_acknowledge_all_chunk_contains_the_identifier_its_body_writes() -> None:
+        result = StructuredTextParser().parse(ALARM_MANAGER)
+        node = next(n for n in result.nodes if n.name == "AcknowledgeAll")
+    
+        chunks, unreadable = build_code_chunks(
+            [node], (REPO_ROOT / "testdata").resolve()
+        )
+    
+        assert unreadable == []
+        assert len(chunks) == 1
+>       assert "GVL_Alarms.bGlobalAck" in chunks[0].text
+E       AssertionError: assert 'GVL_Alarms.bGlobalAck' in '      <Declaration><![CDATA[METHOD AcknowledgeAll : BOOL\nVAR_INPUT\nEND_VAR'
+E        +  where '      <Declaration><![CDATA[METHOD AcknowledgeAll : BOOL\nVAR_INPUT\nEND_VAR' = Chunk(id='plc:method:d99b75042c69612b74ac4cc5aed736cf', text='      <Declaration><![CDATA[METHOD AcknowledgeAll : BOOL\nVAR_INPUT\nEND_VAR').text
+
+backend\tests\test_context_node_text.py:46: AssertionError
+=========================== short test summary info ===========================
+FAILED backend\tests\parsers\test_st_parser.py::test_fb_pump_member_spans_contain_their_implementations
+FAILED backend\tests\parsers\test_st_parser.py::test_container_pou_body_included_like_the_plain_path
+FAILED backend\tests\test_context_node_text.py::test_acknowledge_all_chunk_contains_the_identifier_its_body_writes
+3 failed, 24 passed in 0.94s
+[red run] exit code: 1. The three DEF-33 pins failed red as designed
+(member-completeness, cross-path agreement, bundle-level); the end-bound pin
+passes on both sides by design - it is the missing-regression-pin closure.
+
+========================================================================
+== PHASE 2 - the fix commit
+========================================================================
+$ git log -1 --format=%H %s 944f203f8645ab50a5bc2bd8464af5001b5d5be1
+944f203f8645ab50a5bc2bd8464af5001b5d5be1 P4-D: the union span - a member's node span now covers all its blocks (DEF-33)
+[git log fix commit] exit code: 0
+Golden regeneration, by changed field (from git diff -U0 before commit):
+  6x parser_version 1.0.0 -> 1.1.0 (all six goldens)
+  fb_pump.json end_line pairs: 28->60, 65->67, 76->77, 81->82
+    (each twice: node span + declares-edge evidence span)
+  pragmas_direct_address.json end_line pair: 18->26
+  nothing else changed. Full diff preserved this session in the
+  scratchpad (golden-diff.txt); the commit itself is the durable record.
+
+========================================================================
+== PHASE 2 - green run
+========================================================================
+[green run] (green-run.out.txt, 4 lines, complete)
+........................................................................ [ 34%]
+........................................................................ [ 68%]
+..................................................................       [100%]
+210 passed in 3.82s
+[green run] exit code: 0 (210 passed: parsers, context pin, source route,
+incremental, contract parity). The five golden start_line pins and the
+criterion-5 tests passed unmodified.
+[context sweep] (context-sweep.out.txt, 3 lines, complete)
+........................................................................ [ 87%]
+..........                                                               [100%]
+82 passed in 4.22s
+[context sweep] exit code: 0 (82 passed: context budget/preview/read-boundary,
+generate route).
+[ruff] exit code: 0 over backend/ (empty output = no findings)
+[mypy] exit code: 0 over backend/ ('Success: no issues found in 99 source files')
+
+========================================================================
+== PHASE 3 - terms held: no AUTOMATIONAI_LLM_* variable
+========================================================================
+$ env | grep -c '^AUTOMATIONAI_LLM_'
+0
+grep exit code: 1 (no matches - the passing result for an absence claim).
+Also asserted inside both capture runs before building the payload.
+
+========================================================================
+== PHASE 3 - ingest
+========================================================================
+[ingest job row] (ingest-job.json, 1 lines, complete)
+{"id":"job-b76985d3","type":"ingest","state":"succeeded","progress":1.0,"phase_text":"indexed 45 files","created_at":"2026-08-17T12:27:17.845384+00:00","updated_at":"2026-08-17T12:27:19.469988+00:00","result_ref":"testdata/project","error":null}
+
+========================================================================
+== PHASE 3 - captured payloads, before they left (0044 decision 1)
+========================================================================
+p4d-sent.txt: sha256 d189947718875dc204ad8809bc4204fcc258b7b99b823e3e2eaf91417e966d4a
+  implementation marker 'GVL_Alarms.bGlobalAck' present: True
+p4d-sent-2.txt: sha256 2d771c94207458d3e47bf46f391fd11e98cf00e01eec46d9434773ba7887e1ae
+  implementation marker 'GVL_Alarms.bGlobalAck' present: True
+Both captures were produced by build_prompt_payload with arguments mirroring
+routes/generate.py:348-357, against the server's own store, before each press.
+Press 1 prompt (p4d-prompt.txt) ended 'Return the complete replacement
+implementation block.'; press 2 (p4d-prompt-2.txt) dropped that sentence.
+
+========================================================================
+== PHASE 3 - the two presses, job rows verbatim
+========================================================================
+[press 1 final job row] (p4d-job.json, 1 lines, complete)
+{"id":"job-b80b9770","type":"generate","state":"failed","progress":0.35,"phase_text":"Asking the model","created_at":"2026-08-17T12:29:17.980054+00:00","updated_at":"2026-08-17T12:35:41.400911+00:00","result_ref":null,"error":{"code":"ERR_GENERATE_INVALID_ANSWER","message":"the model did not return a valid answer in 3 attempts; last validation error: no JSON object could be read from the reply: Expecting value: line 1 column 1 (char 0). Return one JSON object and nothing else."}}
+[press 2 final job row] (p4d-job-2.json, 1 lines, complete)
+{"id":"job-a22a1061","type":"generate","state":"failed","progress":0.35,"phase_text":"Asking the model","created_at":"2026-08-17T14:08:27.738518+00:00","updated_at":"2026-08-17T14:13:09.035935+00:00","result_ref":null,"error":{"code":"ERR_GENERATE_INVALID_ANSWER","message":"the model did not return a valid answer in 3 attempts; last validation error: no JSON object could be read from the reply: Expecting value: line 1 column 1 (char 0). Return one JSON object and nothing else."}}
+
+========================================================================
+== PHASE 3 - DEF-36: what actually failed (registered in outline 1.3)
+========================================================================
+$ grep -E 95f60511|7d726394|652d2615|6f0e2a4a|4423bfbf|cf2d8020 C:\Users\maddv\Projects\R2-AI\.claude\hooks\.stop-check.log
+2026-08-17T12:29:47Z STOP-CHECK BLOCK exit=2 session=95f60511-5196-499c-9834-b39def05aeaa board-exit= 
+2026-08-17T12:33:08Z STOP-CHECK BLOCK exit=2 session=7d726394-f8c3-400c-8965-9f923ad8079c board-exit= 
+2026-08-17T12:34:06Z STOP-CHECK BLOCK exit=2 session=652d2615-4cd4-4880-93fe-3889826dc2d2 board-exit= 
+2026-08-17T14:09:02Z STOP-CHECK BLOCK exit=2 session=6f0e2a4a-5f04-4b7c-b8c0-ea313fb78f7e board-exit= 
+2026-08-17T14:10:22Z STOP-CHECK BLOCK exit=2 session=4423bfbf-59be-4467-8e7e-8305b071c933 board-exit= 
+2026-08-17T14:11:46Z STOP-CHECK BLOCK exit=2 session=cf2d8020-6216-4a07-9504-268e55932a14 board-exit= 
+[stop-check log lines for the six delegated sessions] exit code: 0
+The six delegated CLI session transcripts (copied from
+~/.claude/projects/C--Users-maddv-Projects-R2-AI/, sha256 of each):
+  4423bfbf-59be-4467-8e7e-8305b071c933.jsonl  20f6dcb17ca7b51b2c2a204716e7524e18bf2344172040f762a98f3ac2c9e000
+  652d2615-4cd4-4880-93fe-3889826dc2d2.jsonl  0f61dc98cb9a6d22d7ba61fd9dfe1b7782dfa5d4449c73c8e1043cdb6e80a507
+  6f0e2a4a-5f04-4b7c-b8c0-ea313fb78f7e.jsonl  5820a67e00f81a5f88ad2e87b36cce4ba1ee85708a0442c8ac3675935561578a
+  7d726394-f8c3-400c-8965-9f923ad8079c.jsonl  ffe52edc33a43ad35607013942880da51690bdc5574e1c2d61778f5477119ad6
+  95f60511-5196-499c-9834-b39def05aeaa.jsonl  c088b92336dc8687e03689e517c98c28cb543660347887955984aa8712d6e971
+  cf2d8020-6216-4a07-9504-268e55932a14.jsonl  513aade70cb40736518557d829190931d0ed90eb060119a644655a7bc71f9d8d
+Press 1 attempts: 95f60511 (05:32:51 PDT), 7d726394 (05:33:50), 652d2615 (05:35:41)
+Press 2 attempts: 6f0e2a4a (07:10:04 PDT), 4423bfbf (07:11:27), cf2d8020 (07:13:07)
+
+========================================================================
+== PHASE 3 - the behavioural pass condition, machine-checked on every reply
+========================================================================
+  4423bfbf-59b: first assistant text block: real_identifier=True guessed_identifier=False def33_refusal_absent=True
+  652d2615-4cd: first assistant text block: real_identifier=True guessed_identifier=False def33_refusal_absent=True
+  6f0e2a4a-5f0: first assistant text block: real_identifier=True guessed_identifier=False def33_refusal_absent=True
+  7d726394-f8c: first assistant text block: real_identifier=True guessed_identifier=False def33_refusal_absent=True
+  95f60511-519: first assistant text block: real_identifier=True guessed_identifier=False def33_refusal_absent=True
+  cf2d8020-621: first assistant text block: real_identifier=True guessed_identifier=False def33_refusal_absent=True
+
+Note, checked by reading the block in full rather than by the grep alone:
+6f0e2a4a's first text block is a valid JSON answer whose warnings array says
+'GVL_Alarms was not included in the content I was given' - the model flagging
+that the sibling GVL container's own declaration was not in the bundle while
+still editing the real identifier and preserving the original statements. That
+is a warning inside a correct answer about a neighbouring file, not DEF-33's
+recorded refusal, which was about the method's own implementation block.
+
+Canonical reply (press 2 attempt 3, first assistant text block of
+cf2d8020-...jsonl) extracted to p4d-reply-extracted.json,
+sha256 5b98ddd228440b5335e268d2bf71ca5cd81c2adc29a18dfcc0c838639d67163e:
+
+{"schema_version": 1, "summary": "FB_AlarmManager.AcknowledgeAll now checks GVL_Alarms.nActiveAlarmCount first. When the count is zero (or below), the method returns FALSE immediately and performs no side effect, so GVL_Alarms.bGlobalAck is left untouched. When there is at least one active alarm, the original behaviour is unchanged: bGlobalAck is set TRUE and the method returns TRUE. Only the implementation block of the method was replaced; the declaration and FB_AlarmManager's own body were not touched.", "edits": [{"member_path": "FB_AlarmManager.AcknowledgeAll", "block_kind": "implementation", "code": "IF GVL_Alarms.nActiveAlarmCount <= 0 THEN\n    AcknowledgeAll := FALSE;\n    RETURN;\nEND_IF\n\nGVL_Alarms.bGlobalAck := TRUE;\nAcknowledgeAll := TRUE;", "rationale": "Guards the existing global acknowledge side effect behind an active-alarm check so the method does nothing and returns FALSE when no alarms are active, while leaving the original two statements intact for the non-empty case."}], "warnings": ["The number of active alarms is taken from GVL_Alarms.nActiveAlarmCount, which is the same counter FB_AlarmManager's own body uses as the FOR loop bound; no other 'active alarm' indicator was visible in the content provided, so this was assumed to be the intended meaning of 'no active alarms'.", "The guard uses <= 0 rather than = 0 so that a negative or uninitialised count is also treated as 'no active alarms' and cannot trigger the global acknowledge. If nActiveAlarmCount is an unsigned type this is equivalent to = 0.", "GVL_Alarms.bGlobalAck is a global acknowledge flag that may feed alarm-suppression or interlock reset logic elsewhere in the project. This change makes that flag no longer be set when the count is zero. Callers that relied on AcknowledgeAll unconditionally raising bGlobalAck - for example to clear a latched flag independently of the alarm list - will now see it stay unset in that case.", "The declaration block of AcknowledgeAll was not seen to declare any local variables, so the RETURN-based early exit was used rather than a temporary; no declaration edit is needed."]}
+
+========================================================================
+== PHASE 4 - records written this session
+========================================================================
+docs/decisions/0046-the-def33-span-fix-and-the-second-real-model-call.md (new)
+MILESTONE_2_MASTER_OUTLINE.md 1.3: DEF-33 closed at P4-D citing 0046 and the
+  fix commit 944f203f...; the 29-31 -> 29-30 line correction; DEF-36 registered open.
+PROGRESS.md: three candidates raised (4.1 parsers/** lane row,
+  graph_selected_code re-measure, DEF-36 transport fix).
+
+========================================================================
+== RESULT
+========================================================================
+RESULT: DEF-33 fixed and proven. Union spans land at commit
+944f203f8645ab50a5bc2bd8464af5001b5d5be1 with parser version 1.1.0; red-first
+pins green; corpus probe 50 / 50 / 0 / 0 / 481 -> 823 (1.71x); captured payloads
+d189947718875dc204ad8809bc4204fcc258b7b99b823e3e2eaf91417e966d4a and
+2d771c94207458d3e47bf46f391fd11e98cf00e01eec46d9434773ba7887e1ae both carry the
+implementation; all six model replies edited GVL_Alarms.bGlobalAck (canonical
+reply sha256 5b98ddd228440b5335e268d2bf71ca5cd81c2adc29a18dfcc0c838639d67163e);
+the recorded refusal/guess did not recur. Product-level jobs failed on the newly
+registered DEF-36 (open); operator accepted the on-disk replies as proof at the
+mid-block gate.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P4-D closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P4-D
+- Appended (UTC):      2026-08-17T14:32:05Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        8d11b472b644f40f69f83e18d45b6bb39699743e
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+8d11b47 P4-D: regenerate the two committed UI fixtures the span fix moved (preflight fix 1) - test_ui_skeleton pins them to the live /graph/query response; only end_line values change
+7045877 P4-D: the record - 0046, DEF-33 closed, DEF-36 registered, evidence
+944f203 P4-D: the union span - a member's node span now covers all its blocks (DEF-33)
+7c72ec1 P4-D: author the block brief (row was spec:-); execution owed to a fresh session
+64bdf9e P4-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+9ad1160 P4-B: the licence pass - httpx entry, certifi flag, and the closure re-proven
+7d851c5 P4-B: author the block brief (row was spec:-); execution owed to a fresh session
+332d45c P4R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8253da7 P4R-A: the evidence - four fixes proven, red-first, at the committed tree
+6cfd689 P4R-A: four fixes, four pins - the out-of-the-box path works again
+b58b8a6 P4R-A: 0045 - the carried-defect bundle, gated and scoped before any fix
+fed6571 P4-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1248e4e P4-A: the rehearsal - both criteria proven, and four defects a test could not find
+ec23dde P4-A: 0044 - the real call is authorised, before it is made
+3d32ab7 P4-A: the brief, and the first real model call the slice has authorised
+7a81a18 P3-C2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e77f477 P3-C2: the diff view and Apply, and the halt it took to get there
+4acde4a P3-C2: the brief, and what "explicit user confirmation" turns out to mean
+f90e169 P3-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aabed46 P3-C: the prompt box, and 32 refusals that say what to do about them
+2ac5bcd P3-C: the brief, and the split that gives Apply its own row
+73026fe P3-B2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+45f2be8 P3-B2: the interactive graph view, behind a page setting, tree still the default
+b5a8216 0041: the vendored bytes need a -text rule, or their digests hold only here
+92e6a8d 0041: record the measured cause of the naive-scan failure, and the embedded sub-components
+8dc7b15 P3-B2: decision 0041 - the vendored graph library, alone and ahead of the bytes
+6a29d74 P3-B2 brief: reconcile the storage choice with the /settings candidate; one new candidate
+1762de5 P3-B2: the brief - one authorised fetch, and the offline pin that cannot be a text scan
+cac4dbc PROGRESS.md: name the 422 envelope's pydantic URL as a candidate
+a415849 P3-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a8c35a8 P3-B: evidence - criterion 5 both halves, the tripwire, the observation
+23df496 P3-B: the browse pane - a click shows the real .TcPOU line, as source
+99738fb 0040: correct how total_lines counts a trailing newline, still ahead of the code
+e5b4af9 0040: the source-window endpoint - P3-B's record, ahead of its code
+32e6b6a P3-B: author the block brief (row was spec:-); five questions answered
+2e2d0e1 P3-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c2d7214 P3-A: evidence - B0 corrections, red/green, the observation, preflight 9/9
+6b353fb P3-A: the workspace pane - the page authenticates, submits, polls, and explains
+519c289 0039: how the page authenticates, and the credential pin re-expressed (P3-A)
+a4261f5 P3-A: author the block brief (row was spec:-); execution owed to a fresh session
+09836ea P2-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+389875f P2-G: evidence - red/green, before/after write primitives, preflight, self-review disposition
+afe32e8 P2-G: the apply step 0038 governs - write_into_project, the route, the pins
+ed83ceb 0038: the apply step - the record, ahead of the code it governs (P2-G)
+c7bd202 P2-G: author the block brief (row was spec:-); execution owed to a fresh session
+4e7ed90 P2R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8860ab0 P2R-B: evidence - state, gap-before/pin-after proofs, audits, preflight
+e9e4815 P2R-B: the fixes 0037 governs - two test pins, anyio dev-extra, board row
+16f6716 0037: three verification-gap candidates close as one row (P2R-B) - the record, ahead of the changes
+5841a9c P2R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b1d29fb P2R-A: evidence - state, fix proofs, security review, preflight
+b057a4e P2R-A: the fixes 0036 governs - contract-doc rename, routing, stale prose
+3fa548d 0036: carried-item disposition at the P2-F/P2-G boundary + PLAN routing
+746e698 P2-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0d72384 P2-F: evidence for the unified-diff endpoint, committed ahead of close-block.ps1
+165ead1 P2-F: the unified-diff endpoint, governed by 0035 which landed first
+fc44a4b 0035: the unified-diff endpoint - what is shown, what it writes, how it finds its project
+77ce170 P2-F: author the block brief (row was spec:-); execution owed to a fresh session
+b222146 0034: the language and vendor rule library - real, deferred past the v1.0 slice
+80a286c P2-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+59d5cff P2-E: evidence for the EditKey bridge, committed ahead of close-block.ps1
+47967d1 P2-E: the generated-text to EditKey bridge, plus the row the apply step now has
+f9ccf32 P2-E: decision 0033 - edit-to-container resolution, the apply workspace, and who owns the apply step
+43e6945 P2-E: author the block brief (row was spec:-); execution owed to a fresh session
+6705124 P2-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+979f02a P2-D: /generate through the executor, plus the endpoint that returns the code
+2ce21fb P2-D: decision 0032 - result retrieval, provider config, one assembly path
+32c7244 P2-D: author the block brief (row was spec:-); execution owed to a fresh session
+c05160f P2-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1f053a4 P2-C: the evidence file, committed ahead of close-block.ps1
+3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+ced22b4 P2-C: author the block brief (row was spec:-); execution owed to a fresh session
+a1b26a9 P2-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire ΓÇö the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

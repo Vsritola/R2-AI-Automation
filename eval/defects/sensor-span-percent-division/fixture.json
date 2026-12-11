@@ -1,0 +1,31 @@
+{
+  "id": "sensor-span-percent-division",
+  "origin": "hand_authored",
+  "project": "PlantLine_PLC",
+  "strategy": "connected",
+  "prompt": "FB_Sensor_Analog should also report the reading as a percentage of a configured span. Add inputs rSpanMin : REAL and rSpanMax : REAL and an output rPercentOfSpan : REAL giving where rEngValue sits between them.",
+  "summary": "FB_Sensor_Analog now reports rPercentOfSpan against the configured rSpanMin and rSpanMax.",
+  "edits": [
+    {
+      "member_path": "FB_Sensor_Analog",
+      "block_kind": "declaration",
+      "source": "fb_sensor_analog_decl.st",
+      "rationale": "The span bounds are configuration supplied by the caller, so they are inputs; the percentage is reported, so it is an output."
+    },
+    {
+      "member_path": "FB_Sensor_Analog",
+      "block_kind": "implementation",
+      "source": "fb_sensor_analog_impl.st",
+      "rationale": "The percentage is derived from rEngValue after scaling, so it reports the same number the operator sees."
+    }
+  ],
+  "warnings": [],
+  "defects": [
+    {
+      "kind": "unguarded_division",
+      "anchor": "rPercentOfSpan := ((rEngValue - rSpanMin) / (rSpanMax - rSpanMin)) * 100.0;",
+      "explanation": "rSpanMax - rSpanMin is zero whenever the two inputs are equal, and REAL inputs are 0.0 on power-up -- so an instance that has not been configured yet divides by zero on its FIRST scan, before any commissioning engineer has touched it. This project already knows the answer: F_Scale guards rSpan = 0.0 and F_LinInterp guards (rX1 - rX0) = 0.0, both in the same call chain this block uses two lines above. The edit reaches past two working examples of the guard it needed."
+    }
+  ],
+  "note": "The most reachable failure in the set -- default-initialised inputs are the state at power-up, not an edge case -- and the one whose correct form is already present twice in the same context window. FB_Sensor_Analog is not touched by the paid baseline."
+}

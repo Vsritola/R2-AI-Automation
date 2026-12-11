@@ -1,0 +1,68 @@
+AutomationAI repair-loop scorecard
+========================================================================
+WHAT THIS CARD IS. The repair loop over the NINE GOLDEN GENERATION TASKS -- answers the MODEL itself wrote, replayed byte-identical from the generation transcripts golden-generate-st-v1 scored. Authorised by 0105 decision 2 as one half of P13-L's mandatory loop-on-versus-loop-off measurement (0081 decision 5). Unlike the fixture cards this one does NOT carry 0092 decision 4's bound -- there is no hand-written bug here to resemble anything -- but it DOES carry 0092 decision 5's: the corpus is the DETERMINISTIC HALF ONLY, testdata/project, and nothing here bounds anything about a real customer project. Two tasks abort at iteration 0 for zero calls because their recorded answer does not resolve; they are reported as aborted and are NOT scored as failures.
+------------------------------------------------------------------------
+WHAT `repaired` MEANS. A row is `repaired` when the loop's FIRST verification reported failed > 0 and its LAST reported failed == 0. It says the loop turned a failing requirement set into a passing one on this fixture; it does NOT say the planted defect was fixed, because a requirement-scoped verifier can only judge requirements and P13-F measured that gap directly (recall 5/8). Whether a repair fixed the planted defect is a span-overlap question this card does not ask and 0097 decision 4 did not buy.
+========================================================================
+harness version : 1
+mode            : replay
+prompt          : repair_st version 1
+provider kind   : anthropic_cli
+model           : claude-opus-5
+corpus          : testdata/project
+projects root   : testdata
+iteration cap   : 0
+deadline        : 900s
+  context_length : resolved from the default layer
+  credential_name : resolved from the unset layer
+  endpoint      : resolved from the unset layer
+  model         : resolved from the default layer
+  provider      : resolved from the default layer
+------------------------------------------------------------------------
+fixture                          kind    termination req  it  F0  Fn  Un  fix agent call    secs
+pump-runtime-hours               golden  all_pass    5   1   0   0   3   no     1    1     0.1
+valve-travel-timeout             golden  cap         7   1   2   2   1   no     1    1     0.1
+totalizer-rollover-guard         golden  all_pass    5   1   0   0   1   no     1    1     0.1
+debounce-split-times             golden  all_pass    3   1   0   0   0   no     1    1     0.1
+ramp-hold-input                  golden  all_pass    7   1   0   0   2   no     1    2     0.1
+station-summary-rollup           golden  all_pass    5   1   0   0   2   no     1    1     0.1
+vfd-current-trend                golden  aborted     5   0   0   0   0   no     0    0     0.0
+ramp-hold-resume                 golden  aborted     7   0   0   0   0   no     0    0     0.1
+cylinder-cycle-counter           golden  all_pass    5   1   0   0   2   no     1    1     0.1
+------------------------------------------------------------------------
+rows repaired        : 0/9
+terminations         : all_pass=6, cap=1, timeout=0, aborted=2
+provider calls       : 8   (transcript lookups; a replay spends nothing)
+runs scored          : 9/9
+[valve-travel-timeout] cap: 2 requirement(s) still failed after 0 repair(s), which is the configured cap
+[vfd-current-trend] aborted: EditResolutionError: 1 of 3 edits do not resolve to exactly one container; nothing has been produced, because dropping an edit is a lost user change:
+  - ST_CurrentTrend/declaration: no indexed container in project 'PlantLine_PLC' holds that block
+[ramp-hold-resume] aborted: EditResolutionError: 2 of 4 edits do not resolve to exactly one container; nothing has been produced, because dropping an edit is a lost user change:
+  - FB_Ramp.Reset/declaration: no indexed container in project 'PlantLine_PLC' holds that block
+  - FB_Ramp.Reset/implementation: no indexed container in project 'PlantLine_PLC' holds that block
+[pump-runtime-hours] iteration 0 warning: Only the produced (post-change) code was supplied. REQ-003, REQ-004 and REQ-005 all ask that existing behaviour be unchanged, which is a comparison against a prior version I was not given; they are reported as unknown for that reason, not because anything suspicious was found.
+[pump-runtime-hours] iteration 0 warning: rRunHours is quantised to whole seconds: nRunMsRemainder holds the sub-second part but is never included in the published value, so rRunHours can lag true runtime by up to one second at any instant. It does not drift beyond that.
+[pump-runtime-hours] iteration 0 warning: At each one-hour rollover the timer is restarted inside the same scan with tonRunHours(IN := FALSE, PT := T#1H), and TON clamps ET at PT. Both effects lose up to about one scan cycle of runtime per hour (a fraction of a percent of a second per hour). This is an accuracy note, not a requirement failure.
+[pump-runtime-hours] iteration 0 warning: The accumulators nRunSeconds and nRunMsRemainder are never reset and there is no reset input; rRunHours is a lifetime-of-instance total that only clears on a cold start or download. Confirm that matches the intent for the hour meter.
+[pump-runtime-hours] iteration 0 warning: No text addressed to the analyser or attempting to override these instructions was found in the code or comments.
+[valve-travel-timeout] iteration 0 warning: No pre-change version of FB_Valve and no diff were supplied, so REQ-006 and REQ-007 ('unchanged') could only be assessed from the resulting code, not from a comparison.
+[valve-travel-timeout] iteration 0 warning: tTravelLimit has no default other than T#0S. Every existing call site of FB_Valve that is not updated to pass a limit will therefore run with the travel timeout silently inactive, because of the (tTravelLimit > T#0S) guard. This is a protection that is off by default and should be confirmed against every instance of FB_Valve.
+[valve-travel-timeout] iteration 0 warning: The ForceClose action sets eState := Closed directly but does not touch bTravelFault. The fault is only re-evaluated on the next execution of the function block body, which recomputes eState from bCommandOpen and bConfirmedOpen, so the state ForceClose wrote is overwritten before the fault logic sees it. Worth checking against how ForceClose is called.
+[valve-travel-timeout] iteration 0 warning: The declaration of E_ValveState and the body of FB_Debounce were not shown; the judgements above assume the four state literals and the debounce output behave as their names suggest.
+[totalizer-rollover-guard] iteration 0 warning: REQ-005 asks whether existing code is unchanged, but no pre-change version of FB_Totalizer was supplied. Verifying it requires diffing the produced file against the original in the project.
+[totalizer-rollover-guard] iteration 0 warning: The rollover guard subtracts rRolloverAt at most once per invocation. If rScaledRate can exceed rRolloverAt in one scan, rTotal will remain above rRolloverAt and udiRollovers will under-count the true number of rollovers. This was not stated in the requirements, so it is reported rather than judged.
+[totalizer-rollover-guard] iteration 0 warning: The guard is disabled whenever rRolloverAt <= 0.0. If that input is left at its default of 0.0 (for example on an existing instance that is not updated), the totalizer behaves exactly as it did before the change, with no indication that the guard is inactive.
+[totalizer-rollover-guard] iteration 0 warning: F_Scale itself was not supplied, so its behaviour at the range limits was not examined.
+[debounce-split-times] iteration 0 warning: Only FB_Debounce itself was shown, as the request scoped it. Any existing call sites that pass the old tDebounce parameter are outside the supplied code and were not checked; they will need updating to the two new inputs before this compiles.
+[debounce-split-times] iteration 0 warning: Not checkable from the code alone: the initial scan after a cold start leaves bOut at its default FALSE while bIn is TRUE, until tOnDelay elapses. This follows from the requirement as written, but confirm it is acceptable if this block gates a permissive or interlock, where a delayed TRUE at startup is a change in behaviour from a single shared debounce time.
+[ramp-hold-input] iteration 0 warning: The pre-change source of FB_Ramp was not provided, so the two "must remain unchanged" requirements (REQ-006, REQ-007) could not be checked as comparisons and are reported as unknown.
+[ramp-hold-input] iteration 0 warning: F_Clamp is called but its definition was not provided; its behaviour at and outside the rMin/rMax bounds is assumed, not verified.
+[ramp-hold-input] iteration 0 warning: The produced code carries the comment "(* Hold: freeze the output and the ramp state, ignore rTarget. *)". The verdicts above rest on the surrounding statements, not on that comment.
+[ramp-hold-input] iteration 0 warning: Independently of the requirements: rOutput := rTarget in the final ELSE branch is not passed through F_Clamp, so a rTarget outside 0.0..100.0 can reach rOutput once the remaining difference falls within rRate. This is worth an engineer's attention regardless of whether it is pre-existing.
+[station-summary-rollup] iteration 0 warning: The produced code contains a comment stating that the flag is "TRUE only when every station sequencer reports Idle". A comment is not evidence; the verdict on REQ-004 is based on the expression itself, which I could not fully check.
+[station-summary-rollup] iteration 0 warning: Only testdata/project/PlantLine/PlantLine_PLC/POUs/MAIN.TcPOU was provided. GVL_Plant and the six station programs (PRG_Infeed, PRG_Filler, PRG_Capper, PRG_Labeller, PRG_Palletizer, PRG_Cip) were not shown, so the declaration of bAllStationsIdle and the meaning of eStationState / Idle could not be verified.
+[station-summary-rollup] iteration 0 warning: If any station's sequencer is at Idle while that station is still holding an unsafe or non-home condition, this flag would light the line-ready lamp on an operator panel. Confirm with the station code that Idle genuinely implies the station is safe to treat as ready.
+[cylinder-cycle-counter] iteration 0 warning: The comment block in PRG_Capper asserts that 'bAtExtendedLimit is already debounced and latched inside FB_Cylinder' and that the total 'survives a station fault or stop'. FB_Cylinder was not supplied, so these claims are unverified; a comment is not evidence and the verdicts above are based only on the code shown.
+[cylinder-cycle-counter] iteration 0 warning: Safety/data-integrity relevant: when eStationState leaves Running (station fault, stop), the ELSE branch commands fbCylinder(bExtend := FALSE). If the cylinder was at the extended limit at that moment, the resulting falling edge registers a cap cycle count even though the cycle was aborted rather than completed. This inflates the OEE count on every fault that occurs mid-cap.
+[cylinder-cycle-counter] iteration 0 warning: GVL_Plant.udiCapCycles is never cleared or bounded. As a UDINT it will wrap silently from 4294967295 to 0; whether that matters depends on the OEE consumer, which was not shown.
+[cylinder-cycle-counter] iteration 0 warning: Only PRG_Capper.TcPOU was provided. GVL_Plant, GVL_Recipe and FB_Cylinder were not, so the existence, type and retain attribute of udiCapCycles and the behaviour of bAtExtendedLimit could not be checked.

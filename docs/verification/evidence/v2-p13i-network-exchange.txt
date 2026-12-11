@@ -1,0 +1,825 @@
+P13-I -- the network_exchange scanner: W5-G's design, re-derived and finally built
+==========================================================================
+Block:        P13-I (lane L1, autonomy ping, model Opus 5)
+Brief:        docs/plans/v2/P13-I.md, introduced at 3f38931c2b5c473c3059194d91fb4c07bfb7ad79
+Authority:    .claude/skills/run-block/SKILL.md at 366545e5e93d10579500a03241d3e98e73d224c5
+Written(UTC): 2026-08-25T17:13:22Z
+Base commit:  20ddb2e64f73d9dd8cc64c99223de9d52202e38e
+Push mode:    LOCAL-ONLY (docs/verification/GITHUB_PAUSED.md, decision 0095)
+==========================================================================
+
+This file is machine-written. Every command below was really run and its real
+output is pasted beneath it. Sections marked [captured earlier this session]
+hold output taken at the moment the question was asked, and say so, because a
+live re-run at assembly time would answer about the wrong moment.
+
+REGENERATED TWICE. The structural read-back CLAUDE.md requires -- every RESULT
+line read against the output directly above it -- caught three defects across
+two passes, and the file was regenerated each time rather than patched:
+
+  (1) a corpus sweep scoped to ALL of testdata/ printed "1" and the RESULT
+      line beside it asserted that F8, whose claim is scoped to the VENDORED
+      corpus, still held. Both halves were true and the pairing was not.
+      Section 1 now measures both scopes separately and names the one file.
+  (2) section 11 stated a banner-line count as prose -- "then 74 further
+      lines" -- one greater than the 73 its own grep measured directly
+      below. The prose no longer carries a number; the count is interpolated
+      from the command.
+  (3) section 11's two findings shared a single RESULT line, printed after
+      the SECOND finding's command, so it read as a summary of output it did
+      not describe. Each finding now carries its own command and its own
+      RESULT. The blueprint grep was also narrowed: sweeping for
+      "v1.0: shipped" returned most of the document and buried the hit.
+
+All three are recorded here rather than quietly corrected, because an
+evidence file that never says what it got wrong is the shape that section of
+CLAUDE.md exists to prevent.
+
+WHAT THIS BLOCK BUILT
+  backend/app/graph/network_exchange.py went from a 17-line docstring stub to
+  three extractors -- NetVar publisher/subscriber lists, ADSREAD/ADSWRITE/
+  ADSRDWRT literal NetID/port/symbol references, and EtherCAT bridge / I/O
+  mappings -- each returning candidates carrying a COMPLETE NetworkDetails or
+  nothing at all, plus the merge that puts them on `edges`' (src, dst, kind)
+  natural key. Its design is W5-G's, adopted rather than re-derived (0094 D6).
+  Tests are hand-built inputs only: 0094 D7 measured zero ADS calls and zero
+  NetVar declarations across BOTH corpora, so there is nothing real to scan.
+
+==========================================================================
+1. Preconditions -- every facts[].rederive re-run at session open
+==========================================================================
+run-block section 1.4: a block's stated preconditions are confirmed first-hand,
+never taken from the brief's own assertion. All nine were re-run live at session
+open, BEFORE this block edited anything, and all nine held. They are re-run here
+through scripts/tools/precheck.py, which runs each rederive twice -- once in the
+live tree and once in a throwaway `git worktree add --detach` at the fact's own
+`at:` commit -- so the pre-block answer is reproducible from the record rather
+than only from this session's transcript.
+
+
+$ .venv/Scripts/python.exe scripts/tools/precheck.py docs/plans/v2/P13-I.md
+precheck docs/plans/v2/P13-I.md
+  block=P13-I lane=L1 autonomy=ping model=opus-5 facts=9
+  shell:    C:\Program Files\Git\usr\bin\bash.EXE
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+F1  DRIFT  at=a0514b4
+  claim: the module is still a 17-line docstring stub with no public API, exactly as W5-G described it - it names NetworkDetails, NetworkProtocol, NetworkDirection and EdgeKind as frozen symbols to consume and never redefine, and declares that the surface is designed by the implementing block's plan. That plan is this one
+  cmd:   wc -l backend/app/graph/network_exchange.py; grep -n -e "never redefine" backend/app/graph/network_exchange.py
+  live:  exit=0, 2 line(s)  |  885 backend/app/graph/network_exchange.py
+         |  16:Frozen symbols this module must consume, never redefine: ``NetworkDetails``,
+  base:  exit=0, 2 line(s)  |  17 backend/app/graph/network_exchange.py
+         |  11:Frozen symbols this module must consume, never redefine: ``NetworkDetails``,
+
+F2  OK  at=a0514b4
+  claim: the frozen symbols all exist at the lines W5-G cites: EdgeKind.NETWORK_EXCHANGE, the NetworkProtocol and NetworkDirection StrEnums, and NetworkDetails. Adding a member to either enum is a halt - they mirror the JSON schema exactly
+  cmd:   grep -n -e "NETWORK_EXCHANGE = " -e "class NetworkProtocol" -e "class NetworkDirection" -e "class NetworkDetails" backend/app/graph/models.py
+  live:  exit=0, 4 line(s)  |  74:    NETWORK_EXCHANGE = "network_exchange"
+         |  77:class NetworkProtocol(enum.StrEnum):
+         |  86:class NetworkDirection(enum.StrEnum):
+         |  219:class NetworkDetails(BaseModel):
+  base:  exit=0, 4 line(s)  |  74:    NETWORK_EXCHANGE = "network_exchange"
+         |  77:class NetworkProtocol(enum.StrEnum):
+         |  86:class NetworkDirection(enum.StrEnum):
+         |  219:class NetworkDetails(BaseModel):
+
+F3  OK  at=a0514b4
+  claim: the iff invariant is enforced in TWO places and both still stand: a model validator on GraphEdge (network_details present if and only if kind is network_exchange) and the storage-layer twin as a CHECK constraint on the edges table. An edge that satisfies one and not the other cannot exist
+  cmd:   grep -n -e "_network_details_iff" backend/app/graph/models.py; grep -n -e "network_protocol IS NOT NULL" backend/app/graph/schema.py
+  live:  exit=0, 2 line(s)  |  277:    def _network_details_iff_network_exchange(self) -> GraphEdge:
+         |  150:                network_protocol IS NOT NULL
+  base:  exit=0, 2 line(s)  |  277:    def _network_details_iff_network_exchange(self) -> GraphEdge:
+         |  150:                network_protocol IS NOT NULL
+
+F4  OK  at=a0514b4
+  claim: idx_edges_network_peer is a partial index on (network_peer_project, src) WHERE kind = network_exchange, and INDEX_PURPOSE states its reason as acceptance criterion 7 - so which remote project reads this symbol is cheap. The impact query this block proves must match that shape or the index is decoration
+  cmd:   grep -n -e "idx_edges_network_peer" backend/app/graph/schema.py
+  live:  exit=0, 2 line(s)  |  235:    "idx_edges_network_peer": (
+         |  274:    CREATE INDEX IF NOT EXISTS idx_edges_network_peer
+  base:  exit=0, 2 line(s)  |  235:    "idx_edges_network_peer": (
+         |  274:    CREATE INDEX IF NOT EXISTS idx_edges_network_peer
+
+F5  OK  at=a0514b4
+  claim: edges.src and edges.dst are both FK-constrained to nodes(id) ON DELETE CASCADE, so BOTH endpoints must exist as node rows or the write raises GraphIntegrityError. An edge to a peer project absent from the graph therefore cannot be written - a recorded limitation, never a thing to work around
+  cmd:   grep -n -e "REFERENCES nodes(id)" backend/app/graph/schema.py; grep -n -e "class GraphIntegrityError" backend/app/graph/store.py
+  live:  exit=0, 6 line(s)  |  138:        src TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+         |  139:        dst TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+         |  162:        node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+         |  173:        node_id TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,
+         |  202:        node_id TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,
+         |  264:class GraphIntegrityError(GraphStoreError):
+  base:  exit=0, 6 line(s)  |  138:        src TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+         |  139:        dst TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+         |  162:        node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+         |  173:        node_id TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,
+         |  202:        node_id TEXT PRIMARY KEY REFERENCES nodes(id) ON DELETE CASCADE,
+         |  264:class GraphIntegrityError(GraphStoreError):
+
+F6  OK  at=a0514b4
+  claim: edges are written through the builder's phase-2 pass via GraphStore.upsert_edges, strictly after every phase-1 transaction, with warnings persisted by append_warnings after phase 2. This block emits through that existing pass and adds NO store method
+  cmd:   grep -n -e "def upsert_edges" backend/app/graph/store.py; grep -n -e "Phase 2, per project" backend/app/graph/builder.py
+  live:  exit=0, 2 line(s)  |  852:    def upsert_edges(self, edges: list[GraphEdge]) -> int:
+         |  10:- **Phase 2, per project, strictly after every phase-1 transaction** â€”
+  base:  exit=0, 2 line(s)  |  852:    def upsert_edges(self, edges: list[GraphEdge]) -> int:
+         |  10:- **Phase 2, per project, strictly after every phase-1 transaction** â€”
+
+F7  OK  at=a0514b4
+  claim: NEITHER corpus contains a single ADS call or NetVar declaration: zero files matching ADSREAD, ADSWRITE, ADSRDWRT or NETVAR across testdata/public/** and across testdata/** excluding public. The one PUBLISH hit is the PackML MIT LICENSE text. This block therefore has NO real corpus coverage and unit-tests with hand-built inputs by necessity, not by preference (0094 D7)
+  cmd:   for p in ADSREAD ADSWRITE ADSRDWRT NETVAR; do echo "$p $(grep -ril -e $p testdata/ | wc -l)"; done
+  live:  exit=0, 4 line(s)  |  ADSREAD 0
+         |  ADSWRITE 0
+         |  ADSRDWRT 0
+         |  NETVAR 0
+  base:  exit=0, 4 line(s)  |  ADSREAD 0
+         |  ADSWRITE 0
+         |  ADSRDWRT 0
+         |  NETVAR 0
+
+F8  OK  at=a0514b4
+  claim: the vendored corpus holds ONLY container types - 70 .TcPOU, 55 .TcDUT, 10 .TcGVL and two LICENSE files. There are no .tsproj or .xti files, which is where EtherCAT bridge and I/O mappings live, so even the five EtherCAT hits are diagnostic function blocks rather than mappings an extractor could read
+  cmd:   find testdata/public -type f | sed "s/.*\.//" | sort | uniq -c | sort -rn
+  live:  exit=0, 5 line(s)  |       70 TcPOU
+         |       55 TcDUT
+         |       10 TcGVL
+         |        1 testdata/public/packml-plc-example/LICENSE
+         |        1 testdata/public/atlanta-office-demos/LICENSE
+  base:  exit=0, 5 line(s)  |       70 TcPOU
+         |       55 TcDUT
+         |       10 TcGVL
+         |        1 testdata/public/packml-plc-example/LICENSE
+         |        1 testdata/public/atlanta-office-demos/LICENSE
+
+F9  OK  at=a0514b4
+  claim: W5-G's brief is on disk and tracked, and its technical content is this block's design (0094 D6). Its PROCESS content is dead - the Cline stage machinery, the Act-model switch directive and HANDOFF_TO_PLAN.md were all retired by 0020 - and none of it governs this session; run-block and 0080 do
+  cmd:   git ls-files docs/plans/w5/W5-G-network-exchange.md; grep -n -e "Model Execution" docs/plans/w5/W5-G-network-exchange.md
+  live:  exit=0, 2 line(s)  |  docs/plans/w5/W5-G-network-exchange.md
+         |  146:# Model Execution & Switching Directive
+  base:  exit=0, 2 line(s)  |  docs/plans/w5/W5-G-network-exchange.md
+         |  146:# Model Execution & Switching Directive
+
+precheck: DRIFT -- 9 fact(s): 8 OK, 1 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  Nothing in 0080 decision 2's closed field set marks a fact load-bearing, so
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+exit=1
+
+REASONED EXCEPTION -- F1 DRIFT is this block's own deliverable
+  F1's claim is "the module is still a 17-line docstring stub". precheck's
+  `base:` column, taken in a worktree at a0514b4, reads `17
+  backend/app/graph/network_exchange.py`; its `live:` column reads 885,
+  because THIS BLOCK is what replaced the stub. The drift is the work, not a
+  failed precondition, and precheck's own closing note invites exactly this
+  disposition: "Halt ... or record a reasoned exception in this block's
+  evidence." This is that exception. The other eight facts are OK in both
+  columns.
+
+  The pre-block answer is also in this session's history: the same command
+  was run live at session open and printed `17
+  backend/app/graph/network_exchange.py`, before any edit. precheck's base
+  column is the reproducible form of that same measurement.
+
+  LIMIT, restated from precheck's own output: a rederive reading state
+  outside the working tree would answer the same in both runs for reasons
+  unrelated to the tree. None of F1-F9 does -- all nine read tracked files
+  under the repository root -- so OK here means "verified", not merely
+  "did not change".
+
+F7 AND F8 ARE THE LOAD-BEARING TWO
+  The brief says so: if either had changed, the "nothing real to test
+  against" reasoning would have changed with it and that is a halt worth
+  taking. Both are OK above, and both are re-run live below because neither
+  reads anything this block touched -- so unlike F1, the live answer here is
+  about the right moment.
+
+$ for p in ADSREAD ADSWRITE ADSRDWRT NETVAR; do echo "$p $(grep -ril -e $p testdata/ | wc -l)"; done
+ADSREAD 0
+ADSWRITE 0
+ADSRDWRT 0
+NETVAR 0
+exit=0
+
+$ find testdata/public -type f | sed 's/.*\.//' | sort | uniq -c | sort -rn
+     70 TcPOU
+     55 TcDUT
+     10 TcGVL
+      1 testdata/public/packml-plc-example/LICENSE
+      1 testdata/public/atlanta-office-demos/LICENSE
+exit=0
+
+AND ONE CORRECTION THE READ-BACK FORCED, recorded rather than quietly fixed.
+The first assembly of this file swept ALL of testdata/ for .tsproj/.xti,
+reported "1", and set that number beside the words "F8 still holds" -- a
+RESULT line that read as a contradiction of the very fact it claimed to
+confirm. F8 is scoped to the VENDORED corpus (testdata/public), where the
+count is 0. The one hit is in the OTHER corpus, and it is worth naming
+precisely because a later block reading "there is a .tsproj" would draw the
+wrong conclusion from it.
+
+$ find testdata/public -type f \( -name '*.tsproj' -o -name '*.xti' \) | wc -l
+0
+exit=0
+
+$ find testdata -type f \( -name '*.tsproj' -o -name '*.xti' \)
+testdata/project/PlantLine/PlantLine.tsproj
+exit=0
+
+$ wc -l testdata/project/PlantLine/PlantLine.tsproj
+9 testdata/project/PlantLine/PlantLine.tsproj
+exit=0
+
+$ grep -c -e NetId -e Publisher -e Subscriber -e EL6692 testdata/project/PlantLine/PlantLine.tsproj
+0
+exit=1
+
+RESULT: ADSREAD-bearing files under testdata/ = 0; NETVAR-bearing files = 0.
+        .tsproj/.xti under testdata/public = 0, so F8 holds exactly as
+        written: the VENDORED corpus has none. Across all of testdata/ there is
+        1 -- testdata/project/PlantLine/PlantLine.tsproj, which is
+        9 lines of MSBuild shell naming one .plcproj and carries
+        0 matches for NetId, Publisher, Subscriber or EL6692. It holds
+        no topology, so the substance of F8 -- there is nothing here an extractor
+        could read a peer project out of -- holds across BOTH corpora. The
+        grep above exits 1 on a zero count, which is the passing shape.
+        This is also why the module resolves a peer through the SYMBOL and never
+        through the NetID: a NetID becomes a project only via routing that no
+        file in this repository contains.
+==========================================================================
+2. What this block changed -- the staged set, derived not remembered
+==========================================================================
+
+$ git status --porcelain
+M  PROGRESS.md
+M  backend/app/graph/network_exchange.py
+A  backend/tests/graph/test_network_exchange.py
+?? docs/verification/evidence/v2-p13i-network-exchange.txt
+exit=0
+
+$ git diff --cached --name-only
+PROGRESS.md
+backend/app/graph/network_exchange.py
+backend/tests/graph/test_network_exchange.py
+exit=0
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P13-I.md
+staged-check docs/plans/v2/P13-I.md (block P13-I)
+  write_set: backend/app/graph/network_exchange.py, backend/tests/graph/, PROGRESS.md
+  forbidden: backend/app/graph/models.py, backend/app/graph/schema.py, backend/app/graph/store.py, backend/app/graph/builder.py, backend/app/graph/identity.py, backend/app/routes/ingest.py, backend/app/parsers/**, testdata/**, contracts/, backend/prompts/, backend/app/llm/**, backend/app/apply.py, backend/app/auth.py, backend/app/version.py, frontend/**, eval/**, scripts/preflight.ps1, scripts/close-block.ps1, scripts/close-block.lib.ps1, scripts/board.ps1, .github/workflows/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P13-I.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       backend/app/graph/network_exchange.py  -- via 'backend/app/graph/network_exchange.py'
+  OK       backend/tests/graph/test_network_exchange.py  -- via 'backend/tests/graph/'
+staged-check: PASS -- 3 staged path(s), none forbidden, none outside write_set
+exit=0
+
+RESULT: 3 staged path(s), and brief_check staged-check exits 0 -- none
+        forbidden, none outside the brief's write_set.
+==========================================================================
+3. E1 -- three extractors, each complete-or-nothing
+==========================================================================
+The module's public surface, read back from the file this block wrote. The
+three extractors are extract_netvar_exchanges, extract_ecat_exchanges and
+extract_ads_exchanges; extract_network_exchanges runs all three and
+build_network_edges is what a phase-2 pass calls.
+
+
+$ grep -n -e '^def ' -e '^class ' backend/app/graph/network_exchange.py
+237:class FileScan(BaseModel):
+253:class NetVarList(BaseModel):
+267:class LinkMapping(BaseModel):
+280:class AdsReference(BaseModel):
+310:class NetworkCandidate(BaseModel):
+329:def mask_comments(text: str) -> str:
+396:def _line_col(text: str, index: int) -> tuple[int, int]:
+402:def _span_at(text: str, start: int, end: int) -> Span:
+414:def _snippet(text: str, start: int, end: int) -> str:
+420:def _owning_node(scan: FileScan, line: int) -> GraphNode | None:
+442:def _evidence(item: NetVarList | LinkMapping | AdsReference) -> EvidenceRef:
+449:def scan_netvar_lists(scan: FileScan) -> list[NetVarList]:
+488:def scan_link_mappings(scan: FileScan) -> list[LinkMapping]:
+516:def scan_ads_references(scan: FileScan) -> list[AdsReference]:
+566:def _is_attribute(name: str | None, wanted: str) -> bool:
+570:def _ads_call_directions(masked: str) -> dict[str, NetworkDirection]:
+582:def _closing_paren(masked: str, open_index: int) -> int | None:
+604:def _call_arguments(masked: str, open_index: int) -> dict[str, str] | None:
+626:def _split_arguments(text: str) -> list[str]:
+650:def _string_literal(value: str) -> str | None:
+655:def _numeric_literal(value: str) -> str | None:
+660:def _first_symbol_literal(arguments: dict[str, str]) -> str | None:
+671:def extract_netvar_exchanges(
+716:def extract_ecat_exchanges(
+752:def extract_ads_exchanges(
+806:def extract_network_exchanges(
+820:def to_edges(candidates: Sequence[NetworkCandidate]) -> list[GraphEdge]:
+862:def _merged_evidence(group: Sequence[NetworkCandidate]) -> list[EvidenceRef]:
+878:def build_network_edges(scans: Sequence[FileScan]) -> list[GraphEdge]:
+exit=0
+
+$ wc -l backend/app/graph/network_exchange.py backend/tests/graph/test_network_exchange.py
+  885 backend/app/graph/network_exchange.py
+  634 backend/tests/graph/test_network_exchange.py
+ 1519 total
+exit=0
+
+RESULT: backend/app/graph/network_exchange.py is 885 lines and backend/tests/graph/test_network_exchange.py is 634 lines.
+        Completeness is structural rather than conventional: NetworkCandidate.details
+        is a NetworkDetails, not an optional one, so a candidate that cannot name
+        protocol, direction and peer_project is unconstructable.
+
+$ grep -n -e 'details: NetworkDetails' backend/app/graph/network_exchange.py
+321:    details: NetworkDetails
+exit=0
+==========================================================================
+4. E2-E5 -- the test suite, named test by named test
+==========================================================================
+Hand-built inputs only, and no fixture is authored under testdata/: that is
+P13-J's deliverable (E7 below proves the absence).
+
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/graph/test_network_exchange.py -v --no-header -p no:cacheprovider
+============================= test session starts =============================
+collecting ... collected 20 items
+
+backend\tests\graph\test_network_exchange.py::test_netvar_lists_pair_across_projects PASSED [  5%]
+backend\tests\graph\test_network_exchange.py::test_ads_literal_call_names_protocol_direction_and_peer PASSED [ 10%]
+backend\tests\graph\test_network_exchange.py::test_ads_direction_follows_the_function_block PASSED [ 15%]
+backend\tests\graph\test_network_exchange.py::test_ethercat_link_mappings_pair_bidirectionally PASSED [ 20%]
+backend\tests\graph\test_network_exchange.py::test_every_emitted_edge_carries_complete_details PASSED [ 25%]
+backend\tests\graph\test_network_exchange.py::test_network_exchange_edge_without_details_is_refused PASSED [ 30%]
+backend\tests\graph\test_network_exchange.py::test_details_on_a_non_network_edge_is_refused PASSED [ 35%]
+backend\tests\graph\test_network_exchange.py::test_non_literal_ads_target_yields_no_edge_and_no_warning PASSED [ 40%]
+backend\tests\graph\test_network_exchange.py::test_a_missing_literal_argument_yields_nothing PASSED [ 45%]
+backend\tests\graph\test_network_exchange.py::test_a_commented_out_ads_call_is_not_a_reference PASSED [ 50%]
+backend\tests\graph\test_network_exchange.py::test_an_ambiguous_ads_symbol_yields_nothing PASSED [ 55%]
+backend\tests\graph\test_network_exchange.py::test_a_netvar_pragma_without_a_role_yields_nothing PASSED [ 60%]
+backend\tests\graph\test_network_exchange.py::test_an_exchange_inside_one_project_is_not_a_network_edge PASSED [ 65%]
+backend\tests\graph\test_network_exchange.py::test_a_peer_outside_the_scan_set_yields_no_candidate PASSED [ 70%]
+backend\tests\graph\test_network_exchange.py::test_an_edge_to_a_missing_node_row_raises_graph_integrity_error PASSED [ 75%]
+backend\tests\graph\test_network_exchange.py::test_impact_query_names_the_remote_reader PASSED [ 80%]
+backend\tests\graph\test_network_exchange.py::test_criterion_seven_query_uses_the_partial_index PASSED [ 85%]
+backend\tests\graph\test_network_exchange.py::test_two_directions_between_one_pair_merge_to_bidirectional PASSED [ 90%]
+backend\tests\graph\test_network_exchange.py::test_ingest_order_does_not_change_the_graph PASSED [ 95%]
+backend\tests\graph\test_network_exchange.py::test_evidence_names_both_ends_of_a_declared_pair PASSED [100%]
+
+============================= 20 passed in 0.34s ==============================
+exit=0
+
+RESULT: 20 passed in the block's own module.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/graph/ -q --no-header -p no:cacheprovider
+........................................................................ [ 40%]
+........................................................................ [ 80%]
+....................................                                     [100%]
+180 passed in 4.94s
+exit=0
+
+        The whole graph package is re-run above so the new module is shown not to
+        have moved anything already passing.
+
+E2 -- the iff invariant, in BOTH directions, is pinned by two named tests:
+  test_network_exchange_edge_without_details_is_refused
+      a network_exchange edge with no details raises ValidationError matching
+      "require network_details"
+  test_details_on_a_non_network_edge_is_refused
+      a `calls` edge carrying details raises ValidationError matching
+      "only valid on network_exchange"
+  Both appear PASSED in the -v output above.
+
+E3 -- the non-literal ADS target is silent:
+  test_non_literal_ads_target_yields_no_edge_and_no_warning
+      asserts scan_ads_references(...) == [] and extract_ads_exchanges(...) == [],
+      then -- the part that makes the ABSENCE explicit rather than inferred --
+      opens the store's own database and asserts
+          SELECT COUNT(*) FROM ingest_warnings  == 0
+          SELECT COUNT(*) FROM edges            == 0
+      A variable NETID is dropped in silence, which is how 0016 Q10 treats an
+      unresolvable reference. test_a_missing_literal_argument_yields_nothing
+      covers the same rule for a missing port, a missing symbol, a variable
+      port and a variable symbol.
+
+E4 -- the FK limitation is covered, never routed around, by two tests:
+  test_a_peer_outside_the_scan_set_yields_no_candidate
+      the call is still literal (asserted), but with no peer project in the
+      scan set there is no node to resolve against, so NO candidate is
+      produced -- the limitation F5 predicts, met before an unwritable edge
+      can exist.
+  test_an_edge_to_a_missing_node_row_raises_graph_integrity_error
+      the storage half: nodes for one side only, then upsert_edges raises
+      GraphIntegrityError. This is what phase 2 running before phase 1 looks
+      like, and is why 0016 Q1 makes the ordering mandatory.
+
+E5 -- the criterion-7 shape, proven twice:
+  test_impact_query_names_the_remote_reader
+      GraphStore.subgraph(seed=<changed symbol>, direction=INBOUND,
+      edge_kinds=(NETWORK_EXCHANGE,)) returns the remote reader node, whose
+      project is the other controller project.
+  test_criterion_seven_query_uses_the_partial_index
+      asserts SQLite's own plan names idx_edges_network_peer, so the index is
+      shown to be load-bearing rather than assumed to be.
+==========================================================================
+5. E5 -- the index is a contract, not decoration
+==========================================================================
+The query is IMPORTED from the test module rather than retyped here, so the
+quoted SQL and the executed SQL cannot drift apart. The DDL and INDEX_PURPOSE
+come from schema.py, which this block did not touch (section 8).
+
+
+$ .venv/Scripts/python.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/2c958089-6687-4cf6-87bb-587e3c2d4063/scratchpad/p13i_plan.py
+INDEX_PURPOSE[idx_edges_network_peer]:
+  acceptance criterion 7: partial index over network_exchange edges so 'which remote project reads this symbol' is cheap.
+
+DDL, verbatim from schema.py CREATE_INDICES:
+CREATE INDEX IF NOT EXISTS idx_edges_network_peer
+        ON edges (network_peer_project, src)
+        WHERE kind = 'network_exchange'
+
+CRITERION_7_SQL, imported from the test module:
+  SELECT src FROM edges WHERE kind = 'network_exchange' AND network_peer_project = ?
+
+EXPLAIN QUERY PLAN:
+  (2, 0, 54, 'SEARCH edges USING COVERING INDEX idx_edges_network_peer (network_peer_project=?)')
+
+index-used=True
+exit=0
+
+RESULT: index-used=True -- SQLite plans the criterion-7 query as SEARCH ... USING
+        COVERING INDEX idx_edges_network_peer, so 'which remote participants reach
+        into this project' is answered without touching the table. That is the
+        shape INDEX_PURPOSE names, quoted verbatim above it.
+==========================================================================
+6. E6 -- no frozen module moved
+==========================================================================
+
+$ git diff --stat HEAD -- backend/app/graph/models.py backend/app/graph/schema.py backend/app/graph/store.py backend/app/graph/builder.py backend/app/graph/identity.py backend/app/routes/ingest.py
+
+exit=0
+
+$ git diff --quiet HEAD -- backend/app/graph/models.py backend/app/graph/schema.py backend/app/graph/store.py backend/app/graph/builder.py backend/app/graph/identity.py backend/app/routes/ingest.py
+
+exit=0
+
+The empty output above is the evidence, and the SECOND command is why it can
+be trusted: `git diff --stat` exits 0 whether or not it printed anything, so
+its exit code proves nothing on its own. `git diff --quiet` exits 0 for "no
+changes" and 1 for "changes", which makes the claim falsifiable.
+
+RESULT: git diff --quiet over the six frozen paths exits 0 (0 = unchanged).
+
+$ git diff --quiet HEAD -- backend/app/graph/models.py
+
+exit=0
+
+        No enum gained a member: models.py is byte-identical, which is the strongest
+        form of "NetworkProtocol and NetworkDirection were not extended".
+==========================================================================
+7. E7 -- no testdata fixture authored
+==========================================================================
+
+$ git diff --stat HEAD -- testdata/
+
+exit=0
+
+$ git diff --quiet HEAD -- testdata/
+
+exit=0
+
+$ git status --porcelain testdata/
+
+exit=0
+
+RESULT: git diff --quiet over testdata/ exits 0 (0 = unchanged), and
+        git status --porcelain over the same path prints nothing, which covers the
+        untracked case the diff cannot see. The two-project NetVar fixture is
+        P13-J's deliverable and 0094 D7 raises it to the sole end-to-end proof.
+==========================================================================
+8. E8 -- preflight
+==========================================================================
+[captured earlier this session] Run to completion, detached, with output to a
+file so a full-suite run never entered the transcript. The complete log is
+machine-local and is NOT evidence; the gate lines, the closing banner and the
+recorded exit code below are.
+
+
+$ grep -e 'Gate Passed' /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/2c958089-6687-4cf6-87bb-587e3c2d4063/scratchpad/preflight.txt
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+Gate Passed: Close-Tooling Tests
+exit=0
+
+$ grep -e 'Gate Failed' /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/2c958089-6687-4cf6-87bb-587e3c2d4063/scratchpad/preflight.txt
+
+exit=1
+
+The command above exits 1 having printed nothing. That non-zero exit IS the
+passing result: `Gate Failed:` appears nowhere in the log. Stated explicitly
+so a later reader cannot misread the 1 as a failure.
+
+
+$ grep -e 'passed' -e 'Success: no issues' -e 'ALL PRE-FLIGHT GATES' /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/2c958089-6687-4cf6-87bb-587e3c2d4063/scratchpad/preflight.txt
+Success: no issues found in 150 source files
+======================= 1253 passed in 75.89s (0:01:15) =======================
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+exit=0
+
+$ grep -e 'PREFLIGHT_EXITCODE' /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/2c958089-6687-4cf6-87bb-587e3c2d4063/scratchpad/../tasks/b7j9lt4yp.output
+PREFLIGHT_EXITCODE=0
+exit=0
+
+RESULT: 10 gates passed, none failed, preflight exit code 0.
+==========================================================================
+9. The recognized declaration contract -- carried forward to P13-J
+==========================================================================
+0085 decision 3: a durable fact the next block needs is forward-appended to
+that block's brief, and where that brief does not exist it goes somewhere
+durable instead and THE EVIDENCE SAYS SO. P13-J is `spec:-` -- it has no brief
+to append to -- so the contract lives in two tracked places this block was
+allowed to write: the module's own docstring, and a cross-reference on the
+P13-J row of PROGRESS.md. Both are quoted below, machine-extracted from the
+files rather than retyped.
+
+--- from backend/app/graph/network_exchange.py, verbatim ---
+The recognized declaration contract
+-----------------------------------
+The scanners recognize the forms below and nothing else. This list is the
+fixture contract: `P13-J` authors the two-project NetVar fixture against it,
+and `0094` decision 7 makes that fixture the sole end-to-end proof this
+feature will ever have, because **neither corpus holds a single ADS call or
+NetVar declaration** and the vendored tree has no ``.tsproj``/``.xti`` at all.
+
+* **NetVar list** — a ``{attribute 'TcNetworkVariable' := 'Publisher'}`` or
+  ``... := 'Subscriber'}`` pragma. The *list name* is the declaring file's
+  stem, because a TwinCAT network variable list is the same GVL on both
+  sides of the exchange; that is the join key, and it needs no second name
+  to drift from the first. A pragma naming no role yields nothing — a list
+  with no role has no ``NetworkDirection``.
+* **ADS call** — ``ADSREAD``/``ADSWRITE``/``ADSRDWRT``, called either by
+  type name or through an instance declared in the same file
+  (``fbRead : ADSREAD;``), carrying **all three** of a literal ``NETID``
+  string, a literal ``PORT`` number and a literal ``SYMBOL`` (or
+  ``SYMBOLNAME``) string.
+* **EtherCAT bridge / I/O mapping** — a ``{attribute 'TcLinkTo' := '...'}``
+  pragma. Two mappings in *different* projects naming the same link path are
+  the two ends of one bridge.
+
+**Known limitation, not a defect to route around:** the authoritative
+TwinCAT topology — publisher/subscriber boxes, AMS routes, bridge terminal
+wiring — lives in ``.tsproj``/``.xti``, which v1 does not parse. Everything
+above is what a controller project declares *in code*.
+
+The rules that make an emitted edge trustworthy
+--- end ---
+
+RESULT: 29 lines extracted from the module between the two section
+        headings. A fixture written against any other syntax yields zero edges,
+        silently, by design -- which is precisely why the contract has to be
+        written down where the next block will look.
+
+--- the P13-J row of PROGRESS.md, verbatim ---
+
+$ grep -n -e '^- \[ \] P13-J' PROGRESS.md
+367:- [ ] P13-J | todo | L1 | dep:P13-I | spec:- | proof:ev:v2-p13j-criterion-7.txt | Criterion 7: the two-project NetVar fixture and its drill — a `network_exchange` edge shown between controller projects. Discharges the 2.0.0 half of `0081` decision 2's split. **Carried in from `P13-I`, which built the scanner this fixture must satisfy:** the recognized declaration contract is the *"The recognized declaration contract"* section of `network_exchange.py`'s module docstring — a `{attribute 'TcNetworkVariable' := 'Publisher'}` / `'Subscriber'` pragma whose **list name is the declaring file's stem**, so the two projects hold the same GVL name; an ADS call carrying literal `NETID`, `PORT` and `SYMBOL` together or nothing; a `{attribute 'TcLinkTo' := '...'}` mapping paired across projects by link path. A fixture written against any other syntax yields **zero** edges, silently, by design. `P13-I` recorded it in the module rather than in a brief because this row is `spec:-` and had no brief to forward-append to (`0085` decision 3); its evidence quotes the contract verbatim. Two further facts `P13-I` proved and this row inherits: the peer project is found by resolving the **symbol**, never the NetID — a NetID resolves to a project only through the `.tsproj` routing v1 does not parse — and a `.TcGVL` yields **only a `FILE` node**, so a NetVar edge's endpoints are the two files' own nodes.
+exit=0
+==========================================================================
+10. Decided in flight, and recorded here as section 6.4 requires
+==========================================================================
+V1_SLICE_MASTER_PLAN.md section 6.4 permits a choice that is reversible and
+adds no public contract, provided the test that pins it is named and the
+choice is recorded. One such choice was made.
+
+THE CHOICE: the three extractors scan the file's SOURCE TEXT, not the
+deferred `attrs` entries W5-G's context-gathering section expected.
+
+WHY, proven rather than asserted -- two reads of the ST parser:
+
+$ sed -n '336,352p' backend/app/parsers/st_parser.py
+def _extract_calls(masked_text: str, base_line: int) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for m in _CALL_RE.finditer(masked_text):
+        name = m.group(1)
+        if name.split("^")[0].upper() in _CALL_KEYWORD_EXCLUDE and "^" not in name:
+            continue
+        out.append(
+            {
+                "text": name,
+                "span": _stored_span(
+                    _span_for(masked_text, m.start(1), m.end(1), base_line)
+                ),
+            }
+        )
+    return out
+exit=0
+  _extract_calls stores m.group(1) -- the callee identifier alone. A call's
+  argument list is never captured, so `attrs["calls"]` holds "ADSREAD" and
+  nothing else.
+
+$ grep -n -e 'writes, reads = _extract_writes_and_reads' -e 'segment_masked = masked' backend/app/parsers/st_parser.py
+614:        segment_masked = masked[start_pos:end_pos]
+617:        writes, reads = _extract_writes_and_reads(segment_masked, start_line)
+exit=0
+  _extract_writes_and_reads runs over `segment_masked`, and the parser's
+  masking blanks every string literal to spaces before the scan. A literal
+  NETID := '5.62.36.10.1.1' is therefore GONE by the time an attrs entry
+  exists.
+
+  Blueprint section 6 asks for "target NetID/port/symbol where literal".
+  Neither is reachable from attrs, so the attrs route cannot satisfy the
+  clause at all. Scanning text is what the PROGRESS row means by calling this
+  module a scanner, and it reaches into nothing under backend/app/parsers/**
+  -- that tree is byte-identical (section 6's neighbour check below).
+
+REVERSIBLE, AND ADDS NO PUBLIC CONTRACT: the module is not yet wired into any
+caller; no HTTP envelope, no graph-store write surface and no frozen enum
+changed. A later block that wires it may change the input type without
+touching anything frozen.
+
+THE TESTS THAT PIN IT:
+  test_a_commented_out_ads_call_is_not_a_reference -- comments are masked and
+      string literals are not, which is the exact inverse of the parser's
+      policy and the whole reason this module reads text.
+  test_ads_literal_call_names_protocol_direction_and_peer -- the NetID, port
+      and symbol are asserted individually, values no attrs entry carries.
+
+A SECOND CONSEQUENCE, recorded because it is not obvious: because the text
+handed to a scan is the original file's text -- for a TwinCAT container, the
+container XML itself, whose ST bodies sit verbatim inside <Declaration> and
+<Implementation> -- spans are in original source coordinates BY CONSTRUCTION
+and no line map is consulted. Blueprint section 5's rule holds without one.
+
+$ git diff --quiet HEAD -- backend/app/parsers/
+
+exit=0
+
+RESULT: git diff --quiet over backend/app/parsers/ exits 0 (0 = unchanged).
+==========================================================================
+11. Findings named and left -- out of this block scope
+==========================================================================
+CLAUDE.md: work worth doing that the brief did not name is named and left. It
+becomes a candidate row, not this block's diff. Neither of these was acted on.
+
+FINDING 1 -- the P13-P evidence file opens with a corrupted banner.
+  docs/verification/evidence/v2-p13p-walker-longpath.txt begins with its
+  title, then a run of further lines each reading "=" followed by that same
+  title, where one decorative rule was intended. An assembler bug in that
+  block, not a content error, and docs/verification/evidence/** is a frozen
+  surface -- run-block section 4 says a finding against it is reported, never
+  applied. The count is measured below rather than stated here.
+
+
+$ grep -c -e '^=P13-P -- DEF-59' docs/verification/evidence/v2-p13p-walker-longpath.txt
+73
+exit=0
+
+RESULT: 73 lines of that file match the repeated-banner shape, one per
+        intended "=" character. Reported, not fixed: the file is frozen.
+
+FINDING 2 -- the blueprint already called this module shipped.
+  BLUEPRINT_V2_5.md's multi-PLC bullet carries `[v1.0: shipped]` and points at
+  graph/network_exchange.py, which was a 17-line stub until this block. The
+  blueprint is read-only, so this is reported rather than edited; as of this
+  block the claim is true, which is the tidiest possible disposition and the
+  reason it is worth recording that it was not. The grep is narrowed to the
+  module name -- sweeping for "v1.0: shipped" returns most of the document
+  and buries the one line that matters.
+
+
+$ grep -n -e 'network_exchange.py' BLUEPRINT_V2_5.md
+102:- **Multi-PLC topology:** the parser must scan TwinCAT Network Variable publisher/subscriber lists, ADSREAD/ADSWRITE/ADSRDWRT usage, and EtherCAT bridge / I/O mappings to emit `network_exchange` edges between controller projects in the same repository, so a symbol change in PLC A surfaces every network reader in PLC B before code is applied. **`[v1.0: shipped]`** — `graph/network_exchange.py`.
+exit=0
+
+RESULT: 1 line of BLUEPRINT_V2_5.md names graph/network_exchange.py, and it
+        is the multi-PLC bullet carrying [v1.0: shipped]. Neither file in this
+        section was touched by this block.
+==========================================================================
+12. Byte census -- line endings and non-ASCII
+==========================================================================
+CLAUDE.md: every editing tool is a flipper, and `git diff` is blind to a
+line-ending change under core.autocrlf=true. So the files this block edited
+are byte-counted rather than diffed for it. backend/** carries no -text rule
+and no gate reads its line endings, but the count is taken anyway because the
+rule is "byte-count the file you actually edited, in the session you edited
+it" whichever behaviour the tooling currently has.
+
+
+$ .venv/Scripts/python.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/2c958089-6687-4cf6-87bb-587e3c2d4063/scratchpad/p13i_bytes.py
+backend/app/graph/network_exchange.py          CR=0 LF=885 bytes=32882 nonascii=85 backspace=0
+backend/tests/graph/test_network_exchange.py   CR=0 LF=634 bytes=21192 nonascii=33 backspace=0
+PROGRESS.md                                    CR=0 LF=1387 bytes=332273 nonascii=3263 backspace=0
+exit=0
+
+$ git check-ignore -v backend/app/graph/network_exchange.py backend/tests/graph/test_network_exchange.py PROGRESS.md
+
+exit=1
+
+git check-ignore exits 1 having printed nothing: none of the three paths is
+gitignored, so `git status --porcelain` in section 2 really does speak for
+all of them. Recorded because a porcelain check over a gitignored path is
+silent in exactly the way a passing check is.
+==========================================================================
+13. E9 -- the close, and the record that supersedes its wording
+==========================================================================
+E9 as written expects the full push ceremony: a ledger entry opened before the
+push (RC-3), one blocking `gh run watch --exit-status` (RC-2), a verdict
+committed locally (RC-4), the session ending ahead 1.
+
+NONE OF THAT HAPPENS, and not because it was skipped. Decision 0095, taken
+2026-08-24 at P13-E's close -- AFTER 0094, the record that authorised this
+brief -- put the repository in LOCAL-ONLY mode because the GitHub account is
+out of Actions minutes. CLAUDE.md's rule is that a later record governs where
+two disagree, so 0095 governs E9. Under it close-block.ps1 reads the marker
+file and closes through preflight -> evidence -> tick: no ledger entry, no
+push, no CI watch. RC-2, RC-3 and RC-4 are not suspended -- they are rules
+about pushes and there is no push for them to govern. RC-1 still binds, and
+this file cites block ids and commit SHAs throughout.
+
+What is actually given up, stated rather than glossed: the two-runner
+cross-check. Preflight ran on this Windows machine only. This block's diff is
+pure-Python, platform-independent, and touches no ctypes, no path length and
+no process spawning -- the DEF-39 shape that cross-check exists to catch --
+so the loss is small here, but it is a real loss and it is recorded.
+
+The PushNotification E9 also requires is separate from all of that: 0085 D6
+makes it explicit for a `ping` block at close and at halt, and it is sent by
+the session, not by close-block.ps1.
+
+
+$ sed -n '1,8p' docs/verification/GITHUB_PAUSED.md
+# GitHub pushes — local-only mode
+
+**Mode: LOCAL-ONLY.** Do not `git push`. This is a durable, decided state — not a
+short pause pending confirmation. See `docs/decisions/0095-cloud-pushes-pause-again-the-actions-minutes-limit.md`
+for the full record and `docs/decisions/0019-local-only-verification.md` for the
+machinery, which `0095` reuses unchanged; this file is the machine-checked marker
+`scripts/close-block.ps1`'s gate 0 reads.
+exit=0
+
+$ git status -sb
+## main...origin/main [ahead 21]
+M  PROGRESS.md
+M  backend/app/graph/network_exchange.py
+A  backend/tests/graph/test_network_exchange.py
+?? docs/verification/evidence/v2-p13i-network-exchange.txt
+exit=0
+
+        The unpushed-commit count above only grows under LOCAL-ONLY; it is a
+        state, not a target, and it is stale the moment the next commit lands.
+        Re-derive it rather than quoting this line.
+==========================================================================
+14. Structural self-check
+==========================================================================
+
+RESULT: 779 lines precede this line, under 14 section headers
+        emitted by the assembler's own counter. An independent grep for a
+        numbered header finds 14, which must equal 14.
+        First line: P13-I -- the network_exchange scanner: W5-G's design, re-derived and finally built
+        Every RESULT line above restates a value measured by the command printed
+        directly above it, interpolated by the assembler rather than typed.
+        The close stanza that follows, if any, is appended by close-block.ps1.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P13-I closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P13-I
+- Appended (UTC):      2026-08-25T17:16:47Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        578f2b5ab471e5cb9f2f2b268871820dc06c7e95
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

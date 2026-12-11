@@ -1,0 +1,912 @@
+==============================================================================
+P1-B - Schema-gap diff: the 10 contracts/schemas/*.json vs the payloads the
+v1.0 journey actually produces
+Evidence file: docs/verification/evidence/m2-p1b-schema-gap.txt
+==============================================================================
+
+[HAND-WRITTEN HEADER - the only hand-written content in this file is this
+header, the sections explicitly marked [SESSION JUDGEMENT] or [OPERATOR]
+(the carve-outs the brief itself makes at B1/B2/B3), and the RESULT line.
+Everything under a "$" line is piped command output, unedited. Lines
+marked "cmdlet" are PowerShell cmdlet results: no native exit code exists;
+the printed value is the result.]
+
+Block:   P1-B (row lane L1 is board state; this block performs zero L1
+         writes - read-only sweep, per the brief's Lane note)
+Date:    2026-08-13
+Mode:    LOCAL-ONLY (decision 0019) - no CI run occurs for this close
+Brief:   docs/plans/v1-slice/P1-B.md, authored at commit baee9dc
+Session HEAD at sweep time: baee9dcbbd2b7207d7186060cb29836e7dfa8f2f
+Sweep script: p1b_sweep.ps1 + p1b_probe.py + p1b_openapi_probe.py, run from
+         the session scratchpad outside the repo, deleted after capture
+         (brief, Target files). SHA-256 hashes in B0-11. This is the
+         sweep's second run: run 1's census probes passed patterns with
+         embedded double quotes to git grep, which PowerShell 5.1 mangles
+         on the native command line, and returned empty; run 1's file was
+         deleted and this run re-captured everything from scratch. The
+         probes that already worked in run 1 returned identical output.
+
+Method:  The row's literal framing - schemas vs "the journey's real
+         payloads" - cannot be executed: all five journey endpoints are
+         stubs (proven at B0-8). Per the brief's "The method", each schema
+         is diffed against its NEAREST REAL PRODUCER; a diff against a
+         producer a later block owes is marked PROJECTED; a schema with no
+         producer and no owning block is classified DORMANT, and no diff is
+         possible for it.
+
+Layout:  [B0] re-derivations (commands + exit codes)
+         [B1-SWEEP] machine sweep: census, coverage, producer diffs
+         [B1-CLASSIFICATION] the four-bucket table, script-emitted
+         [SESSION JUDGEMENT] per-bucket reasoning, hand-written
+         [CORRECTED-PREMISE] the brief's premise correction, machine-backed
+         [B2-OPERATOR] the two divergence questions, answered
+         [B3-ADJUDICATION] extras asymmetry vs decision 0010
+         [B4-GAP-LIST] bucket-4 rows, or the explicit empty statement
+         RESULT line; close stanza appended by close-block.ps1.
+
+==============================================================================
+[B0] RE-DERIVATIONS - trust nothing from the brief's tables
+==============================================================================
+
+### B0-1 repo state (captured BEFORE this file was created)
+$ git status --porcelain
+(no stdout - working tree clean)
+ExitCode: 0
+$ git status -sb
+## main...origin/main [ahead 60]
+$ git rev-parse HEAD
+baee9dcbbd2b7207d7186060cb29836e7dfa8f2f
+
+### B0-2 highest decision record (cmdlet)
+$ Get-ChildItem docs\decisions\*.md | Sort-Object Name | Select-Object -Last 1
+highest: 0024-engine-amendments-alias-read-and-warning-channel.md
+
+### B0-3 evidence file pre-existence (cmdlet, captured before creation)
+Test-Path docs\verification\evidence\m2-p1b-schema-gap.txt (at sweep start): False
+
+### B0-4 contracts/schemas file inventory (cmdlet)
+count: 10
+  ContextBundle.schema.json
+  ErrorEnvelope.schema.json
+  GraphEdge.schema.json
+  GraphNode.schema.json
+  Job.schema.json
+  Requirement.schema.json
+  SitlResult.schema.json
+  SitlTestCase.schema.json
+  TraceabilityMatrix.schema.json
+  VerificationReport.schema.json
+
+### B0-5 builder.py (cmdlet + native) - the brief's repo-state paragraph is STALE here
+Test-Path backend\app\graph\builder.py: True
+size in bytes (cmdlet): 626
+
+### B0-5b builder.py provenance
+$ git log --oneline -1 -- backend/app/graph/builder.py
+f0d3d81 W2-C1: docstring-only scaffold modules (twincat_unwrap, degradation, graph/builder, graph/identity)
+ExitCode: 0
+
+### B0-5c builder.py has no code, only a docstring
+$ git grep -n -E "def |class " -- backend/app/graph/builder.py   (quote-free equivalent below)
+(no stdout)
+ExitCode: 1
+NOTE: exit 1 with no stdout is the PASSING result: zero function or class
+NOTE: definitions, so the file is the W2-C1 docstring-only scaffold and the
+NOTE: implementation P1-C owes is still absent. The brief said "builder.py
+NOTE: does not exist"; the true state is: the scaffold exists, the module is
+NOTE: empty of code.
+
+### B0-6 census: every additionalProperties occurrence in contracts/schemas (native, exit-coded)
+$ git grep -n -e additionalProperties -- contracts/schemas
+contracts/schemas/ContextBundle.schema.json:38:        "additionalProperties": false
+contracts/schemas/ContextBundle.schema.json:53:  "additionalProperties": false
+contracts/schemas/ErrorEnvelope.schema.json:27:  "additionalProperties": false
+contracts/schemas/GraphEdge.schema.json:80:  "additionalProperties": false
+contracts/schemas/GraphNode.schema.json:62:      "additionalProperties": false,
+contracts/schemas/GraphNode.schema.json:70:  "additionalProperties": false
+contracts/schemas/Job.schema.json:56:  "additionalProperties": false
+contracts/schemas/Requirement.schema.json:39:  "additionalProperties": false
+contracts/schemas/SitlResult.schema.json:31:        "additionalProperties": false
+contracts/schemas/SitlResult.schema.json:40:  "additionalProperties": false
+contracts/schemas/SitlTestCase.schema.json:31:        "additionalProperties": false
+contracts/schemas/SitlTestCase.schema.json:49:        "additionalProperties": false
+contracts/schemas/SitlTestCase.schema.json:64:        "additionalProperties": false
+contracts/schemas/SitlTestCase.schema.json:69:  "additionalProperties": false
+contracts/schemas/TraceabilityMatrix.schema.json:34:        "additionalProperties": false
+contracts/schemas/TraceabilityMatrix.schema.json:39:  "additionalProperties": false
+contracts/schemas/VerificationReport.schema.json:53:        "additionalProperties": false
+contracts/schemas/VerificationReport.schema.json:66:      "additionalProperties": false
+contracts/schemas/VerificationReport.schema.json:69:  "additionalProperties": false
+ExitCode: 0
+
+### B0-6b census cross-check (cmdlet Select-String, quoted pattern)
+pattern '"additionalProperties":\s*false'  match count: 19
+pattern 'additionalProperties' (any form)   match count: 19
+equal counts prove every occurrence in contracts/schemas is the literal
+"additionalProperties": false - no true/other variant exists.
+
+### B0-6c per-file tally (parsed from the Select-String census by this script)
+  ContextBundle.schema.json            2
+  ErrorEnvelope.schema.json            1
+  GraphEdge.schema.json                1
+  GraphNode.schema.json                2
+  Job.schema.json                      1
+  Requirement.schema.json              1
+  SitlResult.schema.json               2
+  SitlTestCase.schema.json             4
+  TraceabilityMatrix.schema.json       2
+  VerificationReport.schema.json       3
+  TOTAL                                19
+NOTE: the brief's per-file table (ContextBundle 2, ErrorEnvelope 1, GraphEdge 1,
+NOTE: GraphNode 2, Job 1, Requirement 1, SitlResult 2, SitlTestCase 4,
+NOTE: TraceabilityMatrix 2, VerificationReport 3; total 19) is re-derived above.
+
+### B0-7 additionalProperties in contracts/openapi.json
+
+### B0-7a native census
+$ git grep -n -e additionalProperties -- contracts/openapi.json
+contracts/openapi.json:64:                  "additionalProperties": false
+contracts/openapi.json:93:                  "additionalProperties": false
+ExitCode: 0
+cmdlet cross-check, pattern '"additionalProperties":\s*false': 2 matches, lines 64, 93
+
+### B0-7b which endpoints openapi.json declares (path-shaped keys)
+$ git grep -n -E /(ingest|generate|graph|context|settings|jobs) -- contracts/openapi.json
+contracts/openapi.json:49:    "/settings": {
+contracts/openapi.json:110:    "/ingest": {
+contracts/openapi.json:133:    "/graph/query": {
+contracts/openapi.json:168:    "/graph/subgraph": {
+contracts/openapi.json:203:    "/context/preview": {
+contracts/openapi.json:226:    "/generate": {
+contracts/openapi.json:364:    "/jobs/dummy": {
+contracts/openapi.json:387:    "/jobs/{id}": {
+contracts/openapi.json:426:    "/jobs/{id}/cancel": {
+ExitCode: 0
+
+### B0-8 the four journey route files, complete (cmdlet Get-Content -Encoding utf8)
+
+--- backend/app/routes/graph.py ---
+    """Graph routes endpoint."""
+    
+    from fastapi import APIRouter
+    
+    router = APIRouter(tags=["graph"])
+    
+    
+    @router.post("/graph/query")
+    async def query_graph(payload: dict):
+        return {"nodes": [], "edges": []}
+    
+    
+    @router.post("/graph/subgraph")
+    async def get_subgraph(payload: dict):
+        return {"nodes": [], "edges": []}
+
+--- backend/app/routes/context.py ---
+    """Context route endpoint."""
+    
+    from fastapi import APIRouter
+    
+    router = APIRouter(tags=["context"])
+    
+    
+    @router.post("/context/preview")
+    async def preview_context(payload: dict):
+        return {
+            "sections": [],
+            "total_tokens": 0,
+            "budget": 8000
+        }
+
+--- backend/app/routes/ingest.py ---
+    """Ingest route endpoint integrated with JobStore."""
+    
+    from fastapi import APIRouter, status
+    
+    from backend.app.jobs import JobModel, job_store
+    
+    router = APIRouter(tags=["ingest"])
+    
+    
+    @router.post("/ingest", response_model=JobModel, status_code=status.HTTP_202_ACCEPTED)
+    async def trigger_ingest(payload: dict):
+        """Trigger an ingestion job."""
+        job = await job_store.create_job_async(job_type="ingest")
+        return job
+
+--- backend/app/routes/generate.py ---
+    """Generate route endpoint integrated with JobStore."""
+    
+    from fastapi import APIRouter, status
+    
+    from backend.app.jobs import JobModel, job_store
+    
+    router = APIRouter(tags=["generate"])
+    
+    
+    @router.post("/generate", response_model=JobModel, status_code=status.HTTP_202_ACCEPTED)
+    async def generate_code(payload: dict):
+        """Trigger a code generation job."""
+        job = await job_store.create_job_async(job_type="generate")
+        return job
+
+### B0-9a schema loads in test_models_contract_parity.py
+$ git grep -n -F load_schema( -- backend/tests/graph/test_models_contract_parity.py
+backend/tests/graph/test_models_contract_parity.py:44:def load_schema(filename: str) -> dict[str, Any]:
+backend/tests/graph/test_models_contract_parity.py:52:NODE_SCHEMA = load_schema("GraphNode.schema.json")
+backend/tests/graph/test_models_contract_parity.py:53:EDGE_SCHEMA = load_schema("GraphEdge.schema.json")
+ExitCode: 0
+
+### B0-9b schema filenames named anywhere in test_models_contract_parity.py
+$ git grep -n -E [A-Za-z]+\.schema\.json -- backend/tests/graph/test_models_contract_parity.py
+backend/tests/graph/test_models_contract_parity.py:52:NODE_SCHEMA = load_schema("GraphNode.schema.json")
+backend/tests/graph/test_models_contract_parity.py:53:EDGE_SCHEMA = load_schema("GraphEdge.schema.json")
+ExitCode: 0
+
+### B0-10 venv interpreter used by the probes (cmdlet)
+Test-Path .venv\Scripts\python.exe: True
+
+### B0-11 sweep-script provenance (cmdlet Get-FileHash SHA256)
+  p1b_sweep.ps1  D9F9CBEAACAA99251BFEE7DEAAD3CFE8429EE7B1C747FBEA0B0691BD02E6BF75
+  p1b_probe.py  9EBAE8338B07768072182A367A53E1B5DCAB783259095D0DEBC361BEF2A3B146
+  p1b_openapi_probe.py  39723BDAE86F82CD05070F2F270218A04667C3DEAC55C656249F3ADDF2A83FFF
+
+==============================================================================
+[B1-SWEEP] schema -> producer mapping inputs (machine)
+==============================================================================
+
+### S1 dormant-schema names anywhere in backend/ (word-bounded)
+$ git grep -n -w -E Requirement|VerificationReport|SitlTestCase|SitlResult|TraceabilityMatrix -- backend
+backend/tests/test_contracts.py:22:    "Requirement.schema.json",
+backend/tests/test_contracts.py:23:    "VerificationReport.schema.json",
+backend/tests/test_contracts.py:24:    "SitlTestCase.schema.json",
+backend/tests/test_contracts.py:25:    "SitlResult.schema.json",
+backend/tests/test_contracts.py:27:    "TraceabilityMatrix.schema.json",
+ExitCode: 0
+
+### S1b same names in backend/app only (producer search)
+$ git grep -n -w -E Requirement|VerificationReport|SitlTestCase|SitlResult|TraceabilityMatrix -- backend/app
+(no stdout)
+ExitCode: 1
+NOTE: exit 1 with no stdout is the PASSING result here: git grep exits 1 when
+NOTE: it finds nothing, and "no producer in backend/app" is the claim under test.
+
+### S2 any mention of /ingest or /generate across backend/tests
+$ git grep -n -e /ingest -e /generate -- backend/tests
+(no stdout)
+ExitCode: 1
+NOTE: exit 1 with no stdout is the PASSING result here: no test touches either
+NOTE: journey endpoint, so nothing exercises their live envelopes.
+
+### S3 every .schema.json reference across backend/ (producers cite their contract in docstrings; tests cite loads)
+$ git grep -n -F .schema.json -- backend
+backend/app/errors.py:15:    """Standard error response envelope matching /contracts/schemas/ErrorEnvelope.schema.json."""
+backend/app/executor.py:72:    """The five states of Job.schema.json, and nothing else."""
+backend/app/graph/models.py:42:    """Node kinds, mirroring GraphNode.schema.json `kind` exactly."""
+backend/app/graph/models.py:57:    """System domains, mirroring GraphNode.schema.json `domain` exactly."""
+backend/app/graph/models.py:66:    """Edge kinds, mirroring GraphEdge.schema.json `kind` exactly."""
+backend/app/graph/models.py:205:    """One evidence span behind an edge (GraphEdge.schema.json `evidence`).
+backend/app/graph/models.py:236:    """A graph node, mirroring GraphNode.schema.json exactly."""
+backend/app/graph/models.py:261:    """A graph edge, mirroring GraphEdge.schema.json exactly.
+backend/app/jobs.py:46:    """Job data contract matching /contracts/schemas/Job.schema.json."""
+backend/tests/graph/test_models_contract_parity.py:52:NODE_SCHEMA = load_schema("GraphNode.schema.json")
+backend/tests/graph/test_models_contract_parity.py:53:EDGE_SCHEMA = load_schema("GraphEdge.schema.json")
+backend/tests/test_contracts.py:18:    "ErrorEnvelope.schema.json",
+backend/tests/test_contracts.py:19:    "Job.schema.json",
+backend/tests/test_contracts.py:20:    "GraphNode.schema.json",
+backend/tests/test_contracts.py:21:    "GraphEdge.schema.json",
+backend/tests/test_contracts.py:22:    "Requirement.schema.json",
+backend/tests/test_contracts.py:23:    "VerificationReport.schema.json",
+backend/tests/test_contracts.py:24:    "SitlTestCase.schema.json",
+backend/tests/test_contracts.py:25:    "SitlResult.schema.json",
+backend/tests/test_contracts.py:26:    "ContextBundle.schema.json",
+backend/tests/test_contracts.py:27:    "TraceabilityMatrix.schema.json",
+backend/tests/test_contracts.py:47:    """Verify a real submitted dummy job response validates against Job.schema.json."""
+backend/tests/test_contracts.py:54:        job_schema = load_schema("Job.schema.json")
+backend/tests/test_contracts.py:61:    """Verify a real 404 error response validates against ErrorEnvelope.schema.json."""
+backend/tests/test_contracts.py:68:        error_schema = load_schema("ErrorEnvelope.schema.json")
+backend/tests/test_contracts.py:75:    """Verify a real /context/preview response validates against ContextBundle.schema.json."""
+backend/tests/test_contracts.py:82:        context_bundle_schema = load_schema("ContextBundle.schema.json")
+backend/tests/test_contracts.py:90:    validate against GraphNode.schema.json and GraphEdge.schema.json."""
+backend/tests/test_contracts.py:101:        node_schema = load_schema("GraphNode.schema.json")
+backend/tests/test_contracts.py:102:        edge_schema = load_schema("GraphEdge.schema.json")
+backend/tests/test_contracts.py:113:    any, validate against GraphNode.schema.json and GraphEdge.schema.json."""
+backend/tests/test_contracts.py:124:        node_schema = load_schema("GraphNode.schema.json")
+backend/tests/test_contracts.py:125:        edge_schema = load_schema("GraphEdge.schema.json")
+backend/tests/test_executor_contract.py:95:    """Job.schema.json's five states, no more."""
+backend/tests/test_shutdown.py:22:ERROR_ENVELOPE_SCHEMA_PATH = REPO_ROOT / "contracts" / "schemas" / "ErrorEnvelope.schema.json"
+ExitCode: 0
+
+### S4a test_contracts.py: the validity test, verbatim
+$ git grep -n -A 6 -F "def test_all_contract_schemas_parse_as_valid_json" -- backend/tests/test_contracts.py
+backend/tests/test_contracts.py:38:def test_all_contract_schemas_parse_as_valid_json():
+backend/tests/test_contracts.py-39-    """Verify every schema file in contracts/schemas parses as valid JSON."""
+backend/tests/test_contracts.py-40-    for filename in ALL_SCHEMA_FILES:
+backend/tests/test_contracts.py-41-        schema = load_schema(filename)
+backend/tests/test_contracts.py-42-        assert isinstance(schema, dict)
+backend/tests/test_contracts.py-43-        assert "title" in schema
+backend/tests/test_contracts.py-44-
+ExitCode: 0
+
+### S4b test_contracts.py: ALL_SCHEMA_FILES
+$ git grep -n -A 12 -F "ALL_SCHEMA_FILES = [" -- backend/tests/test_contracts.py
+backend/tests/test_contracts.py:17:ALL_SCHEMA_FILES = [
+backend/tests/test_contracts.py-18-    "ErrorEnvelope.schema.json",
+backend/tests/test_contracts.py-19-    "Job.schema.json",
+backend/tests/test_contracts.py-20-    "GraphNode.schema.json",
+backend/tests/test_contracts.py-21-    "GraphEdge.schema.json",
+backend/tests/test_contracts.py-22-    "Requirement.schema.json",
+backend/tests/test_contracts.py-23-    "VerificationReport.schema.json",
+backend/tests/test_contracts.py-24-    "SitlTestCase.schema.json",
+backend/tests/test_contracts.py-25-    "SitlResult.schema.json",
+backend/tests/test_contracts.py-26-    "ContextBundle.schema.json",
+backend/tests/test_contracts.py-27-    "TraceabilityMatrix.schema.json",
+backend/tests/test_contracts.py-28-]
+backend/tests/test_contracts.py-29-
+ExitCode: 0
+
+### S4c test_contracts.py: the two node/edge validation loops with their context
+$ git grep -n -B 6 -A 4 -F "for node in data" -- backend/tests/test_contracts.py
+backend/tests/test_contracts.py-97-        data = response.json()
+backend/tests/test_contracts.py-98-        assert isinstance(data["nodes"], list)
+backend/tests/test_contracts.py-99-        assert isinstance(data["edges"], list)
+backend/tests/test_contracts.py-100-
+backend/tests/test_contracts.py-101-        node_schema = load_schema("GraphNode.schema.json")
+backend/tests/test_contracts.py-102-        edge_schema = load_schema("GraphEdge.schema.json")
+backend/tests/test_contracts.py:103:        for node in data["nodes"]:
+backend/tests/test_contracts.py-104-            jsonschema.validate(instance=node, schema=node_schema)
+backend/tests/test_contracts.py-105-        for edge in data["edges"]:
+backend/tests/test_contracts.py-106-            jsonschema.validate(instance=edge, schema=edge_schema)
+backend/tests/test_contracts.py-107-    finally:
+--
+backend/tests/test_contracts.py-120-        data = response.json()
+backend/tests/test_contracts.py-121-        assert isinstance(data["nodes"], list)
+backend/tests/test_contracts.py-122-        assert isinstance(data["edges"], list)
+backend/tests/test_contracts.py-123-
+backend/tests/test_contracts.py-124-        node_schema = load_schema("GraphNode.schema.json")
+backend/tests/test_contracts.py-125-        edge_schema = load_schema("GraphEdge.schema.json")
+backend/tests/test_contracts.py:126:        for node in data["nodes"]:
+backend/tests/test_contracts.py-127-            jsonschema.validate(instance=node, schema=node_schema)
+backend/tests/test_contracts.py-128-        for edge in data["edges"]:
+backend/tests/test_contracts.py-129-            jsonschema.validate(instance=edge, schema=edge_schema)
+backend/tests/test_contracts.py-130-    finally:
+ExitCode: 0
+
+### S5a decision 0010 SS2: the recorded stricter-producer asymmetries (B3 machine input)
+$ git grep -n -A 9 -F "Two stricter-producer asymmetries" -- docs/decisions/0010-graph-and-parser-contract-freeze.md
+docs/decisions/0010-graph-and-parser-contract-freeze.md:50:### 2. Two stricter-producer asymmetries, recorded rather than hidden
+docs/decisions/0010-graph-and-parser-contract-freeze.md-51-
+docs/decisions/0010-graph-and-parser-contract-freeze.md-52-| Shape | Schema says | Model says | Why |
+docs/decisions/0010-graph-and-parser-contract-freeze.md-53-|---|---|---|---|
+docs/decisions/0010-graph-and-parser-contract-freeze.md-54-| `EvidenceRef` (`GraphEdge.evidence[]`) | no `additionalProperties: false` | `extra="forbid"` | A stricter producer against a permissive contract is always safe; a silent divergence is not. |
+docs/decisions/0010-graph-and-parser-contract-freeze.md-55-| `NetworkDetails` | no `required` array | all three fields required | An impact query that cannot name the protocol, the direction or the peer project is not usable evidence (criterion 7). |
+docs/decisions/0010-graph-and-parser-contract-freeze.md-56-
+docs/decisions/0010-graph-and-parser-contract-freeze.md-57-The parity test encodes the second as an explicit `STRICTER_REQUIRED` table and
+docs/decisions/0010-graph-and-parser-contract-freeze.md-58-asserts it is a *strict superset* of the schema's requirement, so the asymmetry
+docs/decisions/0010-graph-and-parser-contract-freeze.md-59-cannot drift unnoticed.
+ExitCode: 0
+
+### S5b decision 0010 SS1: the extra=forbid scope rule (phrase spans lines 34-35)
+$ git grep -n -A 1 -F field-for-field -- docs/decisions/0010-graph-and-parser-contract-freeze.md
+docs/decisions/0010-graph-and-parser-contract-freeze.md:33:`GraphEdge.schema.json` field-for-field, with `extra="forbid"` wherever the
+docs/decisions/0010-graph-and-parser-contract-freeze.md-34-schema declares `additionalProperties: false`.
+ExitCode: 0
+
+### S5c models.py: EvidenceRef docstring (records its own asymmetry)
+$ git grep -n -A 8 -F "class EvidenceRef" -- backend/app/graph/models.py
+backend/app/graph/models.py:204:class EvidenceRef(BaseModel):
+backend/app/graph/models.py-205-    """One evidence span behind an edge (GraphEdge.schema.json `evidence`).
+backend/app/graph/models.py-206-
+backend/app/graph/models.py-207-    The sub-schema does not declare `additionalProperties: false`; this model
+backend/app/graph/models.py-208-    forbids extras anyway — a stricter producer against a permissive contract
+backend/app/graph/models.py-209-    is safe, and the asymmetry is recorded in decision 0010.
+backend/app/graph/models.py-210-    """
+backend/app/graph/models.py-211-
+backend/app/graph/models.py-212-    model_config = ConfigDict(extra="forbid")
+ExitCode: 0
+
+### S5d models.py: NetworkDetails docstring (records its own asymmetry)
+$ git grep -n -A 9 -F "class NetworkDetails" -- backend/app/graph/models.py
+backend/app/graph/models.py:219:class NetworkDetails(BaseModel):
+backend/app/graph/models.py-220-    """`network_exchange` metadata (blueprint §5, §6 multi-PLC topology).
+backend/app/graph/models.py-221-
+backend/app/graph/models.py-222-    All three fields are required here although the sub-schema declares no
+backend/app/graph/models.py-223-    `required` array: an impact query that cannot name the protocol, the
+backend/app/graph/models.py-224-    direction or the peer project is not usable evidence. Recorded in 0010 as
+backend/app/graph/models.py-225-    a deliberate stricter-producer asymmetry.
+backend/app/graph/models.py-226-    """
+backend/app/graph/models.py-227-
+backend/app/graph/models.py-228-    model_config = ConfigDict(extra="forbid")
+ExitCode: 0
+
+### S6 field-by-field producer diffs (python, .venv interpreter, cwd=repo root)
+$ cmd /c "C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\4e4024ad-296b-411d-ac94-665ca64ebe10\scratchpad\p1b_probe.py > C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\4e4024ad-296b-411d-ac94-665ca64ebe10\scratchpad\p1b_probe_out.txt 2>&1"
+python: C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe
+version: 3.11.15
+--- JobModel vs Job.schema.json
+    model_fields_not_in_schema_props: NONE
+    schema_props_not_in_model_fields: NONE
+    model_required_minus_schema_required: NONE
+    schema_required_minus_model_required: NONE
+    model_extra_config: None
+    schema_additionalProperties_false: True
+--- ErrorEnvelope vs ErrorEnvelope.schema.json
+    model_fields_not_in_schema_props: NONE
+    schema_props_not_in_model_fields: NONE
+    model_required_minus_schema_required: NONE
+    schema_required_minus_model_required: NONE
+    model_extra_config: None
+    schema_additionalProperties_false: True
+--- GraphNode vs GraphNode.schema.json
+    model_fields_not_in_schema_props: NONE
+    schema_props_not_in_model_fields: NONE
+    model_required_minus_schema_required: NONE
+    schema_required_minus_model_required: NONE
+    model_extra_config: forbid
+    schema_additionalProperties_false: True
+--- Span vs GraphNode.span
+    model_fields_not_in_schema_props: NONE
+    schema_props_not_in_model_fields: NONE
+    model_required_minus_schema_required: NONE
+    schema_required_minus_model_required: NONE
+    model_extra_config: forbid
+    schema_additionalProperties_false: True
+--- GraphEdge vs GraphEdge.schema.json
+    model_fields_not_in_schema_props: NONE
+    schema_props_not_in_model_fields: NONE
+    model_required_minus_schema_required: NONE
+    schema_required_minus_model_required: NONE
+    model_extra_config: forbid
+    schema_additionalProperties_false: True
+--- EvidenceRef vs GraphEdge.evidence[]
+    model_fields_not_in_schema_props: NONE
+    schema_props_not_in_model_fields: NONE
+    model_required_minus_schema_required: NONE
+    schema_required_minus_model_required: NONE
+    model_extra_config: forbid
+    schema_additionalProperties_false: False
+--- Span vs GraphEdge.evidence[].span
+    model_fields_not_in_schema_props: NONE
+    schema_props_not_in_model_fields: NONE
+    model_required_minus_schema_required: NONE
+    schema_required_minus_model_required: NONE
+    model_extra_config: forbid
+    schema_additionalProperties_false: False
+--- NetworkDetails vs GraphEdge.network_details
+    model_fields_not_in_schema_props: NONE
+    schema_props_not_in_model_fields: NONE
+    model_required_minus_schema_required: ['direction', 'peer_project', 'protocol']
+    schema_required_minus_model_required: NONE
+    model_extra_config: forbid
+    schema_additionalProperties_false: False
+--- B3 INPUT: subschema strictness facts (schema side)
+    GraphNode.span additionalProperties: False
+    GraphEdge.evidence[] additionalProperties: None
+    GraphEdge.evidence[].span additionalProperties: None
+    GraphEdge.network_details additionalProperties: None
+    GraphNode.span.start_line minimum: 1
+    GraphEdge.evidence[].span.start_line minimum: None
+    GraphEdge.network_details required: None
+--- ContextBundle stub-literal vs schema
+    stub_keys_minus_schema_props: NONE
+    schema_required_minus_stub_keys: NONE
+    sections[]-item required: ['name', 'token_count', 'included', 'excluded', 'masked']
+    sections[]-item additionalProperties_false: True
+    sections is [] in the stub, so the item subschema is never exercised by the live test
+FIELD-DIFF MISMATCH COUNT (current producers, both directions): 0
+ExitCode: 0
+
+### S7 does contracts/openapi.json parse as JSON at all
+$ cmd /c "C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\4e4024ad-296b-411d-ac94-665ca64ebe10\scratchpad\p1b_openapi_probe.py > C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\4e4024ad-296b-411d-ac94-665ca64ebe10\scratchpad\p1b_openapi_out.txt 2>&1"
+VALID-JSON: contracts/openapi.json parsed successfully
+ExitCode: 0
+
+### S7b count of well-formed application/json media-type keys
+$ git grep -c -e application/json -- contracts/openapi.json
+contracts/openapi.json:31
+ExitCode: 0
+
+### S7c occurrences of a malformed application\json key
+$ git grep -n -F application\json -- contracts/openapi.json
+(no stdout)
+ExitCode: 1
+NOTE: exit 1 with no stdout is the PASSING result: no malformed key exists. An
+NOTE: earlier interactive search-tool rendering showed a backslash here; S7,
+NOTE: S7b and S7c together prove that was the instrument, not the file.
+
+==============================================================================
+[B1-CLASSIFICATION] four buckets - emitted by the sweep script
+==============================================================================
+
+Bucket key: 1-PINNED-REAL a test exercises a non-empty payload against it;
+            2-PINNED-VACUOUS a test names it but validates an empty
+            collection; 3-DORMANT no producer, no exercise, no owning
+            block; 4-GAP a v1.0 payload needs a field the schema forbids
+            or omits (rows live in [B4-GAP-LIST]).
+Bucket assignments encode session judgement; the reasoning each rests on is
+stated per row in [SESSION JUDGEMENT] below the tables, against the machine
+facts above (B0-6..B0-9, S1..S7).
+
+Per-schema table (nearest real producer + what pins it):
+
+  GraphNode.schema.json      | 1-PINNED-REAL   | producer: graph.models.GraphNode | pin: parity fields/required/enums (parity.py:142-180), extras (188-195), non-empty round-trip (273-278)
+  GraphEdge.schema.json      | 1-PINNED-REAL   | producer: graph.models.GraphEdge | pin: parity sweeps incl. subschemas (61-68), extras on edge+subobjects (198-232), non-empty round-trip both shapes (281-305)
+  Job.schema.json            | 1-PINNED-REAL   | producer: jobs.JobModel          | pin: live POST /jobs/dummy 202 validated (test_contracts.py:46-57); state-enum mirror (test_executor_contract.py:95); S6 field diff clean
+  ErrorEnvelope.schema.json  | 1-PINNED-REAL   | producer: errors.ErrorEnvelope   | pin: live 404 validated (test_contracts.py:60-71); also loaded by test_shutdown.py:22; S6 field diff clean
+  ContextBundle.schema.json  | 2-PINNED-VACUOUS| producer today: context.py stub literal; owed by P2-B (PROJECTED) | pin: live 200 validated (74-85) but sections=[] so the item subschema (5 required fields + its own a-p:false) is never exercised; only the 3 top-level fields are pinned
+  Requirement.schema.json    | 3-DORMANT       | producer: none (S1b exit 1)      | no exercise beyond parses-as-JSON (S4a); no owning block on the board
+  VerificationReport.schema.json | 3-DORMANT   | producer: none (S1b exit 1)      | same
+  SitlTestCase.schema.json   | 3-DORMANT       | producer: none (S1b exit 1)      | same
+  SitlResult.schema.json     | 3-DORMANT       | producer: none (S1b exit 1)      | same
+  TraceabilityMatrix.schema.json | 3-DORMANT   | producer: none (S1b exit 1)      | same
+
+Per-declaration table (each census row from B0-6b inherits its schema's
+bucket, per the brief; ContextBundle's two declarations carry the nuance
+the schema-level bucket compresses):
+
+  ContextBundle.schema.json:38               2-PINNED-VACUOUS  <- sections[]-item decl: never exercised (sections always [])
+  ContextBundle.schema.json:53               2-PINNED-VACUOUS  <- top-level decl: genuinely exercised by the live 200
+  ErrorEnvelope.schema.json:27               1-PINNED-REAL
+  GraphEdge.schema.json:80                   1-PINNED-REAL
+  GraphNode.schema.json:62                   1-PINNED-REAL
+  GraphNode.schema.json:70                   1-PINNED-REAL
+  Job.schema.json:56                         1-PINNED-REAL
+  Requirement.schema.json:39                 3-DORMANT
+  SitlResult.schema.json:31                  3-DORMANT
+  SitlResult.schema.json:40                  3-DORMANT
+  SitlTestCase.schema.json:31                3-DORMANT
+  SitlTestCase.schema.json:49                3-DORMANT
+  SitlTestCase.schema.json:64                3-DORMANT
+  SitlTestCase.schema.json:69                3-DORMANT
+  TraceabilityMatrix.schema.json:34          3-DORMANT
+  TraceabilityMatrix.schema.json:39          3-DORMANT
+  VerificationReport.schema.json:53          3-DORMANT
+  VerificationReport.schema.json:66          3-DORMANT
+  VerificationReport.schema.json:69          3-DORMANT
+
+Declaration totals by bucket:
+  1-PINNED-REAL      5
+  2-PINNED-VACUOUS   2
+  3-DORMANT          12
+  ALL                19
+
+==============================================================================
+[SESSION JUDGEMENT] - hand-written; every claim cites a machine section above
+==============================================================================
+
+Bucket reasoning, schema by schema:
+
+1. GraphNode, GraphEdge -> 1-PINNED-REAL. The pin is the parity test, which
+   drives fields, required arrays and enums from the schema files themselves
+   (parity.py:61-91 build the cases from NODE_SCHEMA/EDGE_SCHEMA), rejects
+   extras on the node, the edge and both sub-objects (188-232), and
+   round-trips NON-EMPTY instances through jsonschema.validate (273-305).
+   The pin does NOT rest on the live /graph/* route tests, which are vacuous
+   today (S4c with B0-8; CORRECTED-PREMISE item 3).
+
+2. Job -> 1-PINNED-REAL. A real JobModel row is serialized by the live app
+   and validated against the schema (S3: test_contracts.py:46-57), and the
+   state enum is mirrored one-for-one by the executor contract test (S3:
+   test_executor_contract.py:95). S6 shows exact two-way field and required
+   parity. Caveat carried to the P1-E handoff: the live pin exercises
+   POST /jobs/dummy; S2 (exit 1) shows no test posts /ingest or /generate,
+   so the journey's own use of this envelope is untested.
+
+3. ErrorEnvelope -> 1-PINNED-REAL. Live 404 validated (S3:
+   test_contracts.py:60-71); a second test module loads the same schema
+   (S3: test_shutdown.py:22). S6 parity clean. One wire nuance for P1-E:
+   errors.py dumps the envelope WITHOUT exclude_none (errors.py:52), so the
+   wire carries "detail": null; the schema's untyped detail property accepts
+   null, so this is valid today - but 0010's "optional fields are absent,
+   never null" rule is stated for the graph models only, and the envelope
+   freeze should decide whether absent-vs-null is uniform across envelopes.
+
+4. ContextBundle -> 2-PINNED-VACUOUS. The live test validates a real 200, so
+   the three top-level fields and top-level extras rejection are genuinely
+   pinned; but sections is always [] (B0-8: context.py), so the
+   sections[]-item subschema - 5 required fields and its own
+   additionalProperties:false (S6) - has never been exercised against any
+   payload. The real producer is owed by P2-B (board row, spec:-), so the
+   diff against it is PROJECTED and lives in [B4-GAP-LIST].
+
+5. Requirement, VerificationReport, SitlTestCase, SitlResult,
+   TraceabilityMatrix -> 3-DORMANT. No producer anywhere in backend/app
+   (S1b: exit 1, no stdout - the passing result); the only backend
+   references at all are the filename strings in test_contracts.py (S1); the
+   only exercise is parses-as-JSON-with-a-title (S4a). No row on the
+   PROGRESS.md board names any of them (full board read at session open).
+   Decision 0017 does not descope them - its V1-DESCOPE register is
+   Bit9/Strict-Static packaging, with SITL mentioned only in passing
+   (brief, "The corrected premise" item 3). Dormant, not descoped.
+
+Cross-cutting:
+
+- builder.py (B0-5, B0-5b, B0-5c): the brief's repo-state line "builder.py
+  does not exist" is stale in the letter - a W2-C1 docstring-only scaffold
+  exists (626 bytes, zero def/class). The substance holds: the
+  implementation P1-C owes is absent. Nothing in this block's classification
+  depends on it - builder consumes the frozen models; it is not a schema
+  producer.
+
+- contracts/openapi.json parses as valid JSON (S7, exit 0); an earlier
+  interactive search rendering that suggested a malformed media-type key was
+  the instrument, not the file (S7b: 31 well-formed keys; S7c: exit 1, no
+  malformed key). Recorded so the false lead cannot resurface as a finding.
+
+==============================================================================
+[CORRECTED-PREMISE] - the row's second sentence, corrected on machine facts
+==============================================================================
+
+The row says the 19 additionalProperties:false declarations "are pinned by
+test_models_contract_parity.py". Findings (brief, exit criterion 2):
+
+1. The parity test loads exactly TWO schema files - GraphNode.schema.json
+   and GraphEdge.schema.json (B0-9a: lines 52-53; B0-9b: no other schema
+   filename appears in the module). It therefore reaches 3 of the 19
+   declarations: GraphNode.schema.json:62 and :70, GraphEdge.schema.json:80
+   (census B0-6).
+
+2. test_contracts.py:38-43 is not a shape pin. It asserts
+   isinstance(schema, dict) and "title" in schema for all 10 files (S4a,
+   verbatim). It proves the files are valid JSON with a title - nothing
+   about payload shape.
+
+3. The two live /graph/* pins are vacuous today. Both routes return
+   hardcoded empty arrays (B0-8: graph.py), so the validation loops at
+   test_contracts.py:103-106 and 126-129 (S4c) never execute an iteration -
+   an empty array validates against anything. Both tests pass while proving
+   nothing about node or edge payload shape. They become real when P1-F
+   wires /graph/* to the store.
+
+4. The ContextBundle live pin is partial: 3 top-level fields pinned, the
+   sections[]-item subschema never exercised (S6; JUDGEMENT 4).
+
+5. Net, by declaration: 5 PINNED-REAL, 2 PINNED-VACUOUS, 12 DORMANT
+   (totals table in [B1-CLASSIFICATION]).
+
+6. One correction to the BRIEF itself (its "One lead, not a finding"
+   section): it states 0010 documents exactly one deliberate
+   stricter-producer asymmetry. 0010 SS2 is titled "Two stricter-producer
+   asymmetries" and its first row IS the EvidenceRef extras asymmetry
+   (S5a: 0010 lines 50-55); the parity test encodes only the second (the
+   STRICTER_REQUIRED set - 0010 lines 57-59 say exactly that), which is
+   presumably how the brief under-counted. Carried into [B3-ADJUDICATION].
+
+==============================================================================
+[B2-OPERATOR] - the two divergence questions, asked and answered 2026-08-13
+==============================================================================
+
+Asked at the session's operator gate after the sweep landed; answers are the
+operator's selections, verbatim in quotes.
+
+Q1: Are contracts/openapi.json's 2 additionalProperties:false declarations
+    (lines 64 and 93, both on the /settings 200 responses - B0-7a, B0-7b)
+    in scope for P1-B's diff, or P1-E's?
+A1: "P1-E's surface" - out of scope for this diff. Recorded for P1-E so
+    nothing is lost: the two declarations sit on the /settings GET and POST
+    200 response schemas, outside the journey's five envelopes, and are
+    weakly pinned - test_contracts.py:134-164 asserts the two response keys
+    (api_version, settings) but never jsonschema-validates against
+    openapi's inline schema. Repo-wide declaration total: 19 (schemas) + 2
+    (openapi) = 21, matching the brief.
+
+Q2: At P1-E's freeze, what happens to the five dormant schemas
+    (Requirement, VerificationReport, SitlTestCase, SitlResult,
+    TraceabilityMatrix - 12 of the 19 declarations, no producer, no owning
+    block, not descoped by 0017)?
+A2: "Park with reason" - the files stay in contracts/schemas/, and P1-E's
+    freeze surface explicitly EXCLUDES them with a recorded reason. Nothing
+    untested is frozen; nothing is deleted; test_contracts.py's
+    ALL_SCHEMA_FILES keeps naming all 10 files, so its JSON-validity check
+    remains true and untouched. The exclusion text itself is P1-E's to
+    author.
+
+==============================================================================
+[B3-ADJUDICATION] - the extras asymmetry vs decision 0010 (hand-written
+against the machine inputs S5a-S5d, S6 "B3 INPUT", census B0-6)
+==============================================================================
+
+The lead (brief, "One lead, not a finding"): GraphEdge.schema.json declares
+additionalProperties:false only at top level (census B0-6:
+GraphEdge.schema.json:80 is its only row); its evidence[], evidence[].span
+and network_details subschemas do not (S6 B3 INPUT: all three read None),
+while the producer models forbid extras on all three (S6:
+model_extra_config forbid for EvidenceRef, Span, NetworkDetails;
+parity.py:198-232 asserts the rejection at runtime), and
+GraphNode.schema.json DOES declare it on span. The sweep also surfaced a
+second axis the brief's lead did not name: evidence[].span drops the
+minimum bounds GraphNode.span carries (S6: start_line minimum 1 vs None),
+so the same Span model maps to two subschemas that differ in two ways.
+
+Adjudicated per sub-object:
+
+1. GraphEdge.evidence[] (EvidenceRef) extras: DELIBERATE - decided by 0010
+   line 54 (S5a), which names exactly this shape: schema says "no
+   additionalProperties: false", model says extra="forbid", why: "A
+   stricter producer against a permissive contract is always safe; a
+   silent divergence is not." Corroborated by the model's own docstring
+   (models.py:207-209, S5c). The brief's premise that 0010 records only
+   one asymmetry is corrected at [CORRECTED-PREMISE] item 6.
+
+2. GraphEdge.network_details extras: UNDETERMINED by 0010. 0010 SS2's
+   title enumerates - "Two stricter-producer asymmetries" - and its two
+   rows are EvidenceRef-EXTRAS and NetworkDetails-REQUIRED (S5a, lines
+   54-55). NetworkDetails-extras is a third asymmetry no line of 0010
+   names; the NetworkDetails docstring (S5d) cites 0010 for the
+   required-array asymmetry only. Row 1's "why" states a general principle
+   that would cover it, but extending a frozen record's enumerated list by
+   its rationale is interpretation, not citation, and the brief's bar is
+   "cite the line that decides it". Handed to P1-E.
+
+3. GraphEdge.evidence[].span extras + missing minimums: UNDETERMINED by
+   0010. No line of 0010 addresses Span under evidence[]. 0010's own SS1
+   rule (S5b, lines 33-34: extra="forbid" "wherever the schema declares
+   additionalProperties: false") does not decide this position either: the
+   one physical Span model must forbid extras because GraphNode.span
+   demands it, so its strictness at the evidence[].span position is forced
+   by model reuse rather than chosen by the record. Whether the SCHEMA
+   side should be tightened to match GraphNode.span (add
+   additionalProperties:false and the four minimum bounds) is a contract
+   change. Handed to P1-E.
+
+Footnote for P1-E, relevant under the B2-Q2 "park" answer only if a dormant
+schema is ever woken: VerificationReport's items[].evidence[].span
+replicates the same loose form (no additionalProperties, no minimums -
+VerificationReport.schema.json lines 36-43); the same question recurs
+there.
+
+This outcome is not a halt: the brief pre-authorizes "undetermined - hand
+it to P1-E", and its halt condition attaches only when 0010 is silent AND
+the operator is unavailable. The operator was present at B2; the
+disposition of the undetermined items is P1-E's per the brief.
+
+==============================================================================
+[B4-GAP-LIST] - bucket 4: fields a v1.0 payload needs that a schema forbids
+==============================================================================
+
+HARD GAPS (against producers that exist today): NONE - stated explicitly
+per the brief, with the machine searches behind the statement:
+
+- S6 FIELD-DIFF MISMATCH COUNT (current producers, both directions): 0,
+  probe ExitCode 0. Every field of every current producer (JobModel,
+  ErrorEnvelope, GraphNode, GraphEdge, Span, EvidenceRef, NetworkDetails)
+  has a schema property, and every schema property has a producer field.
+- S2 ExitCode 1 with no stdout: no test touches /ingest or /generate, so
+  no journey test payload exists that could demand a forbidden field.
+- The live validations that do run today (Job 202, ErrorEnvelope 404,
+  ContextBundle 200) pass as members of the preflight suite; the close
+  stanza below records this session's own preflight run.
+
+PROJECTED gap - one row, against a producer a later block owes, marked per
+the brief's method ("diff against what the owning brief says it will
+produce, and mark the row projected"):
+
+- P1B-GAP-PROJ-1 | schema: ContextBundle.schema.json, sections[]-item
+  subschema (census line 38) | field: a per-section budget - any payload
+  surface for "per-category budgets" | producer: P2-B's Context Budget
+  Manager; the board row promises "Per-category budgets" and "honest
+  included/excluded", and the frozen item shape is exactly {name,
+  token_count, included, excluded, masked} with additionalProperties:false
+  (S6) - a home for honest included/excluded, none for a per-category
+  budget value | why a contract change: the item subschema forbids extras,
+  so any per-section budget field a P2-B payload surfaces is rejected by
+  the frozen contract | status: PROJECTED and UNCERTAIN - P2-B has no
+  brief (board row spec:-), and per-category budgets may remain internal
+  to assembly without ever appearing in the payload | owner: P1-E (the
+  brief's default) - at freeze time either reserve the field or record
+  that per-category budgets stay internal to the budget manager.
+
+NOT bucket-4, recorded so P1-E inherits them without re-derivation:
+
+- The /graph/query and /graph/subgraph response ENVELOPE - the
+  {nodes, edges} wrapper - has no schema anywhere in contracts/schemas/
+  (the 10 files cover the node and edge item shapes, not the wrapper).
+  Not "a schema forbids a needed field": the schema is absent by explicit
+  deferral - 0010's "Residual" section defers the HTTP envelopes for
+  /graph/query, /graph/subgraph, /context/preview and /ingest to the
+  sweep that owns openapi.json, with the hard constraint "the envelope
+  half must land before W7". On today's board that mandate is P1-E.
+- ErrorEnvelope wire nuance: detail is emitted as null, not omitted
+  ([SESSION JUDGEMENT] 3); valid today; uniformity is P1-E's call.
+- The two UNDETERMINED asymmetries ([B3-ADJUDICATION] 2-3).
+- openapi.json's 2 declarations: P1-E's surface by the B2-Q1 answer.
+
+P1-E HANDOFF - which of its five envelopes rest on what (brief, exit
+criterion 8):
+
+- /ingest -> Job envelope: REAL pin, but INDIRECT - proven at POST
+  /jobs/dummy (test_contracts.py:46-57), and no test posts /ingest itself
+  (S2 exit 1).
+- /generate -> Job envelope: same real-but-indirect pin, same S2 caveat.
+- /graph/query -> GraphNode/GraphEdge item shapes REAL-pinned by the
+  parity test; the live route test is VACUOUS until P1-F wires the store
+  ([CORRECTED-PREMISE] 3); the response wrapper has NO schema (above).
+- /graph/subgraph -> identical to /graph/query.
+- /context/preview -> ContextBundle: top level REAL-pinned by the live
+  200; sections[]-item subschema NEVER exercised; real producer owed by
+  P2-B; P1B-GAP-PROJ-1 applies.
+
+RESULT: 19 declarations classified - 1-PINNED-REAL 5, 2-PINNED-VACUOUS 2,
+3-DORMANT 12; FIELD-DIFF MISMATCH COUNT (current producers, both
+directions): 0; hard bucket-4 gaps: NONE; projected: P1B-GAP-PROJ-1
+(ContextBundle sections[]-item, owner P1-E); B2 answered - Q1 "P1-E's
+surface", Q2 "Park with reason"; B3 - evidence[] extras DELIBERATE (0010
+line 54), network_details extras and evidence[].span extras+minimums
+UNDETERMINED, handed to P1-E.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P1-B closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P1-B
+- Appended (UTC):      2026-08-13T16:30:06Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        a564281a5a1811513aa1371302b4b3a678eecf37
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

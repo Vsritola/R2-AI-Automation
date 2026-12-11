@@ -1,0 +1,96 @@
+﻿P0-C - HOOK STAGING (WARN-ONLY) AND BOARD.PS1 -CHECK HARDENING
+==============================================================
+
+## Header
+
+- Block id:            P0-C
+- Written (UTC):       2026-08-12T11:46:23Z
+- Governing brief:       PROGRESS.md row P0-C; docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md:941 and section 9
+- Base commit:           279a1d1d096ebf87f6d04bdb303a55554f3d07d7
+
+## 1. Real board.ps1 -Check run (post-hardening)
+
+Command: powershell.exe -ExecutionPolicy Bypass -File .\scripts\board.ps1 -Check
+Exit code: 0
+
+PASS: 39 rows, board is internally consistent.
+
+## 2. Scratch dry-run proof of the new SHA-integrity + reverse-drift rules
+
+Script: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\398b7803-f911-418a-9705-de5077a61370\scratchpad\p0c-dryrun-check.ps1 (scratchpad only; touches no real repo file)
+Exit code: 0
+
+=== P0-C new-rule dry-run results ===
+[OK] SHA-integrity: content missing cited SHA -- expectFail=True actualFail=True
+[OK] SHA-integrity: content contains cited SHA (control) -- expectFail=False actualFail=False
+[OK] SHA-integrity: merge-base --is-ancestor on a fabricated SHA -- expectFail=True actualFail=True
+[OK] SHA-integrity: merge-base --is-ancestor on a real HEAD~3 ancestor of HEAD (control) -- expectFail=False actualFail=False
+[OK] Reverse-drift: todo row, evidence exists, NOT allowlisted -- expectFail=True actualFail=True
+[OK] Reverse-drift: todo row, evidence exists, allowlisted (control, mirrors real P1-C) -- expectFail=False actualFail=False
+ALL DRY-RUN CASES BEHAVED AS EXPECTED.
+
+## 3. .claude/settings.json parse check + Stop hook JSON structure
+
+PARSE-OK
+Stop hook entry:
+{
+    "type":  "command",
+    "command":  "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/stop-check.ps1",
+    "timeout":  30
+}
+
+## 4. stop-check.ps1 standalone run + log tail (warn-only Stop guard)
+
+Command: powershell.exe -ExecutionPolicy Bypass -File .\scripts\stop-check.ps1
+Exit code: 0
+
+.claude/hooks/.stop-check.log (tail 5):
+2026-08-12T11:44:47Z STOP-CHECK exit=0 PASS: 39 rows, board is internally consistent.
+2026-08-12T11:46:21Z STOP-CHECK exit=0 PASS: 39 rows, board is internally consistent.
+
+## 5. SessionStart smoke hook firing (retroactive proof, P0-B step 1)
+
+.claude/hooks/.smoke.log (tail 15) -- 12+ SMOKE-OK lines, distinct PIDs, spanning multiple real sessions:
+2026-08-12T00:04:54Z SMOKE-OK pid=28920
+2026-08-12T01:00:34Z SMOKE-OK pid=29556
+2026-08-12T01:00:43Z SMOKE-OK pid=28772
+2026-08-12T10:34:14Z SMOKE-OK pid=8204
+2026-08-12T10:36:11Z SMOKE-OK pid=26044
+2026-08-12T10:37:46Z SMOKE-OK pid=10476
+2026-08-12T10:48:15Z SMOKE-OK pid=28760
+2026-08-12T10:52:01Z SMOKE-OK pid=22028
+2026-08-12T10:55:47Z SMOKE-OK pid=8708
+2026-08-12T11:16:48Z SMOKE-OK pid=29232
+2026-08-12T11:18:16Z SMOKE-OK pid=15740
+2026-08-12T11:19:19Z SMOKE-OK pid=18172
+
+## 6. PROGRESS.md Known-partial evidence allowlist, as written
+
+## Known-partial evidence (reverse-drift allowlist)
+
+`scripts/board.ps1 -Check`'s reverse-drift rule (P0-C) flags any evidence file that
+exists under `docs/verification/evidence/` while the row naming it in its `proof:`
+field is not `done` — real work sitting unticked, or a stale filesystem the board
+hasn't caught up to. A row here is a deliberate, reasoned exception, not a bypass:
+remove the line the moment the owning block actually closes.
+
+- partial: m2-w5f-builder.txt | owner:P1-C | reason:evidence from W5-F Tasks 1-2 (the DEF-23 parser fix and identity ladder, commit 3d8a379) predates the builder.py/two-phase-resolution work Tasks 3-4 still owe; P1-C stays todo until that lands
+- partial: m2-p0c-hooks.txt | owner:P0-C | reason:this block's own evidence file, written mid-session while the row is wip; removed once close-block.ps1 ticks P0-C done
+
+## 7. Working tree state at write time
+
+git status --porcelain:
+ M .claude/settings.json
+ M CLAUDE.md
+ M PROGRESS.md
+ M scripts/board.ps1
+?? scripts/stop-check.ps1
+
+git status -sb:
+## main...origin/main [ahead 3]
+ M .claude/settings.json
+ M CLAUDE.md
+ M PROGRESS.md
+ M scripts/board.ps1
+?? scripts/stop-check.ps1
+

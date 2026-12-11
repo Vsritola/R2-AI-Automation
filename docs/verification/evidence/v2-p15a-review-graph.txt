@@ -1,0 +1,567 @@
+================================================================================
+EVIDENCE: v2-p15a-review-graph.txt
+Block: P15-A  (review: graph, parsers, ingest - the L1 lane read end to end)
+Brief: docs/plans/v2/P15-A.md  (gate commit 3050f43, amended 502ff43)
+Mode: LOCAL-ONLY (GITHUB_PAUSED.md; no push, no CI watch)
+Date: 2026-08-29
+Purpose: fact rederives F1-F4, exit criteria X1-X3, and the machine checks
+backing ledger entries P15A-01..P15A-12. Read-only review: no backend file
+was modified (section 7 proves backend/ identical 56147ff..HEAD).
+================================================================================
+--- 1 git identity ---
+$ git rev-parse HEAD; git status -sb
+502ff43e03bf85e90f557600c0b6d703a7a3852d
+## main...origin/main [ahead 107]
+ M PROGRESS.md
+ M docs/plans/v2/P15-B.md
+ M docs/plans/v2/P15-C.md
+ M docs/verification/review-p15/FINDINGS.md
+?? docs/verification/evidence/v2-p15a-review-graph.txt
+exit=0
+
+--- 2 F1 rederive: graph package line counts ---
+$ wc -l backend/app/graph/*.py
+    10 backend/app/graph/__init__.py
+   517 backend/app/graph/builder.py
+   343 backend/app/graph/identity.py
+   104 backend/app/graph/incremental.py
+   295 backend/app/graph/models.py
+   885 backend/app/graph/network_exchange.py
+    15 backend/app/graph/pagerank.py
+   505 backend/app/graph/project_walk.py
+    51 backend/app/graph/runtime.py
+   364 backend/app/graph/schema.py
+  1537 backend/app/graph/store.py
+  4626 total
+exit=0
+
+--- 3 F2 rederive: parser quartet line counts ---
+$ wc -l backend/app/parsers/st_parser.py backend/app/parsers/twincat_unwrap.py backend/app/parsers/degradation.py backend/app/parsers/base.py
+  986 backend/app/parsers/st_parser.py
+  326 backend/app/parsers/twincat_unwrap.py
+  211 backend/app/parsers/degradation.py
+  203 backend/app/parsers/base.py
+ 1726 total
+exit=0
+
+--- 4 F3 rederive: ingest route line count ---
+$ wc -l backend/app/routes/ingest.py
+127 backend/app/routes/ingest.py
+exit=0
+
+--- 5 F4 rederive: tracked test modules ---
+$ git ls-files backend/tests/graph backend/tests/parsers
+backend/tests/graph/test_builder.py
+backend/tests/graph/test_builder_seam.py
+backend/tests/graph/test_criterion_7.py
+backend/tests/graph/test_identity.py
+backend/tests/graph/test_incremental.py
+backend/tests/graph/test_models_contract_parity.py
+backend/tests/graph/test_network_exchange.py
+backend/tests/graph/test_schema_ddl.py
+backend/tests/graph/test_store.py
+backend/tests/parsers/golden/fb_pump.json
+backend/tests/parsers/golden/gvl_constants.json
+backend/tests/parsers/golden/pragmas_direct_address.json
+backend/tests/parsers/golden/sample.json
+backend/tests/parsers/golden/truncated.json
+backend/tests/parsers/golden/unbalanced.json
+backend/tests/parsers/test_degradation.py
+backend/tests/parsers/test_line_map.py
+backend/tests/parsers/test_parser_contract.py
+backend/tests/parsers/test_serializer_twincat.py
+backend/tests/parsers/test_st_parser.py
+backend/tests/parsers/test_twincat_unwrap.py
+exit=0
+
+--- 6 backend identity: brief pin to HEAD ---
+$ git diff --stat 56147ff..HEAD -- backend/
+exit=0
+
+--- 7 backend commits since pin (count) ---
+$ git log --oneline 56147ff..HEAD -- backend/ | wc -l
+0
+exit=0
+
+--- 8 stub inertness: NotImplementedError per stub ---
+$ grep -c NotImplementedError backend/app/parsers/sql_parser.py backend/app/parsers/quickscript_parser.py backend/app/parsers/csharp_parser.py backend/app/parsers/cpp_parser.py
+backend/app/parsers/sql_parser.py:5
+backend/app/parsers/quickscript_parser.py:5
+backend/app/parsers/csharp_parser.py:5
+backend/app/parsers/cpp_parser.py:5
+exit=0
+
+--- 9 stub importer sweep step 1: all references ---
+$ git grep -n -e sql_parser -e quickscript_parser -e csharp_parser -e cpp_parser -- backend > /tmp/p15a_stub_refs.txt; echo "git-grep-exit=$?"; wc -l /tmp/p15a_stub_refs.txt
+git-grep-exit=1
+0 /tmp/p15a_stub_refs.txt
+exit=0
+
+--- 10 stub importer sweep step 2: references outside parsers pkg (empty + exit 1 = passing absence) ---
+$ grep -v "backend/app/parsers/" /tmp/p15a_stub_refs.txt
+exit=1
+
+--- 11 P15A-07 backing: incremental producers, product callers (matches only the defining module = dormant) ---
+$ git grep -n -e files_needing_reparse -e index_state_for -- backend/app/
+backend/app/graph/incremental.py:57:__all__ = ["files_needing_reparse", "index_state_for"]
+backend/app/graph/incremental.py:60:def index_state_for(
+backend/app/graph/incremental.py:82:def files_needing_reparse(
+backend/app/graph/incremental.py:101:        index_state_for(root, relative_path, parser)
+exit=0
+
+--- 12 P15A-04 backing: schema-version check callers in product code (matches only the definition = no caller) ---
+$ git grep -n -e check_schema_version -- backend/app/
+backend/app/graph/store.py:512:    def check_schema_version(self) -> SchemaCheck:
+exit=0
+
+--- 13 P15A-01 backing: warnings_for_project product callers ---
+$ git grep -n -e warnings_for_project -- backend/app/
+backend/app/graph/store.py:1040:    def warnings_for_project(self, project: str) -> ProjectFindings:
+backend/app/routes/findings.py:134:        get_graph_store().warnings_for_project, project
+backend/app/ui/app.js:1188:// walked directory's name -- the key warnings_for_project reads back
+exit=0
+
+--- 14 X1: ledger P15-A section, verbatim ---
+$ awk '/^## P15-A/{f=1} f && /^## P15-B/{exit} f' docs/verification/review-p15/FINDINGS.md
+## P15-A — graph, parsers, ingest
+
+- [P15A-01] S1 bug | backend/app/graph/store.py:1073@56147ff | safety-critical: no
+  Claim: Every `WARN_WALK_PATH_UNREADABLE` row is persisted but unreachable through the
+  product's only warnings reader, so `GET /ingest/{project}/findings` silently omits the
+  skips the DEF-59 fix exists to report.
+  Seen: `warnings_for_project` reads `FROM ingest_warnings AS w JOIN files AS f ON
+  f.path = w.file WHERE f.project = ?` (store.py:1069-1078). Walk-skip warnings name
+  paths that were never indexed — a directory (`project_walk.py:239`, `os.walk` onerror
+  hands the failing *directory*) or a file that was skipped, not parsed — so no `files`
+  row can ever match. For an unreadable project root, `_persist_walk_only`
+  (project_walk.py:273-288) persists the warning with zero `files` rows for the whole
+  project: the findings route then returns empty `warnings` AND empty
+  `stamped_projects`, indistinguishable from a never-ingested project — the exact
+  "quieter face" its own docstring says it closes.
+  Expected: P13-P exit criterion E2 made skips durable so an engineer learns their tree
+  was partially indexed; the one consumer (`routes/findings.py:129-136`, P9-G2's tap for
+  `0075` decision 6) should return them.
+  How found: read of the JOIN against `_unreadable_warning`'s file values; caller
+  confirmed via `git grep warnings_for_project` (one product caller,
+  routes/findings.py:134). `test_walk_degradation.py` pins persistence by raw SQL only
+  (`warning_rows`, lines 114-127) — the read path is never asserted, which is the
+  companion S4 gap.
+  Suggested disposition: DEF-nn (fix wave: read walk warnings without the `files` JOIN,
+  e.g. by also matching `ingest_warnings.file` against the project's directory prefix,
+  plus a route-level test).
+
+- [P15A-02] S1 bug | backend/app/graph/project_walk.py:490@56147ff | safety-critical: no
+  Claim: One file that fails its first `read_bytes` at parse time aborts the entire
+  ingest job — the §6 ladder violation DEF-59 fixed at walk time survives one seam over.
+  Seen: `st_parser.parse` reads `raw = path.read_bytes()` (st_parser.py:911) *outside*
+  its catch-all `try` and documents "Only `OSError` from an unreadable path propagates"
+  (st_parser.py:907-908; base.py:14 repeats it as contract). `ingest_project` calls
+  `await run_in_threadpool(parser.parse, path)` (project_walk.py:490) with no handler,
+  and `ingest_task` (routes/ingest.py:87) none either, so the OSError fails the whole
+  job: files parsed so far are discarded, nothing is indexed, no warning row is written.
+  Expected: blueprint §6, quoted in ParserWarning's docstring: "ingest never aborts on a
+  bad file and never discards codebase context". A file locked between walk and parse (a
+  sync client, AV scanner, or the TwinCAT IDE holding a handle) or deleted in that
+  window is the realistic Windows trigger.
+  How found: read of the two seam halves; `test_walk_degradation.py` covers stat-time
+  failures only — no test exists for a read-time failure between walk and parse.
+  Suggested disposition: fix-now (catch OSError per file in `ingest_project`, degrade to
+  a `WARN_WALK_PATH_UNREADABLE`-family warning, continue the walk).
+
+- [P15A-03] S1 bug | backend/app/graph/store.py:1276@56147ff | safety-critical: no
+  Claim: `subgraph` never counts seed nodes against `max_nodes`, so the cap that exists
+  so "a traversal that can return the whole graph" cannot happen (store.py:145-147) is
+  bypassable by seeding, and a large seed set crashes the read instead of truncating.
+  Seen: `visited` is initialised to every *existing* seed id (store.py:1276) before the
+  capacity arithmetic starts; `SubgraphRequest.seed_ids` has `min_length=1` and no upper
+  bound (store.py:151). A caller passing every node id as seeds gets every node back,
+  `truncated=False`. Second symptom, same root: `_existing_seed_ids` chunks its IN-list
+  at 500 naming "SQLite's default bound-variable limit is a real ceiling"
+  (store.py:1119-1123), but `_expand_frontier`, `_fetch_nodes_by_id` and
+  `_fetch_edges_among` build unchunked IN-lists over the same unbounded set —
+  `_fetch_edges_among` doubles it — so a seed set in the tens of thousands raises
+  `sqlite3.OperationalError: too many SQL variables`, wrapped as
+  `GraphOperationalError`, a 500 where the model promises a capped result.
+  `GraphQuery.projects`/`files` share the unchunked-IN shape (store.py:1212-1223).
+  Expected: `max_nodes` "capped rather than optional" per the model's own docstring;
+  either seeds count against capacity or the seed set carries its own bound, and every
+  IN-list over caller-sized input is chunked like `_existing_seed_ids` already is.
+  How found: read of the BFS capacity arithmetic; test sweep confirms no pin — every
+  `SubgraphRequest` in test_store.py seeds at most four ids (grep `seed_ids`,
+  test_store.py:411-850).
+  Suggested disposition: candidate (bound `seed_ids` or count seeds against
+  `max_nodes`; chunk the three unchunked helpers).
+
+- [P15A-04] S2 contract-drift | backend/app/graph/store.py:512@56147ff | safety-critical: no
+  Claim: The §12 schema-version control does not operate: `check_schema_version` and
+  `rebuild` have zero production callers, and the startup path overwrites the version
+  stamp before any check could ever see a mismatch.
+  Seen: `git grep` finds `check_schema_version`/`.rebuild(` only in
+  backend/tests/graph/test_store.py. The one production initialiser,
+  `runtime.get_graph_store` (runtime.py:41-51), runs `apply_schema()` unconditionally,
+  and `apply_schema` executes `UPSERT_SCHEMA_META_SQL` whose conflict arm is
+  `version = excluded.version` (schema.py:296-304) — an old stamp is silently rewritten
+  to `GRAPH_SCHEMA_VERSION` while the old tables stand (every DDL statement is
+  `IF NOT EXISTS`).
+  Expected: `check_schema_version`'s docstring: "Never proceeds against an unrecognised
+  or newer stamp" (store.py:518-521); §12's "migrate-or-rebuild ... never silently
+  corrupt". Harmless today — `GRAPH_SCHEMA_VERSION` has only ever been 1 — but the
+  first real bump ships schema drift that self-conceals at first startup.
+  How found: grep for callers (content mode, both names), then read of
+  `initial_schema_meta_rows` and the UPSERT conflict arm.
+  Suggested disposition: candidate (call the check before `apply_schema` at startup;
+  stamp on create only, or refuse on mismatch).
+
+- [P15A-05] S2 contract-drift | backend/app/parsers/twincat_unwrap.py:151@56147ff | safety-critical: no
+  Claim: On the lossy-decode rung the persisted LineMap's byte anchors are wrong: every
+  undecodable byte (1 byte on disk) is re-encoded as U+FFFD (3 bytes), shifting
+  `container_start_byte`/`container_end_byte` by +2 per replaced byte for every block
+  after the first bad byte.
+  Seen: `_byte_offset` computes `len(text[:char_idx].encode(encoding, errors=errors))`
+  with `errors="replace"` on the lossy rung (twincat_unwrap.py:137-152), while the
+  docstring promises offsets "computed by re-encoding the decoded-text prefix ... with
+  the same codec the decode ladder used" — the same codec, but not the same bytes.
+  `line_map.container_hash` still matches the on-disk file, so nothing downstream can
+  detect the skew.
+  Expected: byte anchors that address the original file's bytes, or no LineMap at all on
+  the lossy rung. Reachable only for files that fail both `utf-8-sig` and `cp1252`
+  (cp1252 rejects only 0x81/0x8D/0x8F/0x90/0x9D), and material only if the apply gate
+  ever splices a degraded file by these anchors — that consumer is P15-C's surface; a
+  Carried-in note in docs/plans/v2/P15-C.md hands the question over.
+  How found: read of `_decode_with_ladder` against the serializer's byte-splice
+  dependency named in the module docstring.
+  Suggested disposition: DEF-nn if P15-C finds the splice reachable at a degraded stage;
+  otherwise candidate (suppress the LineMap on the lossy rung).
+
+- [P15A-06] S2 contract-drift | backend/app/parsers/st_parser.py:723@56147ff | safety-critical: no
+  Claim: A container's FILE node span is in unwrapped-text coordinates while every unit
+  node span is container coordinates, so `_owning_node` (network_exchange.py:420-439)
+  matches container-coordinate pragma lines against a mixed set — a NetVar pragma in a
+  GVL whose container line exceeds the extracted line count is dropped silently, no
+  candidate and no warning. KNOWN: decision `0100` decision 2 records exactly this and
+  leaves the correction to its own gate; test_criterion_7.py:32-38 documents the
+  workaround (single-unit containers keep the two spans the same width);
+  test_network_exchange.py sidesteps it with synthetic whole-text spans.
+  Seen: `file_span = Span(start_line=1, ..., end_line=total_extracted_lines, ...)`
+  (st_parser.py:722-723) against `_member_span`'s `container_start_line`-based spans
+  (st_parser.py:390-425). Blueprint §5 and `Span`'s own docstring (models.py:187-194):
+  spans are "always in original source-file coordinates".
+  Expected: one coordinate system per column; `0100` names the open question and the
+  node-id-invalidating blast radius of fixing it.
+  How found: read of `_parse_container` cross-checked against `_owning_node`; re-derived
+  against `0100` decision 2 (suspected duplicate — logged anyway per ledger rules).
+  Suggested disposition: record-only (route `0100`'s open question through the P15-M
+  gate so it stops being parked).
+
+- [P15A-07] S3 record-drift | backend/app/graph/incremental.py:57@56147ff | safety-critical: no
+  Claim: §6 incremental indexing is dormant: `files_needing_reparse`/`index_state_for`
+  have zero production callers, and every ingest re-parses and re-indexes every file.
+  Seen: `git grep` finds callers only in backend/tests/graph/test_incremental.py.
+  `ingest_project` (project_walk.py:487-496) parses the full walk unconditionally.
+  P1-D's board row reads "incremental.py content-hash change detection;
+  re-index-then-recompute proven" — proven in tests, wired into no driver. The W5-H.b
+  `cut` row covers pagerank only.
+  Expected: `0016` Q4 retains full re-parse as the recorded correctness floor, so
+  behavior is *correct*; what drifts is the record surface — blueprint §6's "re-parse
+  only what changed" steady state and incremental.py's own docstring ("The output feeds
+  the builder's ingest set C") describe wiring that does not exist.
+  How found: grep for the two producer names across backend/app (content mode); read of
+  the ingest driver.
+  Suggested disposition: candidate (wire it, or record full-re-parse-per-ingest as the
+  shipped v1 behavior).
+
+- [P15A-08] S5 smell | backend/app/graph/project_walk.py:416@56147ff | safety-critical: no
+  Claim: Walk warnings accumulate duplicate rows forever: they name paths `index_file`
+  never runs for, so phase 1's per-file DELETE never reaps them and every re-ingest of
+  the same troubled tree appends the same rows again.
+  Seen: the code says so itself — "a duplicate-accumulation wart this block records
+  rather than fixes" (project_walk.py:418-421). Compounded by P15A-01: the rows grow
+  where no reader can see them.
+  Expected: regenerate-per-ingest semantics (`0024` Q3) for every persisted warning.
+  How found: read; in-code acknowledgment quoted.
+  Suggested disposition: candidate (fold the reaper into P15A-01's fix).
+
+- [P15A-09] S5 smell | backend/app/parsers/st_parser.py:175@56147ff | safety-critical: no
+  Claim: Neither masker understands IEC ST's `$'` string escape, so a literal containing
+  an escaped quote closes early and the tail leaks as code — misparse noise and
+  potential false `WARN_ST_UNBALANCED_BLOCK`.
+  Seen: `_mask_comments_and_strings` (st_parser.py:175-186) and
+  `network_exchange.mask_comments` (network_exchange.py:357-361) both close on the next
+  bare quote; the two fail identically, so the deliberate parser/scanner parity
+  (network_exchange.py:46-48) is preserved.
+  Expected: `$'` (and `$$`) treated as escapes inside single-quoted ST literals.
+  How found: read of both maskers side by side.
+  Suggested disposition: candidate.
+
+- [P15A-10] S5 smell | backend/app/parsers/st_parser.py:628@56147ff | safety-critical: no
+  Claim: `_parse_plain` under-reports the last unit's `end_line` by one when the file
+  has no trailing newline: `end_line = text.count("\n", 0, len(text))` counts
+  separators, not lines.
+  Seen: st_parser.py:627-629; a two-line `PROGRAM P\nEND_PROGRAM` yields
+  `end_line=1`.
+  Expected: the unit's span to cover its last line. Plain `.st`/`.exp` only; containers
+  are unaffected.
+  How found: read; offset-arithmetic hunt item.
+  Suggested disposition: candidate.
+
+- [P15A-11] S5 smell | backend/app/parsers/twincat_unwrap.py:276@56147ff | safety-critical: no
+  Claim: Block line counts use `str.splitlines()` (which counts `\x0b`, `\x0c`,
+  `\u2028`, lone `\r` as breaks) while `_parse_container` slices extracted text by
+  `split("\n")` (st_parser.py:703) — one such character inside a CDATA body silently
+  shifts every later block's text slice and span.
+  Seen: the two line disciplines named above.
+  Expected: one line discipline across the unwrap/parse seam.
+  How found: read of both halves of the seam; no corpus file currently carries such a
+  byte, so this is latent.
+  Suggested disposition: candidate.
+
+- [P15A-12] S5 smell | backend/app/graph/builder.py:332@56147ff | safety-critical: no
+  Claim: A project set exceeding `MAX_QUERY_LIMIT` (5000) nodes fails the whole ingest
+  via `ProjectTooLargeError` — a deliberate, recorded refusal (`0016` Q4) whose
+  escalation (reverse-reference index, schema bump) is parked at "W7/M5", which no
+  longer exists as a schedule.
+  Seen: builder.py:331-341; an engineer with a large real project has no recovery.
+  Expected: nothing different today — logged so the disposition gate re-homes the
+  escalation decision instead of leaving it pointing at a retired schedule.
+  How found: read; `0016` Q4 cross-checked.
+  Suggested disposition: record-only.
+
+**Coverage.** Read end to end at `56147ff` (backend/ verified byte-identical
+`56147ff..HEAD`, `git diff --stat` empty): all 11 files of backend/app/graph/ (4626
+lines), st_parser.py, twincat_unwrap.py, degradation.py, base.py, routes/ingest.py, and
+the four 42-line parser stubs + parsers/__init__.py — confirmed inert: every member
+raises NotImplementedError and no module outside backend/app/parsers/ imports any stub
+(git grep, zero matches). Cross-checks outside the read_set, read-only:
+routes/findings.py:100-137 (the one `warnings_for_project` caller) and decision `0100`
+(re-derived for P15A-06). Tests read targeted, per the brief's method:
+test_walk_degradation.py whole; test_store.py, test_criterion_7.py,
+test_network_exchange.py by grep against specific questions. NOT read: the other six
+graph test modules, the six parsers test modules + golden/, test_ingest_route.py,
+test_workspace_project_name.py — the code raised no question those files answer;
+their quality census is P15-J's surface. Serializer/line_map consumers deliberately
+untouched (P15-C); route surfaces beyond ingest untouched (P15-B). No fix was applied
+anywhere; the working tree's backend/ is unchanged.
+
+exit=0
+
+--- 15 X2: ledger status row for P15-A ---
+$ grep -Fn "| P15-A |" docs/verification/review-p15/FINDINGS.md
+46:| P15-A | graph, parsers, ingest | DONE | full read_set; 12 findings (3×S1, 3×S2, 1×S3, 5×S5); tests targeted, remainder named in section |
+exit=0
+
+--- 16 forward-append: P15-B brief tail ---
+$ tail -n 13 docs/plans/v2/P15-B.md
+(P15-E/F) beyond what a route hands off to. No subagents. No push.
+
+## Carried in from P15-A (2026-08-29)
+
+- **[P15A-01] The findings route's only data source cannot see walk warnings.**
+  `GET /ingest/{project}/findings` -> `warnings_for_project` joins
+  `ingest_warnings.file` against `files.path`; every `WARN_WALK_PATH_UNREADABLE`
+  row names a path with no `files` row (directories, skipped files), so the wire
+  reply silently omits them, and an unreadable project root returns empty
+  `warnings` AND empty `stamped_projects` -- indistinguishable on the wire from a
+  never-ingested project. Logged as P15A-01 (S1) in the ledger; do not re-derive.
+  What P15-B can add: whether the wire contract for `IngestFindings` documents or
+  forbids that emptiness ambiguity, and whether any UI consumer distinguishes it.
+exit=0
+
+--- 17 forward-append: P15-C brief tail ---
+$ tail -n 17 docs/plans/v2/P15-C.md
+No fixes, no test edits, no "harmless" hardening. No route-layer review beyond
+what the spine hands off (P15-B). No graph internals (P15-A). No subagents. No push.
+
+## Carried in from P15-A (2026-08-29)
+
+- **[P15A-05] Lossy-decode LineMaps carry wrong byte anchors -- does the apply
+  gate ever splice by them?** On the `utf-8 errors=replace` rung,
+  `twincat_unwrap._byte_offset` re-encodes replaced characters as 3-byte U+FFFD
+  where the file held 1 undecodable byte, so `container_start_byte`/
+  `container_end_byte` drift +2 per replaced byte for every block after the first
+  bad byte, while `container_hash` still matches the on-disk file. Reachable only
+  for files failing both `utf-8-sig` and `cp1252` (cp1252 rejects only
+  0x81/0x8D/0x8F/0x90/0x9D). The question this block owns: does the
+  apply/serialization gate refuse a degraded-stage (`regex_chunk`) file, or can
+  it splice by these skewed anchors? If splice is reachable, P15A-05 escalates
+  from S2 to a write-back corruption defect at the fix wave. Ledger entry P15A-05
+  has the full cite set.
+exit=0
+
+--- 18 brief re-validation after appends ---
+$ python scripts/tools/brief_check.py validate docs/plans/v2/P15-B.md; python scripts/tools/brief_check.py validate docs/plans/v2/P15-C.md
+VALID docs/plans/v2/P15-B.md
+  block=P15-B lane=L4 dep=P14-K autonomy=ping model=fable-5
+  facts=5 exit=3 write_set=5 forbidden=15 evidence=v2-p15b-review-routes.txt
+VALID docs/plans/v2/P15-C.md
+  block=P15-C lane=L4 dep=P14-K autonomy=ping model=fable-5
+  facts=3 exit=3 write_set=5 forbidden=15 evidence=v2-p15c-review-spine.txt
+exit=0
+
+--- 19 ledger byte hygiene (CR / U+2028 counts must be 0 0) ---
+$ python -c "d=open(\"docs/verification/review-p15/FINDINGS.md\",\"rb\").read(); print(\"CR:\",d.count(b\"\\r\"),\"U2028:\",d.count(b\"\\xe2\\x80\\xa8\"))"
+CR: 0 U2028: 0
+exit=0
+
+--- 20 X3: staged set at evidence capture ---
+$ git diff --cached --name-only
+PROGRESS.md
+docs/plans/v2/P15-B.md
+docs/plans/v2/P15-C.md
+docs/verification/evidence/v2-p15a-review-graph.txt
+docs/verification/review-p15/FINDINGS.md
+exit=0
+
+================================================================================
+RESULT (each line restates a value present verbatim in the sections above)
+================================================================================
+RESULT F1: NO DRIFT - 11 files, 4626 total; store.py 1537, network_exchange.py
+  885, builder.py 517, project_walk.py 505 (section 2).
+RESULT F2: NO DRIFT - 986 + 326 + 211 + 203 = 1726 total (section 3).
+RESULT F3: NO DRIFT - 127 backend/app/routes/ingest.py (section 4).
+RESULT F4: NO DRIFT - 9 tracked graph test modules, 6 parsers test modules plus
+  6 golden/*.json (section 5).
+RESULT backend identity: git diff --stat 56147ff..HEAD -- backend/ produced no
+  output with exit=0, and 0 commits touch backend/ in that range (sections 6-7);
+  every @56147ff line cite in the ledger section is therefore exact at HEAD
+  502ff43e03bf85e90f557600c0b6d703a7a3852d (section 1).
+RESULT stubs: each of the four stub files contains 5 NotImplementedError raises
+  (section 8); the four stub module names match zero content lines anywhere
+  under backend/ (git-grep-exit=1 with 0 lines in /tmp/p15a_stub_refs.txt,
+  section 9; the step-2 filter over that empty capture exits 1 with no output,
+  section 10) - the stubs are inert and un-imported.
+RESULT X1: the ledger's P15-A section is quoted verbatim in section 14 and
+  carries findings P15A-01 through P15A-12 with a Coverage paragraph naming
+  what was read and what was not.
+RESULT X2: the status row (FINDINGS.md line 46, section 15) reads DONE.
+RESULT X3: the staged set at capture (section 20) is exactly PROGRESS.md,
+  docs/plans/v2/P15-B.md, docs/plans/v2/P15-C.md,
+  docs/verification/evidence/v2-p15a-review-graph.txt,
+  docs/verification/review-p15/FINDINGS.md - the write_set and nothing else;
+  no backend/ path is staged.
+RESULT hygiene: FINDINGS.md carries CR: 0 and U2028: 0 (section 19); the one
+  literal U+2028 the Edit tool emitted while writing entry P15A-11 was caught
+  by byte census and replaced with the six-character escape text before commit.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15-A
+- Appended (UTC):      2026-08-29T13:54:10Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        a9da0d2a69686624e06cd6a4eb55ac803bd9adfb
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

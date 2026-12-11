@@ -1,0 +1,1562 @@
+# Evidence -- P17-C: the parser registry (record 0179)
+
+Governing brief:   docs/plans/v2/P17-C.md (authored at 27eb731; hand-off section appended at aba26d1)
+Open commit:       27eb731d4009cf1d03a44c337dca1cc9acf3b93e (first execution session)
+Code commit:       2fbf8d73c5c27e343e22809586f85269ec1cd51f (first execution session, part 1 of a split)
+Hand-off commit:   aba26d14f38b3edf0162dc41bfe958063fe2c8a4
+This session:      opened at aba26d1; Opus 5 (claude-opus-5); solo, no helpers (the prompt forbade them)
+Verification mode: LOCAL-ONLY (decision 0176) -- no push, no ledger entry, no CI watch
+Assembler:         untracked scratchpad script assemble.sh; every output below is machine-written
+
+HOW TO READ THIS FILE
+- The code is already committed (2fbf8d7), so a proof the brief writes against
+  `git diff --cached` covers only this session's index (the record and PROGRESS.md) and would
+  pass vacuously over the code. Section 8 runs every such proof twice: AS WRITTEN over the
+  real index, and OVER THE WHOLE BLOCK -- the base worktree at 27eb731 with its index set by
+  `git read-tree` to this session's final work tree object, so `git diff --cached` there is
+  27eb731 against everything this block commits except this evidence file. The WHOLE-BLOCK
+  run carries the proof; the AS-WRITTEN run is printed because the brief names it.
+- Sections 2, 5, 6 and 7 embed output files this session captured at their own moment, before
+  this assembler ran; each is untracked in the scratchpad and embedded verbatim.
+- Section 11 embeds the first session's watched-failing-first captures. They are intermediate
+  states that cannot be re-run. They are UNTRACKED and MACHINE-LOCAL, reproducible only
+  alongside the captures folder, and their SHA-256 is printed beside each. Drills D4, D5a and
+  D5b (section 6) are the repeatable equivalent.
+- After this file lands and before close-block.ps1 ticks the row, board.ps1 -Check reports
+  reverse drift for P17-C by its own rule (a not-done row whose proof pointer names an
+  evidence file on disk). Section 9's board check was captured before this file existed.
+- Each RESULT line restates tokens present verbatim in its own section's output, listed
+  after "verbatim:".
+
+## SECTION 1 -- open state, commit-addressed (moment-independent)
+$ git rev-parse aba26d1
+aba26d14f38b3edf0162dc41bfe958063fe2c8a4
+exit=0
+
+$ echo "ahead=$(git rev-list --count origin/main..aba26d1)"
+ahead=10
+exit=0
+
+$ git show --stat --format="%H %s" 2fbf8d7
+2fbf8d73c5c27e343e22809586f85269ec1cd51f P17-C: the parser registry and the walker through it - part 1 of a split, record 0179 not yet written - LOCAL ONLY
+
+ backend/app/graph/project_walk.py             | 161 ++++++++---
+ backend/app/parsers/registry.py               | 218 +++++++++++++++
+ backend/tests/parsers/test_parser_registry.py | 247 +++++++++++++++++
+ backend/tests/test_ingest_dispatch.py         | 373 ++++++++++++++++++++++++++
+ 4 files changed, 967 insertions(+), 32 deletions(-)
+exit=0
+
+$ git show --stat --format="%H %s" aba26d1
+aba26d14f38b3edf0162dc41bfe958063fe2c8a4 P17-C: brief carried-in section - the split, what 2fbf8d7 holds, what was measured, what the second session does - LOCAL ONLY
+
+ docs/plans/v2/P17-C.md | 102 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 102 insertions(+)
+exit=0
+
+$ echo "brief-lines-deleted-by-handoff=$(git diff -U0 27eb731 aba26d1 -- docs/plans/v2/P17-C.md | grep -c "^-[^-]")"
+brief-lines-deleted-by-handoff=0
+exit=0
+
+$ git show aba26d1:PROGRESS.md | grep -n -e "^- \[ \] P17-C | todo | L1 | dep:P17-A | spec:docs/plans/v2/P17-C.md | proof:- |" | cut -c1-110
+541:- [ ] P17-C | todo | L1 | dep:P17-A | spec:docs/plans/v2/P17-C.md | proof:- | **The parser registry.** Dis
+exit=0
+
+RESULT 1: this session opened at aba26d1, 10 ahead of origin/main; 2fbf8d7 holds exactly the four code files; the hand-off only appended to the brief; P17-C was todo with proof:- -- verbatim: aba26d14f38b3edf0162dc41bfe958063fe2c8a4 | ahead=10 | 4 files changed, 967 insertions(+), 32 deletions(-) | brief-lines-deleted-by-handoff=0 | 541:- [ ] P17-C
+
+## SECTION 2 -- Method 1: validate and precheck, captured at this session's open before any edit
+$ cat "$SP/validate.txt"
+VALID docs/plans/v2/P17-C.md
+  block=P17-C lane=L1 dep=P17-A autonomy=attended model=opus-5
+  facts=27 exit=9 write_set=8 forbidden=55 evidence=v2-p17c-parser-registry.txt
+validate-exit=0
+exit=0
+
+$ cat "$SP/precheck.txt"
+precheck docs/plans/v2/P17-C.md
+  block=P17-C lane=L1 autonomy=attended model=opus-5 facts=27
+  shell:    C:\Program Files\Git\usr\bin\bash.EXE
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+F1  DRIFT  at=81c63df
+  claim: LOAD-BEARING. project_walk.py imports the one reader directly at line 47 and constructs it at line 522 -- the only construction of StructuredTextParser anywhere under backend/app (the recursive grep prints exactly that one line). This is the import the row replaces (0175 D1)
+  cmd:   grep -n -e "^from backend.app.parsers.st_parser import StructuredTextParser" -e "parser = StructuredTextParser(project_root=project_dir)" backend/app/graph/project_walk.py; grep -rn -e "StructuredTextParser(" --include=*.py backend/app/
+  live:  exit=1, 0 line(s)  |  (no output)
+  base:  exit=0, 3 line(s)  |  47:from backend.app.parsers.st_parser import StructuredTextParser
+         |  522:    parser = StructuredTextParser(project_root=project_dir)
+         |  backend/app/graph/project_walk.py:522:    parser = StructuredTextParser(project_root=project_dir)
+
+F2  OK  at=81c63df
+  claim: The Parser protocol at base.py line 169 is runtime_checkable with five members -- name, version, suffixes (line 188), can_parse (line 192, which must not read the file) and parse -- and line 173 is the sentence deferring a registry to once more than one parser exists. base.py is forbidden: the protocol does not move
+  cmd:   grep -n -e "^class Parser(Protocol)" -e "dispatches across parsers is Wave 6" -e "def suffixes" -e "def can_parse" -e "Must not read the file" backend/app/parsers/base.py
+  live:  exit=0, 5 line(s)  |  169:class Parser(Protocol):
+         |  173:    dispatches across parsers is Wave 6's concern, once more than one parser
+         |  188:    def suffixes(self) -> tuple[str, ...]:
+         |  192:    def can_parse(self, path: Path) -> bool:
+         |  193:        """Whether this parser claims `path`. Must not read the file."""
+  base:  exit=0, 5 line(s)  |  169:class Parser(Protocol):
+         |  173:    dispatches across parsers is Wave 6's concern, once more than one parser
+         |  188:    def suffixes(self) -> tuple[str, ...]:
+         |  192:    def can_parse(self, path: Path) -> bool:
+         |  193:        """Whether this parser claims `path`. Must not read the file."""
+
+F3  OK  at=81c63df
+  claim: LOAD-BEARING for Q2. The four placeholder readers each DECLARE all five protocol members (the def name count prints 1 per file) and every member raises NotImplementedError (5 per file). So a placeholder cannot be registered quietly: reading its name or suffixes raises. P17-B's F18 said the count printed 0; it prints 1 (F27)
+  cmd:   grep -c -e "raise NotImplementedError" backend/app/parsers/cpp_parser.py backend/app/parsers/csharp_parser.py backend/app/parsers/quickscript_parser.py backend/app/parsers/sql_parser.py; grep -c -e "def name" backend/app/parsers/cpp_parser.py backend/app/parsers/csharp_parser.py backend/app/parsers/quickscript_parser.py backend/app/parsers/sql_parser.py
+  live:  exit=0, 8 line(s)  |  backend/app/parsers/cpp_parser.py:5
+         |  backend/app/parsers/csharp_parser.py:5
+         |  backend/app/parsers/quickscript_parser.py:5
+         |  backend/app/parsers/sql_parser.py:5
+         |  backend/app/parsers/cpp_parser.py:1
+         |  backend/app/parsers/csharp_parser.py:1
+         |  backend/app/parsers/quickscript_parser.py:1
+         |  backend/app/parsers/sql_parser.py:1
+  base:  exit=0, 8 line(s)  |  backend/app/parsers/cpp_parser.py:5
+         |  backend/app/parsers/csharp_parser.py:5
+         |  backend/app/parsers/quickscript_parser.py:5
+         |  backend/app/parsers/sql_parser.py:5
+         |  backend/app/parsers/cpp_parser.py:1
+         |  backend/app/parsers/csharp_parser.py:1
+         |  backend/app/parsers/quickscript_parser.py:1
+         |  backend/app/parsers/sql_parser.py:1
+
+F4  OK  at=81c63df
+  claim: LOAD-BEARING for Q1. StructuredTextParser takes project_root in its constructor (line 864), names itself st, is version 1.2.0, and claims FIVE endings -- .st, .exp, .tcpou, .tcdut, .tcgvl (line 898) -- pinned by test_st_parser.py line 98. The walker collects only three of them today, so registering the reader by its own suffixes would widen ingest; Q1 registers it for the three
+  cmd:   grep -n -e "return \"st\"" -e "return \"1.2.0\"" -e "return (\".st\", \".exp\", \".tcpou\", \".tcdut\", \".tcgvl\")" -e "def __init__(self, project_root: Path | None = None)" backend/app/parsers/st_parser.py; grep -n -F -e "assert parser.suffixes == (" backend/tests/parsers/test_st_parser.py
+  live:  exit=0, 5 line(s)  |  864:    def __init__(self, project_root: Path | None = None) -> None:
+         |  884:        return "st"
+         |  894:        return "1.2.0"
+         |  898:        return (".st", ".exp", ".tcpou", ".tcdut", ".tcgvl")
+         |  98:    assert parser.suffixes == (".st", ".exp", ".tcpou", ".tcdut", ".tcgvl")
+  base:  exit=0, 5 line(s)  |  864:    def __init__(self, project_root: Path | None = None) -> None:
+         |  884:        return "st"
+         |  894:        return "1.2.0"
+         |  898:        return (".st", ".exp", ".tcpou", ".tcdut", ".tcgvl")
+         |  98:    assert parser.suffixes == (".st", ".exp", ".tcpou", ".tcdut", ".tcgvl")
+
+F5  DRIFT  at=81c63df
+  claim: LOAD-BEARING. SOURCE_SUFFIXES is the three TwinCAT container endings at project_walk.py line 59, and it has consumers that mean CONTAINERS, not what the walker reads: sitl/staging.py line 211 filters the deploy set by it, and backend/tools/measure_project.py builds its per-ending census from it. So the constant keeps its name, place and value, and the walker stops reading it -- a later reader row that widened it would widen what is staged for a PLC
+  cmd:   grep -n -e "^SOURCE_SUFFIXES = " backend/app/graph/project_walk.py; git grep -n -e SOURCE_SUFFIXES -- backend/app/sitl backend/tools
+  live:  exit=0, 7 line(s)  |  77:SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+         |  backend/app/sitl/staging.py:59:from backend.app.graph.project_walk import SOURCE_SUFFIXES, ProjectPathRejectedError
+         |  backend/app/sitl/staging.py:211:            in {suffix.casefold() for suffix in SOURCE_SUFFIXES}
+         |  backend/tools/measure_project.py:332:        SOURCE_SUFFIXES,
+         |  backend/tools/measure_project.py:363:    by_suffix: dict[str, int] = {s: 0 for s in SOURCE_SUFFIXES}
+         |  backend/tools/measure_project.py:364:    folded = {s.casefold(): s for s in SOURCE_SUFFIXES}
+         |  backend/tools/measure_project.py:372:    for suffix in SOURCE_SUFFIXES:
+  base:  exit=0, 7 line(s)  |  59:SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+         |  backend/app/sitl/staging.py:59:from backend.app.graph.project_walk import SOURCE_SUFFIXES, ProjectPathRejectedError
+         |  backend/app/sitl/staging.py:211:            in {suffix.casefold() for suffix in SOURCE_SUFFIXES}
+         |  backend/tools/measure_project.py:332:        SOURCE_SUFFIXES,
+         |  backend/tools/measure_project.py:363:    by_suffix: dict[str, int] = {s: 0 for s in SOURCE_SUFFIXES}
+         |  backend/tools/measure_project.py:364:    folded = {s.casefold(): s for s in SOURCE_SUFFIXES}
+         |  backend/tools/measure_project.py:372:    for suffix in SOURCE_SUFFIXES:
+
+F6  OK  at=81c63df
+  claim: LOAD-BEARING for Q4. The frozen launcher's Add-project step copies only .TcPOU, .TcDUT and .TcGVL (MainWindow.xaml.cs line 502, pinned by WorkspaceProjectsTests.cs line 503) and refuses a folder holding none of them (line 589). Nothing under backend/app copies files anywhere -- no copytree, shutil.copy or copyfile, zero matches, exit 1, which IS the passing absence result -- so that step is the product's only way into the workspace. A non-TwinCAT file reaches an installed product's ingest only if the engineer copies it into the workspace folder by hand, which is not a product path
+  cmd:   grep -n -F -e "SourceSuffixes = {" -e "HasSuffixIn(c, SourceSuffixes)" frontend/AutomationAI/MainWindow.xaml.cs; grep -n -F -e "ProjectImport.SourceSuffixes);" frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs; git grep -n -e copytree -e shutil.copy -e copyfile -- backend/app; echo "copy-exit=$?"
+  live:  exit=0, 4 line(s)  |  502:        public static readonly string[] SourceSuffixes = { ".TcPOU", ".TcDUT", ".TcGVL" };
+         |  589:            if (!copied.Any(c => HasSuffixIn(c, SourceSuffixes)))
+         |  503:                ProjectImport.SourceSuffixes);
+         |  copy-exit=1
+  base:  exit=0, 4 line(s)  |  502:        public static readonly string[] SourceSuffixes = { ".TcPOU", ".TcDUT", ".TcGVL" };
+         |  589:            if (!copied.Any(c => HasSuffixIn(c, SourceSuffixes)))
+         |  503:                ProjectImport.SourceSuffixes);
+         |  copy-exit=1
+
+F7  OK  at=81c63df
+  claim: measure_project.py line 366 indexes its census by SOURCE_SUFFIXES, so it raises KeyError on the first collected file with any other ending. Unreachable while the registry collects exactly the three (E3); reachable from the first reader row that registers a fourth ending, which is where the record forwards it
+  cmd:   grep -n -F -e "by_suffix[folded[path.suffix.casefold()]] += 1" backend/tools/measure_project.py
+  live:  exit=0, 1 line(s)  |  366:        by_suffix[folded[path.suffix.casefold()]] += 1
+  base:  exit=0, 1 line(s)  |  366:        by_suffix[folded[path.suffix.casefold()]] += 1
+
+F8  DRIFT  at=81c63df
+  claim: LOAD-BEARING for Q3. The only exception arm around parser.parse in ingest_project is OSError (line 527 under line 526); lines 249 and 369 are the walk's and the network scan's own arms, and no except Exception exists in the module. A reader that raises anything else fails the whole ingest job and nothing new is persisted
+  cmd:   grep -n -e "results.append(await run_in_threadpool(parser.parse, path))" -e "except OSError as exc:" -e "except Exception" backend/app/graph/project_walk.py
+  live:  exit=0, 5 line(s)  |  306:            except OSError as exc:
+         |  430:        except OSError as exc:
+         |  609:            results.append(await run_in_threadpool(parser.parse, path))
+         |  610:        except OSError as exc:
+         |  622:        except Exception as exc:
+  base:  exit=0, 4 line(s)  |  249:            except OSError as exc:
+         |  369:        except OSError as exc:
+         |  526:            results.append(await run_in_threadpool(parser.parse, path))
+         |  527:        except OSError as exc:
+
+F9  OK  at=81c63df
+  claim: collect_source_files keeps its one-argument signature by a pin (P13-P E4), which is why the registry reaches the walk through a keyword-only argument on walk_source_files and ingest_project and never through collect_source_files
+  cmd:   grep -n -e "def test_collect_source_files_keeps_its_signature" backend/tests/test_walk_degradation.py
+  live:  exit=0, 1 line(s)  |  293:def test_collect_source_files_keeps_its_signature(
+  base:  exit=0, 1 line(s)  |  293:def test_collect_source_files_keeps_its_signature(
+
+F10  DRIFT  at=81c63df
+  claim: LOAD-BEARING for Q3. reap_walk_warnings takes the warning code as an argument (store.py line 1072) and project_walk.py calls it at lines 288 and 406, once per persistence path, for WARN_WALK_PATH_UNREADABLE. A second walk-scoped family is reaped by a second call to the same method -- no store method is added, and store.py is forbidden
+  cmd:   grep -n -e "def reap_walk_warnings(self, directory: str, code: str)" backend/app/graph/store.py; grep -n -e "store.reap_walk_warnings(" backend/app/graph/project_walk.py
+  live:  exit=0, 5 line(s)  |  1072:    def reap_walk_warnings(self, directory: str, code: str) -> int:
+         |  348:        store.reap_walk_warnings(project_dir, WARN_WALK_PATH_UNREADABLE)
+         |  349:        store.reap_walk_warnings(project_dir, WARN_PARSER_RAISED)
+         |  469:        store.reap_walk_warnings(project_dir, WARN_WALK_PATH_UNREADABLE)
+         |  470:        store.reap_walk_warnings(project_dir, WARN_PARSER_RAISED)
+  base:  exit=0, 3 line(s)  |  1072:    def reap_walk_warnings(self, directory: str, code: str) -> int:
+         |  288:        store.reap_walk_warnings(project_dir, WARN_WALK_PATH_UNREADABLE)
+         |  406:        store.reap_walk_warnings(project_dir, WARN_WALK_PATH_UNREADABLE)
+
+F11  OK  at=81c63df
+  claim: warnings_for_project's second arm (store.py line 1167) returns a warning naming a path no files row matches by directory segment, whatever its code -- so a skipped file's new warning reaches the findings list with no read-path change
+  cmd:   grep -n -F -e "OR (f.path IS NULL AND " backend/app/graph/store.py
+  live:  exit=0, 1 line(s)  |  1167:                    "OR (f.path IS NULL AND "
+  base:  exit=0, 1 line(s)  |  1167:                    "OR (f.path IS NULL AND "
+
+F12  OK  at=81c63df
+  claim: No WARN_ code appears anywhere under contracts/ -- zero matches, git grep exit 1, which IS the passing absence result -- so a new warning code opens nothing in the frozen HTTP envelope
+  cmd:   git grep -n -e WARN_ -- contracts/; echo "contracts-exit=$?"
+  live:  exit=0, 1 line(s)  |  contracts-exit=1
+  base:  exit=0, 1 line(s)  |  contracts-exit=1
+
+F13  OK  at=81c63df
+  claim: Two walked test projects hold a loose .st file the walk does not collect today -- testdata/st/Sample.st (project st, ingested by test_ingest_route.py as SMALL_PROJECT_PATH) and testdata/malformed/Unbalanced.st (walked by test_findings_route.py) -- so collecting .st would move both, which Q1 declined
+  cmd:   git ls-files testdata/st testdata/malformed | grep -e "\.st$"; grep -n -e "^SMALL_PROJECTS_ROOT = " -e "^SMALL_PROJECT_PATH = " backend/tests/test_ingest_route.py; grep -n -e "^WALKED = " backend/tests/test_findings_route.py
+  live:  exit=0, 5 line(s)  |  testdata/malformed/Unbalanced.st
+         |  testdata/st/Sample.st
+         |  62:SMALL_PROJECTS_ROOT = "testdata"
+         |  63:SMALL_PROJECT_PATH = "st"
+         |  47:WALKED = "malformed"
+  base:  exit=0, 5 line(s)  |  testdata/malformed/Unbalanced.st
+         |  testdata/st/Sample.st
+         |  62:SMALL_PROJECTS_ROOT = "testdata"
+         |  63:SMALL_PROJECT_PATH = "st"
+         |  47:WALKED = "malformed"
+
+F14  OK  at=81c63df
+  claim: An ambiguous reference emits no edge: builder.py line 443 writes WARN_REFERENCE_AMBIGUOUS saying no edge was emitted. A block present in both a TwinCAT file and a loose .st copy is therefore unlinked in the graph -- the cost Q1's re-put stated, and P17-Q's to solve
+  cmd:   grep -n -F -e "candidates; no edge " backend/app/graph/builder.py
+  live:  exit=0, 1 line(s)  |  443:                            f"{resolution.candidate_count} candidates; no edge "
+  base:  exit=0, 1 line(s)  |  443:                            f"{resolution.candidate_count} candidates; no edge "
+
+F15  OK  at=81c63df
+  claim: apply.py's container index skips a file with no persisted line map (line 283), and only TwinCAT containers carry one, so a change can never be written back into a loose .st file -- the other cost Q1's re-put stated, and why P17-Q's editing half is a run-block section 5 surface
+  cmd:   grep -n -e "Files carrying no persisted map are skipped" backend/app/apply.py
+  live:  exit=0, 1 line(s)  |  283:    Files carrying no persisted map are skipped rather than refused: a file
+  base:  exit=0, 1 line(s)  |  283:    Files carrying no persisted map are skipped rather than refused: a file
+
+F16  OK  at=81c63df
+  claim: The installer's HIDDEN_IMPORTS lists ten uvicorn modules and nothing else; PyInstaller packs what imports reach. A registry that names each reader by import is packed with no installer change; automatic discovery would not be (Q2)
+  cmd:   sed -n "/^HIDDEN_IMPORTS = \[/,/^\]/p" installer/build_backend.py
+  live:  exit=0, 12 line(s)  |  HIDDEN_IMPORTS = [
+         |      "uvicorn.logging",
+         |      "uvicorn.loops",
+         |      "uvicorn.loops.auto",
+         |      "uvicorn.protocols",
+         |      "uvicorn.protocols.http",
+         |      "uvicorn.protocols.http.auto",
+         |      "uvicorn.protocols.websockets",
+         |      "uvicorn.protocols.websockets.auto",
+         |      "uvicorn.lifespan",
+         |      "uvicorn.lifespan.on",
+         |  ]
+  base:  exit=0, 12 line(s)  |  HIDDEN_IMPORTS = [
+         |      "uvicorn.logging",
+         |      "uvicorn.loops",
+         |      "uvicorn.loops.auto",
+         |      "uvicorn.protocols",
+         |      "uvicorn.protocols.http",
+         |      "uvicorn.protocols.http.auto",
+         |      "uvicorn.protocols.websockets",
+         |      "uvicorn.protocols.websockets.auto",
+         |      "uvicorn.lifespan",
+         |      "uvicorn.lifespan.on",
+         |  ]
+
+F17  OK  at=81c63df
+  claim: Ruff runs with its default rule set: backend/pyproject.toml has no tool.ruff table and no ruff.toml is tracked (both counts print 0). The broad-except rule is not in that set, so the crash guard's except Exception needs no suppression comment -- which CLAUDE.md forbids adding
+  cmd:   grep -c -e "tool.ruff" backend/pyproject.toml; git ls-files | grep -c -E -e "(^|/)\.?ruff\.toml$"
+  live:  exit=1, 2 line(s)  |  0
+         |  0
+  base:  exit=1, 2 line(s)  |  0
+         |  0
+
+F18  OK  at=81c63df
+  claim: No module under backend/app/parsers imports project_walk, builder, store or a routes module -- zero matches, exit 1, which IS the passing absence result -- so project_walk.py importing parsers/registry.py cannot form a cycle
+  cmd:   grep -rn -e "^from backend.app.graph.project_walk" -e "^from backend.app.graph.builder" -e "^from backend.app.graph.store" -e "^from backend.app.routes" --include=*.py backend/app/parsers/; echo "cycle-exit=$?"
+  live:  exit=0, 1 line(s)  |  cycle-exit=1
+  base:  exit=0, 1 line(s)  |  cycle-exit=1
+
+F19  OK  at=81c63df
+  claim: The highest-numbered decision record is 0178, so this block's record is 0179 on today's board -- re-derived at execution, on P17-A's and P17-B's precedent
+  cmd:   ls docs/decisions/ | tail -1 | cut -c1-5
+  live:  exit=0, 1 line(s)  |  0178-
+  base:  exit=0, 1 line(s)  |  0178-
+
+F20  OK  at=81c63df
+  claim: P17-D, P17-E, P17-F and P17-G are todo with no brief and depend on this row (count prints 4), so their row text is the only place the registration obligation can land before their briefs exist (0085 D3); drift here is information, not a halt
+  cmd:   grep -c -E -e "^- \[ \] P17-(D|E|F|G) \| todo \| L2 \| dep:P17-B,P17-C \| spec:- \|" PROGRESS.md
+  live:  exit=0, 1 line(s)  |  4
+  base:  exit=0, 1 line(s)  |  4
+
+F21  OK  at=81c63df
+  claim: P17-Y's row reads dep:P17-J,P17-L,P17-M,P17-N,P17-O,P17-R1,P17-R2,P17-R3 (count prints 1); Method 10 adds P17-P and P17-Q to it. Drift means another row moved P17-Y first; re-derive and add the two ids to whatever it reads
+  cmd:   grep -c -F -e "- [ ] P17-Y | todo | L4 | dep:P17-J,P17-L,P17-M,P17-N,P17-O,P17-R1,P17-R2,P17-R3 | spec:- |" PROGRESS.md
+  live:  exit=0, 1 line(s)  |  1
+  base:  exit=0, 1 line(s)  |  1
+
+F22  OK  at=81c63df
+  claim: Pushes are paused (0176, LOCAL-ONLY: the marker count prints 1) and P17-R4 is blocked awaiting a real Gate 9 failure (count prints 1). close-block.ps1 -WhatIf must read LOCAL-ONLY; a Gate 9 failure of the DEF-68 test in this block's preflight is P17-R4's resume trigger
+  cmd:   grep -c -e "^\*\*Mode: LOCAL-ONLY" docs/verification/GITHUB_PAUSED.md; grep -c -F -e "- [ ] P17-R4 | blocked |" PROGRESS.md
+  live:  exit=0, 2 line(s)  |  1
+         |  1
+  base:  exit=0, 2 line(s)  |  1
+         |  1
+
+F23  OK  at=81c63df
+  claim: changed_files reports parser_changed when a file's recorded parser name or version differs (store.py line 130), so bumping the ST reader's version would re-parse every indexed file on the next ingest for no extraction change. The reader's identity does not move in this row
+  cmd:   grep -n -e "PARSER_CHANGED = \"parser_changed\"" backend/app/graph/store.py
+  live:  exit=0, 1 line(s)  |  130:    PARSER_CHANGED = "parser_changed"
+  base:  exit=0, 1 line(s)  |  130:    PARSER_CHANGED = "parser_changed"
+
+F24  OK  at=81c63df
+  claim: The Phase 17 header on the board reads Twenty-one rows and Four are lane L1 (line 528), and 0175's Decision 8 heading reads twenty-one rows (line 494). Q1's rider and Q4 add two rows, one of them L1, so the header is trued and the record amends 0175 D1 and D8
+  cmd:   grep -n -e "^Twenty-one rows. \*\*Four are lane L1" PROGRESS.md; grep -n -e "Phase 17, \*\*twenty-one rows" docs/decisions/0175-*.md
+  live:  exit=0, 2 line(s)  |  528:Twenty-one rows. **Four are lane L1 and are strictly serial with one another** --
+         |  494:## Decision 8 â€” Phase 17, **twenty-one rows**
+  base:  exit=0, 2 line(s)  |  528:Twenty-one rows. **Four are lane L1 and are strictly serial with one another** --
+         |  494:## Decision 8 â€” Phase 17, **twenty-one rows**
+
+F25  DRIFT  at=81c63df
+  claim: ingest_project reports skipped NAME for a file dropped at parse time (line 537) and parsed NAME otherwise (line 539); a file skipped by the crash guard reports the same skipped text
+  cmd:   grep -n -F -e "f\"skipped {path.name}\"" -e "f\"parsed {path.name}\"" backend/app/graph/project_walk.py
+  live:  exit=0, 3 line(s)  |  620:            await report(0.9 * index / len(files), f"skipped {path.name}")
+         |  634:            await report(0.9 * index / len(files), f"skipped {path.name}")
+         |  636:        await report(0.9 * index / len(files), f"parsed {path.name}")
+  base:  exit=0, 2 line(s)  |  537:            await report(0.9 * index / len(files), f"skipped {path.name}")
+         |  539:        await report(0.9 * index / len(files), f"parsed {path.name}")
+
+F26  OK  at=81c63df
+  claim: Two frozen C# comments cite project_walk.py:47 as where the launcher's list is mirrored (MainWindow.xaml.cs line 498, WorkspaceProjectsTests.cs line 498). After this row line 47 no longer holds the import; frontend/ is frozen (0018), so the record names both as stale rather than editing them
+  cmd:   grep -n -F -e "project_walk.py:47" frontend/AutomationAI/MainWindow.xaml.cs frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs
+  live:  exit=0, 2 line(s)  |  frontend/AutomationAI/MainWindow.xaml.cs:498:        /// in <c>backend/app/graph/project_walk.py:47</c>. Copying anything the
+         |  frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs:498:            // project_walk.py:47. If the walker's SOURCE_SUFFIXES ever changes,
+  base:  exit=0, 2 line(s)  |  frontend/AutomationAI/MainWindow.xaml.cs:498:        /// in <c>backend/app/graph/project_walk.py:47</c>. Copying anything the
+         |  frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs:498:            // project_walk.py:47. If the walker's SOURCE_SUFFIXES ever changes,
+
+F27  OK  at=81c63df
+  claim: P17-B's evidence records F18's claim that each placeholder's def name count prints 0, and directly beneath it the live and base outputs each print backend/app/parsers/cpp_parser.py:1 -- a false claim precheck reported OK, because precheck compares live output with base output and never with the claim. The correction lands in this row's record
+  cmd:   grep -n -F -e "claim: The four language parsers this row" -e "backend/app/parsers/cpp_parser.py:1" docs/verification/evidence/v2-p17b-rule-library.txt
+  live:  exit=0, 3 line(s)  |  275:    claim: The four language parsers this row's dependents build are 42-line Wave 2 skeletons with no name, version or suffixes property (each count prints 0), and the ST parser names itself st. The five language tokens the library fixes -- st, quickscript, sql, cpp, csharp -- are therefore this row's to choose, and st is already taken by the one parser that exists
+         |  277:    live:  exit=0, 6 line(s)  |  backend/app/parsers/cpp_parser.py:1
+         |  283:    base:  exit=0, 6 line(s)  |  backend/app/parsers/cpp_parser.py:1
+  base:  exit=0, 3 line(s)  |  275:    claim: The four language parsers this row's dependents build are 42-line Wave 2 skeletons with no name, version or suffixes property (each count prints 0), and the ST parser names itself st. The five language tokens the library fixes -- st, quickscript, sql, cpp, csharp -- are therefore this row's to choose, and st is already taken by the one parser that exists
+         |  277:    live:  exit=0, 6 line(s)  |  backend/app/parsers/cpp_parser.py:1
+         |  283:    base:  exit=0, 6 line(s)  |  backend/app/parsers/cpp_parser.py:1
+
+precheck: DRIFT -- 27 fact(s): 22 OK, 5 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  Nothing in 0080 decision 2's closed field set marks a fact load-bearing, so
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+precheck-exit=1
+exit=0
+
+$ git ls-tree --name-only aba26d1 docs/decisions/ | tail -3
+docs/decisions/0176-pushes-pause-a-third-time-the-actions-minutes-are-used-up-and-every-job-of-run-35117312574-was-refused.md
+docs/decisions/0177-p17-as-gate-record-the-5-0-0-envelope-opens-for-config-rag-and-config-mysql-and-five-shapes-move-to-the-rows-that-build-them.md
+docs/decisions/0178-p17-bs-gate-record-the-rule-library-footing-and-the-envelope-opens-for-config-rules.md
+exit=0
+
+RESULT 2a: validate VALID -- verbatim: VALID docs/plans/v2/P17-C.md | validate-exit=0
+RESULT 2b: precheck 22 OK, 5 DRIFT; the drifts are exactly F1, F5, F8, F10, F25, each moved by 2fbf8d7 (live vs base columns above); load-bearing F3, F4, F6 OK -- verbatim: precheck: DRIFT -- 27 fact(s): 22 OK, 5 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT | F1  DRIFT | F5  DRIFT | F8  DRIFT | F10  DRIFT | F25  DRIFT | F3  OK | F4  OK | F6  OK
+RESULT 2c: F5 line 59 -> 77 with its six consumer lines unchanged; F8 an except Exception arm at 622; F10 reap calls 348/349 and 469/470 -- verbatim: 77:SOURCE_SUFFIXES = | 59:SOURCE_SUFFIXES = | 622:        except Exception as exc: | 349:        store.reap_walk_warnings(project_dir, WARN_PARSER_RAISED) | 470:        store.reap_walk_warnings(project_dir, WARN_PARSER_RAISED)
+RESULT 2d: F19 pre-block highest record is 0178, so this record is 0179 -- verbatim: 0178-p17-bs-gate-record-the-rule-library-footing-and-the-envelope-opens-for-config-rules.md
+
+## SECTION 3 -- Method 2: byte counts (before edits, captured at open; after edits, over the staged blobs)
+$ cat "$SP/bytecount-open.txt"
+backend/app/parsers/registry.py bytes=9058 CR=0 LF=218 equals-index-blob=True
+backend/app/graph/project_walk.py bytes=29905 CR=0 LF=650 equals-index-blob=True
+backend/tests/parsers/test_parser_registry.py bytes=9326 CR=0 LF=247 equals-index-blob=True
+backend/tests/test_ingest_dispatch.py bytes=12625 CR=0 LF=373 equals-index-blob=True
+PROGRESS.md bytes=692229 CR=0 LF=2240 equals-index-blob=True
+docs/plans/v2/P17-C.md bytes=60222 CR=0 LF=759 equals-index-blob=True
+exit=0
+
+$ "$PY" "$SPW/ev_helpers.py" blobcounts PROGRESS.md "$REC"
+PROGRESS.md staged-blob bytes=697620 CR=0 LF=2244 working-copy-equals-blob=True
+docs/decisions/0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md staged-blob bytes=43337 CR=0 LF=577 working-copy-equals-blob=True
+exit=0
+
+RESULT 3: every write_set file was LF and equal to its index blob at open; the two edited files are LF in the staged blob and equal to it -- verbatim: PROGRESS.md bytes=692229 CR=0 LF=2240 equals-index-blob=True | PROGRESS.md staged-blob bytes=697620 CR=0 LF=2244 working-copy-equals-blob=True | staged-blob bytes=43337 CR=0 LF=577 working-copy-equals-blob=True
+
+## SECTION 4 -- the captures folder and the tools copied from it
+$ cd "$CAP" && sha256sum -c SHA256SUMS.txt; echo "sha-exit=$?"
+/c/Users/maddv/Projects/R2-AI-p17c-captures/bytecount-after-code.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/bytecount-before.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/dispatch-pre-guard.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/drills-out.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/drills.py: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/e5-after.err: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/e5-after.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/e5-base.err: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/e5-base.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/e5-compare.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/e5_digests.py: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/e6-suites.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/mypy-2.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/open-precheck.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/open-sha.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/open-validate.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/ruff-2.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/staged-check-commit1.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/t-new-3.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/watch-crash-before-guard.txt: OK
+/c/Users/maddv/Projects/R2-AI-p17c-captures/watch-guard-no-reap.txt: OK
+sha-exit=0
+exit=0
+
+$ sha256sum "$CAP/e5_digests.py" "$SP/e5_digests.py" "$CAP/drills.py" "$SP/drills.py"
+365902719e224d70272bb23111aaed32d0db7eb0bec3c55cc4997018c0488548 */c/Users/maddv/Projects/R2-AI-p17c-captures/e5_digests.py
+365902719e224d70272bb23111aaed32d0db7eb0bec3c55cc4997018c0488548 */c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5_digests.py
+24e5b69a5e3656a9098fadcd72729f0cb6407dd69cbe2ea9e10ef52e16adc48a */c/Users/maddv/Projects/R2-AI-p17c-captures/drills.py
+24e5b69a5e3656a9098fadcd72729f0cb6407dd69cbe2ea9e10ef52e16adc48a */c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/drills.py
+exit=0
+
+$ "$PY" -m py_compile "$SPW/e5_digests.py" "$SPW/drills.py" "$SPW/ev_helpers.py"; echo "pyc-exit=$?"; "$PY" --version
+pyc-exit=0
+Python 3.11.15
+exit=0
+
+RESULT 4: all 21 captures verify; the scratch copies equal the captures; the tools compile under the 3.11 venv -- verbatim: sha-exit=0 | 365902719e224d70272bb23111aaed32d0db7eb0bec3c55cc4997018c0488548 | 24e5b69a5e3656a9098fadcd72729f0cb6407dd69cbe2ea9e10ef52e16adc48a | pyc-exit=0 | Python 3.11.15
+
+## SECTION 5 -- E5: the equivalence digests, baseline in the base worktree and after in the working tree
+Both runs were made by this session before this assembler ran: baseline with cwd and PYTHONPATH
+= C:/Users/maddv/Projects/R2-AI-p17c-base (detached at 27eb731), after with cwd and PYTHONPATH =
+C:/Users/maddv/Projects/R2-AI at aba26d1, whose code files equalled their index blobs (section 3).
+Each .stamp holds the UTC time, the tree's HEAD, and the run's exit code. The worktree's FILES
+are compared with its HEAD below (git diff HEAD), not its index: section 8 sets that index by
+read-tree, so index state says nothing about the files the baseline read. Excluded columns: every
+column named *_at, listed per table on each DIGEST line. aliases, node_scores and node_vectors
+hold 0 rows in every project in both runs: equality there proves only that they are empty.
+
+$ git -C "$WT" rev-parse HEAD; echo "worktree-files-differing-from-HEAD=$(git -C "$WT" diff HEAD --name-only | wc -l)"; echo "worktree-untracked=$(git -C "$WT" ls-files --others --exclude-standard | wc -l)"
+27eb731d4009cf1d03a44c337dca1cc9acf3b93e
+worktree-files-differing-from-HEAD=0
+worktree-untracked=0
+exit=0
+
+$ cat "$SP/e5-base.stamp" "$SP/e5-after.stamp"
+2026-09-17T00:05:28Z
+27eb731d4009cf1d03a44c337dca1cc9acf3b93e
+base-exit=0
+2026-09-17T00:06:01Z
+aba26d14f38b3edf0162dc41bfe958063fe2c8a4
+after-exit=0
+exit=0
+
+$ wc -c "$SP/e5-base.err" "$SP/e5-after.err"
+0 /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5-base.err
+0 /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5-after.err
+0 total
+exit=0
+
+$ grep -e "^CWD" -e "^TREE" -e "^PYTHON" "$SP/e5-base.txt" "$SP/e5-after.txt"
+/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5-base.txt:CWD C:/Users/maddv/Projects/R2-AI-p17c-base
+/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5-base.txt:TREE C:/Users/maddv/Projects/R2-AI-p17c-base/backend/app/graph/project_walk.py
+/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5-base.txt:PYTHON 3.11.15
+/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5-after.txt:CWD C:/Users/maddv/Projects/R2-AI
+/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5-after.txt:TREE C:/Users/maddv/Projects/R2-AI/backend/app/graph/project_walk.py
+/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/e5-after.txt:PYTHON 3.11.15
+exit=0
+
+$ "$PY" "$SPW/e5_compare.py" "$SP/e5-base.txt" "$SP/e5-after.txt"
+compared-lines base=98 after=98
+kinds DIGEST=72 E5-DONE=1 PARSER=8 PYTHON=1 SRCBYTES=8 SUMMARY=8
+differing-lines=0
+RESULT E5 EQUAL
+exit=0
+
+$ "$PY" "$SPW/ev_helpers.py" empties "$SP/e5-base.txt" "$SP/e5-after.txt"
+empty-table-lines base total=24 rows=0:24
+empty-table-lines after total=24 rows=0:24
+exit=0
+
+$ "$PY" "$SPW/ev_helpers.py" sidebyside "$SP/e5-base.txt" "$SP/e5-after.txt"
+testdata/project/PlantLine aliases rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/project/PlantLine edges rows=112 base=f97411f14205 after=f97411f14205 EQUAL
+testdata/project/PlantLine files rows=45 base=f3a1a4ceaefe after=f3a1a4ceaefe EQUAL
+testdata/project/PlantLine ingest_warnings rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/project/PlantLine node_scores rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/project/PlantLine node_vectors rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/project/PlantLine nodes rows=95 base=6cf4c0bf93db after=6cf4c0bf93db EQUAL
+testdata/project/PlantLine schema_meta rows=1 base=ff4b83cdfc5e after=ff4b83cdfc5e EQUAL
+testdata/project/PlantLine sqlite_sequence rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/multiplc aliases rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/multiplc edges rows=9 base=c6b64b388887 after=c6b64b388887 EQUAL
+testdata/multiplc files rows=6 base=c6e451a65410 after=c6e451a65410 EQUAL
+testdata/multiplc ingest_warnings rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/multiplc node_scores rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/multiplc node_vectors rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/multiplc nodes rows=10 base=c8bf02811a4a after=c8bf02811a4a EQUAL
+testdata/multiplc schema_meta rows=1 base=ff4b83cdfc5e after=ff4b83cdfc5e EQUAL
+testdata/multiplc sqlite_sequence rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/public/atlanta-office-demos aliases rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/public/atlanta-office-demos edges rows=771 base=5e9681df13ab after=5e9681df13ab EQUAL
+testdata/public/atlanta-office-demos files rows=114 base=89c5d21eccad after=89c5d21eccad EQUAL
+testdata/public/atlanta-office-demos ingest_warnings rows=564 base=baebcd88893d after=baebcd88893d EQUAL
+testdata/public/atlanta-office-demos node_scores rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/public/atlanta-office-demos node_vectors rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/public/atlanta-office-demos nodes rows=642 base=fc00e465bb7c after=fc00e465bb7c EQUAL
+testdata/public/atlanta-office-demos schema_meta rows=1 base=ff4b83cdfc5e after=ff4b83cdfc5e EQUAL
+testdata/public/atlanta-office-demos sqlite_sequence rows=1 base=4e231d515a3d after=4e231d515a3d EQUAL
+testdata/public/packml-plc-example aliases rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/public/packml-plc-example edges rows=261 base=957ff5054862 after=957ff5054862 EQUAL
+testdata/public/packml-plc-example files rows=21 base=7d139e5c163b after=7d139e5c163b EQUAL
+testdata/public/packml-plc-example ingest_warnings rows=134 base=25fd0035d78a after=25fd0035d78a EQUAL
+testdata/public/packml-plc-example node_scores rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/public/packml-plc-example node_vectors rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/public/packml-plc-example nodes rows=169 base=1bf6266d5dd4 after=1bf6266d5dd4 EQUAL
+testdata/public/packml-plc-example schema_meta rows=1 base=ff4b83cdfc5e after=ff4b83cdfc5e EQUAL
+testdata/public/packml-plc-example sqlite_sequence rows=1 base=a29d4d936723 after=a29d4d936723 EQUAL
+testdata/st aliases rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/st edges rows=7 base=7f79a3f4810d after=7f79a3f4810d EQUAL
+testdata/st files rows=4 base=53a9795fac33 after=53a9795fac33 EQUAL
+testdata/st ingest_warnings rows=4 base=b739c4e075de after=b739c4e075de EQUAL
+testdata/st node_scores rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/st node_vectors rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/st nodes rows=11 base=275e5b5a0498 after=275e5b5a0498 EQUAL
+testdata/st schema_meta rows=1 base=ff4b83cdfc5e after=ff4b83cdfc5e EQUAL
+testdata/st sqlite_sequence rows=1 base=393a3c2a8546 after=393a3c2a8546 EQUAL
+testdata/malformed aliases rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/malformed edges rows=1 base=e8a728c30ca6 after=e8a728c30ca6 EQUAL
+testdata/malformed files rows=1 base=d0770884de20 after=d0770884de20 EQUAL
+testdata/malformed ingest_warnings rows=3 base=1f4b73f4cdc5 after=1f4b73f4cdc5 EQUAL
+testdata/malformed node_scores rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/malformed node_vectors rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/malformed nodes rows=2 base=616516c59ca1 after=616516c59ca1 EQUAL
+testdata/malformed schema_meta rows=1 base=ff4b83cdfc5e after=ff4b83cdfc5e EQUAL
+testdata/malformed sqlite_sequence rows=1 base=4ff21ba131c7 after=4ff21ba131c7 EQUAL
+testdata/ambiguous aliases rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/ambiguous edges rows=4 base=d186213fb28e after=d186213fb28e EQUAL
+testdata/ambiguous files rows=2 base=a635cc210556 after=a635cc210556 EQUAL
+testdata/ambiguous ingest_warnings rows=3 base=c78883687a8e after=c78883687a8e EQUAL
+testdata/ambiguous node_scores rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/ambiguous node_vectors rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/ambiguous nodes rows=6 base=6ea29bad4467 after=6ea29bad4467 EQUAL
+testdata/ambiguous schema_meta rows=1 base=ff4b83cdfc5e after=ff4b83cdfc5e EQUAL
+testdata/ambiguous sqlite_sequence rows=1 base=4ff21ba131c7 after=4ff21ba131c7 EQUAL
+testdata/lossy aliases rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/lossy edges rows=1 base=9d834498d83a after=9d834498d83a EQUAL
+testdata/lossy files rows=1 base=9302376b21d9 after=9302376b21d9 EQUAL
+testdata/lossy ingest_warnings rows=1 base=85dc8fdcb59c after=85dc8fdcb59c EQUAL
+testdata/lossy node_scores rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/lossy node_vectors rows=0 base=e3b0c44298fc after=e3b0c44298fc EQUAL
+testdata/lossy nodes rows=2 base=1453cedf7459 after=1453cedf7459 EQUAL
+testdata/lossy schema_meta rows=1 base=ff4b83cdfc5e after=ff4b83cdfc5e EQUAL
+testdata/lossy sqlite_sequence rows=1 base=57404d0de0b9 after=57404d0de0b9 EQUAL
+side-by-side pairs=72 equal=72 (12-hex prefixes shown; full digests in both runs below)
+exit=0
+
+$ diff <(grep -v -e "^CWD" -e "^TREE" "$CAP/e5-base.txt") <(grep -v -e "^CWD" -e "^TREE" "$SP/e5-base.txt"); echo "first-session-base-vs-this-base-exit=$?"; diff <(grep -v -e "^CWD" -e "^TREE" "$CAP/e5-after.txt") <(grep -v -e "^CWD" -e "^TREE" "$SP/e5-after.txt"); echo "first-session-after-vs-this-after-exit=$?"
+first-session-base-vs-this-base-exit=0
+first-session-after-vs-this-after-exit=0
+exit=0
+
+$ cat "$SP/e5-base.txt"
+CWD C:/Users/maddv/Projects/R2-AI-p17c-base
+TREE C:/Users/maddv/Projects/R2-AI-p17c-base/backend/app/graph/project_walk.py
+PYTHON 3.11.15
+SRCBYTES testdata/project/PlantLine files=47 sha256=a65f7adf007b7aec7d52d490fb92704864773a2e79e372c5c42d8187dd0b101f
+SUMMARY testdata/project/PlantLine collected=45 indexed=45 warnings=0 project=PlantLine
+DIGEST testdata/project/PlantLine aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/project/PlantLine edges rows=112 excluded=- sha256=f97411f1420502ae6d638678b9bb8cff20b2293ca3b10097f9ea047ba463bdad
+DIGEST testdata/project/PlantLine files rows=45 excluded=indexed_at sha256=f3a1a4ceaefe024d0557bc37663c9ae36d2af1a61adca7b6f061c9d473a2ed03
+DIGEST testdata/project/PlantLine ingest_warnings rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/project/PlantLine node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/project/PlantLine node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/project/PlantLine nodes rows=95 excluded=- sha256=6cf4c0bf93db91372223fae14f29c2cd977323a1a3a09c8a6da7af81eafcd8cc
+DIGEST testdata/project/PlantLine schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/project/PlantLine sqlite_sequence rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+PARSER testdata/project/PlantLine name=st version=1.2.0 files=45
+SRCBYTES testdata/multiplc files=9 sha256=6877ec7db9a180b8a964843971a2ac52b86dcad22edc9ab611a155bd9afb303f
+SUMMARY testdata/multiplc collected=6 indexed=6 warnings=0 project=multiplc
+DIGEST testdata/multiplc aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/multiplc edges rows=9 excluded=- sha256=c6b64b388887514d56eef5643d9e3a43f7ed98773ec11bc1c9903e6adf93304a
+DIGEST testdata/multiplc files rows=6 excluded=indexed_at sha256=c6e451a6541061c1ce8ae67da0356d776b70a22aff08d377df9d046316f68cf1
+DIGEST testdata/multiplc ingest_warnings rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/multiplc node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/multiplc node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/multiplc nodes rows=10 excluded=- sha256=c8bf02811a4aca9bb277e5cb44e6804a305b2c942f8b30f30e6ed48c2fdeaba9
+DIGEST testdata/multiplc schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/multiplc sqlite_sequence rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+PARSER testdata/multiplc name=st version=1.2.0 files=6
+SRCBYTES testdata/public/atlanta-office-demos files=115 sha256=67cd90874c47a9fcd9a90fd3e75b3b7f014e69217b91f19a176429603a4e22b1
+SUMMARY testdata/public/atlanta-office-demos collected=114 indexed=114 warnings=450 project=atlanta-office-demos
+DIGEST testdata/public/atlanta-office-demos aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/atlanta-office-demos edges rows=771 excluded=- sha256=5e9681df13ab7f99d16d50b61c11e80db5649c66b8ca28d052797d6d3534d624
+DIGEST testdata/public/atlanta-office-demos files rows=114 excluded=indexed_at sha256=89c5d21eccad33b326a5568279d8ff299b95e57b36b997a23696ddc698dd69da
+DIGEST testdata/public/atlanta-office-demos ingest_warnings rows=564 excluded=created_at sha256=baebcd88893d519dbe45cf8f88a3940ac262d17d61e4069024db3e5c15b78c57
+DIGEST testdata/public/atlanta-office-demos node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/atlanta-office-demos node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/atlanta-office-demos nodes rows=642 excluded=- sha256=fc00e465bb7c5123a403e9ed884c953213517e464e5fa8bfbd19a43d33ee12f1
+DIGEST testdata/public/atlanta-office-demos schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/public/atlanta-office-demos sqlite_sequence rows=1 excluded=- sha256=4e231d515a3d2b4b610d95adb46b83aefed864b8149b7e95b6c64d77c116aa16
+PARSER testdata/public/atlanta-office-demos name=st version=1.2.0 files=114
+SRCBYTES testdata/public/packml-plc-example files=22 sha256=33eae4c04fd24e01f56f601f6ef5c94d4f7819bf3e1cbd2ad73cd5671a192ca8
+SUMMARY testdata/public/packml-plc-example collected=21 indexed=21 warnings=113 project=packml-plc-example
+DIGEST testdata/public/packml-plc-example aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/packml-plc-example edges rows=261 excluded=- sha256=957ff505486215c3e0d08944e76c7563840ddcd8a4b828ac31e3856939be8c7e
+DIGEST testdata/public/packml-plc-example files rows=21 excluded=indexed_at sha256=7d139e5c163baa806ccd24836961d2cedf2a39e9f66e57949c3358dc2c4468a0
+DIGEST testdata/public/packml-plc-example ingest_warnings rows=134 excluded=created_at sha256=25fd0035d78ad175bc3d2f1d4316112b604bf67a9e7208571caad9697e8d4462
+DIGEST testdata/public/packml-plc-example node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/packml-plc-example node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/packml-plc-example nodes rows=169 excluded=- sha256=1bf6266d5dd4857e83c6d8a497bcb0d00861311b671316a16a2cc17729409098
+DIGEST testdata/public/packml-plc-example schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/public/packml-plc-example sqlite_sequence rows=1 excluded=- sha256=a29d4d9367235781ac5b02f7693b6e8ffd88f29d56811d6bd58dd58304380a29
+PARSER testdata/public/packml-plc-example name=st version=1.2.0 files=21
+SRCBYTES testdata/st files=5 sha256=ae3683c0443a30c49a698ee6c3791c5f69b56e84a8f23acadc10a381d6f4d552
+SUMMARY testdata/st collected=4 indexed=4 warnings=0 project=st
+DIGEST testdata/st aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/st edges rows=7 excluded=- sha256=7f79a3f4810d7155403a9bd3388773907a7a8243212c30ac63246a2f762ca48b
+DIGEST testdata/st files rows=4 excluded=indexed_at sha256=53a9795fac33044ca6a813299c0a504a3445501634ac96a99582840fff1fbdde
+DIGEST testdata/st ingest_warnings rows=4 excluded=created_at sha256=b739c4e075de1835ae25f4b419937ad4af07af6eabf39b8884e1cd57fd6707e9
+DIGEST testdata/st node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/st node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/st nodes rows=11 excluded=- sha256=275e5b5a0498d80e6fd55070d18357a896649c561ac43c94ff1ffaab47ecfc54
+DIGEST testdata/st schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/st sqlite_sequence rows=1 excluded=- sha256=393a3c2a8546a2d174959284a4d38159f6b3b03447193ea130222e59f34e8c2d
+PARSER testdata/st name=st version=1.2.0 files=4
+SRCBYTES testdata/malformed files=2 sha256=d201d6cc0b2e232c014c78525ce8939d1a2fcf9ebbfd8a5457571cd14797b8c5
+SUMMARY testdata/malformed collected=1 indexed=1 warnings=0 project=malformed
+DIGEST testdata/malformed aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/malformed edges rows=1 excluded=- sha256=e8a728c30ca6c31bbb0dfb00e9b4a40661428b54a672bc3c3bcb9fe538c80d85
+DIGEST testdata/malformed files rows=1 excluded=indexed_at sha256=d0770884de20866536450616e27e0c57743f5a9578b1edfa4ca49b820ae29486
+DIGEST testdata/malformed ingest_warnings rows=3 excluded=created_at sha256=1f4b73f4cdc52bae62d1f153f0e22727040908d7601a9e71beea028df92d18bc
+DIGEST testdata/malformed node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/malformed node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/malformed nodes rows=2 excluded=- sha256=616516c59ca150a203858cae190810db2302ceec8420ec5baf0902dcba03756c
+DIGEST testdata/malformed schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/malformed sqlite_sequence rows=1 excluded=- sha256=4ff21ba131c7e2ce748e519904a236d029463549b2a3c4831230ecb29df5594b
+PARSER testdata/malformed name=st version=1.2.0 files=1
+SRCBYTES testdata/ambiguous files=2 sha256=69dfd73e6942bc51e64f54273502551c55fc99f80920de538f18e73b63d8e5a5
+SUMMARY testdata/ambiguous collected=2 indexed=2 warnings=1 project=ambiguous
+DIGEST testdata/ambiguous aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/ambiguous edges rows=4 excluded=- sha256=d186213fb28ed61eabfa500e04c2de324d57d406d42ab7706d7940c5d02ac1d3
+DIGEST testdata/ambiguous files rows=2 excluded=indexed_at sha256=a635cc2105564adc7cf0ed1bd0a727e7ca81dbdbd13bcc462dfc6c557ed70085
+DIGEST testdata/ambiguous ingest_warnings rows=3 excluded=created_at sha256=c78883687a8e0f046955094662276d528be534861d334b8472ebdcf7a15e48b5
+DIGEST testdata/ambiguous node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/ambiguous node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/ambiguous nodes rows=6 excluded=- sha256=6ea29bad4467656605aa0ffe88f03869b82f264587eb582a21e7d498628e2186
+DIGEST testdata/ambiguous schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/ambiguous sqlite_sequence rows=1 excluded=- sha256=4ff21ba131c7e2ce748e519904a236d029463549b2a3c4831230ecb29df5594b
+PARSER testdata/ambiguous name=st version=1.2.0 files=2
+SRCBYTES testdata/lossy files=1 sha256=b81efdde8b282a4623c67ed190b6675fdfd8f281a46148cbc29a9da69c29e682
+SUMMARY testdata/lossy collected=1 indexed=1 warnings=0 project=lossy
+DIGEST testdata/lossy aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/lossy edges rows=1 excluded=- sha256=9d834498d83a6a6ea89c6aa664db3e5022277a63b9f84e27c8385b773cc2b103
+DIGEST testdata/lossy files rows=1 excluded=indexed_at sha256=9302376b21d98450155a4b7d8659ef58a4616ef203a15d0e58b2b93c66b361e6
+DIGEST testdata/lossy ingest_warnings rows=1 excluded=created_at sha256=85dc8fdcb59cab6aae50cdfcc29245c2cd23759bd66fa7633f2215cdaef6b2d5
+DIGEST testdata/lossy node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/lossy node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/lossy nodes rows=2 excluded=- sha256=1453cedf7459b288e205b3a53b18d31bc242e1e1a08b231fc7e3c86669de5721
+DIGEST testdata/lossy schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/lossy sqlite_sequence rows=1 excluded=- sha256=57404d0de0b985da97a386c2a7506776bc0fe43836f99b93999d242342158139
+PARSER testdata/lossy name=st version=1.2.0 files=1
+E5-DONE
+exit=0
+
+$ cat "$SP/e5-after.txt"
+CWD C:/Users/maddv/Projects/R2-AI
+TREE C:/Users/maddv/Projects/R2-AI/backend/app/graph/project_walk.py
+PYTHON 3.11.15
+SRCBYTES testdata/project/PlantLine files=47 sha256=a65f7adf007b7aec7d52d490fb92704864773a2e79e372c5c42d8187dd0b101f
+SUMMARY testdata/project/PlantLine collected=45 indexed=45 warnings=0 project=PlantLine
+DIGEST testdata/project/PlantLine aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/project/PlantLine edges rows=112 excluded=- sha256=f97411f1420502ae6d638678b9bb8cff20b2293ca3b10097f9ea047ba463bdad
+DIGEST testdata/project/PlantLine files rows=45 excluded=indexed_at sha256=f3a1a4ceaefe024d0557bc37663c9ae36d2af1a61adca7b6f061c9d473a2ed03
+DIGEST testdata/project/PlantLine ingest_warnings rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/project/PlantLine node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/project/PlantLine node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/project/PlantLine nodes rows=95 excluded=- sha256=6cf4c0bf93db91372223fae14f29c2cd977323a1a3a09c8a6da7af81eafcd8cc
+DIGEST testdata/project/PlantLine schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/project/PlantLine sqlite_sequence rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+PARSER testdata/project/PlantLine name=st version=1.2.0 files=45
+SRCBYTES testdata/multiplc files=9 sha256=6877ec7db9a180b8a964843971a2ac52b86dcad22edc9ab611a155bd9afb303f
+SUMMARY testdata/multiplc collected=6 indexed=6 warnings=0 project=multiplc
+DIGEST testdata/multiplc aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/multiplc edges rows=9 excluded=- sha256=c6b64b388887514d56eef5643d9e3a43f7ed98773ec11bc1c9903e6adf93304a
+DIGEST testdata/multiplc files rows=6 excluded=indexed_at sha256=c6e451a6541061c1ce8ae67da0356d776b70a22aff08d377df9d046316f68cf1
+DIGEST testdata/multiplc ingest_warnings rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/multiplc node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/multiplc node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/multiplc nodes rows=10 excluded=- sha256=c8bf02811a4aca9bb277e5cb44e6804a305b2c942f8b30f30e6ed48c2fdeaba9
+DIGEST testdata/multiplc schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/multiplc sqlite_sequence rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+PARSER testdata/multiplc name=st version=1.2.0 files=6
+SRCBYTES testdata/public/atlanta-office-demos files=115 sha256=67cd90874c47a9fcd9a90fd3e75b3b7f014e69217b91f19a176429603a4e22b1
+SUMMARY testdata/public/atlanta-office-demos collected=114 indexed=114 warnings=450 project=atlanta-office-demos
+DIGEST testdata/public/atlanta-office-demos aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/atlanta-office-demos edges rows=771 excluded=- sha256=5e9681df13ab7f99d16d50b61c11e80db5649c66b8ca28d052797d6d3534d624
+DIGEST testdata/public/atlanta-office-demos files rows=114 excluded=indexed_at sha256=89c5d21eccad33b326a5568279d8ff299b95e57b36b997a23696ddc698dd69da
+DIGEST testdata/public/atlanta-office-demos ingest_warnings rows=564 excluded=created_at sha256=baebcd88893d519dbe45cf8f88a3940ac262d17d61e4069024db3e5c15b78c57
+DIGEST testdata/public/atlanta-office-demos node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/atlanta-office-demos node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/atlanta-office-demos nodes rows=642 excluded=- sha256=fc00e465bb7c5123a403e9ed884c953213517e464e5fa8bfbd19a43d33ee12f1
+DIGEST testdata/public/atlanta-office-demos schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/public/atlanta-office-demos sqlite_sequence rows=1 excluded=- sha256=4e231d515a3d2b4b610d95adb46b83aefed864b8149b7e95b6c64d77c116aa16
+PARSER testdata/public/atlanta-office-demos name=st version=1.2.0 files=114
+SRCBYTES testdata/public/packml-plc-example files=22 sha256=33eae4c04fd24e01f56f601f6ef5c94d4f7819bf3e1cbd2ad73cd5671a192ca8
+SUMMARY testdata/public/packml-plc-example collected=21 indexed=21 warnings=113 project=packml-plc-example
+DIGEST testdata/public/packml-plc-example aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/packml-plc-example edges rows=261 excluded=- sha256=957ff505486215c3e0d08944e76c7563840ddcd8a4b828ac31e3856939be8c7e
+DIGEST testdata/public/packml-plc-example files rows=21 excluded=indexed_at sha256=7d139e5c163baa806ccd24836961d2cedf2a39e9f66e57949c3358dc2c4468a0
+DIGEST testdata/public/packml-plc-example ingest_warnings rows=134 excluded=created_at sha256=25fd0035d78ad175bc3d2f1d4316112b604bf67a9e7208571caad9697e8d4462
+DIGEST testdata/public/packml-plc-example node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/packml-plc-example node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/public/packml-plc-example nodes rows=169 excluded=- sha256=1bf6266d5dd4857e83c6d8a497bcb0d00861311b671316a16a2cc17729409098
+DIGEST testdata/public/packml-plc-example schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/public/packml-plc-example sqlite_sequence rows=1 excluded=- sha256=a29d4d9367235781ac5b02f7693b6e8ffd88f29d56811d6bd58dd58304380a29
+PARSER testdata/public/packml-plc-example name=st version=1.2.0 files=21
+SRCBYTES testdata/st files=5 sha256=ae3683c0443a30c49a698ee6c3791c5f69b56e84a8f23acadc10a381d6f4d552
+SUMMARY testdata/st collected=4 indexed=4 warnings=0 project=st
+DIGEST testdata/st aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/st edges rows=7 excluded=- sha256=7f79a3f4810d7155403a9bd3388773907a7a8243212c30ac63246a2f762ca48b
+DIGEST testdata/st files rows=4 excluded=indexed_at sha256=53a9795fac33044ca6a813299c0a504a3445501634ac96a99582840fff1fbdde
+DIGEST testdata/st ingest_warnings rows=4 excluded=created_at sha256=b739c4e075de1835ae25f4b419937ad4af07af6eabf39b8884e1cd57fd6707e9
+DIGEST testdata/st node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/st node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/st nodes rows=11 excluded=- sha256=275e5b5a0498d80e6fd55070d18357a896649c561ac43c94ff1ffaab47ecfc54
+DIGEST testdata/st schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/st sqlite_sequence rows=1 excluded=- sha256=393a3c2a8546a2d174959284a4d38159f6b3b03447193ea130222e59f34e8c2d
+PARSER testdata/st name=st version=1.2.0 files=4
+SRCBYTES testdata/malformed files=2 sha256=d201d6cc0b2e232c014c78525ce8939d1a2fcf9ebbfd8a5457571cd14797b8c5
+SUMMARY testdata/malformed collected=1 indexed=1 warnings=0 project=malformed
+DIGEST testdata/malformed aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/malformed edges rows=1 excluded=- sha256=e8a728c30ca6c31bbb0dfb00e9b4a40661428b54a672bc3c3bcb9fe538c80d85
+DIGEST testdata/malformed files rows=1 excluded=indexed_at sha256=d0770884de20866536450616e27e0c57743f5a9578b1edfa4ca49b820ae29486
+DIGEST testdata/malformed ingest_warnings rows=3 excluded=created_at sha256=1f4b73f4cdc52bae62d1f153f0e22727040908d7601a9e71beea028df92d18bc
+DIGEST testdata/malformed node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/malformed node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/malformed nodes rows=2 excluded=- sha256=616516c59ca150a203858cae190810db2302ceec8420ec5baf0902dcba03756c
+DIGEST testdata/malformed schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/malformed sqlite_sequence rows=1 excluded=- sha256=4ff21ba131c7e2ce748e519904a236d029463549b2a3c4831230ecb29df5594b
+PARSER testdata/malformed name=st version=1.2.0 files=1
+SRCBYTES testdata/ambiguous files=2 sha256=69dfd73e6942bc51e64f54273502551c55fc99f80920de538f18e73b63d8e5a5
+SUMMARY testdata/ambiguous collected=2 indexed=2 warnings=1 project=ambiguous
+DIGEST testdata/ambiguous aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/ambiguous edges rows=4 excluded=- sha256=d186213fb28ed61eabfa500e04c2de324d57d406d42ab7706d7940c5d02ac1d3
+DIGEST testdata/ambiguous files rows=2 excluded=indexed_at sha256=a635cc2105564adc7cf0ed1bd0a727e7ca81dbdbd13bcc462dfc6c557ed70085
+DIGEST testdata/ambiguous ingest_warnings rows=3 excluded=created_at sha256=c78883687a8e0f046955094662276d528be534861d334b8472ebdcf7a15e48b5
+DIGEST testdata/ambiguous node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/ambiguous node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/ambiguous nodes rows=6 excluded=- sha256=6ea29bad4467656605aa0ffe88f03869b82f264587eb582a21e7d498628e2186
+DIGEST testdata/ambiguous schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/ambiguous sqlite_sequence rows=1 excluded=- sha256=4ff21ba131c7e2ce748e519904a236d029463549b2a3c4831230ecb29df5594b
+PARSER testdata/ambiguous name=st version=1.2.0 files=2
+SRCBYTES testdata/lossy files=1 sha256=b81efdde8b282a4623c67ed190b6675fdfd8f281a46148cbc29a9da69c29e682
+SUMMARY testdata/lossy collected=1 indexed=1 warnings=0 project=lossy
+DIGEST testdata/lossy aliases rows=0 excluded=created_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/lossy edges rows=1 excluded=- sha256=9d834498d83a6a6ea89c6aa664db3e5022277a63b9f84e27c8385b773cc2b103
+DIGEST testdata/lossy files rows=1 excluded=indexed_at sha256=9302376b21d98450155a4b7d8659ef58a4616ef203a15d0e58b2b93c66b361e6
+DIGEST testdata/lossy ingest_warnings rows=1 excluded=created_at sha256=85dc8fdcb59cab6aae50cdfcc29245c2cd23759bd66fa7633f2215cdaef6b2d5
+DIGEST testdata/lossy node_scores rows=0 excluded=computed_at sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/lossy node_vectors rows=0 excluded=- sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+DIGEST testdata/lossy nodes rows=2 excluded=- sha256=1453cedf7459b288e205b3a53b18d31bc242e1e1a08b231fc7e3c86669de5721
+DIGEST testdata/lossy schema_meta rows=1 excluded=created_at,updated_at sha256=ff4b83cdfc5e277d988643b9935b1d3fe8292a650d2c1ae777f3b11ccf0ee06f
+DIGEST testdata/lossy sqlite_sequence rows=1 excluded=- sha256=57404d0de0b985da97a386c2a7506776bc0fe43836f99b93999d242342158139
+PARSER testdata/lossy name=st version=1.2.0 files=1
+E5-DONE
+exit=0
+
+RESULT 5a: both runs exited 0 with empty stderr, each TREE naming its own tree -- verbatim: base-exit=0 | after-exit=0 | TREE C:/Users/maddv/Projects/R2-AI-p17c-base/backend/app/graph/project_walk.py | TREE C:/Users/maddv/Projects/R2-AI/backend/app/graph/project_walk.py | 27eb731d4009cf1d03a44c337dca1cc9acf3b93e | worktree-files-differing-from-HEAD=0 | worktree-untracked=0
+RESULT 5b: every line but CWD and TREE is equal: 72 DIGEST, 8 SRCBYTES, 8 SUMMARY, 8 PARSER -- verbatim: kinds DIGEST=72 E5-DONE=1 PARSER=8 PYTHON=1 SRCBYTES=8 SUMMARY=8 | differing-lines=0 | RESULT E5 EQUAL | side-by-side pairs=72 equal=72
+RESULT 5c: every file row reads st 1.2.0; the three empty tables are empty in all 8 projects in both runs -- verbatim: PARSER testdata/public/atlanta-office-demos name=st version=1.2.0 files=114 | empty-table-lines base total=24 rows=0:24 | empty-table-lines after total=24 rows=0:24
+RESULT 5d: this session s runs equal the first session s runs line for line -- verbatim: first-session-base-vs-this-base-exit=0 | first-session-after-vs-this-after-exit=0
+
+## SECTION 6 -- Method 8: the eight mutation drills, run by this session from the repo root with the venv
+$ cat "$SP/drills-out.txt"
+========================================================================
+DRILL D1 a second registration in the shipped table
+  file: backend/app/parsers/registry.py  bytes 9058 -> 9215
+  tests: backend/tests/parsers/test_parser_registry.py::test_the_registry_census_names_exactly_one_reader
+  pytest-exit=1
+  FAILED backend\tests\parsers\test_parser_registry.py::test_the_registry_census_names_exactly_one_reader
+  why: E       AssertionError: assert 2 == 1
+  why: E        +  where 2 = len((ParserRegistration(factory=<class 'backend.app.parsers.st_parser.StructuredTextParser'>, suffixes=('.tcpou', '.tcdut', '.tcgvl')), Pa
+  summary: 1 failed in 0.84s
+  VERDICT CAUGHT
+  restored sha256=4fa4938c402b17d3d94189a3a2fde1258d3e1a2ed1c816d5c7ca0a8b945c6f66 equals-staged-blob=True
+========================================================================
+DRILL D2 .st added to the TwinCAT registration
+  file: backend/app/parsers/registry.py  bytes 9058 -> 9065
+  tests: backend/tests/parsers/test_parser_registry.py::test_ingest_collects_exactly_the_container_endings backend/tests/test_ingest_dispatch.py::test_the_shipped_table_collects_the_containers_and_not_loose_st
+  pytest-exit=1
+  FAILED backend\tests\parsers\test_parser_registry.py::test_ingest_collects_exactly_the_container_endings
+  FAILED backend\tests\test_ingest_dispatch.py::test_the_shipped_table_collects_the_containers_and_not_loose_st[asyncio]
+  why: E       AssertionError: assert frozenset({'....l', '.tcpou'}) == frozenset({'....l', '.tcpou'})
+  why: E         
+  summary: 2 failed in 0.88s
+  VERDICT CAUGHT
+  restored sha256=4fa4938c402b17d3d94189a3a2fde1258d3e1a2ed1c816d5c7ca0a8b945c6f66 equals-staged-blob=True
+========================================================================
+DRILL D3a two registrations sharing an ending accepted (refusal removed)
+  file: backend/app/parsers/registry.py  bytes 9058 -> 9068
+  tests: backend/tests/parsers/test_parser_registry.py::test_an_ending_claimed_by_two_registrations_is_refused
+  pytest-exit=1
+  FAILED backend\tests\parsers\test_parser_registry.py::test_an_ending_claimed_by_two_registrations_is_refused
+  why: E       Failed: DID NOT RAISE <class 'backend.app.parsers.registry.ParserRegistryError'>
+  summary: 1 failed in 0.78s
+  VERDICT CAUGHT
+  restored sha256=4fa4938c402b17d3d94189a3a2fde1258d3e1a2ed1c816d5c7ca0a8b945c6f66 equals-staged-blob=True
+========================================================================
+DRILL D3b two registrations sharing an ending in the shipped table
+  file: backend/app/parsers/registry.py  bytes 9058 -> 9217
+  tests: backend/tests/parsers/test_parser_registry.py::test_the_shipped_table_builds
+  pytest-exit=1
+  FAILED backend\tests\parsers\test_parser_registry.py::test_the_shipped_table_builds
+  why: E                   backend.app.parsers.registry.ParserRegistryError: registration 1 (_DrillReader), reader drill 1.2.0: the ending '.tcpou' is already claimed 
+  summary: 1 failed in 0.75s
+  VERDICT CAUGHT
+  restored sha256=4fa4938c402b17d3d94189a3a2fde1258d3e1a2ed1c816d5c7ca0a8b945c6f66 equals-staged-blob=True
+========================================================================
+DRILL D4 the except Exception arm removed
+  file: backend/app/graph/project_walk.py  bytes 29905 -> 29014
+  tests: backend/tests/test_ingest_dispatch.py::test_a_reader_that_raises_costs_its_file_not_the_project
+  pytest-exit=1
+  FAILED backend\tests\test_ingest_dispatch.py::test_a_reader_that_raises_costs_its_file_not_the_project[asyncio]
+  why: E           RuntimeError: reader fault
+  why: E           on two lines
+  summary: 1 failed in 0.94s
+  VERDICT CAUGHT
+  restored sha256=436616ad652dfd8806c4fca2973ad895c7bb7f52dcb4e9126e8203267440ea69 equals-staged-blob=True
+========================================================================
+DRILL D5a the WARN_PARSER_RAISED reap call removed from _persist
+  file: backend/app/graph/project_walk.py  bytes 29905 -> 29839
+  tests: backend/tests/test_ingest_dispatch.py::test_a_second_ingest_leaves_exactly_one_raised_row
+  pytest-exit=1
+  FAILED backend\tests\test_ingest_dispatch.py::test_a_second_ingest_leaves_exactly_one_raised_row[asyncio]
+  why: E       AssertionError: assert 2 == 1
+  why: E        +  where 2 = len([('projects/demo/boom.aaa', 'WARN_PARSER_RAISED', 'reader fake-a 0.1.0 raised and the file was skipped: ValueError: ba...oom.aaa', 'WA
+  summary: 1 failed in 0.94s
+  VERDICT CAUGHT
+  restored sha256=436616ad652dfd8806c4fca2973ad895c7bb7f52dcb4e9126e8203267440ea69 equals-staged-blob=True
+========================================================================
+DRILL D5b the WARN_PARSER_RAISED reap call removed from _persist_walk_only
+  file: backend/app/graph/project_walk.py  bytes 29905 -> 29839
+  tests: backend/tests/test_ingest_dispatch.py::test_a_tree_emptied_after_a_crash_sheds_its_raised_row
+  pytest-exit=1
+  FAILED backend\tests\test_ingest_dispatch.py::test_a_tree_emptied_after_a_crash_sheds_its_raised_row[asyncio]
+  why: E       assert [('projects/d...chunk_index')] == []
+  why: E         
+  summary: 1 failed in 0.78s
+  VERDICT CAUGHT
+  restored sha256=436616ad652dfd8806c4fca2973ad895c7bb7f52dcb4e9126e8203267440ea69 equals-staged-blob=True
+========================================================================
+DRILL D6 parser_for ignoring case
+  file: backend/app/parsers/registry.py  bytes 9058 -> 9047
+  tests: backend/tests/parsers/test_parser_registry.py::test_parser_for_folds_case
+  pytest-exit=1
+  FAILED backend\tests\parsers\test_parser_registry.py::test_parser_for_folds_case
+  why: E           backend.app.parsers.registry.ParserRegistryError: no registered reader claims the ending '.AAA' of 'dir/X.AAA'
+  summary: 1 failed in 0.80s
+  VERDICT CAUGHT
+  restored sha256=4fa4938c402b17d3d94189a3a2fde1258d3e1a2ed1c816d5c7ca0a8b945c6f66 equals-staged-blob=True
+========================================================================
+DRILLS-DONE escaped-or-unrestored=0
+exit=0
+
+$ wc -c "$SP/drills-err.txt"; echo "caught-count=$(grep -c "VERDICT CAUGHT" "$SP/drills-out.txt")"; echo "restored-equal-count=$(grep -c "equals-staged-blob=True" "$SP/drills-out.txt")"
+0 /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ae112608-8af0-41f2-9342-6e6030be33ec/scratchpad/drills-err.txt
+caught-count=8
+restored-equal-count=8
+exit=0
+
+RESULT 6: all 8 drills CAUGHT, each restored equal to its staged blob -- verbatim: caught-count=8 | restored-equal-count=8 | DRILLS-DONE escaped-or-unrestored=0
+
+## SECTION 7 -- E3, E4 and E6: the new suites and the eleven existing suites, run by this session
+$ cat "$SP/e3.txt"
+........................                                                 [100%]
+24 passed in 0.70s
+e3-exit=0
+exit=0
+
+$ cat "$SP/e4.txt"
+.........                                                                [100%]
+9 passed in 1.35s
+e4-exit=0
+exit=0
+
+$ cat "$SP/e6.txt"
+........................................................................ [ 42%]
+........................................................................ [ 84%]
+...........................                                              [100%]
+171 passed in 104.94s (0:01:44)
+e6-exit=0
+exit=0
+
+RESULT 7: E3 24 passed, E4 9 passed, E6 171 passed -- verbatim: 24 passed in | e3-exit=0 | 9 passed in | e4-exit=0 | 171 passed in | e6-exit=0
+
+## SECTION 8 -- E2, E6, E7, E9 and staged-check: AS WRITTEN over the real index, and OVER THE WHOLE BLOCK
+$ echo "work-tree-object=$(git write-tree)"; git diff --cached --name-only
+work-tree-object=d6fc774d566ee80f6f1e910a385178fa7b7e8015
+PROGRESS.md
+docs/decisions/0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md
+exit=0
+
+$ git -C "$WT" read-tree "$(git write-tree)"; echo "worktree-head=$(git -C "$WT" rev-parse HEAD)"; git -C "$WT" diff --cached --name-only
+worktree-head=27eb731d4009cf1d03a44c337dca1cc9acf3b93e
+PROGRESS.md
+backend/app/graph/project_walk.py
+backend/app/parsers/registry.py
+backend/tests/parsers/test_parser_registry.py
+backend/tests/test_ingest_dispatch.py
+docs/decisions/0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md
+docs/plans/v2/P17-C.md
+exit=0
+
+$ grep -n -E -e "^from backend\.app\.parsers\.[a-z_]+_parser import" backend/app/graph/project_walk.py; echo "walk-exit=$?"; grep -rn -e "StructuredTextParser(" --include=*.py backend/app/; echo "construct-exit=$?"; grep -n -e "ParserRegistration(StructuredTextParser," backend/app/parsers/registry.py
+walk-exit=1
+construct-exit=1
+78:    ParserRegistration(StructuredTextParser, (".tcpou", ".tcdut", ".tcgvl")),
+exit=0
+
+$ git diff --cached --name-only | grep -e "^backend/tests/test_walk_degradation.py$" -e "^backend/tests/test_ingest_route.py$" -e "^backend/tests/test_findings_route.py$" -e "^backend/tests/graph/test_criterion_7.py$" -e "^backend/tests/graph/test_builder.py$" -e "^backend/tests/graph/test_builder_seam.py$" -e "^backend/tests/test_public_corpus.py$" -e "^backend/tests/test_workspace_project_name.py$" -e "^backend/tests/test_sitl_deploy.py$" -e "^backend/tests/parsers/test_st_parser.py$" -e "^backend/tests/parsers/test_parser_contract.py$"; echo "suites-exit-index=$?"
+suites-exit-index=1
+exit=0
+
+$ git -C "$WT" diff --cached --name-only | grep -e "^backend/tests/test_walk_degradation.py$" -e "^backend/tests/test_ingest_route.py$" -e "^backend/tests/test_findings_route.py$" -e "^backend/tests/graph/test_criterion_7.py$" -e "^backend/tests/graph/test_builder.py$" -e "^backend/tests/graph/test_builder_seam.py$" -e "^backend/tests/test_public_corpus.py$" -e "^backend/tests/test_workspace_project_name.py$" -e "^backend/tests/test_sitl_deploy.py$" -e "^backend/tests/parsers/test_st_parser.py$" -e "^backend/tests/parsers/test_parser_contract.py$"; echo "suites-exit-block=$?"
+suites-exit-block=1
+exit=0
+
+$ git diff --cached --name-only | grep -e "^frontend/" -e "^contracts/" -e "^installer/" -e "^backend/app/sitl/" -e "^backend/app/routes/" -e "^backend/app/ui/" -e "^backend/tools/" -e "^backend/app/apply.py$" -e "^backend/app/graph/store.py$" -e "^backend/app/parsers/base.py$" -e "_parser.py$"; echo "surfaces-exit-index=$?"
+surfaces-exit-index=1
+exit=0
+
+$ git -C "$WT" diff --cached --name-only | grep -e "^frontend/" -e "^contracts/" -e "^installer/" -e "^backend/app/sitl/" -e "^backend/app/routes/" -e "^backend/app/ui/" -e "^backend/tools/" -e "^backend/app/apply.py$" -e "^backend/app/graph/store.py$" -e "^backend/app/parsers/base.py$" -e "_parser.py$"; echo "surfaces-exit-block=$?"; grep -n -e "^SOURCE_SUFFIXES = " backend/app/graph/project_walk.py
+surfaces-exit-block=1
+77:SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+exit=0
+
+$ git diff --cached | grep -n -e "pytest.mark.skip" -e xfail -e "noqa" -e "type: ignore"; echo "weakener-exit-index=$?"
+weakener-exit-index=1
+exit=0
+
+$ git -C "$WT" diff --cached | grep -n -e "pytest.mark.skip" -e xfail -e "noqa" -e "type: ignore"; echo "weakener-exit-block=$?"
+weakener-exit-block=1
+exit=0
+
+$ "$PY" scripts/tools/brief_check.py staged-check docs/plans/v2/P17-C.md; echo "staged-check-exit-index=$?"
+staged-check docs/plans/v2/P17-C.md (block P17-C)
+  write_set: backend/app/parsers/registry.py, backend/app/graph/project_walk.py, backend/tests/parsers/test_parser_registry.py, backend/tests/test_ingest_dispatch.py, docs/decisions/, PROGRESS.md, docs/plans/v2/P17-C.md, docs/verification/evidence/v2-p17c-parser-registry.txt
+  forbidden: backend/app/parsers/base.py, backend/app/parsers/st_parser.py, backend/app/parsers/cpp_parser.py, backend/app/parsers/csharp_parser.py, backend/app/parsers/quickscript_parser.py, backend/app/parsers/sql_parser.py, backend/app/parsers/twincat_unwrap.py, backend/app/parsers/line_map.py, backend/app/parsers/degradation.py, backend/app/parsers/serializer_twincat.py, backend/app/parsers/__init__.py, backend/app/graph/store.py, backend/app/graph/builder.py, backend/app/graph/identity.py, backend/app/graph/models.py, backend/app/graph/schema.py, backend/app/graph/network_exchange.py, backend/app/graph/incremental.py, backend/app/graph/runtime.py, backend/app/graph/pagerank.py, backend/app/routes/, backend/app/apply.py, backend/app/sitl/, backend/app/context/, backend/app/ui/, backend/app/main.py, backend/tools/, backend/tests/test_walk_degradation.py, backend/tests/test_ingest_route.py, backend/tests/test_findings_route.py, backend/tests/graph/test_criterion_7.py, backend/tests/graph/test_builder.py, backend/tests/graph/test_builder_seam.py, backend/tests/test_public_corpus.py, backend/tests/test_workspace_project_name.py, backend/tests/test_sitl_deploy.py, backend/tests/parsers/test_st_parser.py, backend/tests/parsers/test_parser_contract.py, contracts/, installer/, frontend/, testdata/, CONTEXT.md, ROADMAP.md, MILESTONE_2_MASTER_OUTLINE.md, BLUEPRINT_V2_5.md, BLUEPRINT_V2_4.md, CHANGELOG.md, docs/plans/v2/P17-A.md, docs/plans/v2/P17-B.md, docs/plans/v2/P17-R4.md, docs/plans/r1/, docs/verification/evidence/v2-p17b-rule-library.txt, scripts/, eval/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P17-C.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       docs/decisions/0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md  -- via 'docs/decisions/'
+staged-check: PASS -- 2 staged path(s), none forbidden, none outside write_set
+staged-check-exit-index=0
+exit=0
+
+$ cd "$WT" && "$PY" scripts/tools/brief_check.py staged-check docs/plans/v2/P17-C.md; echo "staged-check-exit-block=$?"
+staged-check docs/plans/v2/P17-C.md (block P17-C)
+  write_set: backend/app/parsers/registry.py, backend/app/graph/project_walk.py, backend/tests/parsers/test_parser_registry.py, backend/tests/test_ingest_dispatch.py, docs/decisions/, PROGRESS.md, docs/plans/v2/P17-C.md, docs/verification/evidence/v2-p17c-parser-registry.txt
+  forbidden: backend/app/parsers/base.py, backend/app/parsers/st_parser.py, backend/app/parsers/cpp_parser.py, backend/app/parsers/csharp_parser.py, backend/app/parsers/quickscript_parser.py, backend/app/parsers/sql_parser.py, backend/app/parsers/twincat_unwrap.py, backend/app/parsers/line_map.py, backend/app/parsers/degradation.py, backend/app/parsers/serializer_twincat.py, backend/app/parsers/__init__.py, backend/app/graph/store.py, backend/app/graph/builder.py, backend/app/graph/identity.py, backend/app/graph/models.py, backend/app/graph/schema.py, backend/app/graph/network_exchange.py, backend/app/graph/incremental.py, backend/app/graph/runtime.py, backend/app/graph/pagerank.py, backend/app/routes/, backend/app/apply.py, backend/app/sitl/, backend/app/context/, backend/app/ui/, backend/app/main.py, backend/tools/, backend/tests/test_walk_degradation.py, backend/tests/test_ingest_route.py, backend/tests/test_findings_route.py, backend/tests/graph/test_criterion_7.py, backend/tests/graph/test_builder.py, backend/tests/graph/test_builder_seam.py, backend/tests/test_public_corpus.py, backend/tests/test_workspace_project_name.py, backend/tests/test_sitl_deploy.py, backend/tests/parsers/test_st_parser.py, backend/tests/parsers/test_parser_contract.py, contracts/, installer/, frontend/, testdata/, CONTEXT.md, ROADMAP.md, MILESTONE_2_MASTER_OUTLINE.md, BLUEPRINT_V2_5.md, BLUEPRINT_V2_4.md, CHANGELOG.md, docs/plans/v2/P17-A.md, docs/plans/v2/P17-B.md, docs/plans/v2/P17-R4.md, docs/plans/r1/, docs/verification/evidence/v2-p17b-rule-library.txt, scripts/, eval/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P17-C.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       backend/app/graph/project_walk.py  -- via 'backend/app/graph/project_walk.py'
+  OK       backend/app/parsers/registry.py  -- via 'backend/app/parsers/registry.py'
+  OK       backend/tests/parsers/test_parser_registry.py  -- via 'backend/tests/parsers/test_parser_registry.py'
+  OK       backend/tests/test_ingest_dispatch.py  -- via 'backend/tests/test_ingest_dispatch.py'
+  OK       docs/decisions/0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md  -- via 'docs/decisions/'
+  OK       docs/plans/v2/P17-C.md  -- via 'docs/plans/v2/P17-C.md'
+staged-check: PASS -- 7 staged path(s), none forbidden, none outside write_set
+staged-check-exit-block=0
+exit=0
+
+RESULT 8a: E2 -- the walker imports no concrete reader, nothing under backend/app constructs StructuredTextParser by name, and the one registration names the class -- verbatim: walk-exit=1 | construct-exit=1 | ParserRegistration(StructuredTextParser, (".tcpou", ".tcdut", ".tcgvl")),
+RESULT 8b: the whole block is 27eb731 against the final work tree: the four code files, the brief, the record and PROGRESS.md -- verbatim: worktree-head=27eb731d4009cf1d03a44c337dca1cc9acf3b93e | backend/app/parsers/registry.py | docs/plans/v2/P17-C.md | docs/decisions/0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md
+RESULT 8c: E6 -- none of the eleven existing suites is changed, over the whole block (carries the proof) and over the index -- verbatim: suites-exit-block=1 | suites-exit-index=1
+RESULT 8d: E7 -- no frozen or safety-critical surface changed over the whole block (carries the proof) or the index, and SOURCE_SUFFIXES still reads the three containers -- verbatim: surfaces-exit-block=1 | surfaces-exit-index=1 | 77:SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+RESULT 8e: E9 -- no skip, xfail, noqa or type: ignore anywhere in the whole block s diff (carries the proof) or the index -- verbatim: weakener-exit-block=1 | weakener-exit-index=1
+RESULT 8f: staged-check PASS over the whole block (carries the proof) and over the index -- verbatim: staged-check-exit-block=0 | staged-check-exit-index=0 | staged-check: PASS -- 7 staged path(s), none forbidden, none outside write_set | staged-check: PASS -- 2 staged path(s), none forbidden, none outside write_set
+
+## SECTION 9 -- E8 and Method 10: the board, captured before this evidence file exists
+$ echo "rows-P-Q=$(grep -c -E -e "^- \[ \] P17-(P|Q) \| todo \| L[12] \| dep:P17-C \| spec:- \|" PROGRESS.md)"; echo "y-deps=$(grep -c -F -e "dep:P17-J,P17-L,P17-M,P17-N,P17-O,P17-P,P17-Q,P17-R1,P17-R2,P17-R3 |" PROGRESS.md)"; echo "census-phrase=$(grep -c -e "registry census pin (.0179.)" PROGRESS.md)"; grep -n -e "registry census pin (.0179.)" PROGRESS.md | cut -c1-24; grep -n -e "^Twenty-three rows" PROGRESS.md; grep -n -e "Five are lane L1" -e "P17-Q\` and \`P17-R2\` are safety-critical" PROGRESS.md | cut -c1-140
+rows-P-Q=2
+y-deps=1
+census-phrase=5
+544:- [ ] P17-D | todo |
+545:- [ ] P17-E | todo |
+546:- [ ] P17-F | todo |
+547:- [ ] P17-G | todo |
+557:- [ ] P17-Q | todo |
+528:Twenty-three rows -- `0175`'s twenty-one, plus `P17-P` and `P17-Q`, added 2026-09-16 by
+529:record `0179`. **Five are lane L1 and are strictly serial with one another** -- `P17-C`,
+533:subagent fan-out writes L1. `P17-N`, `P17-O`, `P17-Q` and `P17-R2` are safety-critical:
+exit=0
+
+$ grep -n -e "^- \[ \] P17-C | todo |" PROGRESS.md | cut -c1-120
+543:- [ ] P17-C | todo | L1 | dep:P17-A | spec:docs/plans/v2/P17-C.md | proof:ev:v2-p17c-parser-registry.txt | **The par
+exit=0
+
+$ "$PY" "$SPW/row_fields.py"
+rows HEAD=237 work=239
+added: P17-P,P17-Q
+removed: -
+FIELDS-CHANGED P17-C HEAD=(' ', 'todo', 'L1', 'dep:P17-A', 'spec:docs/plans/v2/P17-C.md', 'proof:-') work=(' ', 'todo', 'L1', 'dep:P17-A', 'spec:docs/plans/v2/P17-C.md', 'proof:ev:v2-p17c-parser-registry.txt')
+FIELDS-CHANGED P17-Y HEAD=(' ', 'todo', 'L4', 'dep:P17-J,P17-L,P17-M,P17-N,P17-O,P17-R1,P17-R2,P17-R3', 'spec:-', 'proof:-') work=(' ', 'todo', 'L4', 'dep:P17-J,P17-L,P17-M,P17-N,P17-O,P17-P,P17-Q,P17-R1,P17-R2,P17-R3', 'spec:-', 'proof:-')
+rows-with-any-field-changed=2
+exit=0
+
+$ test -e docs/verification/evidence/v2-p17c-parser-registry.txt; echo "evidence-on-disk-exit=$?"; powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/board.ps1 -Check
+evidence-on-disk-exit=1
+PASS: 239 rows, board is internally consistent.
+exit=0
+
+RESULT 9: rows P17-P and P17-Q exist; P17-Y names both; the census phrase is in exactly five rows (D, E, F, G, Q); the header reads twenty-three rows and five L1; only P17-C s own proof field and P17-Y s deps moved; the board passed before this file existed -- verbatim: rows-P-Q=2 | y-deps=1 | census-phrase=5 | 528:Twenty-three rows | added: P17-P,P17-Q | rows-with-any-field-changed=2 | proof:ev:v2-p17c-parser-registry.txt | evidence-on-disk-exit=1 | PASS: 239 rows, board is internally consistent.
+
+## SECTION 10 -- E1: record 0179, digested over its staged blob
+$ ls docs/decisions/ | tail -2; grep -n -e "^## Decision" -e "Supersedes" "$REC"
+0178-p17-bs-gate-record-the-rule-library-footing-and-the-envelope-opens-for-config-rules.md
+0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md
+24:- **Supersedes / amends:** **amends `0175` decision 1** — *"Four of Phase 17's rows are L1"*
+31:  let one such defect fail a whole project (decision 3). **Supersedes `base.py` lines
+92:## Decision 1 — Q1: the three TwinCAT types only; loose `.st` is a later 5.0.0 row
+126:## Decision 2 — Q2: one line in a single list
+140:## Decision 3 — Q3: a crashing reader costs its file, not the project
+176:## Decision 4 — Q4: a new row for bringing the new languages into the installed product
+190:## Decision 5 — Q5: the executing model is Opus 5
+198:## Decision 6 — the split: *"Split here (Recommended)"*
+506:## Decision 7 — `P17-B`'s F18 was false, and precheck could not see it
+exit=0
+
+$ git show ":$REC" | sha256sum; echo "regenerate: git show :$REC | sha256sum (at this commit: git show <sha>:$REC | sha256sum)"
+e501dd7e2458047a093b9e28492dd3a185e0d1f190fd02c098406d6dbf409400 *-
+regenerate: git show :docs/decisions/0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md | sha256sum (at this commit: git show <sha>:docs/decisions/0179-p17-cs-record-the-parser-registry-a-loader-that-survives-a-readers-crash-and-two-new-rows.md | sha256sum)
+exit=0
+
+$ git show :PROGRESS.md | sha256sum
+6541f8d4656fc6ed3c5e5a631f0a6bd2bbe536fb2b351c0096da36b213dec3e9 *-
+exit=0
+
+$ "$PY" "$SPW/ev_helpers.py" recordblock "$REC" "$SP/e5-after.txt"
+record-e5-lines=96 record-e5-block-equal=True
+exit=0
+
+RESULT 10: the record is 0179 with decisions 1 to 7 and a Supersedes line; its E5 block equals the after run -- verbatim: 0179-p17-cs-record | ## Decision 7 | Supersedes / amends | record-e5-block-equal=True
+
+## SECTION 11 -- the first session's watched-failing-first captures: UNTRACKED, MACHINE-LOCAL, not re-runnable
+These are the intermediate states the split made unrepeatable (record 0179 decision 6). Each is
+embedded verbatim from C:/Users/maddv/Projects/R2-AI-p17c-captures/ with its SHA-256; the
+folder's SHA256SUMS.txt verified all 21 captures in section 4. The repeatable equivalents are
+drills D4 (the except Exception arm removed), D5a and D5b (each reap call removed), section 6.
+
+$ sha256sum "$CAP/watch-crash-before-guard.txt"; grep -F "watch-crash-before-guard.txt" "$CAP/SHA256SUMS.txt"
+03785db2c27b8a1a8f342521b7f15c905f621812c2c72c970033b47e18c9c8d3 */c/Users/maddv/Projects/R2-AI-p17c-captures/watch-crash-before-guard.txt
+03785db2c27b8a1a8f342521b7f15c905f621812c2c72c970033b47e18c9c8d3 */c/Users/maddv/Projects/R2-AI-p17c-captures/watch-crash-before-guard.txt
+exit=0
+
+$ cat "$CAP/watch-crash-before-guard.txt"
+F                                                                        [100%]
+================================== FAILURES ===================================
+______ test_a_reader_that_raises_costs_its_file_not_the_project[asyncio] ______
+
+project_dir = WindowsPath('projects/demo')
+store = <backend.app.graph.store.GraphStore object at 0x000001C96EBEF4D0>
+
+    @pytest.mark.anyio
+    async def test_a_reader_that_raises_costs_its_file_not_the_project(
+        project_dir: Path, store: GraphStore
+    ) -> None:
+        """Record `0179` Q3: skip the file, warn, load the rest.
+    
+        Before the guard existed the `RuntimeError` escaped `ingest_project` and
+        nothing was persisted -- the failure this case was watched producing.
+        """
+        write(project_dir, "a.aaa", "boom.aaa", "b.bbb")
+        reader_a = FakeReader(
+            "fake-a",
+            (".aaa",),
+            raises_on={"boom.aaa": RuntimeError("reader fault\non two lines")},
+        )
+        reader_b = FakeReader("fake-b", (".bbb",))
+        progress: list[str] = []
+    
+        async def on_progress(_fraction: float, text: str) -> None:
+            progress.append(text)
+    
+>       summary = await ingest_project(
+            store,
+            project_dir,
+            on_progress,
+            registrations=(register(reader_a), register(reader_b)),
+        )
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:217: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\maddv\Projects\R2-AI\backend\app\graph\project_walk.py:579: in ingest_project
+    results.append(await run_in_threadpool(parser.parse, path))
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\starlette\concurrency.py:42: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\to_thread.py:63: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:2518: in run_sync_in_worker_thread
+    return await future
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:1002: in run
+    result = context.run(func, *args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <test_ingest_dispatch.FakeReader object at 0x000001C96DE0D0D0>
+path = WindowsPath('projects/demo/boom.aaa')
+
+    def parse(self, path: Path) -> ParserResult:
+        self.seen.append(path.as_posix())
+        failure = self._raises_on.get(path.name)
+        if failure is not None:
+>           raise failure
+E           RuntimeError: reader fault
+E           on two lines
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:72: RuntimeError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_ingest_dispatch.py::test_a_reader_that_raises_costs_its_file_not_the_project[asyncio]
+1 failed in 0.90s
+pytest-exit=1
+exit=0
+
+$ sha256sum "$CAP/dispatch-pre-guard.txt"; grep -F "dispatch-pre-guard.txt" "$CAP/SHA256SUMS.txt"
+4df637409406428ee772ed76848037cf2369ae3d8d2f48c8eb8f6c8bfec51e1b */c/Users/maddv/Projects/R2-AI-p17c-captures/dispatch-pre-guard.txt
+4df637409406428ee772ed76848037cf2369ae3d8d2f48c8eb8f6c8bfec51e1b */c/Users/maddv/Projects/R2-AI-p17c-captures/dispatch-pre-guard.txt
+exit=0
+
+$ cat "$CAP/dispatch-pre-guard.txt"
+..FFF....                                                                [100%]
+================================== FAILURES ===================================
+______ test_a_reader_that_raises_costs_its_file_not_the_project[asyncio] ______
+
+project_dir = WindowsPath('projects/demo')
+store = <backend.app.graph.store.GraphStore object at 0x000001EAC94B3250>
+
+    @pytest.mark.anyio
+    async def test_a_reader_that_raises_costs_its_file_not_the_project(
+        project_dir: Path, store: GraphStore
+    ) -> None:
+        """Record `0179` Q3: skip the file, warn, load the rest.
+    
+        Before the guard existed the `RuntimeError` escaped `ingest_project` and
+        nothing was persisted -- the failure this case was watched producing.
+        """
+        write(project_dir, "a.aaa", "boom.aaa", "b.bbb")
+        reader_a = FakeReader(
+            "fake-a",
+            (".aaa",),
+            raises_on={"boom.aaa": RuntimeError("reader fault\non two lines")},
+        )
+        reader_b = FakeReader("fake-b", (".bbb",))
+        progress: list[str] = []
+    
+        async def on_progress(_fraction: float, text: str) -> None:
+            progress.append(text)
+    
+>       summary = await ingest_project(
+            store,
+            project_dir,
+            on_progress,
+            registrations=(register(reader_a), register(reader_b)),
+        )
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:217: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\maddv\Projects\R2-AI\backend\app\graph\project_walk.py:579: in ingest_project
+    results.append(await run_in_threadpool(parser.parse, path))
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\starlette\concurrency.py:42: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\to_thread.py:63: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:2518: in run_sync_in_worker_thread
+    return await future
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:1002: in run
+    result = context.run(func, *args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <test_ingest_dispatch.FakeReader object at 0x000001EAC94B3790>
+path = WindowsPath('projects/demo/boom.aaa')
+
+    def parse(self, path: Path) -> ParserResult:
+        self.seen.append(path.as_posix())
+        failure = self._raises_on.get(path.name)
+        if failure is not None:
+>           raise failure
+E           RuntimeError: reader fault
+E           on two lines
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:72: RuntimeError
+_________ test_a_second_ingest_leaves_exactly_one_raised_row[asyncio] _________
+
+project_dir = WindowsPath('projects/demo')
+store = <backend.app.graph.store.GraphStore object at 0x000001EACA65C510>
+
+    @pytest.mark.anyio
+    async def test_a_second_ingest_leaves_exactly_one_raised_row(
+        project_dir: Path, store: GraphStore
+    ) -> None:
+        """The reap call in `_persist`: without it each re-ingest of the same
+        troubled tree appends the row again. A tree that stops crashing sheds it.
+        """
+        write(project_dir, "a.aaa", "boom.aaa")
+        crashing = FakeReader(
+            "fake-a", (".aaa",), raises_on={"boom.aaa": ValueError("bad")}
+        )
+    
+>       await ingest_project(store, project_dir, registrations=(register(crashing),))
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:255: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\maddv\Projects\R2-AI\backend\app\graph\project_walk.py:579: in ingest_project
+    results.append(await run_in_threadpool(parser.parse, path))
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\starlette\concurrency.py:42: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\to_thread.py:63: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:2518: in run_sync_in_worker_thread
+    return await future
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:1002: in run
+    result = context.run(func, *args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <test_ingest_dispatch.FakeReader object at 0x000001EACA65C110>
+path = WindowsPath('projects/demo/boom.aaa')
+
+    def parse(self, path: Path) -> ParserResult:
+        self.seen.append(path.as_posix())
+        failure = self._raises_on.get(path.name)
+        if failure is not None:
+>           raise failure
+E           ValueError: bad
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:72: ValueError
+_______ test_a_tree_emptied_after_a_crash_sheds_its_raised_row[asyncio] _______
+
+project_dir = WindowsPath('projects/demo')
+store = <backend.app.graph.store.GraphStore object at 0x000001EACA71E590>
+
+    @pytest.mark.anyio
+    async def test_a_tree_emptied_after_a_crash_sheds_its_raised_row(
+        project_dir: Path, store: GraphStore
+    ) -> None:
+        """The reap call in `_persist_walk_only`: the walk-yielded-nothing path."""
+        write(project_dir, "boom.aaa")
+        crashing = FakeReader(
+            "fake-a", (".aaa",), raises_on={"boom.aaa": KeyError("missing")}
+        )
+>       await ingest_project(store, project_dir, registrations=(register(crashing),))
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:273: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\maddv\Projects\R2-AI\backend\app\graph\project_walk.py:579: in ingest_project
+    results.append(await run_in_threadpool(parser.parse, path))
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\starlette\concurrency.py:42: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\to_thread.py:63: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:2518: in run_sync_in_worker_thread
+    return await future
+C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:1002: in run
+    result = context.run(func, *args)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <test_ingest_dispatch.FakeReader object at 0x000001EACA71DCD0>
+path = WindowsPath('projects/demo/boom.aaa')
+
+    def parse(self, path: Path) -> ParserResult:
+        self.seen.append(path.as_posix())
+        failure = self._raises_on.get(path.name)
+        if failure is not None:
+>           raise failure
+E           KeyError: 'missing'
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:72: KeyError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_ingest_dispatch.py::test_a_reader_that_raises_costs_its_file_not_the_project[asyncio]
+FAILED backend\tests\test_ingest_dispatch.py::test_a_second_ingest_leaves_exactly_one_raised_row[asyncio]
+FAILED backend\tests\test_ingest_dispatch.py::test_a_tree_emptied_after_a_crash_sheds_its_raised_row[asyncio]
+3 failed, 6 passed in 1.49s
+exit=0
+
+$ sha256sum "$CAP/watch-guard-no-reap.txt"; grep -F "watch-guard-no-reap.txt" "$CAP/SHA256SUMS.txt"
+9338b7f2f83703c8cdc99caac9658a957608d328150a1d869019f4c4caa9da2a */c/Users/maddv/Projects/R2-AI-p17c-captures/watch-guard-no-reap.txt
+9338b7f2f83703c8cdc99caac9658a957608d328150a1d869019f4c4caa9da2a */c/Users/maddv/Projects/R2-AI-p17c-captures/watch-guard-no-reap.txt
+exit=0
+
+$ cat "$CAP/watch-guard-no-reap.txt"
+...FF....                                                                [100%]
+================================== FAILURES ===================================
+_________ test_a_second_ingest_leaves_exactly_one_raised_row[asyncio] _________
+
+project_dir = WindowsPath('projects/demo')
+store = <backend.app.graph.store.GraphStore object at 0x0000021452ACA9D0>
+
+    @pytest.mark.anyio
+    async def test_a_second_ingest_leaves_exactly_one_raised_row(
+        project_dir: Path, store: GraphStore
+    ) -> None:
+        """The reap call in `_persist`: without it each re-ingest of the same
+        troubled tree appends the row again. A tree that stops crashing sheds it.
+        """
+        write(project_dir, "a.aaa", "boom.aaa")
+        crashing = FakeReader(
+            "fake-a", (".aaa",), raises_on={"boom.aaa": ValueError("bad")}
+        )
+    
+        await ingest_project(store, project_dir, registrations=(register(crashing),))
+        await ingest_project(store, project_dir, registrations=(register(crashing),))
+>       assert len(raised(store)) == 1
+E       AssertionError: assert 2 == 1
+E        +  where 2 = len([('projects/demo/boom.aaa', 'WARN_PARSER_RAISED', 'reader fake-a 0.1.0 raised and the file was skipped: ValueError: ba...oom.aaa', 'WARN_PARSER_RAISED', 'reader fake-a 0.1.0 raised and the file was skipped: ValueError: bad', 'chunk_index')])
+E        +    where [('projects/demo/boom.aaa', 'WARN_PARSER_RAISED', 'reader fake-a 0.1.0 raised and the file was skipped: ValueError: ba...oom.aaa', 'WARN_PARSER_RAISED', 'reader fake-a 0.1.0 raised and the file was skipped: ValueError: bad', 'chunk_index')] = raised(<backend.app.graph.store.GraphStore object at 0x0000021452ACA9D0>)
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:257: AssertionError
+------------------------------ Captured log call ------------------------------
+WARNING  backend.app.graph.project_walk:project_walk.py:626 WARN_PARSER_RAISED reader fake-a 0.1.0 raised and the file was skipped: ValueError: bad
+Traceback (most recent call last):
+  File "C:\Users\maddv\Projects\R2-AI\backend\..\backend\app\graph\project_walk.py", line 602, in ingest_project
+    results.append(await run_in_threadpool(parser.parse, path))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\starlette\concurrency.py", line 42, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\to_thread.py", line 63, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2518, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1002, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py", line 72, in parse
+    raise failure
+ValueError: bad
+WARNING  backend.app.graph.project_walk:project_walk.py:626 WARN_PARSER_RAISED reader fake-a 0.1.0 raised and the file was skipped: ValueError: bad
+Traceback (most recent call last):
+  File "C:\Users\maddv\Projects\R2-AI\backend\..\backend\app\graph\project_walk.py", line 602, in ingest_project
+    results.append(await run_in_threadpool(parser.parse, path))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\starlette\concurrency.py", line 42, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\to_thread.py", line 63, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2518, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1002, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py", line 72, in parse
+    raise failure
+  File "C:\Users\maddv\Projects\R2-AI\backend\..\backend\app\graph\project_walk.py", line 602, in ingest_project
+    results.append(await run_in_threadpool(parser.parse, path))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\starlette\concurrency.py", line 42, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\to_thread.py", line 63, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2518, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1002, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py", line 72, in parse
+    raise failure
+ValueError: bad
+_______ test_a_tree_emptied_after_a_crash_sheds_its_raised_row[asyncio] _______
+
+project_dir = WindowsPath('projects/demo')
+store = <backend.app.graph.store.GraphStore object at 0x0000021451936A10>
+
+    @pytest.mark.anyio
+    async def test_a_tree_emptied_after_a_crash_sheds_its_raised_row(
+        project_dir: Path, store: GraphStore
+    ) -> None:
+        """The reap call in `_persist_walk_only`: the walk-yielded-nothing path."""
+        write(project_dir, "boom.aaa")
+        crashing = FakeReader(
+            "fake-a", (".aaa",), raises_on={"boom.aaa": KeyError("missing")}
+        )
+        await ingest_project(store, project_dir, registrations=(register(crashing),))
+        assert len(raised(store)) == 1
+    
+        (project_dir / "boom.aaa").unlink()
+        summary = await ingest_project(
+            store, project_dir, registrations=(register(crashing),)
+        )
+    
+        assert summary.files_collected == 0
+>       assert raised(store) == []
+E       assert [('projects/d...chunk_index')] == []
+E         
+E         Left contains one more item: ('projects/demo/boom.aaa', 'WARN_PARSER_RAISED', "reader fake-a 0.1.0 raised and the file was skipped: KeyError: 'missing'", 'chunk_index')
+E         Use -v to get more diff
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py:282: AssertionError
+------------------------------ Captured log call ------------------------------
+WARNING  backend.app.graph.project_walk:project_walk.py:626 WARN_PARSER_RAISED reader fake-a 0.1.0 raised and the file was skipped: KeyError: 'missing'
+Traceback (most recent call last):
+  File "C:\Users\maddv\Projects\R2-AI\backend\..\backend\app\graph\project_walk.py", line 602, in ingest_project
+    results.append(await run_in_threadpool(parser.parse, path))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\starlette\concurrency.py", line 42, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func, *args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\to_thread.py", line 63, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2518, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1002, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\maddv\Projects\R2-AI\backend\tests\test_ingest_dispatch.py", line 72, in parse
+    raise failure
+KeyError: 'missing'
+=========================== short test summary info ===========================
+FAILED backend\tests\test_ingest_dispatch.py::test_a_second_ingest_leaves_exactly_one_raised_row[asyncio]
+FAILED backend\tests\test_ingest_dispatch.py::test_a_tree_emptied_after_a_crash_sheds_its_raised_row[asyncio]
+2 failed, 7 passed in 1.49s
+pytest-exit=1
+exit=0
+
+RESULT 11: before the guard the crash case failed with the reader s RuntimeError escaping, and the dispatch file failed 3 of 9; with the guard but no reap calls the two reaping cases failed -- verbatim: E           RuntimeError: reader fault | 1 failed in 0.90s | 3 failed, 6 passed in 1.49s | E       AssertionError: assert 2 == 1 | 2 failed, 7 passed in 1.49s
+
+## SECTION 12 -- the refutation read: each correction and forward record 0179 states, measured
+$ sed -n 170,172p docs/decisions/0010-graph-and-parser-contract-freeze.md
+  A parser that raises is a defect in that parser, not an expected path.
+  No parser registry is frozen: that is W6's concern, once more than one
+  parser exists to register.
+exit=0
+
+$ sed -n 10,13p docs/decisions/0030-*.md
+  precedent `0027`, `0028` and `0029` set. **Two answers came back changed rather than
+  chosen** and are recorded below on their merits, not as ratifications: Q3 was answered
+  "both, with a setting to switch" where the question offered three mutually exclusive
+  options, and Q5 was answered against the executing session's recommendation. Answers are
+exit=0
+
+$ sed -n 172,174p backend/app/parsers/base.py; sed -n 35,36p backend/app/parsers/base.py
+    Implementations live in this package from Wave 3 onward. A registry that
+    dispatches across parsers is Wave 6's concern, once more than one parser
+    exists to register.
+# text. Parsers may add codes; every added code must match
+# `WARN_CODE_PATTERN` and be recorded in the owning wave's decision entry.
+exit=0
+
+$ grep -n -F -e "project_walk.py:47" frontend/AutomationAI/MainWindow.xaml.cs frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs; sed -n 497p frontend/AutomationAI/MainWindow.xaml.cs; git show 27eb731:backend/app/graph/project_walk.py | sed -n "47p;59p"
+frontend/AutomationAI/MainWindow.xaml.cs:498:        /// in <c>backend/app/graph/project_walk.py:47</c>. Copying anything the
+frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs:498:            // project_walk.py:47. If the walker's SOURCE_SUFFIXES ever changes,
+        /// The container extensions collected, mirroring <c>SOURCE_SUFFIXES</c>
+from backend.app.parsers.st_parser import StructuredTextParser
+SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+exit=0
+
+$ sed -n 870,871p backend/app/parsers/st_parser.py
+        `project_walk.py` is the only place in application code that passes
+        it; every other construction keeps today's behaviour by default.
+exit=0
+
+$ sed -n 99,101p CONTEXT.md
+  `<Declaration>` and `<Implementation>` elements hold the Structured Text. The three
+  suffixes are `SOURCE_SUFFIXES` in `project_walk.py`, and `collect_source_files()` walks
+  for exactly those.
+exit=0
+
+$ grep -n -o -e "board Phase 17, twenty-one rows" -e "Four rows are \*\*lane L1\*\*" ROADMAP.md
+53:board Phase 17, twenty-one rows
+53:Four rows are **lane L1**
+exit=0
+
+$ sed -n 366p backend/tools/measure_project.py
+        by_suffix[folded[path.suffix.casefold()]] += 1
+exit=0
+
+$ "$PY" -c "from backend.app.parsers.cpp_parser import CppParser; from backend.app.parsers.base import Parser; print(isinstance(CppParser(), Parser))" > "$SP/isinstance-probe.txt" 2>&1; echo "probe-exit=$?"; tail -1 "$SP/isinstance-probe.txt"
+probe-exit=1
+NotImplementedError: W6 / S2-6: CppParser.suffixes
+exit=0
+
+$ grep -n -e "\".aaa\", \".aaa\"" -e "twice" backend/tests/parsers/test_parser_registry.py backend/tests/test_ingest_dispatch.py; echo "dup-ending-exit=$?"
+dup-ending-exit=1
+exit=0
+
+$ sed -n "6,7p;102,105p" backend/tests/parsers/test_parser_registry.py
+- **the registry census pin** -- `test_the_registry_census_names_exactly_one_reader`
+  -- moves once per reader row (`P17-D`, `P17-E`, `P17-F`, `P17-G`, `P17-Q`);
+    Exactly one reader is registered: the TwinCAT reader, `st`. Each reader
+    row -- `P17-D`, `P17-E`, `P17-F`, `P17-G` and `P17-Q` -- adds its own line
+    to `REGISTRATIONS` and moves this pin, watched failing first. A lost line
+    fails here too.
+exit=0
+
+$ sed -n 275,286p docs/verification/evidence/v2-p17b-rule-library.txt | cut -c1-140
+    claim: The four language parsers this row's dependents build are 42-line Wave 2 skeletons with no name, version or suffixes property (ea
+    cmd:   grep -c -e "def name" backend/app/parsers/cpp_parser.py backend/app/parsers/csharp_parser.py backend/app/parsers/quickscript_pars
+    live:  exit=0, 6 line(s)  |  backend/app/parsers/cpp_parser.py:1
+           |  backend/app/parsers/csharp_parser.py:1
+           |  backend/app/parsers/quickscript_parser.py:1
+           |  backend/app/parsers/sql_parser.py:1
+           |  883:    def name(self) -> str:
+           |  884-        return "st"
+    base:  exit=0, 6 line(s)  |  backend/app/parsers/cpp_parser.py:1
+           |  backend/app/parsers/csharp_parser.py:1
+           |  backend/app/parsers/quickscript_parser.py:1
+           |  backend/app/parsers/sql_parser.py:1
+exit=0
+
+RESULT 12a: 0010 D7 reads "not an expected path." with nothing after; 0030 lines 10-13 record answers that came back changed, the precedent record 0179 decision 1 cites -- verbatim: A parser that raises is a defect in that parser, not an expected path. | **Two answers came back changed rather than
+RESULT 12b: the C# comments cite line 47 for SOURCE_SUFFIXES, which sat at 59 at 27eb731 while 47 held the reader import -- verbatim: mirroring <c>SOURCE_SUFFIXES</c> | from backend.app.parsers.st_parser import StructuredTextParser | SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+RESULT 12c: the forwards stand as the record names them -- verbatim: `project_walk.py` is the only place in application code that passes | for exactly those. | board Phase 17, twenty-one rows | Four rows are **lane L1** | by_suffix[folded[path.suffix.casefold()]] += 1
+RESULT 12d: isinstance over a placeholder raises NotImplementedError on the 3.11 venv; no test doubles an ending in one registration; the census docstring names P17-Q as adding a line; P17-B F18 outputs print :1 -- verbatim: probe-exit=1 | NotImplementedError | dup-ending-exit=1 | adds its own line | backend/app/parsers/sql_parser.py:1
+
+## SECTION 13 -- precheck's limit, stated for this block's facts
+$ grep -n -e "ls-remote" -e "curl" -e "command -v" -e "http" docs/plans/v2/P17-C.md | grep -e "rederive:"; echo "outside-tree-rederive-exit=$?"
+outside-tree-rederive-exit=1
+exit=0
+
+precheck compares each fact's live output with its base output and never with the claim, so OK
+means "did not change", not "is true" (record 0179 decision 7). Every OK and DRIFT in section 2
+was read against its claim's own numbers by this session. No rederive command in this brief
+reads state outside the working tree (the search above exits 1, which is the passing result).
+
+RESULT 13: no fact reads outside the tree -- verbatim: outside-tree-rederive-exit=1
+
+END OF EVIDENCE v2-p17c-parser-registry.txt
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P17-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P17-C
+- Appended (UTC):      2026-09-17T00:38:51Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        c9f1347928047c39e725ba7ab296dfa9336f2a69
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+c9f1347 P17-C: record 0179, the board rows P17-P and P17-Q, and the evidence with the proof pointer - part 2 of the split - LOCAL ONLY
+aba26d1 P17-C: brief carried-in section - the split, what 2fbf8d7 holds, what was measured, what the second session does - LOCAL ONLY
+2fbf8d7 P17-C: the parser registry and the walker through it - part 1 of a split, record 0179 not yet written - LOCAL ONLY
+27eb731 P17-C: brief authored - the parser registry, five gate answers recorded (Q1 re-put, its rider a later row), spec pointer set - LOCAL ONLY
+81c63df P17-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+f5445fd P17-B: the rule-library footing - a rules folder, its first page, a loader, and /config/rules declared AND served under record 0178; the evidence and the proof pointer - LOCAL ONLY
+17efc05 P17-B: brief authored - the rule-library footing, nine gate answers recorded, spec pointer set - LOCAL ONLY
+7de1019 P17-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bd4a25f P17-A: the 5.0.0 envelope record - /config/rag and /config/mysql declared and served, five shapes moved to the rows that build them, the evidence and the proof pointer - LOCAL ONLY
+edd0a0b 0176: pushes pause a third time - Actions minutes used up, GITHUB_PAUSED.md restored, P17-A not started - LOCAL ONLY
+0416076 734c10a push: record the CI verdict (run 35117312574 failure - no job started, a billing block on every job) - LOCAL ONLY per RC-4

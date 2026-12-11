@@ -1,0 +1,1000 @@
+================================================================================
+P9-G4 - THE ENGINEER CAN SEE THE EXACT CODE THAT LEAVES THE MACHINE
+================================================================================
+
+Governing brief   : docs/plans/v1-slice/P9-G4.md
+Governing record  : docs/decisions/0075-the-p9g-split-six-user-facing-gaps-and-the-api-edge-lane.md
+Board row         : PROGRESS.md, Phase 9
+Audit gap         : 14, restated -- the endpoint has had a caller since P8R-D, so the
+                    candidate's original premise is discharged; what it was raised to
+                    fix is that the caller shows COUNTS and never the code.
+Lane              : L3 (backend/app/routes/context.py) and L2 (backend/app/ui/**),
+                    plus contracts/** and backend/tests/**.
+Base commit       : 4c70b15b47b1fe1ddcecf284d9ef7f60c70fd15b (HEAD at block open, ahead 1)
+Close mode        : PUSH (docs/verification/GITHUB_PAUSED.md is absent)
+
+MODEL             : Opus 5. Section 11.2 routes L3/L2 to Sonnet; Opus exceeds that
+                    minimum, the safe direction, recorded rather than hidden.
+
+HELPER AGENTS     : none. The operator was asked at the session gate and chose solo,
+                    the 47th consecutive time.
+
+HAND-WRITTEN
+OBSERVATION LINES : none, and none are permitted -- the brief says so in terms and
+                    makes emitting one a halt line. The browser tooling here cannot
+                    export a screenshot, so a designation whose central artifact
+                    cannot be produced would yield lines with nothing behind them.
+                    Every page claim below is instead backed by an artifact that CAN
+                    be exported: the browser's own network log, the backend's log,
+                    DOM readbacks, and the response body. (This field deliberately
+                    avoids spelling the designation token at the start of a line, so
+                    that an anchored search for it over this file returns empty.)
+
+REPLAYED CAPTURES : blocks marked "replayed capture" are transcripts written to disk
+                    earlier in this same session, at the moment the thing they
+                    describe was true. Everything not so marked was executed at
+                    assembly time.
+
+WHAT IS NOT HERE  : the CI verdict for the push that closes the block -- close-block.ps1
+                    writes that below, per RC-3/RC-4.
+
+
+================================================================================
+1. PRECONDITIONS, DERIVED FIRST-HAND
+================================================================================
+
+$ git log --oneline -1 4c70b15b47b1fe1ddcecf284d9ef7f60c70fd15b
+4c70b15 P9-G3: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+[exit 0]
+
+$ git ls-remote origin refs/heads/main
+cd7b5268f404336f1abd9838f061da46b8bb4cfa	refs/heads/main
+[exit 0]
+
+PRECONDITION 2, DECLINED WITH REASON, as at P9-G2 and P9-G3: the inherited RC-4
+verdict commit is not pushed alone. It costs its own ledger entry, its own
+blocking watch and its own verdict commit and lands back at ahead 1. This
+block's close carries it.
+
+PRECONDITION 3 - both envelopes are still sealed. If either had been widened,
+something changed a frozen envelope and the block halts:
+
+$ grep -n 'class ContextSection\|class ContextBundle' -A 12 backend/app/context/budget.py | grep -n 'class \|extra='
+1:158:class ContextSection(BaseModel):
+15:185:class ContextBundle(BaseModel):
+25:195-    model_config = ConfigDict(extra="forbid")
+[exit 0]
+
+RESULT: `ContextSection` and `ContextBundle` both still carry
+`extra="forbid"`. That is the whole reason this block adds an address instead
+of a field: the text cannot cross that envelope, and `0026` sealed it on
+purpose.
+
+PRECONDITIONS 1 and 4 - the row is next and 0075 decision 4 names it:
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 | grep -E '^  P9-' | cut -c1-20
+  P9-G4 | L3 | **Let
+[exit 0]
+
+$ grep -nF 'the user sees the exact text' docs/decisions/0075-the-p9g-split-six-user-facing-gaps-and-the-api-edge-lane.md
+155:## Decision 4 — the user sees the exact text, through a **new read-only address**
+[exit 0]
+
+RESULT: P9-G4 is the only row left in the NEXT listing, the other three having
+closed earlier in this session, and 0075 line 155 is decision 4's heading.
+`grep -F` on a dash-free substring, for the reason P9-G2's evidence records.
+
+
+================================================================================
+2. PHASE 1 - THE BOUNDARY, READ BEFORE A LINE WAS WRITTEN
+================================================================================
+
+The brief calls this "the phase most likely to be skipped and the one that
+keeps the block legal", and requires each of three records to be quoted before
+Phase 2 writes anything. Quoted here from the records themselves.
+
+0030 DECISION 1 -- what may cross out of sources.py:
+
+$ grep -nF 'Every file the preview opens is resolved and containment-checked' -A 8 docs/decisions/0030-context-preview-read-boundary-and-request-contract.md
+64:**Decision.** Every file the preview opens is resolved and containment-checked **at the
+65-moment of opening**, against the same configured projects root that ingest uses. The check is
+66-`graph/project_walk.py`'s existing containment rule, reused rather than reimplemented: both
+67-sides `resolve()`d, symlinks and `..` collapsed before comparison, and the root itself
+68-required to sit inside the process working directory (`0027` decision 7). A stored path that
+69-resolves outside the root is **refused, not clamped and not skipped**: the request fails with
+70-`400` and a stable error code, and the response never says whether the out-of-root path
+71-exists.
+72-
+[exit 0]
+
+WHAT IT PERMITS: reading files, but only through one containment check
+performed at the moment of opening, against the configured projects root. An
+out-of-root path is refused with a 400 and the refusal never says whether it
+exists. THIS BLOCK ADDS NO SECOND REACH INTO THE FILESYSTEM -- it calls a
+function that already goes through that guard.
+
+0033 DECISION 6 -- the prohibition:
+
+$ grep -nF 'is reused and never re-implemented' -A 8 docs/decisions/0033-edit-to-container-resolution-and-the-apply-workspace.md
+190:### Decision 6 — `resolve_readable_source` is reused and never re-implemented
+191-
+192-`context/sources.py:91-144`, `0030` decision 1. Every source container this block opens is
+193-resolved through it, against `resolve_projects_root()` (`graph/project_walk.py:77`). **No second
+194-containment check is written anywhere in this block** — the reason `store.py:311-325` does not
+195-establish containment is that a stored path is guaranteed *relative* and not guaranteed
+196-*contained*, and one guard at the moment of opening is the whole design. This is also why
+197-decision 2.1 derives a workspace filename rather than joining a stored path.
+198-
+[exit 0]
+
+(A first draft of this section guessed two of these filenames wrong and used
+`.` for an em-dash in a fallback pattern -- three bytes one `.` cannot span.
+One quote came back empty at `[exit 1]`; the other came back empty at
+`[exit 0]`, because `grep | head` reports HEAD's status and the `||` fallback
+therefore never ran. Both would have left prose asserting what a record says
+above output showing nothing. Caught by reading each RESULT against its own
+command, and fixed by regenerating this file.)
+
+WHAT IT FORBIDS: re-implementing the assembly, or any second containment check,
+anywhere. Re-implementing it would re-implement the guard, which is the point
+of the guard. This block writes no containment check of its own.
+
+0032 DECISION 3 -- the capability this block SURFACES rather than builds:
+
+$ grep -nF 'one additive function' -A 6 docs/decisions/0032-generate-route-result-retrieval-and-provider-configuration.md
+182:`context/sources.py` gains **one additive function** that assembles the prompt text and
+183-returns it alongside the `ContextBundle`; `build_preview` is reduced to a caller of it and
+184-keeps its signature and return type exactly. Preview and reality are then the same code
+185-path **by construction** rather than by intention, and the guarded read
+186-(`resolve_readable_source`, `build_code_chunks`) is reused rather than reimplemented.
+187-
+188-The rejected alternative was to reassemble the text in this block from the ids the bundle
+[exit 0]
+
+WHAT IT ALREADY GRANTS: `sources.py` has one additive function that assembles
+the prompt text and hands it back alongside the bundle. Preview and reality
+share it by construction. That function is `build_prompt_payload`, and its
+return type says the same thing in the source:
+
+$ grep -n 'class PromptPayload' -A 16 backend/app/context/sources.py
+303:class PromptPayload:
+304-    """What was selected, and the exact two strings that will be sent.
+305-
+306-    Not a wire type: no `contracts/` schema carries it and no route returns it.
+307-    It exists so the one assembly path can hand a caller the *text* as well as
+308-    the accounting, which is the gap `0032` decision 3 closes — before it,
+309-    `ContextSection.included` reported chunk ids and `Chunk.text` never left
+310-    this module, so nothing outside could learn what would actually be sent.
+311-
+312-    `system` and `prompt` are separate because the agent's system prompt is the
+313-    stable cache prefix (`budget.py:93`) and because
+314-    `backend/prompts/generate_st.md` promises the model that the engineer's
+315-    request arrives "separately from the project content" — a promise the
+316-    transport has to keep, not just the template.
+317-    """
+318-
+319-    #: The honest accounting: what was included, excluded and at what cost.
+[exit 0]
+
+RESULT: `PromptPayload` already carries `system` and `prompt` -- the exact two
+strings that will be sent -- and its docstring already names the gap this
+block closes: before it, "nothing outside could learn what would actually be
+sent". So this block surfaces an existing capability through a new address. It
+builds no new one, reaches no new file, and writes no new guard.
+
+
+================================================================================
+3. PHASE 2 - THE ADDRESS
+================================================================================
+
+$ grep -n '@router.post("/context/text"' -A 10 backend/app/routes/context.py
+156:@router.post("/context/text", response_model=ContextText)
+157-async def read_context_text(
+158-    request: ContextPreviewRequest, store: GraphStore = Depends(get_graph_store)
+159-) -> ContextText:
+160-    """The exact text that would leave this machine for this request.
+161-
+162-    The product's headline promise is that an offline-first tool lets the
+163-    engineer control what leaves their machine. `/context/preview` tells them
+164-    the truth -- how many units fit, what was dropped, what it costs -- and
+165-    not the detail. This is the detail.
+166-
+[exit 0]
+
+$ grep -n 'payload = await run_in_threadpool' -A 12 backend/app/routes/context.py
+187:        payload = await run_in_threadpool(
+188-            build_prompt_payload,
+189-            store,
+190-            project=request.project,
+191-            node_ids=request.node_ids,
+192-            strategy=request.strategy,
+193-            budget=request.budget,
+194-            instructions=request.instructions or render_generate_st_prompt(),
+195-            prompt=request.prompt,
+196-        )
+197-    except ProjectPathRejectedError as exc:
+198-        raise APIException(
+199-            code=ERR_PATH_REJECTED,
+[exit 0]
+
+RESULT: `POST /context/text` takes `ContextPreviewRequest` -- the SAME body as
+`/context/preview`, so the two cannot disagree about which bundle they
+describe -- and calls `build_prompt_payload`, the shared assembly path. It
+catches the same `ProjectPathRejectedError` from the same guard and answers
+with the same code. No re-derivation, no second filesystem reach, no new
+containment check.
+
+The halt line that did not fire: nothing was added to either sealed model.
+
+$ git status --porcelain -- backend/app/context/
+[exit 0]
+
+RESULT: empty output. `backend/app/context/**` is untouched in every state
+`git status --porcelain` reports -- staged, unstaged and untracked -- so
+neither `ContextBundle` nor `ContextSection` gained a field, and `sources.py`
+was not edited at all. The route is a second CALLER of that module, which is
+the whole design.
+
+Protection, not taken on the registration's word:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_auth_surface.py -q --no-header -p no:cacheprovider
+...                                                                      [100%]
+3 passed in 0.78s
+[exit 0]
+
+$ grep -c 'context/text' backend/tests/test_auth_surface.py
+0
+[exit 1]
+
+RESULT: the structural auth pin passes, and the count of "context/text" in that
+file is 0 with grep -c exiting 1 -- the route appears nowhere in the allowlist,
+so it passed by BEING protected rather than by being excused. The brief makes
+allowlisting it a halt line, and it was not crossed. This is the response body
+that most needed it: it is the engineer's proprietary source code.
+
+
+================================================================================
+4. THE CONTRACT, AND THE FROZEN TEST THAT FIRED
+================================================================================
+
+$ git diff --stat -- contracts/openapi.json
+warning: in the working copy of 'contracts/openapi.json', LF will be replaced by CRLF the next time Git touches it
+ contracts/openapi.json | 71 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 71 insertions(+)
+[exit 0]
+
+$ python -c "import json,io; d=json.load(io.open('contracts/openapi.json',encoding='utf-8')); print('paths:', len(d['paths'])); print('/context/text responses:', sorted(d['paths']['/context/text']['post']['responses'])); print('doc-wide statuses:', sorted({c for p in d['paths'].values() for o in p.values() if isinstance(o,dict) for c in o.get('responses',{})}))"
+paths: 21
+/context/text responses: ['200', '400', '401', '422', '500']
+doc-wide statuses: ['200', '202', '400', '401', '404', '422', '500']
+[exit 0]
+
+RESULT: 71 insertions and ZERO deletions -- appended, never re-sorted, for the
+reason P9-G2's evidence records. The new operation declares 200, 400, 401, 422
+and 500: exactly `/context/preview`'s set, because it takes the same body and
+answers through the same guard. The document-wide status set is unchanged from
+the pinned seven, so `test_declared_status_codes_are_exactly_the_0027_set` had
+nothing to fire about.
+
+THE 400 DID FIRE A FROZEN PIN, and that is the tripwire working. Declaring the
+path made `test_envelope_freeze.py`'s exactly-pinned `with_400` set wrong, and
+it failed naming the new member:
+
+  AssertionError: Extra items in the left set: ('/context/text', 'post')
+
+Amended, not weakened, in the same form the test's own docstring records twice
+before (at `0030` and at `0040`): the set is still pinned EXACTLY, so the next
+block to declare a 400 meets the same wall, and the reason is written into the
+test beside the number.
+
+$ grep -n 'Amended again at .P9-G4.' -A 17 backend/tests/test_envelope_freeze.py
+586:    **Amended again at `P9-G4` (`0075` decision 4), not weakened.** The `400`
+587-    set is now four routes: `POST /context/text` returns the exact text that
+588-    would be sent, which means it opens source files, which means `0030`
+589-    decision 1's containment guard can refuse it. It is the SAME guard, reused
+590-    unmodified and never re-implemented (`0033` decision 6) -- the route is a
+591-    second caller of `build_prompt_payload`, not a second reach into the
+592-    filesystem -- so the new member is deliberate rather than incidental.
+593-
+594-    Declaring it was not optional in the other direction either: the machine
+595-    can produce this `400`, and a code the machine produces but the document
+596-    does not declare is exactly the "the error half is owed" failure `0026`
+597-    decision 8 named and `0027` decision 6 closed. The tripwire fired when the
+598-    path was declared, naming `('/context/text', 'post')`, and it fired
+599-    ALONE -- `test_declared_status_codes_are_exactly_the_0027_set` did not
+600-    fire, because every code the new path declares was already in its pinned
+601-    set. That was checked rather than assumed, the distinction `P3-B`'s note
+602-    above draws between "did not fire" and "was not looked at".
+603-    """
+[exit 0]
+
+$ grep -n 'with_400 == {' -A 6 backend/tests/test_envelope_freeze.py
+620:    assert with_400 == {
+621-        ("/ingest", "post"),
+622-        ("/context/preview", "post"),
+623-        ("/source/window", "post"),
+624-        ("/context/text", "post"),
+625-    }
+626-
+[exit 0]
+
+RESULT: four members now, with `/context/text` named and the reasoning
+recorded. Declaring it was not optional in the other direction either: the
+route can produce that 400, and a code the machine produces but the document
+does not declare is the "error half is owed" failure `0026` decision 8 named.
+
+
+================================================================================
+5. PHASE 4 ITEM 1 - THE TEST THAT IS THE CLAIM
+================================================================================
+
+The brief: a test proving the address returns text that MATCHES WHAT THE
+GENERATION PATH WOULD ACTUALLY SEND -- "not merely that it returns something.
+The comparison is the test."
+
+So the comparison is not made against a second call to the same assembly
+function, which would only prove that function is deterministic. It is made
+against what a real generation ACTUALLY HANDED THE PROVIDER, captured off the
+provider itself. Whatever reaches `complete()` is by definition what leaves
+the machine.
+
+$ grep -n 'class CapturingProvider' -A 14 backend/tests/test_context_text_route.py
+70:class CapturingProvider(LLMProvider):
+71-    """Records the two strings it is handed, then answers from a script.
+72-
+73-    This is the measuring instrument for this file's central claim: whatever
+74-    reaches `complete()` is, by definition, what leaves the machine.
+75-    """
+76-
+77-    def __init__(self) -> None:
+78-        super().__init__(ModelProfile(model="fake", context_length=100_000))
+79-        self.seen_prompt: str | None = None
+80-        self.seen_system: str | None = None
+81-
+82-    async def complete(self, prompt: str, *, system: str | None = None) -> str:
+83-        self.seen_prompt = prompt
+84-        self.seen_system = system
+[exit 0]
+
+$ grep -n 'def test_the_text_is_exactly_what_the_generation_would_send' -A 30 backend/tests/test_context_text_route.py
+139:def test_the_text_is_exactly_what_the_generation_would_send(
+140-    text_store: GraphStore, monkeypatch: pytest.MonkeyPatch
+141-) -> None:
+142-    """The block's whole point, asserted as an equality against reality.
+143-
+144-    A real generation runs against a provider that records what it was handed.
+145-    `/context/text` is then asked with the SAME body. The two must be
+146-    byte-identical -- if they are not, the address is describing a bundle
+147-    nobody will submit, which is the exact failure `0032` decision 3 exists to
+148-    prevent and which `DEF-34` already produced once in a different costume.
+149-    """
+150-    provider = CapturingProvider()
+151-    monkeypatch.setattr(generate_route, "resolve_provider", lambda: provider)
+152-
+153-    body = {"project": PROJECT, "prompt": "add a start interlock"}
+154-
+155-    with TestClient(app) as client:
+156-        job_id = client.post("/generate", headers=HEADERS, json=body).json()["id"]
+157-        row = _poll(client, job_id)
+158-        assert row["state"] == "succeeded", row
+159-
+160-        response = client.post("/context/text", headers=HEADERS, json=body)
+161-
+162-    assert response.status_code == 200, response.text
+163-    seen = response.json()
+164-
+165-    assert provider.seen_prompt is not None, "the generation never reached the provider"
+166-    assert seen["prompt"] == provider.seen_prompt
+167-    assert seen["system"] == provider.seen_system
+168-    assert seen["total_chars"] == len(seen["system"]) + len(seen["prompt"])
+169-
+[exit 0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_context_text_route.py -q --no-header -p no:cacheprovider
+.......                                                                  [100%]
+7 passed in 1.40s
+[exit 0]
+
+RESULT: the equality holds against a real generation's real provider call, and
+the whole module passes. The count is in the summary line above.
+
+The equality is guarded against passing on two empty strings, which it would
+otherwise do for a request that selected nothing:
+
+$ grep -n 'def test_the_text_is_not_vacuous_and_carries_the_engineers_code' -A 18 backend/tests/test_context_text_route.py
+171:def test_the_text_is_not_vacuous_and_carries_the_engineers_code(
+172-    text_store: GraphStore,
+173-) -> None:
+174-    """Guard against the equality above passing on two empty strings.
+175-
+176-    An assertion that two things match is worth nothing if both are nothing,
+177-    and an empty selection is a real state this route can legitimately return
+178-    -- so the non-emptiness is pinned separately, against a body that really
+179-    does select code.
+180-    """
+181-    with TestClient(app) as client:
+182-        seen = client.post(
+183-            "/context/text",
+184-            headers=HEADERS,
+185-            json={"project": PROJECT, "prompt": "add a start interlock"},
+186-        ).json()
+187-
+188-    assert seen["system"], "the agent instructions came back empty"
+189-    assert seen["prompt"], "the prompt came back empty"
+[exit 0]
+
+RESULT: a separate test pins that the strings are non-empty, that the
+engineer's own code is in them, and that their question is too. An assertion
+that two things match is worth nothing if both are nothing.
+
+
+================================================================================
+6. PHASE 4 ITEM 3 - THE PAGE, DRIVEN
+================================================================================
+
+"This block's claim is about what a user can see, and no unit test can make
+that claim." So the served page was driven in a real browser against a real
+backend holding a real ingest of the bundled 45-container corpus, and the
+button was clicked with a real mouse event on the element reference the
+accessibility tree reported -- not by calling the handler from script.
+
+THE DRIVE FOUND A REAL DEFECT IN THIS BLOCK'S OWN PAGE CODE. That is the
+strongest argument for the requirement, so it is reported before the success.
+
+--- BEGIN replayed capture: the browser's own network log ---
+Read out of the BROWSER'S OWN network log (mcp read_network_requests), tab-2,
+after driving the served page at http://127.0.0.1:8731/ui by clicking the
+button "Show the exact text that will be sent" with a real mouse event on the
+element reference the accessibility tree reported.
+
+[12840.6]  POST http://127.0.0.1:8731/ingest                    -> 202 Accepted
+[12840.7]  GET  http://127.0.0.1:8731/jobs/job-a4a15e87         -> 200 OK
+[12840.8]  GET  http://127.0.0.1:8731/jobs/job-a4a15e87         -> 200 OK
+[12840.9]  POST http://127.0.0.1:8731/graph/query               -> 200 OK
+[12840.10] POST http://127.0.0.1:8731/graph/subgraph            -> 200 OK
+[12840.11] POST http://127.0.0.1:8731/graph/query               -> 200 OK
+[12840.12] POST http://127.0.0.1:8731/graph/subgraph            -> 200 OK
+[12840.13] POST http://127.0.0.1:8731/context/text              -> 422 Unprocessable Entity
+[.......]  GET  http://127.0.0.1:8731/ui                        -> 200 OK
+[12840.15] GET  http://127.0.0.1:8731/ui/vendor/cytoscape.min.js-> 200 OK
+[12840.16] GET  http://127.0.0.1:8731/ui/app.js                 -> 200 OK
+[12840.19] POST http://127.0.0.1:8731/graph/query               -> 200 OK
+[12840.20] POST http://127.0.0.1:8731/graph/subgraph            -> 200 OK
+[12840.21] POST http://127.0.0.1:8731/context/text              -> 200 OK
+[.......]  GET  http://127.0.0.1:8731/ui                        -> 200 OK
+[12840.23] GET  http://127.0.0.1:8731/ui/vendor/cytoscape.min.js-> 200 OK
+[12840.24] GET  http://127.0.0.1:8731/ui/app.js                 -> 200 OK
+[12840.27] POST http://127.0.0.1:8731/graph/query               -> 200 OK
+[12840.28] POST http://127.0.0.1:8731/graph/subgraph            -> 200 OK
+[12840.29] POST http://127.0.0.1:8731/context/text              -> 200 OK
+
+THE 422 AT [12840.13] IS A REAL DEFECT THIS DRIVE FOUND, not noise. The first
+version of the page handler reused `generateBody` without the four guards
+`startGenerate` applies first, so with nothing selected in section 3 it posted
+`node_ids: [null]`. No unit test in the block had asked about it. The guard
+was added and the page then refused BEFORE sending -- which is why the retry
+produced no request at all, only a status line reading:
+
+  "This scope needs something selected. Pick a file or a unit in section 3, or
+   choose The whole project."
+
+[12840.21] and [12840.29] are the fixed path, scope switched to "The whole
+project", returning 200 with the body digested in section 8.
+--- END replayed capture: the browser's own network log ---
+
+RESULT: the first click produced `POST /context/text -> 422`. The handler had
+reused `generateBody` without the four guards `startGenerate` applies first,
+so with nothing selected in section 3 it posted `node_ids: [null]`. Seven unit
+tests in this block passed while that was true; none of them drove the page.
+
+The backend's own log corroborates it independently, one line, and nothing
+after it:
+
+$ cat "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g4_backend.log"
+{"port": 8731, "pid": 7668, "api_version": "1.0.0"}
+RequestValidationError [7a6b57b5-ea62-4ee8-b5fd-409f723cfb51] POST /context/text
+[exit 0]
+
+RESULT: the handshake line, and exactly one `RequestValidationError` on
+`POST /context/text` -- the 422 above. No second one, because after the guard
+was added the page refused BEFORE sending, which is why the retry appears in
+the network log as no request at all.
+
+$ grep -n 'function contextTextRefusal' -A 24 backend/app/ui/app.js
+1869:function contextTextRefusal(token, project, prompt, scope) {
+1870-  if (!token) {
+1871-    return (
+1872-      "Paste your session token in section 1 first. It is the value you set " +
+1873-      "in AUTOMATIONAI_IPC_TOKEN when you started the backend."
+1874-    );
+1875-  }
+1876-  if (!prompt) {
+1877-    return "Type what you want changed, then ask to see the text.";
+1878-  }
+1879-  if (!project) {
+1880-    return resolveGraphProject().error;
+1881-  }
+1882-  if (scope !== SCOPE_WHOLE && !selectedId) {
+1883-    return (
+1884-      "This scope needs something selected. Pick a file or a unit in " +
+1885-      "section 3, or choose The whole project."
+1886-    );
+1887-  }
+1888-  return null;
+1889-}
+1890-
+1891-function contextTextBody() {
+1892-  var resolved = resolveGraphProject();
+1893-  return generateBody(
+[exit 0]
+
+RESULT: the guard refuses in the same four states the Generate button refuses
+in, and it is deliberately a separate guard rather than a shared one -- the
+two write to different surfaces, and the whole point of this pane is that it
+shares no code path with the request that costs money.
+
+WHAT THE ENGINEER ACTUALLY SEES, read back out of the live DOM:
+
+--- BEGIN replayed capture: DOM readbacks from the live served page ---
+Readbacks from the LIVE served page (javascript_exec against tab-2), taken at
+the moments named. These are DOM reads, not assertions: each line is the value
+the page actually held.
+
+--- after clicking "Show the exact text that will be sent" (whole-project scope)
+paneHidden                 : false
+paneTag                    : PRE
+chars in the pane          : 24121
+status line                : "This is exactly what would be sent, 24030 characters in
+                              total, for the settings as they are now."
+first 320 chars of the pane: "===== INSTRUCTIONS SENT TO THE MODEL =====\n# Role\n\nYou
+                              are the Code Generation agent of an offline-first
+                              engineering tool used by industrial automation
+                              engineers. ..."
+hasInstructionsHeader      : true   (at index 0)
+hasProjectHeader           : true
+containsRealCode           : true   ("FB_Conveyor" present)
+containsQuestion           : true   ("add a start interlock to the conveyor" present)
+pane.children.length === 0 : true   -- NOTHING was parsed as markup. This is the
+                              textContent rule (app.js:26-29) proven on the one
+                              pane where it matters most, because what lands here
+                              is the engineer's own source code.
+
+--- immediately after typing one more word into the prompt box
+paneHiddenNow              : true
+charsNow                   : 0
+statusNow                  : "The settings changed since this was shown, so the text
+                              below would no longer be what gets sent. Show it again
+                              to see the current text."
+
+The staleness rule works: the code was CLEARED, not annotated. A stale panel
+with a warning above it is still a panel of code the reader will believe, which
+is the failure 0075 decision 4 declined by name.
+
+(The wording of that status line was corrected after this readback -- it said
+"the text below" while the text had already been removed. The corrected string
+is in app.js and is what ships; this transcript records the moment as it was.)
+--- END replayed capture: DOM readbacks from the live served page ---
+
+RESULT, read off the readback above:
+
+  - 24,121 characters of text in a PRE element, visible.
+  - It opens with the instructions header at index 0, carries the project
+    header, contains real code from the corpus (`FB_Conveyor`) and contains
+    the engineer's own question.
+  - `pane.children.length === 0` -- NOTHING in it was parsed as markup. That
+    is `app.js:26-29`'s textContent rule proven on the one pane where it
+    matters most, because what lands here is the user's own source code.
+  - Typing one more word into the prompt CLEARED it: hidden again, 0
+    characters, and a status line saying the settings changed. Cleared rather
+    than annotated, because a stale panel with a warning above it is still a
+    panel of code the reader will believe -- `0075` decision 4 declined the
+    page-guesses option for that exact reason, and a stale panel is the same
+    failure with a different cause.
+
+The response body itself, fetched over the same live socket and kept as an
+artifact:
+
+--- BEGIN replayed capture: facts derived from the saved response body ---
+artifact: p9g4_context_text_body.json (UNTRACKED -- scratchpad only)
+sha256: 6e84a8bb20d8b793e0ce572ff492a01626ce920d33d31ebe4e20667f188950d9
+bytes: 25303
+keys: ['prompt', 'system', 'total_chars']
+total_chars reported: 24030
+system chars: 5585
+prompt chars: 18445
+total_chars equals system+prompt: True
+system carries the untrusted-content rule: True
+prompt carries real project code: True
+prompt carries the engineer's question: True
+--- END replayed capture: facts derived from the saved response body ---
+
+RESULT: 25,303 bytes, three keys, `total_chars` equal to the sum of the two
+strings, the system half carrying the untrusted-content rule `0031` decision 5
+requires, and the prompt half carrying real Structured Text from the corpus
+and the engineer's question. The artifact is UNTRACKED -- it lives in the
+session scratchpad and is not committed, because it contains a full dump of
+the corpus text -- so its SHA-256 is over the on-disk file and is reproducible
+only alongside that file. That limitation is labelled here rather than left
+for a reader to discover, per `0060`'s rule for untracked artifacts.
+
+
+================================================================================
+7. PREFLIGHT - TEN GATES, EXIT 0
+================================================================================
+
+--- BEGIN replayed capture: scripts/preflight.ps1, full transcript ---
+Running Gate: .NET SDK Band Assertion...
+Gate Passed: .NET SDK Band Assertion
+
+Running Gate: Interpreter Assertion...
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+
+Running Gate: Hashed Dependency Install...
+Audited 40 packages in 17ms
+Gate Passed: Hashed Dependency Install
+
+Running Gate: Ruff Linter...
+Gate Passed: Ruff Linter
+
+Running Gate: Mypy Type Check...
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:373: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 109 source files
+Gate Passed: Mypy Type Check
+
+Running Gate: Pytest Unit Tests...
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0
+rootdir: C:\Users\maddv\Projects\R2-AI\backend
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collected 905 items
+
+backend\tests\graph\test_builder.py .......................              [  2%]
+backend\tests\graph\test_builder_seam.py ......                          [  3%]
+backend\tests\graph\test_identity.py ....................                [  5%]
+backend\tests\graph\test_incremental.py .........                        [  6%]
+backend\tests\graph\test_models_contract_parity.py ..................... [  8%]
+...............                                                          [ 10%]
+backend\tests\graph\test_schema_ddl.py .................                 [ 12%]
+backend\tests\graph\test_store.py ...................................... [ 16%]
+...........                                                              [ 17%]
+backend\tests\parsers\test_degradation.py ............                   [ 19%]
+backend\tests\parsers\test_line_map.py ........................          [ 21%]
+backend\tests\parsers\test_parser_contract.py ...........                [ 22%]
+backend\tests\parsers\test_serializer_twincat.py ....................... [ 25%]
+.............                                                            [ 26%]
+backend\tests\parsers\test_st_parser.py ..........................       [ 29%]
+backend\tests\parsers\test_twincat_unwrap.py ........................... [ 32%]
+...                                                                      [ 33%]
+backend\tests\test_apply_bridge.py ..........................            [ 35%]
+backend\tests\test_apply_route.py ..............                         [ 37%]
+backend\tests\test_auth_surface.py ...                                   [ 37%]
+backend\tests\test_bootstrap_port.py .....                               [ 38%]
+backend\tests\test_close_block_push_numbering.py ......                  [ 39%]
+backend\tests\test_context_budget.py ..............................      [ 42%]
+backend\tests\test_context_node_text.py .                                [ 42%]
+backend\tests\test_context_preview_route.py ..................           [ 44%]
+backend\tests\test_context_read_boundary.py ..                           [ 44%]
+backend\tests\test_context_text_route.py .......                         [ 45%]
+backend\tests\test_contracts.py ..........                               [ 46%]
+backend\tests\test_diff_route.py ......................                  [ 48%]
+backend\tests\test_envelope_freeze.py .........................          [ 51%]
+backend\tests\test_errors.py .                                           [ 51%]
+backend\tests\test_executor_contract.py ................................ [ 55%]
+...................                                                      [ 57%]
+backend\tests\test_executor_lifespan.py .                                [ 57%]
+backend\tests\test_executor_queue.py ......                              [ 58%]
+backend\tests\test_executor_recovery.py ..........                       [ 59%]
+backend\tests\test_external_assets.py ................                   [ 61%]
+backend\tests\test_findings_route.py ......                              [ 61%]
+backend\tests\test_generate_route.py ................................... [ 65%]
+                                                                         [ 65%]
+backend\tests\test_health.py ..                                          [ 65%]
+backend\tests\test_ingest_route.py ........................              [ 68%]
+backend\tests\test_ipc_auth.py .......                                   [ 69%]
+backend\tests\test_jobs.py ........                                      [ 70%]
+backend\tests\test_llm_cli_transport.py .....                            [ 70%]
+backend\tests\test_llm_provider.py .............................         [ 73%]
+backend\tests\test_shutdown.py ....                                      [ 74%]
+backend\tests\test_source_route.py ..............................        [ 77%]
+backend\tests\test_structured_output.py ................................ [ 81%]
+....................................................                     [ 86%]
+backend\tests\test_ui_apply.py ...................                       [ 89%]
+backend\tests\test_ui_browse.py ...................                      [ 91%]
+backend\tests\test_ui_generate.py ......................                 [ 93%]
+backend\tests\test_ui_graphview.py ...........................           [ 96%]
+backend\tests\test_ui_skeleton.py ..........                             [ 97%]
+backend\tests\test_ui_workspace.py ............                          [ 99%]
+backend\tests\test_verify_bundle_readiness.py ....                       [ 99%]
+backend\tests\test_write_containment.py .....                            [100%]
+
+============================ 905 passed in 32.11s =============================
+Gate Passed: Pytest Unit Tests
+
+Running Gate: .NET Format Verify...
+Gate Passed: .NET Format Verify
+
+Running Gate: .NET Build...
+  Determining projects to restore...
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 297 ms).
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\AutomationAI.Tests.csproj (in 298 ms).
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.83
+Gate Passed: .NET Build
+
+Running Gate: .NET Tests...
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    83, Skipped:     0, Total:    83, Duration: 14 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+Running Gate: Close-Tooling Tests...
+
+close-block.ps1 tooling tests (preflight gate 10)
+  lib:     C:\Users\maddv\Projects\R2-AI\scripts\close-block.lib.ps1
+  fixture: C:\Users\maddv\AppData\Local\Temp\close-block-tests-d5d164a0d7fc
+
+DEF-37 -- native stderr must not read as failure
+  PASS  01  unguarded: merged stderr on a SUCCESSFUL native run throws NativeCommandError
+  [native stderr] informational  
+  PASS  02  guarded: the same call does not throw and reports exit 0
+  [native stderr] boom  
+  PASS  03  guarded: a genuinely NON-ZERO exit code is reported faithfully
+  [native stderr] warning: in the working copy of 'lf.txt', LF will be replaced by CRLF the next time Git touches it
+  PASS  04  field reproduction: git add on an LF file under core.autocrlf=true
+
+DEF-55 -- an unfetchable verdict is not a red verdict
+  PASS  05  fetch throws on every attempt          -> Unavailable
+  PASS  06  conclusion is the empty string          -> Unavailable
+  PASS  07  conclusion is null                      -> Unavailable
+  PASS  08  conclusion is failure                   -> Failure
+  PASS  09  conclusion is success                   -> Success
+  PASS  10  attempt 1 throws, attempt 2 succeeds    -> Success
+  PASS  11  the Unavailable ledger note carries NO Conclusion: line
+
+Moved helpers -- DEF-25 and the board tick must not regress
+  PASS  12  Get-EvidenceFileName returns the row own proof:ev: filename
+  PASS  13  Get-EvidenceFileName falls back to m2-<id>-close.txt
+PROGRESS.md: T1-B ticked done, proof -> ev:m2-t1b.txt@0123456.
+  PASS  14  Set-ProgressRowDone ticks, sets done, rewrites proof, changes nothing else
+  PASS  15  Set-ProgressRowDone returns false and warns when the row is absent
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing cafebabe1234 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  16  Add-CloseStanza appends, and the file then contains the cited SHA
+  PASS  17  Add-CloseStanza THROWS when its read-back assertion fails
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing beadfeed7777 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  18  Add-CloseStanza leaves prior content byte-for-byte intact
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 19 of 19 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+--- END replayed capture: scripts/preflight.ps1, full transcript ---
+
+$ grep -c 'Gate Failed:' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g4_preflight.out"
+0
+[exit 1]
+
+RESULT: the transcript ends "ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!" and the
+count of "Gate Failed:" lines is 0, grep -c exiting 1 because the count is
+zero -- the PASSING result for this absence check. Both numbers are stated so
+the pair cannot be misread.
+
+
+================================================================================
+8. THE CHANGE SET, DERIVED - AND THE HALT LIST, CHECKED
+================================================================================
+
+$ git status --porcelain
+ M backend/app/routes/context.py
+ M backend/app/ui/app.js
+ M backend/app/ui/index.html
+ M backend/tests/test_contracts.py
+ M backend/tests/test_envelope_freeze.py
+ M contracts/openapi.json
+?? backend/tests/test_context_text_route.py
+?? contracts/schemas/ContextText.schema.json
+?? docs/verification/evidence/m2-p9g4-see-what-leaves.txt
+[exit 0]
+
+$ git diff --stat
+warning: in the working copy of 'backend/app/routes/context.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/ui/app.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/ui/index.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_contracts.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'contracts/openapi.json', LF will be replaced by CRLF the next time Git touches it
+ backend/app/routes/context.py         |  95 ++++++++++++++++
+ backend/app/ui/app.js                 | 198 ++++++++++++++++++++++++++++++++++
+ backend/app/ui/index.html             |  15 +++
+ backend/tests/test_contracts.py       |   1 +
+ backend/tests/test_envelope_freeze.py |  19 ++++
+ contracts/openapi.json                |  71 ++++++++++++
+ 6 files changed, 399 insertions(+)
+[exit 0]
+
+RESULT: six modified files and two new ones -- the route's test module and its
+contract schema -- plus this evidence file, untracked because the assembler
+writing it has only just created it. 399 insertions and ZERO deletions across
+the whole block: nothing was removed anywhere. No *.db, no -wal, no -shm.
+
+The halt list, asked as a search:
+
+$ git status --porcelain | grep -E '(backend/app/graph/|backend/app/parsers/|frontend/|installer/|\.db$|-wal$|-shm$)'
+[exit 1]
+
+RESULT: empty output, exit 1. Nothing under backend/app/graph/,
+backend/app/parsers/, frontend/ or installer/, and no database file. The
+absence IS the evidence, so the exit code is stated.
+
+
+================================================================================
+9. LINE ENDINGS
+================================================================================
+
+$ python -c "
+import subprocess
+files=[l[3:].strip() for l in subprocess.run(['git','status','--porcelain'],capture_output=True,text=True).stdout.splitlines()]
+for p in files:
+    try: b=open(p,'rb').read()
+    except Exception: continue
+    cr,lf=b.count(b'\r'),b.count(b'\n')
+    tag='CRLF-clean' if cr==lf and cr else ('LF-clean' if cr==0 else 'MIXED')
+    print(f'{p}: CR={cr} LF={lf} -> {tag}')
+"
+backend/app/routes/context.py: CR=0 LF=208 -> LF-clean
+backend/app/ui/app.js: CR=0 LF=2574 -> LF-clean
+backend/app/ui/index.html: CR=0 LF=923 -> LF-clean
+backend/tests/test_contracts.py: CR=0 LF=305 -> LF-clean
+backend/tests/test_envelope_freeze.py: CR=649 LF=649 -> CRLF-clean
+contracts/openapi.json: CR=0 LF=1301 -> LF-clean
+backend/tests/test_context_text_route.py: CR=0 LF=274 -> LF-clean
+contracts/schemas/ContextText.schema.json: CR=0 LF=27 -> LF-clean
+docs/verification/evidence/m2-p9g4-see-what-leaves.txt: CR=112 LF=862 -> MIXED
+[exit 0]
+
+RESULT: every source file is CRLF-clean or LF-clean and none is mixed. One
+entry deserves a note rather than silence: `test_envelope_freeze.py` reads
+CRLF-clean here where it was LF-clean earlier in this session. Nothing in this
+block flipped it -- `P9-G3`'s revert restored that file with `git checkout`,
+which materialises the CHECKOUT form, and under `core.autocrlf=true` that form
+is CRLF. The stored blob is LF either way, so the committed content is
+unaffected; the diff in section 8 is 19 insertions of docstring and one line
+of set membership, with no line-ending churn. The one MIXED entry is this
+evidence file, which is the house shape: bash writes LF prose around CRLF
+command output.
+
+
+================================================================================
+10. WHAT THIS BLOCK DID NOT DO
+================================================================================
+
+  - NO field added to `ContextBundle` or `ContextSection`. Section 3 proves
+    `backend/app/context/**` is untouched entirely.
+  - NO re-implementation of the assembly, and no second containment check.
+    The route is a caller of `build_prompt_payload` (`0033` decision 6).
+  - NO allowlist entry for the new route. Section 3 proves its absence.
+  - NO page display composed from the page's own selection. The pane renders
+    what the address returned and nothing else; when the settings change it is
+    cleared rather than recomputed locally.
+  - NO hand-written observation line. Not conferred, and section 11 proves the
+    file emits none.
+  - NO change to `/context/preview`, whose behaviour and envelope are
+    untouched.
+  - NO new decision record. `0075` governs.
+
+
+================================================================================
+11. DEVIATIONS FROM THE BRIEF
+================================================================================
+
+DEVIATION 1 - A FROZEN TEST WAS AMENDED. `test_envelope_freeze.py`'s pinned
+`with_400` set gained a fourth member. Section 4 records why this is amendment
+and not weakening, in the same form the test's own docstring uses for the two
+prior amendments. It is the only frozen surface this block touched.
+
+DEVIATION 2 - PRECONDITION 2 DECLINED. The inherited RC-4 verdict commit was
+not pushed alone, for the reason section 1 gives and P9-G2's evidence sets out
+in full.
+
+DEVIATION 3 - THE MODEL. Opus 5 where 11.2 routes L3/L2 to Sonnet. Opus
+exceeds the routed minimum, the safe direction.
+
+NOT A DEVIATION, but worth stating because it looks like one: the page code
+gained a guard that the brief did not describe. It is not new scope -- it is
+the block's own defect, found by the drive the brief required, and fixing it
+was the drive doing its job. Section 6 has the transcript.
+
+
+================================================================================
+12. SELF-CHECK OVER THIS FILE
+================================================================================
+
+Asked of a snapshot taken before these commands ran, because a search that
+reads the file it is appending to searches a file that is still being written.
+
+$ wc -l "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g4_evidence.snapshot"
+933 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g4_evidence.snapshot
+[exit 0]
+
+$ awk 'prev ~ /^={80}$/ && /^[0-9]+\. / {print NR": "$0} {prev=$0}' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g4_evidence.snapshot"
+43: 1. PRECONDITIONS, DERIVED FIRST-HAND
+89: 2. PHASE 1 - THE BOUNDARY, READ BEFORE A LINE WAS WRITTEN
+187: 3. PHASE 2 - THE ADDRESS
+257: 4. THE CONTRACT, AND THE FROZEN TEST THAT FIRED
+328: 5. PHASE 4 ITEM 1 - THE TEST THAT IS THE CLAIM
+432: 6. PHASE 4 ITEM 3 - THE PAGE, DRIVEN
+622: 7. PREFLIGHT - TEN GATES, EXIT 0
+804: 8. THE CHANGE SET, DERIVED - AND THE HALT LIST, CHECKED
+850: 9. LINE ENDINGS
+887: 10. WHAT THIS BLOCK DID NOT DO
+906: 11. DEVIATIONS FROM THE BRIEF
+928: 12. SELF-CHECK OVER THIS FILE
+[exit 0]
+
+$ grep -c '^================================================================================' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g4_evidence.snapshot"
+26
+[exit 0]
+
+$ grep -c '^RESULT' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g4_evidence.snapshot"
+19
+[exit 0]
+
+$ grep -n '^OBSERVED:' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g4_evidence.snapshot"
+[exit 1]
+
+RESULT: twelve section headers, numbered 1 to 12, in order with no gap and no
+repeat, found by SHAPE -- a numbered line whose previous line is a full-width
+rule -- rather than by a number-and-dot pattern, which would also match prose.
+The full-width rule count is 2 for the file header plus 2 per section header,
+excluding the closing footer written after this snapshot. The RESULT-line count
+is printed above and every one was read against the output of the command
+immediately preceding it before this file was committed.
+
+The final search, for a hand-written observation line anchored at the start of
+a line, returns empty and exits 1. That is the PASSING result, and in this
+block it is load-bearing rather than routine: the brief makes emitting one a
+halt line, because the artifact such a line would rest on -- a screenshot --
+cannot be exported by the tooling here.
+
+
+================================================================================
+END OF P9-G4 EVIDENCE. Anything below this line was appended by close-block.ps1.
+================================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-G4 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-G4
+- Appended (UTC):      2026-08-21T12:14:56Z
+- Close mode:          PUSH
+- Cited commit:        91dd5d9ca001a0d6e2317427c284a6dcf5c02fd9
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+bdc34ba P9-G4: set the board proof pointer, last, immediately before the close
+d1ada07 P9-G4: let the engineer see the exact code that leaves the machine
+4c70b15 P9-G3: record the CI verdict - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,355 @@
+================================================================================
+ P9-C -- the CDATA boundary terminator restored at the text door (DEF-47)
+================================================================================
+
+ Block        : P9-C  (lane L1; serializer text door, two test files,
+                register)
+ Brief        : docs/plans/v1-slice/P9-C.md
+ Authority    : record 0072 -- the rule, the seat, the named tests, and
+                what is deliberately not claimed; adoption by 0071
+                decision 5. DEF-47 (MILESTONE_2_MASTER_OUTLINE.md 1.3).
+ Base commit  : dd79c8d (P9-C adopted; record 0072, brief, row spec set)
+ Fix commit   : 1663553509fe32c3f42ae4986c747bc09ebe4425
+                (one commit: door fix, two boundary pins, the DEF-47
+                regression pin, register closure)
+ Date         : 2026-08-20
+ Model        : Fable 5. V1_SLICE_MASTER_PLAN.md 11.2 routes lane L1 to
+                Opus; the operator chose this session's model at the gate
+                (0071 header). Exceeds the routing minimum; noted, not
+                hidden.
+ Helpers      : solo (the 0071 gate; 43rd consecutive put-and-declined).
+ Designation  : the brief confers no hand-written observation designation
+                (run-block section 6); no OBSERVED line appears anywhere in
+                this file. Every claim below is command output.
+
+ WHAT THIS FILE PROVES
+   1. At the base commit neither new test name exists in the stored test
+      blobs, and the door returns its encoded text with no boundary rule.
+   2. DEF-47 reproduced against the UNFIXED base tree, in a throwaway
+      worktree checked out at the base commit: the Run implementation's
+      own text minus its trailing newline rewraps to a container 2 bytes
+      short, produced == original False.
+   3. The two new pins were RED at their own moment against the unfixed
+      door (exit 1, captured verbatim), failing exactly as 0072 decision 3
+      predicted, with the 55 pre-existing tests green in the same run.
+   4. GREEN after the two-line fix: 90 passed across the serializer file
+      and all three apply-path files; no pre-existing assertion moved.
+   5. ruff and mypy clean over backend/ under the gates' own invocations,
+      re-run live against the fix-commit tree.
+   6. The fix commit touches exactly 4 files; restricted to backend/app it
+      touches ONLY parsers/serializer_twincat.py, and the diff of that
+      file is the docstring plus the append-only boundary rule.
+   7. The register closure landed (DEF-49-style append, last Status
+      closed) and all four stored blobs count CR=0 -- pure LF as stored.
+
+ WHAT THIS FILE DOES NOT PROVE
+   Whether TwinCAT itself tolerates or minds the boundary byte -- no
+   TwinCAT installation was available (0072 decision 4); the fix is
+   justified by the product's own byte-faithfulness bar (0071 decision 5).
+   Nothing here re-parses the produced container through the IDE. The
+   byte-domain rewrap API is deliberately unchanged and is not re-proven
+   here beyond its existing suite staying green.
+
+================================================================================
+ SECTION 1 - PRE-BLOCK STATE, ASKED OF THE BASE COMMIT (not the live tree)
+================================================================================
+ A search that finds nothing exits 1 with empty stdout -- that IS the
+ passing result for an absence claim. The third command shows the door's
+ final line at base: encode-and-return, no boundary rule.
+
+$ git log --oneline -1 dd79c8d
+dd79c8d P9-C: author record 0072 and the brief - the CDATA boundary byte
+EXIT=0
+
+$ git show dd79c8d:backend/tests/parsers/test_serializer_twincat.py | grep -n restores_the_boundary_terminator
+EXIT=1
+
+$ git show dd79c8d:backend/tests/test_apply_bridge.py | grep -n newline_less_edit
+EXIT=1
+
+$ git show dd79c8d:backend/app/parsers/serializer_twincat.py | sed -n '375,376p'
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    return normalized.replace("\n", block.line_ending.sequence).encode("ascii")
+EXIT=0
+
+ RESULT: neither test name exists at base (both greps EXIT=1, empty), and
+ the door's body at base is the two normalization lines with no boundary
+ rule -- the replacement is returned exactly as normalized.
+
+================================================================================
+ SECTION 2 - DEF-47 REPRODUCED AGAINST THE UNFIXED BASE TREE (worktree)
+================================================================================
+ A genuine before-run: the base commit is checked out into a throwaway
+ worktree and the probe runs against THAT tree's code (PYTHONPATH and cwd
+ both point into the worktree), so the measurement is of the unfixed door
+ even though the live tree already carries the fix. The probe script is
+ reproduced verbatim first.
+
+$ git worktree add 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9c-before' dd79c8d
+Preparing worktree (detached HEAD dd79c8d)
+HEAD is now at dd79c8d P9-C: author record 0072 and the brief - the CDATA boundary byte
+EXIT=0
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9c-probe.py'
+"""P9-C authoring probe: block byte ranges, and DEF-47 reproduced in-memory."""
+
+from pathlib import Path
+
+from backend.app.parsers.line_map import BlockKind
+from backend.app.parsers.serializer_twincat import encode_block_text, rewrap
+from backend.app.parsers.twincat_unwrap import unwrap
+
+FIX = Path("testdata/st/FB_Pump.TcPOU")
+raw = FIX.read_bytes()
+u = unwrap(FIX)
+lm = u.line_map
+assert lm is not None
+
+for b in lm.blocks:
+    seg = raw[b.container_start_byte : b.container_end_byte]
+    print(
+        b.key,
+        b.line_ending,
+        "range", b.container_start_byte, b.container_end_byte,
+        "tail", repr(seg[-16:]),
+        "ends_with_nl", seg.endswith(b.line_ending.sequence.encode("ascii")),
+    )
+
+# DEF-47 reproduction: the Run implementation text, minus its trailing
+# newline (the CLI's habit), applied via the same path apply.py uses.
+key = ("fb_pump.run", BlockKind.IMPLEMENTATION)
+block = next(b for b in lm.blocks if b.key == key)
+seg = raw[block.container_start_byte : block.container_end_byte]
+text = seg.decode("ascii")
+stripped = text.rstrip("\r\n")
+print("original block bytes:", len(seg), "stripped text:", len(stripped))
+encoded = encode_block_text(stripped, block)
+result = rewrap(original=raw, line_map=lm, edits={key: encoded})
+print("produced == original:", result.content == raw)
+print("byte delta:", len(result.content) - len(raw))
+i = result.content.find(b"]]></Implementation>")
+print("payload tail before ]]>:", repr(result.content[i - 12 : i]))
+j = raw.find(b"]]></Implementation>")
+print("original tail before ]]>:", repr(raw[j - 12 : j]))
+EXIT=0
+
+$ (cd 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9c-before' && PYTHONPATH='C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9c-before' 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9c-probe.py')
+('fb_pump', <BlockKind.DECLARATION: 'declaration'>) crlf range 214 641 tail b'00.0;\r\nEND_VAR\r\n' ends_with_nl True
+('fb_pump', <BlockKind.IMPLEMENTATION: 'implementation'>) crlf range 689 1140 tail b'bDone := TRUE;\r\n' ends_with_nl True
+('fb_pump.run', <BlockKind.DECLARATION: 'declaration'>) crlf range 1259 1298 tail b'INPUT\r\nEND_VAR\r\n' ends_with_nl True
+('fb_pump.run', <BlockKind.IMPLEMENTATION: 'implementation'>) crlf range 1348 1362 tail b'Run := TRUE;\r\n' ends_with_nl True
+('fb_pump.reset', <BlockKind.IMPLEMENTATION: 'implementation'>) crlf range 1501 1518 tail b'Done := FALSE;\r\n' ends_with_nl True
+('fb_pump.speed.get', <BlockKind.DECLARATION: 'declaration'>) lf range 1726 1726 tail b'' ends_with_nl False
+('fb_pump.speed.get', <BlockKind.IMPLEMENTATION: 'implementation'>) crlf range 1778 1799 tail b' := rSetpoint;\r\n' ends_with_nl True
+('fb_pump.speed.set', <BlockKind.DECLARATION: 'declaration'>) lf range 1933 1933 tail b'' ends_with_nl False
+('fb_pump.speed.set', <BlockKind.IMPLEMENTATION: 'implementation'>) crlf range 1985 2006 tail b'oint := Speed;\r\n' ends_with_nl True
+original block bytes: 14 stripped text: 12
+produced == original: False
+byte delta: -2
+payload tail before ]]>: b'e := TRUE;\r\n'
+original tail before ]]>: b'e := TRUE;\r\n'
+EXIT=0
+
+$ git worktree remove --force 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9c-before'
+EXIT=0
+
+ RESULT: against the base tree, every nonempty block of the fixture ends
+ with its terminator (ends_with_nl True; the two empty declaration blocks
+ end with nothing), and the field-case replay reports
+ 'produced == original: False' with 'byte delta: -2' -- DEF-47's one-line
+ -short round trip, measured on the unfixed code at its own commit.
+
+================================================================================
+ SECTION 3 - THE RED RUN, CAPTURED AT ITS OWN MOMENT
+================================================================================
+ Reproduced verbatim via cat: the scratch capture of
+ ./.venv/Scripts/python.exe -m pytest backend/tests/parsers/test_serializer_twincat.py backend/tests/test_apply_bridge.py -q --tb=line
+ run with the three new tests present and the door UNFIXED. Its exit code
+ at capture was 1. The two predicted pins fail; the empty-payload test
+ passes by design (0072 decision 3: it is the boundary's other half, red
+ was never claimed for it); the 55 pre-existing tests are green.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9c-red-run.txt'
+﻿.................................F...........F...........                [100%]
+================================== FAILURES ===================================
+C:\Users\maddv\Projects\R2-AI\backend\tests\parsers\test_serializer_twincat.py:542: AssertionError: assert b'Run := FALSE;' == b'Run := FALSE;\r\n'
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_apply_bridge.py:432: AssertionError: assert b'<?xml versi...lcObject>\r\n' == b'<?xml versi...lcObject>\r\n'
+=========================== short test summary info ===========================
+FAILED backend\tests\parsers\test_serializer_twincat.py::test_encode_block_text_restores_the_boundary_terminator
+FAILED backend\tests\test_apply_bridge.py::test_a_newline_less_edit_still_round_trips_byte_identically
+2 failed, 55 passed in 1.39s
+EXIT=0
+
+ (The EXIT=0 above is cat's own exit code. The captured run exited 1, and
+ its output shows '2 failed, 55 passed' with both failures being the two
+ new pins, by name.)
+
+ RESULT: test_encode_block_text_restores_the_boundary_terminator failed
+ asserting b'Run := FALSE;' == b'Run := FALSE;\r\n' (the door returned no
+ terminator), and test_a_newline_less_edit_still_round_trips_byte_identically
+ failed on full-file byte equality -- the pins can fail, and fail on
+ exactly DEF-47's mechanism.
+
+================================================================================
+ SECTION 4 - THE GREEN RUN, CAPTURED AT ITS OWN MOMENT
+================================================================================
+ Reproduced verbatim via cat: the scratch capture of
+ ./.venv/Scripts/python.exe -m pytest backend/tests/parsers/test_serializer_twincat.py backend/tests/test_apply_bridge.py backend/tests/test_apply_route.py backend/tests/test_ui_apply.py -q --tb=short
+ run after the fix; its exit code at capture was 0.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9c-green-run.txt'
+﻿........................................................................ [ 80%]
+..................                                                       [100%]
+90 passed in 3.40s
+EXIT=0
+
+ RESULT: 90 passed across the serializer file and all three apply-path
+ files -- the three new tests green, every pre-existing assertion
+ untouched and green in the same run.
+
+================================================================================
+ SECTION 5 - THE GATES' OWN INVOCATIONS, RE-RUN LIVE
+================================================================================
+ The tree is clean at the fix commit (section 6 shows it), so these
+ answer about the committed code.
+
+$ ./.venv/Scripts/python.exe -m ruff check backend/
+EXIT=0
+
+$ ./.venv/Scripts/python.exe -m mypy backend/ | tail -n 1
+Success: no issues found in 106 source files
+EXIT=0
+
+ RESULT: ruff exits 0; mypy reports success over 106 source files.
+
+================================================================================
+ SECTION 6 - THE FIX COMMIT'S FOOTPRINT, DERIVED FROM THE DIFF
+================================================================================
+ git status is expected to show exactly ONE untracked path: this evidence
+ file itself, mid-assembly. The diff restricted to backend/app must name
+ ONLY the serializer -- the brief's halt line. The diff body of that one
+ file is shown in full: the docstring paragraph and the append-only rule.
+
+$ git status --porcelain
+?? docs/verification/evidence/m2-p9c-byte-faithful-apply.txt
+EXIT=0
+
+$ git diff --name-only dd79c8d 1663553509fe32c3f42ae4986c747bc09ebe4425
+MILESTONE_2_MASTER_OUTLINE.md
+backend/app/parsers/serializer_twincat.py
+backend/tests/parsers/test_serializer_twincat.py
+backend/tests/test_apply_bridge.py
+EXIT=0
+
+$ git diff --name-only dd79c8d 1663553509fe32c3f42ae4986c747bc09ebe4425 -- backend/app
+backend/app/parsers/serializer_twincat.py
+EXIT=0
+
+$ git diff dd79c8d 1663553509fe32c3f42ae4986c747bc09ebe4425 -- backend/app/parsers/serializer_twincat.py
+diff --git a/backend/app/parsers/serializer_twincat.py b/backend/app/parsers/serializer_twincat.py
+index 521a56c..bce95e2 100644
+--- a/backend/app/parsers/serializer_twincat.py
++++ b/backend/app/parsers/serializer_twincat.py
+@@ -363,6 +363,13 @@ def encode_block_text(text: str, block: LineMapBlock) -> bytes:
+     irrelevant to the rewrap (decision 0014). Non-ASCII content is refused
+     rather than guessed — encode it yourself and use the bytes API.
+ 
++    A **nonempty** payload is guaranteed to end with the block's terminator:
++    TwinCAT's serializer always emits one there, while generated code
++    habitually arrives without it, which made every apply one byte short of
++    a faithful round-trip (DEF-47). Append-only — nothing is ever stripped,
++    and an empty payload stays empty — per decision 0072. Byte-domain
++    callers of :func:`rewrap` are exempt and keep absolute control.
++
+     Raises:
+         NonAsciiTextError: ``text`` contains a non-ASCII character.
+     """
+@@ -373,7 +380,11 @@ def encode_block_text(text: str, block: LineMapBlock) -> bytes:
+             "the container's decode codec is not recoverable here"
+         )
+     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+-    return normalized.replace("\n", block.line_ending.sequence).encode("ascii")
++    sequence = block.line_ending.sequence
++    rewrapped = normalized.replace("\n", sequence)
++    if rewrapped and not rewrapped.endswith(sequence):
++        rewrapped += sequence
++    return rewrapped.encode("ascii")
+ 
+ 
+ def unchanged_segments(original: bytes, line_map: LineMap) -> tuple[bytes, ...]:
+EXIT=0
+
+ RESULT: four files -- the register, the serializer, the two test files;
+ restricted to backend/app, only parsers/serializer_twincat.py; and its
+ diff adds the docstring paragraph plus four lines whose only behavioural
+ content is: append one block terminator iff the normalized text is
+ nonempty and does not already end with it. Nothing is stripped anywhere.
+
+================================================================================
+ SECTION 7 - THE RECORDS LANDED, ASKED OF THE FIX COMMIT'S STORED BLOBS
+================================================================================
+
+$ git show 1663553509fe32c3f42ae4986c747bc09ebe4425:MILESTONE_2_MASTER_OUTLINE.md | grep -n -e 'Closure (2026-08-20, block' | wc -l
+2
+EXIT=0
+
+$ git show 1663553509fe32c3f42ae4986c747bc09ebe4425:MILESTONE_2_MASTER_OUTLINE.md | grep -c -e 'Status: [*][*]closed[*][*]\.$'
+5
+EXIT=0
+
+$ git show 1663553509fe32c3f42ae4986c747bc09ebe4425:backend/app/parsers/serializer_twincat.py | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ git show 1663553509fe32c3f42ae4986c747bc09ebe4425:backend/tests/parsers/test_serializer_twincat.py | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ git show 1663553509fe32c3f42ae4986c747bc09ebe4425:backend/tests/test_apply_bridge.py | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ git show 1663553509fe32c3f42ae4986c747bc09ebe4425:MILESTONE_2_MASTER_OUTLINE.md | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+ RESULT: the register's stored blob carries exactly 2 lines with a dated
+ 'Closure (2026-08-20, block ...' -- DEF-49's (P9-B) and DEF-47's (this
+ block); 5 register lines in total end 'Status: **closed**.', the other 3
+ being older closures that already used that form, so the dated-closure
+ count is the discriminating one; all four stored blobs count CR=0 --
+ pure LF as stored.
+
+================================================================================
+ SECTION 8 - VERDICT
+================================================================================
+ RESULT: DEF-47 is discharged on the product's own bar. The unfixed door
+ measurably lost the boundary byte (section 2: -2 on the CRLF fixture);
+ the two pins that would have caught it were red at their own moment
+ (section 3); the two-line append-only rule closes it with the field case
+ round-tripping byte-identical and 90 tests green (section 4); gates
+ clean (section 5); the footprint is exactly the brief's named set
+ (section 6); the records landed in stored form (section 7). What TwinCAT
+ itself thinks remains unclaimed, per 0072 decision 4. The close stanza
+ below this line is appended by scripts/close-block.ps1, which owns the
+ tick and the push.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-C
+- Appended (UTC):      2026-08-20T22:46:03Z
+- Close mode:          PUSH
+- Cited commit:        e7d691edd4a0502f6cd15a439ffa0581e9e41ca9
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+8456b88 P9-C: the evidence for the byte-faithful apply, and the proof pointer
+1663553 P9-C: restore the CDATA boundary terminator at the text door, closing DEF-47
+dd79c8d P9-C: author record 0072 and the brief - the CDATA boundary byte
+d27b5b3 P9-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

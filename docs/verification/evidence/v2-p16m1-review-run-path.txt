@@ -1,0 +1,513 @@
+P16-M1 - review: the run executor and its guards - the controller-write path read end to end, and the nineteen re-derived
+Governing brief: docs/plans/v2/P16-M1.md (v2 front-matter; autonomy ping; model fable-5)
+Session model: claude-fable-5-1 (Fable 5.1), checked first, solo, no helpers of any kind (0160 D3, 0121 D3)
+Base commit at open: e8ccccb (git rev-parse HEAD at the session's first command; origin/main was 5e0d329, local ahead 1 by the held P16-M gate verdict per RC-4)
+Read-only review: nothing under backend/ was written; findings went to docs/verification/review-p16/FINDINGS.md (0160 D6)
+Reproductions: two scratchpad scripts (repro_unit.py, repro_live.py) against the imported modules with AUTOMATIONAI_DATA_DIR redirected under the scratchpad; both outputs pasted whole in section 3
+
+==================== 0. Environment ====================
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-09-05T18:47:00Z
+exit=0
+$ git rev-parse HEAD; git rev-parse --short HEAD; git ls-remote origin refs/heads/main; git status -sb | head -1
+e8ccccbadfcb9c07c35c2fcc03f3f43658cc8092
+e8ccccb
+5e0d329790385b71eca1d99128afbdbcd541b228	refs/heads/main
+## main...origin/main [ahead 1]
+exit=0
+$ .venv/Scripts/python.exe --version
+Python 3.11.15
+exit=0
+
+==================== 1. Facts F1-F9 re-derived live at assembly (the brief's own commands) ====================
+$ wc -l backend/app/sitl/run.py backend/app/sitl/interlock.py backend/app/sitl/preflight.py backend/app/sitl/case_store.py backend/app/sitl/run_store.py backend/app/sitl/__init__.py
+  1150 backend/app/sitl/run.py
+   379 backend/app/sitl/interlock.py
+   316 backend/app/sitl/preflight.py
+   272 backend/app/sitl/case_store.py
+   154 backend/app/sitl/run_store.py
+    48 backend/app/sitl/__init__.py
+  2319 total
+exit=0
+$ wc -l backend/tests/test_sitl_run.py backend/tests/test_sitl_interlock.py backend/tests/test_sitl_run_route.py
+  1645 backend/tests/test_sitl_run.py
+  1055 backend/tests/test_sitl_interlock.py
+   489 backend/tests/test_sitl_run_route.py
+  3189 total
+exit=0
+$ grep -c -e '^\*\*[0-9][0-9]*\. ' docs/verification/review-p16/INTAKE.md
+19
+exit=0
+$ grep -n -e 'timelines\[case.id\]' backend/app/sitl/run.py
+1084:                timelines[case.id] = timeline
+exit=0
+$ grep -c -e 'wire.variable_writes == \[\]' backend/tests/test_sitl_run.py
+5
+exit=0
+$ grep -c -e 'os.replace' backend/app/sitl/run_store.py
+2
+exit=0
+$ grep -c -e 'except AdsClientError' backend/app/sitl/run.py; grep -c -e 'except.*OSError' backend/app/sitl/run.py; true
+3
+2
+exit=0
+$ grep -n -e 'pragma: no cover' backend/app/sitl/run.py
+856:    if write.var is None:  # pragma: no cover - refused by check_names upstream
+exit=0
+$ grep -c -e 'P16-G' backend/app/sitl/case_store.py backend/app/sitl/interlock.py
+backend/app/sitl/case_store.py:2
+backend/app/sitl/interlock.py:2
+exit=0
+RESULT F1-F9: 2319 total / 3189 total / 19 / 1084 / 5 / 2 / 3 and 2 / 856 / 2 and 2 - every claim holds at e8ccccb, read from the outputs above.
+
+==================== 1b. brief_check validate and precheck, as run at open (scratch captures, pasted) ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/brief_check.txt'
+VALID docs/plans/v2/P16-M1.md
+  block=P16-M1 lane=L4 dep=P16-J,P16-R2 autonomy=ping model=fable-5
+  facts=9 exit=4 write_set=5 forbidden=15 evidence=v2-p16m1-review-run-path.txt
+exit=0
+$ tail -8 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/precheck.txt'
+  base:  exit=0, 2 line(s)  |  backend/app/sitl/case_store.py:2
+         |  backend/app/sitl/interlock.py:2
+
+precheck: OK -- 9 fact(s): 9 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+exit=0
+
+==================== 2. Reproduction scripts: on-disk digests (UNTRACKED scratch files - reproducible only beside the scripts themselves, decision 0060) ====================
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/repro_unit.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/repro_live.py'
+54cd2f260e6812dccab5316b6536e5a24f9bdbc8d1e7cf2ad8d224f6989607b3 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/repro_unit.py
+d2f02ebbd903254d57f14ec57cdb0aabd01ce8ccad5fda77987f478d4cb8d3c1 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/repro_live.py
+exit=0
+
+==================== 3a. repro_unit.py output, verbatim (run this session; exit 0) ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/repro_unit.out'
+python: 3.11.15 cwd: C:\Users\maddv\Projects\R2-AI
+run.py: C:\Users\maddv\Projects\R2-AI\backend\app\sitl\run.py exists: True
+
+## C39
+value 'abcd' check_value= None encode= 6162636400
+value 'ab\u65e5d' check_value= None encode= 61623f6400
+value '\u65e5\u65e5\u65e5\u65e5' check_value= None encode= 3f3f3f3f00
+run.py errors=replace lines: [615]
+
+## C25
+_met(True, BOOL expectation, tolerance=0.0) -> False
+_met('RUN', STRING expectation, tolerance=0.0) -> False
+_met(True, same expectation, no tolerance) -> True (control)
+check_value(BOOL, True) -> None  check_value(STRING(10), 'RUN') -> None
+tolerance field: annotation=Union[float, NoneType] required=False metadata=[Strict(strict=True), Ge(ge=0)]
+
+## C19
+approved= 0 posted=-0.0  ==: True  check_value: None  bytes 00000000 vs 00000080  differ: True
+approved= 0.0 posted=-0.0  ==: True  check_value: None  bytes 00000000 vs 00000080  differ: True
+
+## C21
+REAL out of range -> OverflowError  isinstance AdsClientError= False
+INT out of range -> error  isinstance AdsClientError= False
+REAL given a str -> error  isinstance AdsClientError= False
+run_case PROPAGATED struct.error: forced: declared type changed after resolve_types
+run_case except clause: [(1004, 'except (AdsClientError, SitlStepError) as exc:')]
+task except clauses: [(457, 'except OSError:'), (695, 'except AdsClientError as exc:'), (703, 'except AdsClientError as exc:'), (1085, 'except AdsClientError as exc:'), (1103, 'except OSError as exc:')]
+
+## C31
+SitlStimulusStep(type='write', var=None) is NOT constructible: ValidationError
+
+## C36
+os.replace occurrences: [(101, "**Written to a sibling and moved into place with `os.replace`** (P15R-G's"), (116, 'os.replace(temp_path, path)')]
+mutation A: os.replace call deleted
+   grep pin  'os.replace' in source -> True
+   functional assertions -> FAIL: FileNotFoundError [Errno 2] No such file or directory: 'C:\\Users\\maddv\\AppData\\Local\\Temp\\cl
+mutation B: non-atomic direct write, no temp, no replace
+   grep pin  'os.replace' in source -> True
+   functional assertions -> PASS (the test stays green)
+
+## C29
+write_run raised OSError: forced replace failure
+left on disk: ['job-r.json.tmp']
+try/finally in write_run: False | try: False
+
+## C9/C14/C28 run_store half
+GAP1 non-UTF-8 file: read_run raised UnicodeDecodeError  isinstance RunUnreadable= False  isinstance ValueError= True
+GAP2 no 'result' key: read_run RETURNS {'timelines': {}} (the route's model_validate(None) is P16-M4's half)
+read_text line: [(129, 'text = run_path(job_id).read_text(encoding="utf-8")')]
+
+## C40
+reads with the guard: 0
+reads WITHOUT the guard: 2 and it returned without raising
+test lines: [(954, '_double, _wire = running'), (988, '_double, _wire = running'), (1034, 'double, _wire = running'), (1082, 'double, _wire = running'), (1092, '# A wait of nothing costs nothing, and reads the counter zero times.'), (1093, 'run.wait_cycles(connection, clock, 0)'), (1114, 'double, _wire = running'), (1160, '_double, _wire = running'), (1185, '_double, _wire = running'), (1274, '_double, _wire = running'), (1301, '_double, _wire = running'), (1421, '_double, _wire = running')]
+
+## C32/C37
+lock object: Lock | claim_target source has 'await' inside the critical section: False
+loop A: contended acquire completed (the lock is now bound to loop A)
+loop B: RuntimeError: <asyncio.locks.Lock object at 0x000001B16FD6BD50 [locked]> is bound to a different event loop
+test_sitl_run.py gather/create_task occurrences: 0 0
+
+## C34
+PERMITTED_METHODS = ['read_symbol', 'symbol_info', 'write_symbol']
+  SURVIVES  control (unmutated)   forbidden=[] stashed=0
+  CAUGHT    direct connection.write_control   forbidden=['write_control'] stashed=0
+  SURVIVES  alias = connection   forbidden=[] stashed=0
+  SURVIVES  getattr on the bound name   forbidden=[] stashed=0
+  SURVIVES  tuple iteration   forbidden=[] stashed=0
+  SURVIVES  list subscript   forbidden=[] stashed=0
+  SURVIVES  helper, unannotated param   forbidden=[] stashed=0
+  SURVIVES  helper, dotted annotation   forbidden=[] stashed=0
+
+## C35 frame shape
+CMD_WRITE= 0x3 CMD_WRITE_CONTROL= 0x5 IG_SYM_VALUE_BY_HANDLE= 0xf005
+frames recorded: [(3, 61445), (5, -1)]
+variable_writes: [(3, 61445)]  (the WriteControl frame is invisible to it)
+'wire.variable_writes == []' lines: [862, 888, 907, 1213, 1375]
+'write_control' lines: [(1558, '`write_control`, `read`, `write` -- fails here by name.')]
+
+## C27 unit half
+AdsClientError MRO: ['AdsClientError', 'Exception', 'BaseException', 'object']
+connect_to_router(closed port) -> ConnectionRefusedError  isinstance AdsClientError= False  isinstance OSError= True
+
+## C17
+stored: APPROVED set, digest stale = 00000000... | current digest = ec39d740...
+control: digest_or_refuse(stale) -> refused ERR_SITL_RUN_REQUIREMENTS_CHANGED
+run.py:1050 approved_or_refuse -> passed; returns tuple of SitlTestCase | has requirements_digest: False
+run.py:1051 read_document -> approval = draft | digest == current: True
+run.py:1052 digest_or_refuse -> PASSED: the run proceeds with cases approved against the stale digest
+load_approved now -> SitlCasesNotApprovedError (the set the run is executing is no longer the stored approved set)
+
+END repro_unit
+exit=0
+
+==================== 3b. repro_live.py output, verbatim (run this session; exit 0) ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/764604c5-ac21-4fd6-bb1a-250c71eeae70/scratchpad/repro_live.out'
+python: 3.11.15 | data dir: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\764604c5-ac21-4fd6-bb1a-250c71eeae70\scratchpad\data-live
+
+## C35 live: a real WriteControl through the fixture's recorder
+last frame recorded: (5, -1) | CMD_WRITE_CONTROL = 0x5
+wire.variable_writes after a WriteControl: []
+
+## DEF-67: two cases sharing an id reach a run
+write_reviewed accepted two cases with id CASE-001 (no id refusal)
+result_ref: ref://sitl-run/job-def67 | results: [('CASE-001', 'pass', 'ref://sitl-run/job-def67/CASE-001'), ('CASE-001', 'fail', 'ref://sitl-run/job-def67/CASE-001')]
+timelines keys: ['CASE-001'] | entries in the surviving timeline: ['wrote False to MAIN.bStart', 'read False from MAIN.bStart; expected True: not met']
+variable writes on the wire: 2 (both cases wrote; one timeline survived)
+
+## C39 live: an approved STRING outside windows-1252 reaches the controller as ?
+run status: [('CASE-STR', 'pass')]
+value on the controller: 'ab?d' | approved value: 'ab\u65e5d'
+timeline detail: "wrote 'ab\u65e5d' to MAIN.sLabel"
+
+## C27 live: the router port closed, driven through sitl_run_task
+sitl_run_task raised ConnectionRefusedError | isinstance SitlRunFailure: False | isinstance OSError: True | code: None
+target still held after the failure: False
+
+END repro_live
+exit=0
+
+==================== 3c. The tree after the reproductions: nothing under the product, tests, contracts or scripts changed ====================
+$ git status --porcelain -- backend/ contracts/ scripts/ testdata/ frontend/ installer/ eval/ .github/
+exit=0
+RESULT 3c: empty output, exit 0 - the reproductions and the review wrote nothing under any forbidden path (X4's product half).
+
+==================== 4. X1 - the ledger's P16-M1 section, verbatim (docs/verification/review-p16/FINDINGS.md) ====================
+$ sed -n '/^## P16-M1 /,/^## P16-M2 /p' docs/verification/review-p16/FINDINGS.md | sed '$d'
+## P16-M1 — run executor, interlock, preflight, stores
+
+Base `e8ccccb`; every cite below is against it. Session model `claude-fable-5-1`, solo, no
+helpers. Reproductions ran from two scratchpad scripts against the imported modules with
+`AUTOMATIONAI_DATA_DIR` redirected under the scratchpad; the tree stayed clean throughout
+(`git status --porcelain` empty after both). Their outputs are pasted whole into
+`v2-p16m1-review-run-path.txt`. "repro_unit" and "repro_live" below name those scripts.
+
+The intake's nineteen plus `DEF-67` and `0145`-SO2 were each re-derived here. Seventeen
+reproduce as written, three reproduce in a narrowed or corrected form (C31, C36, C38 — each
+says how), none has stopped reproducing. Five findings beyond the intake follow them.
+
+- [P16M1-01] S1 bug | backend/app/sitl/run.py:1050@e8ccccb | safety-critical: yes
+  Claim: The requirements-digest refusal reads the case document a second time, unchecked for approval, so a draft landing between `run.py:1050` and `:1052` carries the current digest past a set approved against requirements that have moved (a TOCTOU on refusal 3 of six).
+  Seen: `:1050` `approved_or_refuse` returns `tuple[SitlTestCase, ...]`, which carries no digest, although its docstring at `:317` says it returns the stored set "so the caller can read the digest that was stored beside it"; `:1051` `case_store.read_document` returns the set "whatever its approval state" (`case_store.py:184`); `:1052` checks that document's digest. Thirteen `run_in_threadpool` awaits in the module, each a real boundary; `write_draft` runs on the loop at `routes/sitl.py:667` and `write_reviewed` at `:1051` (P16-M4 owns the route). A second consequence of the double read: a `SitlCasesError` raised at `:1051` is caught nowhere in the task and would land as `ERR_JOB_FAILED`.
+  Expected: `0144` decision 4 refuses, rather than warns about, a run whose requirements moved; one read should feed both decisions, which is what the docstring already claims.
+  How found: read; then repro_unit C17, the interleaving forced by hand: an APPROVED set stored with a stale digest; `approved_or_refuse` passes and returns a tuple with no `requirements_digest`; `write_draft` with the current digest lands; `read_document` answers `approval=draft`, digest == current; `digest_or_refuse` PASSES; `load_approved()` at that moment refuses `SitlCasesNotApprovedError`. Control: `digest_or_refuse(stale)` refuses `ERR_SITL_RUN_REQUIREMENTS_CHANGED`. The interleaving is forced, not raced: its reachability rests on the three await boundaries and the on-loop writer, which are structural.
+  Intake: C17.
+  Suggested disposition: fix-now.
+
+- [P16M1-02] S1 bug | backend/app/sitl/run.py:615@e8ccccb | safety-critical: yes
+  Claim: An approved `STRING` holding a character outside windows-1252 passes `check_value` and is written to the controller as `?`, with no refusal, no warning and a timeline entry that shows the approved text.
+  Seen: `:615` measures `len(value.encode(STRING_ENCODING, errors="replace"))`; `PlcType.encode` at `ams.py:708` substitutes with `errors="replace"` too (P16-M2 owns the codec half); `errors="replace"` occurs on exactly one line of `run.py`.
+  Expected: `0144` decision 2 — what reaches the controller is the document a person approved, "byte for byte".
+  How found: repro_unit C39: `'ab日d'` → `check_value=None`, `encode=61623f6400`; four CJK characters → `3f3f3f3f00`. repro_live C39, end to end through `sitl_run_task` against the double: case status `pass`, the controller holds `'ab?d'`, the timeline detail reads `wrote 'ab日d' to MAIN.sLabel`.
+  Intake: C39.
+  Suggested disposition: fix-now.
+
+- [P16M1-03] S1 bug | backend/app/sitl/run.py:903@e8ccccb | safety-critical: yes
+  Claim: A `tolerance` on a `BOOL` or `STRING` expectation can never be met: `_met` takes the tolerance arm and returns `False` for a non-numeric reading without comparing it, so an approved case fails with a self-contradicting audit entry.
+  Seen: `:903-907` return `False` before any comparison when either side is non-numeric; `tolerance` is `float | None` with `Strict` and `Ge(0)`, so `0.0` is legal; nothing checks a tolerance against a variable's type, and `check_value(BOOL, True)` and `check_value(STRING(10), 'RUN')` are both `None`.
+  Expected: fall back to `==` for a non-numeric reading, or refuse the combination before the run.
+  How found: repro_unit C25: `_met(True, BOOL expectation, tolerance=0.0) -> False`; `_met('RUN', STRING expectation, tolerance=0.0) -> False`; the same expectation with no tolerance → `True` (control).
+  Intake: C25.
+  Suggested disposition: fix-now.
+
+- [P16M1-04] S4 test-gap | backend/tests/test_sitl_run.py:1507@e8ccccb | safety-critical: yes
+  Claim: The AST allowlist — the only guard on the PLC-writing module — holds against exactly one syntactic form; six aliasing bypasses survive it.
+  Seen: `_connection_names` (`:1507-1546`) binds a name only by `with open_ads_connection(...) as x`, an `AnnAssign` annotated exactly `AdsConnection`, or a parameter annotated exactly `AdsConnection` (`_is_connection`, `:1481-1486`); the stash pin (`:1587-1596`) filters `ast.Attribute | ast.Subscript` targets and so skips a plain `ast.Name` target, which is `alias = connection`.
+  Expected: `0144` decision 8 row 8 — "exactly the client methods it may call"; an allowlist that an alias defeats pins the spelling, not the calls.
+  How found: repro_unit C34, the intake's drill re-run: mutated in-memory copies of `run.py` fed to the test module's own `_connection_names`, `PERMITTED_METHODS` and the four assertions' logic. Control SURVIVES; direct `connection.write_control(5)` CAUGHT (`forbidden=['write_control']`); `alias = connection`, `getattr(connection, 'write_control')`, tuple iteration, list subscript, an unannotated helper parameter and a dotted `ads_client.AdsConnection` annotation all SURVIVE, `stashed=0` in every case. Identical to the intake's table at `a9fccf3`. No repository file was written.
+  Intake: C34.
+  Suggested disposition: fix-now.
+
+- [P16M1-05] S4 test-gap | backend/tests/test_sitl_run.py:364@e8ccccb | safety-critical: yes
+  Claim: The `Wire` recorder's `variable_writes` cannot see a `WriteControl`, so every "nothing was written" assertion in the module passes on a run that halted the PLC.
+  Seen: `:374-378` keeps only `(CMD_WRITE, IG_SYM_VALUE_BY_HANDLE)` = `(0x3, 0xF005)`; `CMD_WRITE_CONTROL` is `0x5` (`ams.py:85`) and its request body is `struct.Struct("<HHI")`, 8 bytes (`ams.py:458`), so the recorder's `len(payload) >= 12` group decode at `:397` never fires and the frame lands as `(5, -1)`. `wire.variable_writes == []` is asserted on FIVE lines — `:862`, `:888`, `:907`, `:1213`, `:1375` — not the intake's six: its "close of the refusal-order test" is `:1375` itself, counted twice. `write_control` appears in the module only inside the allowlist docstring at `:1558`.
+  Expected: an assertion that no `CMD_WRITE_CONTROL` frame was sent beside each of the five.
+  How found: repro_unit C35: a `CMD_WRITE` frame and a `CMD_WRITE_CONTROL` frame through the fixture's recorder logic → `frames [(3, 61445), (5, -1)]`, `variable_writes [(3, 61445)]`. repro_live C35: a real `connection.write_control(ADSSTATE_RUN)` against the double through the same recorder records `(5, -1)` and `variable_writes == []`. This is the same blind spot as P16M1-04, and the two were written to cover each other.
+  Intake: C35.
+  Suggested disposition: fix-now.
+
+- [P16M1-06] S1 bug | backend/app/sitl/run.py:1085@e8ccccb | safety-critical: yes
+  Claim: A connection that never opens fails as `ERR_JOB_FAILED`, not `ERR_SITL_RUN_FAILED`, so the code whose own docstring names "the connection never opened" first is unreachable for the likeliest way a run dies.
+  Seen: the connection block `:1065-1067` sits in a `try` whose only handler is `except AdsClientError` (`:1085`); the module's two `except OSError` clauses are `:457` (`_read_deploy_record`) and `:1103` (the store write). `connect_to_router` (`ads_client.py:148-157`) raises `OSError` by design; its docstring says "the routes never see it", and the task does. `ERR_SITL_RUN_FAILED`'s docstring (`:135-136`) lists the unopened connection first.
+  Expected: `OSError` in that catch, so the contracted code and `app.js`'s `ERROR_HELP` sentence for it are reachable.
+  How found: repro_unit C27: `connect_to_router(closed port) -> ConnectionRefusedError`, `isinstance AdsClientError=False`, `isinstance OSError=True`; `AdsClientError.__mro__` is `Exception` only. repro_live C27: `sitl_run_task` with the router port closed raises `ConnectionRefusedError` — not `SitlRunFailure`, `code=None` — which is what reaches `executor.py`'s blanket handler (P16-M5's landing). The target hold is released on that path.
+  Intake: C27.
+  Suggested disposition: fix-now.
+
+- [P16M1-07] S1 bug | backend/app/sitl/run_store.py:129@e8ccccb | safety-critical: yes
+  Claim: `read_run`'s `read_text` sits above its `try`, so a non-UTF-8 results file escapes as `UnicodeDecodeError` — a `ValueError` the existing `except` would have caught — and a valid JSON object with no `result` key is returned unrefused; both reach the route as 500 rather than the declared `ERR_SITL_RESULT_UNREADABLE` (the route half, `routes/sitl.py`'s `model_validate`, is P16-M4's).
+  Seen: `:129-141`; the docstring `:123-127` names `FileNotFoundError` and `RunUnreadable` only, and any other `OSError` from `:129` (a permission failure) escapes the same way.
+  Expected: the three distinguishable situations the route docstring declares, separated by code.
+  How found: repro_unit C9: a file beginning `\xff\xfe` → `read_run` raised `UnicodeDecodeError`, `isinstance RunUnreadable=False`, `isinstance ValueError=True`; a document `{"timelines": {}}` → `read_run` RETURNS it.
+  Intake: C9 / C14 / C28.
+  Suggested disposition: fix-now.
+
+- [P16M1-08] S1 bug | backend/app/sitl/run.py:1004@e8ccccb | safety-critical: yes
+  Claim: `run_case`'s handler is narrower than the write path's exceptions: `struct.error` and `OverflowError` from `write_symbol` escape `run_case` and then the task's `except AdsClientError` at `:1085`, so one such write loses the whole batch — including the results file for cases that already wrote — to `ERR_JOB_FAILED`.
+  Seen: `:1004` `except (AdsClientError, SitlStepError)`; `check_value` at `:629` catches `(struct.error, OverflowError, TypeError)` for exactly this reason and the write itself does not.
+  Expected: the case becomes `error` and the batch carries on, as `:993-998`'s docstring promises for "a failure at run time".
+  How found: repro_unit C21: `REAL.encode(1e39) -> OverflowError`, `INT.encode(40000) -> struct.error`, `REAL.encode('x') -> struct.error`, none an `AdsClientError`; `run_case` with a connection stub whose `write_symbol` raises `struct.error` PROPAGATED it. Reachability is low — `check_batch` pre-validates the batch — and the case is a declared type changing between `resolve_types` and the write (a TwinCAT online change mid-run).
+  Intake: C21.
+  Suggested disposition: fix-now.
+
+- [P16M1-09] S3 record-drift | docs/decisions/0144-p16-gs-gate-a-run-executes-only-approved-cases-the-deploy-inventory-bounds-it-every-value-is-checked-before-the-first-write-and-opus-executes.md:174@e8ccccb | safety-critical: yes
+  Claim: Signed zero passes both gates and writes different bytes than were approved, so the record's "the one pair that survives both ... encodes to identical bytes on the wire, so there is nothing to refuse" and `run.py:331`'s "the gap is closed rather than ignored" both overstate the closure.
+  Seen: `approved_or_refuse` compares with `==` (`:342`); `check_value`'s float arm accepts any finite number; `json.loads('-0.0')` is `-0.0` and `value: Any` preserves it.
+  Expected: the sentence corrected, or sign-aware equality in the float arms. The practical hazard is negligible (IEC 61131 compares `-0.0 = 0.0`); the prose is load-bearing for later blocks.
+  How found: repro_unit C19: approved `0` and `0.0` against posted `-0.0` → `==: True`, `check_value: None`, bytes `00000000` vs `00000080`, `differ: True`.
+  Intake: C19.
+  Suggested disposition: record-only.
+
+- [P16M1-10] S4 test-gap | backend/tests/test_sitl_run.py:1243@e8ccccb | safety-critical: yes
+  Claim: The atomicity pin is a source grep the store's own docstring satisfies, and the test as a whole cannot tell an atomic write from a direct one. **Narrowed from the intake:** its sentence "deleting the call while leaving the docstring keeps the test green" does NOT reproduce — the sibling functional assertions catch a deleted call — but the pin still pins nothing they do not, and atomicity itself is unpinned.
+  Seen: `:1243` `assert "os.replace" in RUN_STORE_MODULE.read_text(...)`; `run_store.py` holds `os.replace` at `:101` (docstring) and `:116` (the call).
+  Expected: `os.replace` asserted as an `ast.Call` inside `write_run`, or a write observed to go through a sibling.
+  How found: repro_unit C36, two in-memory mutations of `run_store.py` run through the test body's own assertions: A, the call deleted — grep pin `True`, functional assertions FAIL (`FileNotFoundError`); B, `path.write_text` directly with no temp and no replace — grep pin `True` AND functional assertions PASS.
+  Intake: C36 (narrowed).
+  Suggested disposition: fix-now.
+
+- [P16M1-11] S4 test-gap | backend/tests/test_sitl_run.py:1384@e8ccccb | safety-critical: yes
+  Claim: `0144` decision 12's lock is never exercised — the four `one_run_per_target` tests call `claim_target` directly and sequentially in one loop — and `asyncio.Lock` binds its loop on the first contended acquire, so a later contention under a different loop raises `RuntimeError` inside the guard that stops two runs driving one PLC.
+  Seen: `:1391-1468` sequential direct calls; `gather` and `create_task` occur 0 times in the module; `claim_target` (`:289-299`) has no `await` inside the critical section, so it is already atomic under one loop and a plain dict check would satisfy the tests identically.
+  Expected: one contended acquire under the test loop, or the lock removed and the docstring saying why the loop suffices. No live defect today: one loop for the process's life (`0011`).
+  How found: repro_unit C32: a contended acquire of the product's `_HOLD_LOCK` under loop A completes; the same under loop B → `RuntimeError: <asyncio.locks.Lock ...> is bound to a different event loop`.
+  Intake: C32 / C37.
+  Suggested disposition: candidate.
+
+- [P16M1-12] S4 test-gap | backend/tests/test_sitl_deploy.py:1231@e8ccccb | safety-critical: yes
+  Claim: The re-aimed deploy test submits a real run against the SESSION job store through a bare `TestClient(app)` that is never entered, asserts the row is leasable, and removes nothing — a controller-writing job left queued for whichever later test first starts the lifespan worker, under whatever `ROUTER_TCP_PORT` that test set.
+  Seen: `:1231` `client = TestClient(app)`; `:1260-1264` `leasable = ... task_name ...; assert leasable == "sitl_run", "DEF-63: a row no worker can lease"`; `conftest.py:14` sets one `mkdtemp` data directory for the whole session, so `jobs.db` is shared and never cleared. Only the absence of an approved case set stops the row going past the approval gate when it runs.
+  Expected: the row driven to a terminal state inside the test, or cancelled before it returns.
+  How found: `git grep -n -e 'DEF-63: a row no worker' -- backend/` → exactly one hit, `test_sitl_deploy.py:1264`; targeted read `:1222-1264`. **The brief located this test in `test_sitl_run_route.py`, which is wrong at this base:** that module's counterpart (`:248-289`) enters the lifespan (`with TestClient(app) as live`) and polls to terminal, and it did so at `a9fccf3` too. `test_sitl_deploy.py` is P16-M3's test module — suspected duplicate there. The later-execution consequence is derived from the shared directory, not observed.
+  Intake: C38.
+  Suggested disposition: fix-now.
+
+- [P16M1-13] S4 test-gap | backend/tests/test_sitl_run.py:1319@e8ccccb | safety-critical: yes
+  Claim: The refusal-order proof omits two of the stages the order depends on — the pre-flight (route-level; `drive()` calls the task) and `claim_target` — and its six are not the docstring's six.
+  Seen: stages driven at `:1335-1373`: guard, approval, digest, deploy, inventory, value; the module docstring (`run.py:13-43`) numbers interlock, approval, digest, deploy binding with the inventory inside it, declared types, one run per target. The closing `assert wire.variable_writes == []` at `:1375` is P16M1-05's blind assertion. Compounds P16M1-15.
+  Expected: a stage per refusal the docstring numbers, or the docstring renumbered to what the test drives.
+  How found: read.
+  Intake: C8.
+  Suggested disposition: fix-now.
+
+- [P16M1-14] S4 test-gap | backend/tests/test_sitl_run.py:1093@e8ccccb | safety-critical: yes
+  Claim: The zero-cycle short-circuit is claimed in a comment and asserted nowhere: `:1092` reads "A wait of nothing costs nothing, and reads the counter zero times" above a bare `run.wait_cycles(connection, clock, 0)`, and the test discards the wire (`:1082` `double, _wire = running`), so nothing counts reads.
+  Seen: the guard is `run.py:789` `if cycles <= 0: return`.
+  Expected: `wire.frames` counted either side of the call.
+  How found: repro_unit C40: with the guard, a counting connection sees 0 reads; with the guard removed in an in-memory copy of `wait_cycles`, 2 reads and a normal return — nothing in the test would notice.
+  Intake: C40.
+  Suggested disposition: fix-now.
+
+- [P16M1-15] S2 contract-drift | backend/app/sitl/run.py:39@e8ccccb | safety-critical: yes
+  Claim: The module states the position of one refusal twice and both statements are wrong and disagree with each other: the docstring numbers "one run per target" as refusal 6, last (`:39-43`), while the code claims the target at `:1047`, SECOND, after the interlock (`:1043`) and before the approval gate (`:1050`); and the `_HELD_TARGETS` comment says the set is "claimed before the first refusal check" (`:270`), which is also false — `require_simulation_target` is the first refusal and runs before the claim.
+  Seen: as cited. The behaviour is fine — claiming early is strictly safer — and the docstring says the order IS the safety argument, which is why the description matters.
+  Expected: the prose to say what the code does.
+  How found: read; line cites.
+  Intake: C30.
+  Suggested disposition: fix-now.
+
+- [P16M1-16] S2 contract-drift | backend/app/routes/sitl.py:711@e8ccccb | safety-critical: yes
+  Claim: `_refuse_unreachable_or_stopped`'s docstring names its own callee as a caller ("Two callers: this module's run path, and `_refuse_unreachable` above"); it has exactly one caller.
+  Seen: census — `:671` def `_refuse_unreachable`; `:695` def `_refuse_unreachable_or_stopped`; `:715` `_refuse_unreachable(report)` INSIDE it (the callee); `:793` the deploy path calls `_refuse_unreachable`; `:893` the ONLY caller. The intake filed this under `run.py`'s prose; the helper lives in `routes/sitl.py`, P16-M4's module — suspected duplicate there.
+  Expected: "one caller", which the superseded docstring said correctly.
+  How found: `git grep -n -e '_refuse_unreachable' -- backend/` (six lines); targeted read `:695-716`.
+  Intake: C5.
+  Suggested disposition: fix-now.
+
+- [P16M1-17] S2 contract-drift | backend/app/sitl/run.py:856@e8ccccb | safety-critical: yes
+  Claim: The `# pragma: no cover - refused by check_names upstream` names a guard that structurally cannot see the case, and the intake's replacement guard is not the real one either: `check_names` iterates `case_variables`, which drops a step whose `var` is `None` (`:540`), and the case is unreachable because the MODEL refuses it — `SitlStimulusStep(type="write", var=None)` fails validation — so `read_document`'s `model_validate` (`case_store.py:228`) refuses a hand-edited set before a run sees it.
+  Seen: `:856`; `:540`; the intake's "check_case at `cases.py:388`" is the draft-time check and its "a hand-edited approved set is the way in" does not reproduce.
+  Expected: the pragma to name the model validator, or no pragma.
+  How found: repro_unit C31: constructing the step raised `ValidationError` (a `model_validator` in `cases.py:118`/`:134`, P16-M3's file — reproduced, not read). Behaviour is safe; the stated reason is wrong in a different way than the intake stated.
+  Intake: C31 (narrowed).
+  Suggested disposition: fix-now.
+
+- [P16M1-18] S1 bug | backend/app/sitl/run_store.py:114@e8ccccb | safety-critical: yes
+  Claim: `write_run` has no `try/finally`, so a failure in `write_text` or `os.replace` strands `<job_id>.json.tmp` in the accumulating producer nothing cleans.
+  Seen: `:114-116`; `inspect.getsource(write_run)` contains neither `try:` nor `finally`. The caller (`run.py:1103`) catches `OSError` and reports honestly; only the debris is left.
+  Expected: `finally: temp_path.unlink(missing_ok=True)`.
+  How found: repro_unit C29: `os.replace` forced to raise → `write_run` raised `OSError` and `job-r.json.tmp` was left on disk.
+  Intake: C29.
+  Suggested disposition: fix-now.
+
+- [P16M1-19] S1 bug | backend/app/sitl/run.py:1084@e8ccccb | safety-critical: yes
+  Claim: Two cases sharing an id reach a run; `timelines[case.id] = timeline` overwrites the first case's timeline; both results carry the same `timeline_ref`; neither `write_reviewed` nor `SitlCaseSet` refuses the duplicate.
+  Seen: `:1084`; `run_store.timeline_ref(job_id, case.id)` at `:1012`; `case_store.write_reviewed` (`:152-180`) "makes no refusal of its own".
+  Expected: the API to refuse what the page refuses (`0152` decision 2), or the timeline keyed so nothing is lost.
+  How found: repro_live DEF-67: `write_reviewed` accepted two cases with id `CASE-001`; the run produced `[('CASE-001', 'pass', ref/CASE-001), ('CASE-001', 'fail', ref/CASE-001)]`; `timelines` has ONE key holding the SECOND case's entries (`wrote False ...; read False ... not met`); two writes on the wire. The page half is P16-M7's; `replay.py`'s `case_id(1)` is P16-M3's.
+  Intake: DEF-67.
+  Suggested disposition: DEF-67.
+
+- [P16M1-20] S2 contract-drift | backend/app/sitl/case_store.py:31@e8ccccb | safety-critical: yes
+  Claim: Stale prose that names the executor as future work: `case_store.py:31-33` ("`load_approved` ... has no caller in this version: the run executor ... is `P16-G`'s") and `:246` ("No caller until `P16-G`"); `interlock.py:39` ("no executor (`P16-G`)"). `interlock.py:313` also names `P16-G` and is true (present tense). `deploy.py:17` is P16-M3's.
+  Seen: `run.py:75` imports `case_store` and `:1050` calls `approved_or_refuse` → `load_approved`.
+  Expected: prose that says the caller exists.
+  How found: `grep -c -e 'P16-G'` → 2 and 2 (F9); each line read.
+  Intake: 0145-SO2.
+  Suggested disposition: fix-now.
+
+- [P16M1-21] S5 smell | backend/app/sitl/run.py:563@e8ccccb | safety-critical: yes
+  Claim: `check_names` is exact-string membership in `record.resolved` with no qualification normalisation, so a bare identifier bound by a promoted replay case is refused against a scope-qualified inventory on the happy path — `DEF-69`'s executor half. The refusal is correct for this module; the seam is upstream.
+  Seen: `:558-563`.
+  Expected: `DEF-69`'s owner (P16-M3) decides where qualification happens.
+  How found: read.
+  Intake: DEF-69.
+  Suggested disposition: record-only.
+
+- [P16M1-22] S2 contract-drift | backend/app/sitl/interlock.py:13@e8ccccb | safety-critical: yes
+  Claim: The interlock's module docstring says "the two call sites are in `routes/sitl.py`"; there have been three since `P16-D` — `preflight_sitl`, `deploy_sitl`, `run_sitl` — and the guard's own pin says so.
+  Seen: `:13-14`; `test_sitl_interlock.py:659-682` asserts exactly three and its docstring reads "Amended at `P16-D` from two to three".
+  Expected: three.
+  How found: read; the pin's docstring.
+  Intake: none.
+  Suggested disposition: fix-now.
+
+- [P16M1-23] S3 record-drift | backend/app/sitl/run_store.py:13@e8ccccb | safety-critical: yes
+  Claim: The store's docstring closes "`PROGRESS.md`'s standing obligation says **seven**"; the board's obligation now names an eighth producer.
+  Seen: `PROGRESS.md:1269-1270` — "**Moved 7 → 8 at `P16-H`, 2026-09-04, by `0150` decision 1**"; `P16-H` added the producer (intake register `0150`-SO3, whose count P16-M4 owns).
+  Expected: the docstring to cite what the board says, or not cite it.
+  How found: `grep -n -i -E 'seventh|eighth' PROGRESS.md`.
+  Intake: none (adjacent to 0150-SO3).
+  Suggested disposition: fix-now.
+
+- [P16M1-24] S5 smell | backend/app/sitl/run.py:1006@e8ccccb | safety-critical: yes
+  Claim: `run_case`'s error entry is stamped `0.0` rather than the simulation time at which the case stopped, so the one entry that explains an `error` sorts before every entry that preceded it.
+  Seen: `:1006` `_entry("error", 0.0, ...)`; every other entry carries `elapsed_ms(...)`.
+  Expected: the last known stamp, or the reason the clock could not be read.
+  How found: read.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M1-25] S5 smell | backend/app/sitl/run.py:487@e8ccccb | safety-critical: yes
+  Claim: `_verified_records` guards the manifest read (`_read_deploy_record`, `:455-457`) but not `root.iterdir()` (`:481`) or `path.stat()` (`:487`); an `OSError` there escapes `deploy_for` and the task, which has no handler for it, to `ERR_JOB_FAILED`.
+  Seen: as cited. Reachable only if a staging folder vanishes between the read and the stat; nothing in the product deletes one.
+  Expected: the same `OSError` guard the read has.
+  How found: read.
+  Intake: none.
+  Suggested disposition: candidate.
+
+**Coverage.** Read whole: `run.py` (1150), `interlock.py` (379), `preflight.py` (316),
+`case_store.py` (272), `run_store.py` (154), `__init__.py` (48), `test_sitl_run.py` (1645),
+`test_sitl_interlock.py` (1055), `test_sitl_run_route.py` (489); at their bounds:
+`ams.py:689-770`, `executor.py:1-60`. Targeted reads outside the read set, each for one
+intake item: `test_sitl_deploy.py:1222-1270` (C38), `routes/sitl.py:695-716` (C5),
+`ads_client.py:148-200`, `:270-285`, `:397-421` (C27's raise site and the close shape);
+`cases.py` and `PROGRESS.md` by grep only. Not read: `ads_client.py`, `ams.py` outside the
+bound, `deploy.py`, `cases.py`, `replay.py`, the routes. `preflight.py` and
+`test_sitl_interlock.py` produced no finding. Nothing was fixed.
+
+exit=0
+$ grep -c -e '^- \[P16M1-' docs/verification/review-p16/FINDINGS.md
+25
+exit=0
+
+==================== 5. X2 - entries in the P16-M1 section lacking 'safety-critical: yes' ====================
+$ sed -n '/^## P16-M1 /,/^## P16-M2 /p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M1-' | grep -v -e 'safety-critical: yes'
+exit=1
+RESULT X2: the grep above printed nothing and exited 1 - zero entries lack the flag; exit 1 is grep's 'no match' and is the passing result here.
+
+==================== 6. X3 - the status row ====================
+$ grep -n -e '| P16-M1 |' docs/verification/review-p16/FINDINGS.md
+53:| P16-M1 | run executor, interlock, preflight, stores — the controller-write path; the nineteen and DEF-67 re-derived | DONE | nine files whole (2,319 code + 3,189 test lines), `ams.py:689-770`, `executor.py:1-60`; remainder: none |
+exit=0
+
+==================== 7. Line-ending census of every file this block edited (CR count must stay 0; the files were LF before, measured before the first edit) ====================
+$ .venv/Scripts/python.exe -c "import sys
+for p in ('docs/verification/review-p16/FINDINGS.md','docs/plans/v2/P16-M3.md','docs/plans/v2/P16-M4.md','PROGRESS.md'):
+    b=open(p,'rb').read(); print(p,'CR',b.count(b'\\r'),'LF',b.count(b'\\n'))"
+docs/verification/review-p16/FINDINGS.md CR 0 LF 339
+docs/plans/v2/P16-M3.md CR 0 LF 174
+docs/plans/v2/P16-M4.md CR 0 LF 163
+PROGRESS.md CR 0 LF 2028
+exit=0
+
+==================== 8. Forward-appends (0080 D1) - the Carried-in sections exist on disk at the moment this claim is written ====================
+$ grep -n -e '^## Carried in from P16-M1' docs/plans/v2/P16-M3.md docs/plans/v2/P16-M4.md
+docs/plans/v2/P16-M3.md:167:## Carried in from P16-M1
+docs/plans/v2/P16-M4.md:156:## Carried in from P16-M1
+exit=0
+$ python scripts/tools/brief_check.py validate docs/plans/v2/P16-M3.md | tail -1; python scripts/tools/brief_check.py validate docs/plans/v2/P16-M4.md | tail -1
+  facts=6 exit=4 write_set=5 forbidden=15 evidence=v2-p16m3-review-pipeline.txt
+  facts=6 exit=3 write_set=5 forbidden=15 evidence=v2-p16m4-review-routes.txt
+exit=0
+
+==================== 9. X4 - the staged set at assembly (this evidence file is added AFTER this capture, by design; close-block.ps1 adds PROGRESS.md's tick) ====================
+$ git diff --cached --name-only
+PROGRESS.md
+docs/plans/v2/P16-M3.md
+docs/plans/v2/P16-M4.md
+docs/verification/review-p16/FINDINGS.md
+exit=0
+$ git status --porcelain
+M  PROGRESS.md
+M  docs/plans/v2/P16-M3.md
+M  docs/plans/v2/P16-M4.md
+M  docs/verification/review-p16/FINDINGS.md
+?? docs/verification/evidence/v2-p16m1-review-run-path.txt
+exit=0
+RESULT X4: the staged set is exactly the ledger, the two forward-appended briefs, and PROGRESS.md (proof pointer only); the untracked line below the staged list is this evidence file, staged next.
+
+==================== 10. Coverage ====================
+Read whole: run.py 1150, interlock.py 379, preflight.py 316, case_store.py 272, run_store.py 154, __init__.py 48 (2319 lines, F1); test_sitl_run.py 1645, test_sitl_interlock.py 1055, test_sitl_run_route.py 489 (3189 lines, F2). At their bounds: ams.py 689-770, executor.py 1-60.
+Targeted reads outside the read set, each for one intake item and named in the ledger entry that used it: test_sitl_deploy.py 1222-1270 (C38, which the brief located in the wrong module), routes/sitl.py 695-716 (C5), ads_client.py 148-200 / 270-285 / 397-421 (C27). cases.py and PROGRESS.md by grep only.
+Not read: ads_client.py, ams.py outside the bound, deploy.py, cases.py, replay.py, the routes (P16-M2, M3, M4 own them).
+Status row: DONE; remainder: none. Nothing fixed. Entries: 25 (19 intake items + DEF-67 + 0145-SO2 = 21 entries carrying an Intake id; 4 with Intake: none; C32/C37 and C9/C14/C28 each one entry).
+Deviations from the brief: (1) C38's test lives in backend/tests/test_sitl_deploy.py, not test_sitl_run_route.py as the brief's read_set comment said - re-derived by a 49-line targeted read and logged as P16M1-12 with the mis-location stated; (2) C5's helper lives in routes/sitl.py, not run.py as the intake implied - re-derived by census and a 22-line targeted read, logged as P16M1-16. No other deviation.
+
+END OF EVIDENCE (close-block.ps1 appends its CLOSE STANZA below this line)
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16-M1 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16-M1
+- Appended (UTC):      2026-09-05T18:59:25Z
+- Close mode:          PUSH
+- Cited commit:        9edd349c464cb9e45bbb6b87d98533e903c95dce
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+1ed40bd P16-M1: review of the controller-write path - 25 ledger entries, the nineteen and DEF-67 re-derived at e8ccccb, nothing fixed
+e8ccccb P16-M gate push 1: record the CI verdict - LOCAL ONLY, do not push, per RC-4

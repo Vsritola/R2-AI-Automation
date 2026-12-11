@@ -1,0 +1,362 @@
+================================================================================
+EVIDENCE: m2-p4r-a-defect-fixes.txt
+Block: P4R-A  (carried-defect bundle: DEF-31, DEF-32, DEF-34, DEF-35)
+Date: 2026-08-17 (UTC)
+Scope record: docs/decisions/0045-carried-defect-fixes.md (spec:- row)
+Assembled by: the P4R-A session, machine-written sections below; the only
+hand-written content is this header and the RESULT line, which restates
+values present verbatim in the sections.
+Provenance note for section C: the RED run was produced by stashing ONLY
+backend/app/routes/generate.py (git stash push -- <file>), running the new
+resolve-path test against the pre-fix code, then popping the stash and
+re-running. Both pytest outputs were captured to scratchpad files at run
+time and are replayed verbatim here; the exit codes were observed as
+RED exit 1, GREEN exit 0 and are restated next to each capture.
+Sections:
+  A. Repository state at assembly
+  B. The four fixes present in the committed tree (grep, with exit codes)
+  C. DEF-31 red/green proof (pre-fix fail, post-fix pass)
+  D. Targeted suite over the five affected files (fresh run)
+  E. mypy and ruff over backend/ (fresh runs)
+  F. The DEF-32 x DEF-35 invariant, numerically, from shipped constants
+================================================================================
+
+--- A. Repository state at assembly ---
+## main...origin/main [ahead 156]
+?? docs/verification/evidence/m2-p4r-a-defect-fixes.txt
+HEAD: 6cfd689b8461a57da74c50210b157918f83687db
+origin/main (live): 6481bf6fa1dca4b313ac4d1a8ff5b6683ccced8b	refs/heads/main
+
+--- B. The four fixes present in the committed tree ---
+
+$ git grep -n "DEFAULT_TIMEOUT_SECONDS = 300.0" -- backend/app/llm/provider.py
+backend/app/llm/provider.py:66:DEFAULT_TIMEOUT_SECONDS = 300.0
+exit code: 0
+
+$ git grep -n "POLL_MAX_ATTEMPTS = 1800" -- backend/app/ui/app.js
+backend/app/ui/app.js:79:var POLL_MAX_ATTEMPTS = 1800;
+exit code: 0
+
+$ git grep -n "request.instructions or render_generate_st_prompt" -- backend/app/routes/context.py
+backend/app/routes/context.py:105:            instructions=request.instructions or render_generate_st_prompt(),
+exit code: 0
+
+$ grep -n -A 2 "try:" backend/app/routes/generate.py | grep -B 1 -A 2 "provider = resolve_provider"
+331:    try:
+332-        provider = resolve_provider()
+333-    except ProviderNotConfiguredError as exc:
+--
+exit code: 0
+
+the old give-up advice is gone (absence claim, exit code recorded):
+$ git grep -n "reload to check on it" -- backend/app/ui/app.js
+exit code: 1 (non-zero with empty output = the string is absent, which is the passing result)
+
+--- C. DEF-31 red/green proof ---
+
+RED: the new test against the PRE-FIX generate.py (fix stashed), observed exit 1:
+F                                                                        [100%]
+================================== FAILURES ===================================
+____ test_the_resolve_path_reports_not_configured_not_job_failed[asyncio] _____
+
+generate_store = <backend.app.graph.store.GraphStore object at 0x0000023D292844D0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000023D2948FE50>
+
+    @pytest.mark.anyio
+    async def test_the_resolve_path_reports_not_configured_not_job_failed(
+        generate_store: GraphStore, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """`DEF-31`: `resolve_provider()` ran outside the `try` that maps it, so
+        the failure a user with nothing configured actually hits -- resolution,
+        not a lazy credential -- fell through to the executor's bare
+        `except Exception` and the job row carried the blanket `ERR_JOB_FAILED`.
+        The parametrized case above raises from *inside* the provider call, which
+        is why it could not catch this.
+    
+        This drives the resolve path the way reality does: an unknown provider
+        name in the environment, no mocking of the seam under test. The
+        load-bearing assertion is `ExecutorError` itself -- only an
+        `ExecutorError`'s own code reaches the job row, so raising the right
+        *type* is what makes the sentence reachable at all (`0045` decision 2).
+        """
+        monkeypatch.setenv(generate_route.LLM_PROVIDER_ENV, "no-such-transport")
+    
+        with pytest.raises(ExecutorError) as caught:
+>           await generate_route.generate_task(
+                FakeJobContext(),
+                generate_route.GenerateRequest(prompt="add a start interlock"),
+            )
+
+backend\tests\test_generate_route.py:437: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+backend\app\routes\generate.py:326: in generate_task
+    provider = resolve_provider()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+    def resolve_provider() -> LLMProvider:
+        """Build the configured provider, or raise naming what is missing.
+    
+        Called on the generation path and never at import, per `0029` decision 4:
+        the backend starts normally with nothing configured and the error appears
+        only when generation is actually requested. There is no fall-through to
+        `MockLLM` or any canned response -- the one outcome that could let a user
+        believe they received generated code when they did not.
+    
+        No credential is read here. `OpenAICompatibleProvider` resolves one lazily
+        from the DPAPI store by name, on first use (`0029` decision 1).
+    
+        Raises:
+            ProviderNotConfiguredError: the provider name is unknown, or an
+                OpenAI-compatible endpoint was selected without an address.
+        """
+        kind = (os.environ.get(LLM_PROVIDER_ENV, "").strip() or DEFAULT_PROVIDER).lower()
+        model = os.environ.get(LLM_MODEL_ENV, "").strip() or DEFAULT_MODEL
+        context_length = _resolve_context_length()
+    
+        if kind == PROVIDER_ANTHROPIC_CLI:
+            # Imported here rather than at module scope so the CLI transport is
+            # constructed only when it is the configured one.
+            from backend.app.llm.provider import AnthropicCliProvider
+    
+            return AnthropicCliProvider(
+                ModelProfile(model=model, context_length=context_length)
+            )
+    
+        if kind == PROVIDER_OPENAI_COMPATIBLE:
+            from backend.app.llm.provider import OpenAICompatibleProvider
+    
+            endpoint = os.environ.get(LLM_ENDPOINT_ENV, "").strip()
+            if not endpoint:
+                raise ProviderNotConfiguredError(
+                    f"{LLM_PROVIDER_ENV}={PROVIDER_OPENAI_COMPATIBLE!r} needs an "
+                    f"address: set {LLM_ENDPOINT_ENV} to the base URL of the "
+                    "OpenAI-compatible endpoint to use. A local model, a hosted "
+                    "service and an aggregator are all this transport, differing "
+                    "only in that URL and whether a key is attached."
+                )
+            return OpenAICompatibleProvider(
+                ModelProfile(model=model, context_length=context_length, endpoint=endpoint),
+                credential_name=os.environ.get(LLM_CREDENTIAL_ENV, "").strip() or None,
+            )
+    
+>       raise ProviderNotConfiguredError(
+            f"{LLM_PROVIDER_ENV}={kind!r} is not a provider this build knows. "
+            f"Set it to {PROVIDER_ANTHROPIC_CLI!r} (the installed Claude CLI, the "
+            f"default) or {PROVIDER_OPENAI_COMPATIBLE!r} (any OpenAI-compatible "
+            f"address, including a local model), or unset it."
+        )
+E       backend.app.llm.provider.ProviderNotConfiguredError: AUTOMATIONAI_LLM_PROVIDER='no-such-transport' is not a provider this build knows. Set it to 'anthropic_cli' (the installed Claude CLI, the default) or 'openai_compatible' (any OpenAI-compatible address, including a local model), or unset it.
+
+backend\app\routes\generate.py:285: ProviderNotConfiguredError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_generate_route.py::test_the_resolve_path_reports_not_configured_not_job_failed[asyncio]
+1 failed in 1.16s
+
+GREEN: the same test after the stash was popped (fix present), observed exit 0:
+.                                                                        [100%]
+1 passed in 0.93s
+
+--- D. Targeted suite over the five affected files (fresh run at the committed tree) ---
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_generate_route.py backend/tests/test_llm_provider.py backend/tests/test_context_preview_route.py backend/tests/test_ui_workspace.py backend/tests/test_ui_generate.py -q
+........................................................................ [ 66%]
+....................................                                     [100%]
+108 passed in 3.44s
+exit code: 0
+
+--- E. mypy and ruff over backend/ (fresh runs) ---
+
+$ .venv/Scripts/python.exe -m mypy backend/  (tail)
+Success: no issues found in 98 source files
+exit code: 0
+
+$ .venv/Scripts/python.exe -m ruff check backend/
+exit code: 0
+
+--- F. The DEF-32 x DEF-35 invariant, numerically, from shipped constants ---
+
+page ceiling: 1800 attempts x 1000 ms = 1800 s
+server worst case: 3 attempts x 300 s = 900 s
+page > server: True
+exit code: 0
+
+================================================================================
+RESULT: 108 passed across the five affected files (exit 0); DEF-31 resolve-path
+test RED exit 1 on pre-fix code / GREEN exit 0 after; DEFAULT_TIMEOUT_SECONDS =
+300.0 and POLL_MAX_ATTEMPTS = 1800 present in the committed tree (both grep
+exit 0); page ceiling 1800 s > server worst case 900 s (True); mypy Success
+exit 0; ruff exit 0.
+================================================================================
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P4R-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P4R-A
+- Appended (UTC):      2026-08-17T01:54:05Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        8253da750aa627900c7073ec7c0fc3516bd00e3a
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+8253da7 P4R-A: the evidence - four fixes proven, red-first, at the committed tree
+6cfd689 P4R-A: four fixes, four pins - the out-of-the-box path works again
+b58b8a6 P4R-A: 0045 - the carried-defect bundle, gated and scoped before any fix
+fed6571 P4-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1248e4e P4-A: the rehearsal - both criteria proven, and four defects a test could not find
+ec23dde P4-A: 0044 - the real call is authorised, before it is made
+3d32ab7 P4-A: the brief, and the first real model call the slice has authorised
+7a81a18 P3-C2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e77f477 P3-C2: the diff view and Apply, and the halt it took to get there
+4acde4a P3-C2: the brief, and what "explicit user confirmation" turns out to mean
+f90e169 P3-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aabed46 P3-C: the prompt box, and 32 refusals that say what to do about them
+2ac5bcd P3-C: the brief, and the split that gives Apply its own row
+73026fe P3-B2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+45f2be8 P3-B2: the interactive graph view, behind a page setting, tree still the default
+b5a8216 0041: the vendored bytes need a -text rule, or their digests hold only here
+92e6a8d 0041: record the measured cause of the naive-scan failure, and the embedded sub-components
+8dc7b15 P3-B2: decision 0041 - the vendored graph library, alone and ahead of the bytes
+6a29d74 P3-B2 brief: reconcile the storage choice with the /settings candidate; one new candidate
+1762de5 P3-B2: the brief - one authorised fetch, and the offline pin that cannot be a text scan
+cac4dbc PROGRESS.md: name the 422 envelope's pydantic URL as a candidate
+a415849 P3-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a8c35a8 P3-B: evidence - criterion 5 both halves, the tripwire, the observation
+23df496 P3-B: the browse pane - a click shows the real .TcPOU line, as source
+99738fb 0040: correct how total_lines counts a trailing newline, still ahead of the code
+e5b4af9 0040: the source-window endpoint - P3-B's record, ahead of its code
+32e6b6a P3-B: author the block brief (row was spec:-); five questions answered
+2e2d0e1 P3-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c2d7214 P3-A: evidence - B0 corrections, red/green, the observation, preflight 9/9
+6b353fb P3-A: the workspace pane - the page authenticates, submits, polls, and explains
+519c289 0039: how the page authenticates, and the credential pin re-expressed (P3-A)
+a4261f5 P3-A: author the block brief (row was spec:-); execution owed to a fresh session
+09836ea P2-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+389875f P2-G: evidence - red/green, before/after write primitives, preflight, self-review disposition
+afe32e8 P2-G: the apply step 0038 governs - write_into_project, the route, the pins
+ed83ceb 0038: the apply step - the record, ahead of the code it governs (P2-G)
+c7bd202 P2-G: author the block brief (row was spec:-); execution owed to a fresh session
+4e7ed90 P2R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8860ab0 P2R-B: evidence - state, gap-before/pin-after proofs, audits, preflight
+e9e4815 P2R-B: the fixes 0037 governs - two test pins, anyio dev-extra, board row
+16f6716 0037: three verification-gap candidates close as one row (P2R-B) - the record, ahead of the changes
+5841a9c P2R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b1d29fb P2R-A: evidence - state, fix proofs, security review, preflight
+b057a4e P2R-A: the fixes 0036 governs - contract-doc rename, routing, stale prose
+3fa548d 0036: carried-item disposition at the P2-F/P2-G boundary + PLAN routing
+746e698 P2-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0d72384 P2-F: evidence for the unified-diff endpoint, committed ahead of close-block.ps1
+165ead1 P2-F: the unified-diff endpoint, governed by 0035 which landed first
+fc44a4b 0035: the unified-diff endpoint - what is shown, what it writes, how it finds its project
+77ce170 P2-F: author the block brief (row was spec:-); execution owed to a fresh session
+b222146 0034: the language and vendor rule library - real, deferred past the v1.0 slice
+80a286c P2-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+59d5cff P2-E: evidence for the EditKey bridge, committed ahead of close-block.ps1
+47967d1 P2-E: the generated-text to EditKey bridge, plus the row the apply step now has
+f9ccf32 P2-E: decision 0033 - edit-to-container resolution, the apply workspace, and who owns the apply step
+43e6945 P2-E: author the block brief (row was spec:-); execution owed to a fresh session
+6705124 P2-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+979f02a P2-D: /generate through the executor, plus the endpoint that returns the code
+2ce21fb P2-D: decision 0032 - result retrieval, provider config, one assembly path
+32c7244 P2-D: author the block brief (row was spec:-); execution owed to a fresh session
+c05160f P2-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1f053a4 P2-C: the evidence file, committed ahead of close-block.ps1
+3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+ced22b4 P2-C: author the block brief (row was spec:-); execution owed to a fresh session
+a1b26a9 P2-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire ΓÇö the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

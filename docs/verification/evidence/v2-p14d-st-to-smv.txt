@@ -1,0 +1,1633 @@
+P14-D -- THE ST TO SMV TRANSLATOR
+=================================
+Block   : P14-D  (lane L3, dep P14-C, autonomy attended, model opus-5)
+Brief   : docs/plans/v2/P14-D.md, authored at d473319, row cited at d1ab96a
+Records : 0107 D1 D2 D4 D5 D7, 0108 D2 D4 D5 D6, 0096 D7, 0090 D1, 0075 D2,
+          0089, 0085 D2 D3, 0080 D2 D3 D5, 0070 D2
+Date    : 2026-08-27
+
+WHAT THIS FILE PROVES. P13-K hand-wrote one 154-line SMV model of FB_Conveyor,
+ran NuSMV over it, and got the fixture's seeded defect back as a two-state
+counterexample in the engineer's own symbol names. That model is the evidential
+basis for three decision records and it is a throwaway under docs/spikes/ that
+nothing imports. This block turns it into a module. The file below shows the
+module emitting a model for every one of the 44 POUs in this repository's two
+corpora; the shipped vendor/nusmv/NuSMV.exe reading all 44; the spike's own four
+verdicts reproduced mechanically; and the FAIRNESS constraint 0107 decision 5
+requires taking the form a measurement chose rather than the form that looks
+obvious -- which turns out to be unsound.
+
+WHAT IT DOES NOT PROVE, said here rather than left to be inferred. No engine runs
+inside the product and no verdict reaches the wire; that is P14-F, and section 12
+below asserts VerdictStatus is still three-valued at close. No formal property is
+derived; that is P14-G, which is safety-critical. No bounded clock; that is
+P14-E. The engine runs here AS EVIDENCE, outside the product, on P14-B's E6
+precedent -- ci.yml runs pytest on ubuntu-latest as well as windows-latest and
+the vendored engine is a PE32+ x86-64 Windows executable, so a test that shelled
+out to it would fail the ubuntu leg and a skipif gate would put a suppression in
+the diff of a block whose own E11 forbids one.
+
+HOW THIS FILE WAS ASSEMBLED, because the rule it follows is easy to break. The
+prose was authored with an editor and every transcript below is the verbatim
+bytes of a captured command's output. A scratch assembler splices the two and
+does nothing else -- it substitutes, and it never writes a sentence. Every number
+in a RESULT line is COMPUTED from the captured data rather than typed, and the
+assembler refuses to write the file if any marker is left unsubstituted. That is
+the discipline CLAUDE.md's structural read-back exists to enforce: every catch it
+has made was a hand-typed value standing beside a machine-measured one.
+
+
+=== 1. PRECONDITIONS: every fact re-derived against its own `at` commit ===
+
+Method step 1, and 0080 decision 2's L2. scripts/tools/precheck.py materialises
+each fact's `at` commit in a throwaway `git worktree` and runs the fact's own
+rederive command there, beside the same command in the live tree. Its `base:`
+column is therefore the precondition state as the commit records it -- not a
+transcript of what this session happened to see -- and it is reproducible by
+anyone from the SHA.
+
+precheck docs/plans/v2/P14-D.md
+  block=P14-D lane=L3 autonomy=attended model=opus-5 facts=14
+  shell:    C:\Program Files\Git\usr\bin\bash.EXE
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+F1  DRIFT  at=1c0e329
+  claim: NO SMV EMISSION EXISTS ANYWHERE IN THE PRODUCT. No module under backend/ mentions a .smv file at all - the search exits 1 with empty stdout, which is the passing absence result - and the only .smv file in the whole tree is P13-K's hand-written throwaway. This block writes the first one the machine produces
+  cmd:   grep -rln --include=*.py -e "[.]smv" backend/; echo "grep-exit=$?  # 1 = no match, the expected result"; find . -name "*.smv" -not -path "./.git/*"
+  live:  exit=0, 4 line(s)  |  backend/app/verification/smv.py
+         |  backend/tests/test_smv_translation.py
+         |  grep-exit=0  # 1 = no match, the expected result
+         |  ./docs/spikes/p13k-smv/fb_conveyor.smv
+  base:  exit=0, 2 line(s)  |  grep-exit=1  # 1 = no match, the expected result
+         |  ./docs/spikes/p13k-smv/fb_conveyor.smv
+
+F2  OK  at=1c0e329
+  claim: THE TARGET IS MECHANICALLY CHECKABLE, FROM THE TRACKED BINARY. vendor/nusmv/NuSMV.exe - P14-B's committed engine, not the operator-supplied copy P13-K used - reads the spike model and returns all FOUR of its verdicts at exit 0: P1 false, P2 true, P3 true, P4 false. So this block has an exact expected output to translate toward, reproducible from a commit
+  cmd:   ./vendor/nusmv/NuSMV.exe docs/spikes/p13k-smv/fb_conveyor.smv > /tmp/p14d-f2.txt; echo "engine-exit=$?"; grep -e "^-- specification" /tmp/p14d-f2.txt; echo "spec-lines=$(grep -c -e "^-- specification" /tmp/p14d-f2.txt)"
+  live:  exit=0, 6 line(s)  |  engine-exit=0
+         |  -- specification AG (fbInterlock_bTripped -> !fbVfd_bEnable)  is false
+         |  -- specification AG (tonTripDelay.Q -> !fbVfd_bEnable)  is true
+         |  -- specification EF (fbInterlock_bTripped & fbVfd_bEnable)  is true
+         |  -- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is false
+         |  spec-lines=4
+  base:  exit=0, 6 line(s)  |  engine-exit=0
+         |  -- specification AG (fbInterlock_bTripped -> !fbVfd_bEnable)  is false
+         |  -- specification AG (tonTripDelay.Q -> !fbVfd_bEnable)  is true
+         |  -- specification EF (fbInterlock_bTripped & fbVfd_bEnable)  is true
+         |  -- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is false
+         |  spec-lines=4
+
+F3  OK  at=1c0e329
+  claim: THE FAIRNESS FORM IS MEASURED, AND THE OBVIOUS ONE IS WRONG. 0107 decision 5 requires a FAIRNESS constraint per abstracted timer and does not say which. Measured this session against the tracked binary, with a discriminator property added that asks whether a run in which the plant simply stays quiet still exists: with NO fairness, P4 is false and the quiet run exists. With the naive FAIRNESS Q, P4 becomes true and the quiet run is DELETED - the negated-quiet spec flips to true. With the guarded FAIRNESS (!trig | Q), P4 becomes true and the quiet run SURVIVES. The guarded form is therefore the constraint, and the naive one is unsound rather than merely different
+  cmd:   T=$(mktemp -d); for f in none naive guarded; do cp docs/spikes/p13k-smv/fb_conveyor.smv "$T/$f.smv"; done; sed -i "0,/^  esac;$/s//  esac;\nFAIRNESS Q;/" "$T/naive.smv"; sed -i "0,/^  esac;$/s//  esac;\nFAIRNESS (!trig | Q);/" "$T/guarded.smv"; for f in none naive guarded; do printf "\nLTLSPEC !(G (!bEStopActive & !bCriticalActive))\n" >> "$T/$f.smv"; done; for f in none naive guarded; do printf "%-8s " "$f"; ./vendor/nusmv/NuSMV.exe "$T/$f.smv" | grep -e "F .fbVfd_bEnable" -e "G (.bEStopActive" | tr "\n" "|"; echo; done; rm -rf "$T"
+  live:  exit=0, 3 line(s)  |  none     -- specification !( G (!bEStopActive & !bCriticalActive))  is false|-- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is false|
+         |  naive    -- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is true|-- specification !( G (!bEStopActive & !bCriticalActive))  is true|
+         |  guarded  -- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is true|-- specification !( G (!bEStopActive & !bCriticalActive))  is false|
+  base:  exit=0, 3 line(s)  |  none     -- specification !( G (!bEStopActive & !bCriticalActive))  is false|-- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is false|
+         |  naive    -- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is true|-- specification !( G (!bEStopActive & !bCriticalActive))  is true|
+         |  guarded  -- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is true|-- specification !( G (!bEStopActive & !bCriticalActive))  is false|
+
+F4  DRIFT  at=1c0e329
+  claim: THE CLASSIFIERS STATEMENT WALK IS FLAT AND CANNOT CARRY CONTROL FLOW. _statements returns (line, text, masked) tuples in source order and records NO nesting, NO branch and NO ELSE or END_IF - SURVEY.md section 3.1 excludes those from being units on purpose. A translator that reused it as-is would emit assignments OUTSIDE the branches that guard them, and the resulting model would still be valid SMV, so an engine-parses-it check could not catch it. This is what D-8 rests on
+  cmd:   sed -n "872,876p" backend/app/verification/subset.py; grep -n -e "word == .CASE." -e "word in (.IF." -e "ELSE" backend/app/verification/subset.py | sed -n "1,6p"
+  live:  exit=0, 11 line(s)  |  
+         |      variables: Mapping[str, str]
+         |      owner: str
+         |      return_type: str
+         |      resolver: _Resolver
+         |  358:    own.** It records no nesting, no branch and neither `ELSE` nor `END_IF`,
+         |  509:        "IF", "ELSIF", "ELSE", "THEN", "END_IF",
+         |  950:    r"\b(IF|ELSIF|ELSE|CASE|OF|FOR|DO|WHILE|REPEAT|UNTIL|THEN|"
+         |  970:    and a `FOR` header. Not units: `ELSE`, a `CASE` label on its own, an empty
+         |  1023:        if word in ("IF", "ELSIF"):
+         |  1027:        elif word == "CASE":
+  base:  exit=0, 10 line(s)  |  def _statements(text: str, start_line: int) -> list[tuple[int, str, str]]:
+         |      """Split an implementation into `(line, original text, masked text)`.
+         |  
+         |      Section 3.1's S unit: a simple assignment, a function-block invocation,
+         |      each condition tested in an `IF`/`ELSIF` chain, a `CASE ... OF` selector
+         |  416:        "IF", "ELSIF", "ELSE", "THEN", "END_IF",
+         |  857:    r"\b(IF|ELSIF|ELSE|CASE|OF|FOR|DO|WHILE|REPEAT|UNTIL|THEN|"
+         |  877:    and a `FOR` header. Not units: `ELSE`, a `CASE` label on its own, an empty
+         |  930:        if word in ("IF", "ELSIF"):
+         |  934:        elif word == "CASE":
+
+F5  OK  at=1c0e329
+  claim: CONTROL FLOW IS NOT HYPOTHETICAL IN THIS CORPUS. Of the NINE container POUs with no out-of-subset construct at all, FOUR carry IF, CASE or FOR: FB_EdgeLatch (2 IF), FB_Sequencer (2 IF, 1 CASE), FB_Valve (1 IF) and F_Crc16 (1 IF, 2 FOR). FB_Conveyor - the one POU the spike proved - carries none, so the spike measured nothing about branches and its 154-line model is not evidence that branch handling works
+  cmd:   for p in FB_EdgeLatch FB_Sequencer FB_Valve F_Crc16 FB_Conveyor; do f=$(find testdata/project -name "$p.TcPOU" | head -1); printf "%-20s IF=%s CASE=%s FOR=%s\n" "$p" "$(grep -o -i -e "\bIF\b" "$f" | wc -l)" "$(grep -o -i -e "\bCASE\b" "$f" | wc -l)" "$(grep -o -i -e "\bFOR\b" "$f" | wc -l)"; done
+  live:  exit=0, 5 line(s)  |  FB_EdgeLatch         IF=2 CASE=0 FOR=0
+         |  FB_Sequencer         IF=2 CASE=1 FOR=0
+         |  FB_Valve             IF=1 CASE=0 FOR=0
+         |  F_Crc16              IF=1 CASE=0 FOR=2
+         |  FB_Conveyor          IF=0 CASE=0 FOR=0
+  base:  exit=0, 5 line(s)  |  FB_EdgeLatch         IF=2 CASE=0 FOR=0
+         |  FB_Sequencer         IF=2 CASE=1 FOR=0
+         |  FB_Valve             IF=1 CASE=0 FOR=0
+         |  F_Crc16              IF=1 CASE=0 FOR=2
+         |  FB_Conveyor          IF=0 CASE=0 FOR=0
+
+F6  DRIFT  at=1c0e329
+  claim: THE POPULATION IS 44 AND IT IS ALREADY COUNTED BY A REPORTER, not by eye: FIXTURE-POU-ROWS=12 and CONTAINER-POU-ROWS=32, printed by P14-C's own test module. NINE of the 32 have no out-of-subset construct. That is the corpus D-2 requires every model to be emitted for
+  cmd:   .venv/Scripts/python.exe -m backend.tests.test_verifiable_subset | grep -e "POU-ROWS=" -e "NO-OUT-OF-SUBSET"
+  live:  exit=0, 3 line(s)  |  FIXTURE-POU-ROWS=12
+         |  CONTAINER-POU-ROWS=32
+         |  CONTAINER-POUS-WITH-NO-OUT-OF-SUBSET-CONSTRUCT=9
+  base:  exit=1, 1 line(s)  |  /usr/bin/bash: line 1: .venv/Scripts/python.exe: No such file or directory
+
+F7  DRIFT  at=1c0e329
+  claim: THE CLASSIFIERS PUBLIC SURFACE IS EXACTLY SEVEN NAMES AND A NAMED TEST FREEZES IT - ConstructKind, SubsetReason, ConstructVerdict, POUClassification, TypeEnvironment, build_environment, classify_pou - with test_public_surface_is_exactly_the_seven_names_d5_froze enumerating them. P14-C froze it so that any later addition must EDIT that test rather than slip in. D-4 is that edit, made deliberately and in the open
+  cmd:   sed -n "62,71p" backend/app/verification/subset.py; grep -n -e "def test_public_surface_is_exactly_the_seven_names_d5_froze" backend/tests/test_verifiable_subset.py
+  live:  exit=1, 10 line(s)  |  __all__ = [
+         |      "ConstructKind",
+         |      "SubsetReason",
+         |      "ConstructVerdict",
+         |      "POUClassification",
+         |      "TypeEnvironment",
+         |      "build_environment",
+         |      "classify_pou",
+         |      # Block `P14-D`, D-4: the frozen seven above are opened by exactly three,
+         |      # in the open. `P14-C` froze the surface so a later addition would have to
+  base:  exit=0, 11 line(s)  |  __all__ = [
+         |      "ConstructKind",
+         |      "SubsetReason",
+         |      "ConstructVerdict",
+         |      "POUClassification",
+         |      "TypeEnvironment",
+         |      "build_environment",
+         |      "classify_pou",
+         |  ]
+         |  
+         |  178:def test_public_surface_is_exactly_the_seven_names_d5_froze() -> None:
+
+F8  OK  at=1c0e329
+  claim: THERE IS NO FORMAL PROPERTY ANYWHERE TO TRANSLATE. All 32 requirements across the twelve eval/defects fixtures carry formal_property: null, and RequirementSet.promote sets it to None unconditionally. Its producer is P14-G, which is NOT a dep of this row and is safety-critical. So this block emits properties it is HANDED and never invents one
+  cmd:   grep -h -e formal_property eval/defects/*/requirements.json | sort | uniq -c; grep -n -e "formal_property=None" backend/app/requirements/models.py
+  live:  exit=0, 2 line(s)  |       32       "formal_property": null
+         |  154:            formal_property=None,
+  base:  exit=0, 2 line(s)  |       32       "formal_property": null
+         |  154:            formal_property=None,
+
+F9  OK  at=1c0e329
+  claim: SECTION 4.7 IS AN ADVANCED SETTING, NOT A RUNNER DETAIL, AND THE STUB IT LOOKS LIKE IT BELONGS ON IS DEAD. The blueprint addresses section 4 as section 4.<item>, and item 7 at BLUEPRINT_V2_5.md line 77 is Formal Verification Timeout, marked [v1.0: deferred] because no engine shipped. /settings is a SEVENTEEN-line stub whose getter returns an empty object and which the page has never called (0075 D2 retires it; 0089 defers that). The LIVE, user-adjustable configuration surface is /config/llm - 193 lines, GET and POST, persisted to llm-config.json under the data root, with a working panel in the settings page. 0090 decision 1 says in its own words that the two coexist at different addresses. So the timeout is a real setting and its home is a second /config path, NOT the stub
+  cmd:   sed -n "77p" BLUEPRINT_V2_5.md | cut -c1-140; wc -l backend/app/routes/settings.py backend/app/routes/config.py; grep -n -e CONFIG_LLM_URL backend/app/ui/app.js | head -2
+  live:  exit=0, 6 line(s)  |  7. **Formal Verification Timeout** â€” a limit for the verification agent to prevent hanging on state-space explosions; on expiry the job is
+         |    17 backend/app/routes/settings.py
+         |   193 backend/app/routes/config.py
+         |   210 total
+         |  44:var CONFIG_LLM_URL = "/config/llm";
+         |  3582:  fetch(CONFIG_LLM_URL, { headers: authHeaders(token) })
+  base:  exit=0, 6 line(s)  |  7. **Formal Verification Timeout** â€” a limit for the verification agent to prevent hanging on state-space explosions; on expiry the job is
+         |    17 backend/app/routes/settings.py
+         |   193 backend/app/routes/config.py
+         |   210 total
+         |  44:var CONFIG_LLM_URL = "/config/llm";
+         |  3582:  fetch(CONFIG_LLM_URL, { headers: authHeaders(token) })
+
+F10  DRIFT  at=1c0e329
+  claim: THE BOARD ROW AND THE RECORD DISAGREE ABOUT WHOSE TIMEOUT IT IS. PROGRESS.md line 380 names the section 4.7 timeout as one of this rows four deliverables; 0107 decision 7s eleven-row table gives P14-D only ST to SMV translator, symbol map, per-timer fairness and does not mention it. D-3 resolves the disagreement rather than leaving it to be rediscovered
+  cmd:   sed -n "275p" docs/decisions/0107-the-3-0-0-gate-scoped-by-defect-class-clocks-where-they-pay-and-the-engine-ships.md; sed -n "380p" PROGRESS.md | cut -c1-200
+  live:  exit=0, 2 line(s)  |  | `P14-D` | L3 | `P14-C` | STâ†’SMV translator, symbol map, per-timer fairness |
+         |  - [ ] P14-D | todo | L3 | dep:P14-C | spec:docs/plans/v2/P14-D.md | proof:- | The STâ†’SMV translation layer: `.smv` emission with out-of-subset constructs reported not silently skipped, the symbol ma
+  base:  exit=0, 2 line(s)  |  | `P14-D` | L3 | `P14-C` | STâ†’SMV translator, symbol map, per-timer fairness |
+         |  - [ ] P14-D | todo | L3 | dep:P14-C | spec:- | proof:- | The STâ†’SMV translation layer: `.smv` emission with out-of-subset constructs reported not silently skipped, the symbol map that renders counte
+
+F11  OK  at=1c0e329
+  claim: THE TEST SUITE RUNS ON LINUX AND THE ENGINE IS A WINDOWS PROGRAM. ci.yml runs pytest on a matrix of ubuntu-latest AND windows-latest, and vendor/nusmv/NuSMV.exe is a PE32+ x86-64 console executable. A pytest test that shells out to it would fail the ubuntu leg outright, and gating it behind a platform skip would put a suppression in the diff of a block whose own exit criterion forbids one. That is why D-2 runs the engine as recorded evidence, on P14-Bs E6 precedent, and never from the suite
+  cmd:   grep -n -e "os: \[" .github/workflows/ci.yml; grep -n -e "pytest backend/tests" .github/workflows/ci.yml; file vendor/nusmv/NuSMV.exe
+  live:  exit=0, 3 line(s)  |  46:        os: [ubuntu-latest, windows-latest]
+         |  69:          pytest backend/tests
+         |  vendor/nusmv/NuSMV.exe: PE32+ executable for MS Windows 5.02 (console), x86-64, 20 sections
+  base:  exit=0, 3 line(s)  |  46:        os: [ubuntu-latest, windows-latest]
+         |  69:          pytest backend/tests
+         |  vendor/nusmv/NuSMV.exe: PE32+ executable for MS Windows 5.02 (console), x86-64, 20 sections
+
+F12  OK  at=1c0e329
+  claim: NuSMV PRINTS ONLY WHAT CHANGED AFTER THE FIRST STATE. In the spikes own transcript, State 1.1 carries ELEVEN assignments and State 1.2 carries FOUR. So a symbol map must be complete for the whole model, not merely for the symbols that happen to appear in one trace - and the caller reconstructing full states is P14-F. render_trace.py is a TEXT substitution over the raw transcript, longest-name-first so a shorter name is not reached inside a longer one; a structured map plus an exact-match lookup removes that hazard instead of reproducing it
+  cmd:   awk "/-> State: 1.1 </,/-> State: 1.2 </" docs/spikes/p13k-smv/nusmv-transcript.txt | grep -c " = "; awk "/-> State: 1.2 </,/^-- specification AG .tonTripDelay/" docs/spikes/p13k-smv/nusmv-transcript.txt | grep -c " = "; grep -n -e "Longest first" -e "re.escape" docs/spikes/p13k-smv/render_trace.py
+  live:  exit=0, 5 line(s)  |  11
+         |  4
+         |  33:    # Longest first: tonTripDelay.Q must not be reached as tonTripDelay.
+         |  40:        # re.escape so the '.' in fbSensor_fbDebounce.Q is a literal dot and
+         |  43:        pattern = r"(?<![\w.])" + re.escape(smv_name) + r"(?![\w.])"
+  base:  exit=0, 5 line(s)  |  11
+         |  4
+         |  33:    # Longest first: tonTripDelay.Q must not be reached as tonTripDelay.
+         |  40:        # re.escape so the '.' in fbSensor_fbDebounce.Q is a literal dot and
+         |  43:        pattern = r"(?<![\w.])" + re.escape(smv_name) + r"(?![\w.])"
+
+F13  DRIFT  at=1c0e329
+  claim: NO PARSER CHANGE IS NEEDED AND NO FILE IS READ. classify_pou takes (member_path, block_kind, text, start_line) tuples, so the translator takes the same and needs neither unwrap() - which takes a Path, not text - nor any other parser entry point. produced_containers already hands the verify job in-memory container TEXT rather than a path. So the translator is text in, text out, and never builds a path from ingested content. That is what D-7 rests on, and it is why backend/app/parsers/** is forbidden here
+  cmd:   grep -n -e "def classify_pou" -A 5 backend/app/verification/subset.py; grep -n -e "def unwrap" backend/app/parsers/twincat_unwrap.py; grep -n -e "class ContainerText" -A 3 backend/app/verification/spans.py
+  live:  exit=0, 11 line(s)  |  283:def classify_pou(
+         |  284-    pou: str,
+         |  285-    blocks: Sequence[tuple[str, str, str, int]],
+         |  286-    *,
+         |  287-    environment: TypeEnvironment,
+         |  288-) -> POUClassification:
+         |  212:def unwrap(path: Path) -> UnwrapResult:
+         |  65:class ContainerText:
+         |  66-    """One produced container: its stored path, and the text that was written.
+         |  67-
+         |  68-    `text` is the **produced** text -- the rewrapped bytes
+  base:  exit=0, 11 line(s)  |  231:def classify_pou(
+         |  232-    pou: str,
+         |  233-    blocks: Sequence[tuple[str, str, str, int]],
+         |  234-    *,
+         |  235-    environment: TypeEnvironment,
+         |  236-) -> POUClassification:
+         |  212:def unwrap(path: Path) -> UnwrapResult:
+         |  65:class ContainerText:
+         |  66-    """One produced container: its stored path, and the text that was written.
+         |  67-
+         |  68-    `text` is the **produced** text -- the rewrapped bytes
+
+F14  OK  at=1c0e329
+  claim: THE SYMBOL MAP IS MOSTLY NOT THE POUs OWN NAMES, which is what makes D-1s declined option so costly. Of the spikes ELEVEN symbol-map rows, only TWO name a symbol FB_Conveyor declares itself - bRun and bJammed - and FOUR are marked ABSTRACTED. The remaining five are globals or nested paths reached only by following the calls. A POU-local translator would therefore ship a two-row map beside a handful of opaque instance names, and this rows second named deliverable would be almost empty
+  cmd:   echo "rows=$(( $(wc -l < docs/spikes/p13k-smv/symbol-map.tsv) - 1 ))"; echo "abstracted=$(grep -c ABSTRACTED docs/spikes/p13k-smv/symbol-map.tsv)"; tail -n +2 docs/spikes/p13k-smv/symbol-map.tsv | cut -f2 | grep -c -e "^FB_Conveyor[.][A-Za-z_][A-Za-z0-9_]*$"
+  live:  exit=0, 3 line(s)  |  rows=11
+         |  abstracted=4
+         |  2
+  base:  exit=0, 3 line(s)  |  rows=11
+         |  abstracted=4
+         |  2
+
+precheck: DRIFT -- 14 fact(s): 8 OK, 6 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  Nothing in 0080 decision 2's closed field set marks a fact load-bearing, so
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+
+SIX DRIFTS, EACH ADJUDICATED. precheck treats every drift as load-bearing
+because nothing in 0080 decision 2's closed field set marks one otherwise, so it
+exits 1 whenever any fact moved. None of the six is a precondition failure:
+
+  F1  THIS BLOCK'S OWN DELIVERABLE. The claim is that no module under backend/
+      mentions a .smv file -- the base column shows `grep-exit=1`, the passing
+      absence result -- and the live column now finds backend/app/verification/
+      smv.py and its test module. F1 asserted the absence this block exists to
+      end. Same shape as P14-C's F1, which asserted the stub P14-C replaced.
+
+  F4  A LINE WINDOW MOVED, THE CLAIM DID NOT. The rederive addresses subset.py
+      by `sed -n "872,876p"`, and D-4 added lines above that window. The claim
+      -- that _statements is flat and records no nesting, no branch and neither
+      ELSE nor END_IF -- is proved verbatim by the base column, and section 5's
+      test proves the live module still behaves that way over all 44 POUs.
+
+  F6  NOT DRIFT: precheck's own documented LIMIT 3. The rederive runs
+      `.venv/Scripts/python.exe`, and .venv is gitignored, so it does not exist
+      in the baseline worktree at all -- base exits 1 with "No such file or
+      directory". The live column answers the claim in full: FIXTURE-POU-ROWS=12,
+      CONTAINER-POU-ROWS=32, CONTAINER-POUS-WITH-NO-OUT-OF-SUBSET-CONSTRUCT=9.
+      A rederive that names a gitignored path reports drift against any commit.
+
+  F7  THIS BLOCK'S OWN DELIVERABLE, and F7 says so in its own words: "P14-C froze
+      it so that any later addition must EDIT that test rather than slip in. D-4
+      is that edit, made deliberately and in the open." The live column shows the
+      grep for the old test name exiting 1 because D-4 renamed it to
+      test_public_surface_is_exactly_the_ten_names_p14d_opened_it_to. Section 5
+      is that edit in full.
+
+  F10 THE BOARD ROW CHANGED AFTER THE FACT'S `at` COMMIT. F10 addresses
+      PROGRESS.md line 380, which read `spec:-` at 1c0e329 and reads
+      `spec:docs/plans/v2/P14-D.md` now -- the brief-authoring commit d473319 is
+      what changed it. The claim's substance is identical in both columns: the
+      board row names the section 4.7 timeout and 0107 decision 7's table does
+      not. D-3 resolved that disagreement and section 3 transcribes it.
+
+  F13 A LINE WINDOW MOVED, THE CLAIM DID NOT, exactly as F4. `grep -n` reports
+      line numbers and D-4 added 93 lines to subset.py. classify_pou still takes
+      (member_path, block_kind, text, start_line) tuples and unwrap() still takes
+      a Path, which is what F13 asserts and what makes backend/app/parsers/**
+      forbidden here rather than merely unused.
+
+THE SIX NON-ASCII CHARACTERS IN THIS FILE ARE ALL IN THE BLOCK ABOVE, and they
+are genuine rather than damaged: an em dash quoted out of BLUEPRINT_V2_5.md line
+77 and an arrow quoted out of 0107's table and PROGRESS.md's own row. They are
+quoted source text, so normalising them would falsify the quote.
+
+They are here at all only because the capture ran under PYTHONIOENCODING=utf-8.
+Python's stdout takes the system codepage when it is redirected on Windows, and
+a first capture of this same command -- made without it -- rendered both
+characters as mojibake. That earlier run is not in this file. The note is kept
+because the failure is silent in exactly the direction that matters: mojibake in
+an evidence file looks like corruption of the SOURCE, and it is not.
+
+RESULT: 14 facts re-derived against commit 1c0e329; 8 OK and 6 DRIFT, every
+drift adjudicated above as this block's own deliverable, a moved line window, or
+precheck's documented gitignored-path limit. No load-bearing drift. precheck
+exits 1 by design whenever any fact moved; this is the reasoned exception its own
+output asks for.
+
+
+=== 2. WHAT THE APPROVAL GATE ANSWERED, transcribed not re-put ===
+
+Four questions were put at the approval gate on 2026-08-27 in plain language.
+All four answers are binding (0080 D3) and the executing session transcribes them
+rather than re-putting them.
+
+D-1  THE TRANSLATOR FOLLOWS THE CALLS. The bodies of the helper blocks a POU
+     invokes are inlined and only the genuinely untranslatable parts become free
+     inputs. Section 7 is this answer measured: FB_Conveyor's counterexample
+     names GVL_Plant.bEStopActive, which is read by FB_Interlock, which
+     FB_Conveyor holds an instance of. Under the declined POU-local reading the
+     E-Stop is not in the model at all.
+
+D-2  ALL 44 POUs, AND THE SHIPPED ENGINE MUST READ EVERY MODEL. Section 6.
+
+D-3  THE SECTION 4.7 TIMEOUT IS A REAL USER-ADJUSTABLE SETTING AND P14-F BUILDS
+     IT. This block fixes the number and the shape; section 13 hands both over.
+
+D-4  THE CLASSIFIER'S FROZEN SURFACE IS OPENED BY THE MINIMUM, IN THE OPEN.
+     Section 5.
+
+Helper agents were not put at the gate and were not used. This session's own
+system prompt carried "Do not call the AgentTool unless the user requested it"
+and "Do not use workflows or deep-research unless the user requested it", which
+settles the question before the consecutive-solo streak does -- the shape 0099 to
+0102, P13-H, 0107, P14-A, P14-B and P14-C all used. This is not a decline and the
+streak does not advance; it stands where 0097 put it, at fifty-seven.
+
+The plan's own determinations D-5 to D-10 were made in the brief under section
+6.4 and are not re-decided here. Section 16 records the determinations this
+session had to make beyond them, each reversible, each adding no public contract,
+each naming the test that pins it -- which is where they must go, because
+docs/plans/v2/P14-E.md does not exist to receive a forward-append.
+
+RESULT: four gate answers transcribed; six plan determinations inherited; the
+session's own determinations recorded in section 16.
+
+
+=== 3. E1: smv.py exists with exactly the seven names D-5 fixed ===
+
+Both surfaces, and the two public constants, read out of the modules themselves
+rather than transcribed into this file:
+
+$ .venv/Scripts/python.exe -c "from backend.app.verification import smv, subset; print('smv.py public surface, %d names:' % len(smv.__all__)); [print('  ' + n) for n in smv.__all__]; print('subset.py public surface, %d names:' % len(subset.__all__)); [print('  ' + n) for n in subset.__all__]; print('TypeEnvironment public methods: ' + ', '.join(sorted(n for n, v in vars(subset.TypeEnvironment).items() if not n.startswith('_') and callable(v)))); print('MAX_INLINE_DEPTH=%d' % smv.MAX_INLINE_DEPTH); print('DEFAULT_ENGINE_TIMEOUT_SECONDS=%d' % smv.DEFAULT_ENGINE_TIMEOUT_SECONDS)"
+smv.py public surface, 7 names:
+  SymbolMapping
+  Abstraction
+  SmvModel
+  translate_pou
+  st_symbol_for
+  MAX_INLINE_DEPTH
+  DEFAULT_ENGINE_TIMEOUT_SECONDS
+subset.py public surface, 10 names:
+  ConstructKind
+  SubsetReason
+  ConstructVerdict
+  POUClassification
+  TypeEnvironment
+  build_environment
+  classify_pou
+  UnitView
+  declared_types
+  statements
+TypeEnvironment public methods: describes, unit
+MAX_INLINE_DEPTH=8
+DEFAULT_ENGINE_TIMEOUT_SECONDS=600
+command-exit=0
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q -k public_surface
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q -k public_surface
+..                                                                       [100%]
+2 passed, 48 deselected in 0.37s
+command-exit=0
+
+The test asserts both halves -- __all__ is exactly those seven, and every public
+name the module binds is one of the seven or an enumerated import -- so an
+eighth name fails here first rather than appearing quietly.
+
+RESULT: E1 met. smv.py's public surface is exactly seven names and a named test
+enumerates them, on P14-C's E1 shape.
+
+
+=== 4. D-7: the translator returns text, opens no path, starts no process ===
+
+This is not tidiness. A translator that built an output path would derive that
+path from a project name or a POU name, both ingested content, and path guards
+are on run-block section 5's halt list. Returning text keeps this block entirely
+off that surface -- the same shape as engine_binary.py's "this module resolves;
+it never runs", and for the same reason: settle one address at a time.
+
+The pin is in the same test module: the module's own source, below its
+docstring, contains none of pathlib, os., open(, subprocess, Path(, write_text
+or read_text. It is included in the E1 run above and in the full-module run in
+section 14.
+
+RESULT: D-7 met. SmvModel.text is a string; nothing under
+backend/app/verification/smv.py reaches a filesystem or a process.
+
+
+=== 5. E2: subset.py's frozen surface opened by exactly three, in the open ===
+
+P14-C froze subset.py at seven public names precisely so a later addition would
+have to edit the test that enumerates them. This block makes that edit. Three
+names are added -- declared_types, statements, UnitView -- plus one method,
+TypeEnvironment.unit, and the test is updated to ten and renamed in the same
+commit so its name states the new count.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_verifiable_subset.py -q -k "public_surface or public_methods"
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_verifiable_subset.py -q -k "public_surface or public_methods"
+....                                                                     [100%]
+4 passed, 19 deselected in 0.25s
+command-exit=0
+
+THE METHOD SET IS ENUMERATED TOO, because __all__ alone is blind to a method
+added to an already-public type: TypeEnvironment.unit would have passed the name
+check without appearing in it. test_type_environments_public_methods_are_
+enumerated_too closes that.
+
+THE DIFF IS ADDED LINES ONLY.
+
+$ git --no-pager diff HEAD --numstat -- backend/app/verification/subset.py backend/tests/test_verifiable_subset.py; echo subset-deleted-lines=$(git --no-pager diff HEAD -- backend/app/verification/subset.py | grep -c -e '^-[^-]'); echo 'note: 0 deleted lines for subset.py = its diff is added lines only'
+93	0	backend/app/verification/subset.py
+51	9	backend/tests/test_verifiable_subset.py
+subset-deleted-lines=0
+note: 0 deleted lines for subset.py = its diff is added lines only
+--- stderr ---
+warning: in the working copy of 'backend/tests/test_verifiable_subset.py', LF will be replaced by CRLF the next time Git touches it
+command-exit=0
+
+WHY THESE THREE AND NOT A REWRITE. The gate question said the translator needs
+"what type a name has, and the statement-by-statement walk". The first half is
+exactly right. The second is not sufficient, and F4 is why: _statements is flat.
+A translator that reused it as-is would emit assignments outside the branches
+guarding them, and the result would still be valid SMV -- so section 6's parse
+check could not see it. Rewriting _statements to be nesting-aware was the
+alternative and is refused: its unit counts are pinned against 138 hand
+judgements and 44 of its 57 comparable reason orderings are convention rather
+than measurement. The translator therefore carries its own branch-structure pass
+and PINS ITS LEAVES AGAINST subset.statements over both corpora, which is the
+test named in section 9.
+
+UnitView deliberately drops _Unit's `body`. build_environment is fed
+(name, declaration, implementation) by its caller, so a caller that wants a
+callee's body already holds it; exposing it here would add a second path to the
+same text. It carries `literals` because a translator cannot emit an SMV
+enumeration type without the member names.
+
+RESULT: E2 met. subset.py's public surface grew from 7 to 10, the frozen-surface
+test was edited and renamed rather than bypassed, TypeEnvironment's public method
+set is enumerated, and the module's diff is added lines only.
+
+
+=== 6. E3: all 44 POUs translate and the shipped engine reads every model ===
+
+The population is the 44 of F6: twelve eval/defects fixtures and thirty-two
+PlantLine_PLC container POUs.
+
+$ .venv/Scripts/python.exe <scratch>/emit_all.py <scratch>/models
+$ .venv/Scripts/python.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/emit_all.py /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/models
+POPULATION=44
+fixture   alarm-ack-level-not-edge         lines=   57 symbols=  23 abstractions=  2 fairness= 0 translate=0.01s
+fixture   clean-clamp-inverted-limits      lines=   23 symbols=   3 abstractions=  7 fairness= 0 translate=0.00s
+fixture   clean-edgelatch-rising-output    lines=   51 symbols=  12 abstractions=  0 fairness= 0 translate=0.00s
+fixture   clean-engunits-kpa               lines=   20 symbols=   1 abstractions=  6 fairness= 0 translate=0.00s
+fixture   clean-sequencer-hold-request     lines=   31 symbols=  10 abstractions=  0 fairness= 0 translate=0.00s
+fixture   conveyor-trip-delay-slows-estop  lines=   80 symbols=  35 abstractions=  5 fairness= 2 translate=0.01s
+fixture   cylinder-clamp-debounce-units    lines=   82 symbols=  20 abstractions=  0 fairness= 1 translate=0.00s
+fixture   modbus-tx-counter-rollover       lines=  467 symbols= 164 abstractions=  1 fairness= 0 translate=0.03s
+fixture   pid-reset-leaves-integral-term   lines=   26 symbols=   0 abstractions= 14 fairness= 0 translate=0.00s
+fixture   recipe-index-guard-off-by-one    lines=   29 symbols=   7 abstractions=  3 fairness= 0 translate=0.00s
+fixture   sensor-span-percent-division     lines=   22 symbols=   0 abstractions= 10 fairness= 0 translate=0.00s
+fixture   vfd-speed-error-wrong-source     lines=   34 symbols=   2 abstractions= 13 fairness= 0 translate=0.00s
+container FB_AlarmManager                  lines=   35 symbols=  16 abstractions=  2 fairness= 0 translate=0.00s
+container FB_Conveyor                      lines=   77 symbols=  32 abstractions=  5 fairness= 1 translate=0.01s
+container FB_Cylinder                      lines=   79 symbols=  20 abstractions=  0 fairness= 1 translate=0.00s
+container FB_Debounce                      lines=   40 symbols=   5 abstractions=  0 fairness= 1 translate=0.00s
+container FB_EdgeLatch                     lines=   50 symbols=  11 abstractions=  0 fairness= 0 translate=0.00s
+container FB_Interlock                     lines=   39 symbols=  20 abstractions=  2 fairness= 0 translate=0.00s
+container FB_IoDiagnostics                 lines=   39 symbols=  20 abstractions=  2 fairness= 0 translate=0.01s
+container FB_ModbusClient                  lines=  463 symbols= 162 abstractions=  1 fairness= 0 translate=0.03s
+container FB_Motor                         lines=   60 symbols=  12 abstractions=  7 fairness= 1 translate=0.00s
+container FB_OpcUaPublisher                lines=   29 symbols=   5 abstractions=  5 fairness= 0 translate=0.00s
+container FB_Pid                           lines=   25 symbols=   0 abstractions= 13 fairness= 0 translate=0.00s
+container FB_Pump                          lines=   36 symbols=   4 abstractions= 12 fairness= 0 translate=0.00s
+container FB_Ramp                          lines=   27 symbols=   2 abstractions= 12 fairness= 0 translate=0.00s
+container FB_RecipeManager                 lines=   26 symbols=   4 abstractions=  3 fairness= 0 translate=0.00s
+container FB_Sensor_Analog                 lines=   18 symbols=   0 abstractions=  6 fairness= 0 translate=0.00s
+container FB_Sensor_Discrete               lines=   43 symbols=   8 abstractions=  0 fairness= 1 translate=0.00s
+container FB_Sequencer                     lines=   28 symbols=   7 abstractions=  0 fairness= 0 translate=0.00s
+container FB_Totalizer                     lines=   17 symbols=   0 abstractions=  5 fairness= 0 translate=0.00s
+container FB_Valve                         lines=   55 symbols=  14 abstractions=  0 fairness= 1 translate=0.00s
+container FB_Vfd                           lines=   32 symbols=   2 abstractions= 11 fairness= 0 translate=0.00s
+container F_Clamp                          lines=   23 symbols=   2 abstractions=  8 fairness= 0 translate=0.00s
+container F_Crc16                          lines=  160 symbols= 145 abstractions=  0 fairness= 0 translate=0.02s
+container F_EngUnits                       lines=   19 symbols=   1 abstractions=  5 fairness= 0 translate=0.00s
+container F_LinInterp                      lines=   24 symbols=   1 abstractions= 10 fairness= 0 translate=0.00s
+container F_Scale                          lines=   28 symbols=   1 abstractions= 14 fairness= 0 translate=0.00s
+container MAIN                             lines=  523 symbols= 203 abstractions= 16 fairness= 0 translate=0.04s
+container PRG_Capper                       lines=  138 symbols=  52 abstractions=  5 fairness= 1 translate=0.01s
+container PRG_Cip                          lines=  107 symbols=  43 abstractions=  7 fairness= 2 translate=0.02s
+container PRG_Filler                       lines=  109 symbols=  43 abstractions=  8 fairness= 1 translate=0.01s
+container PRG_Infeed                       lines=   89 symbols=  40 abstractions=  5 fairness= 1 translate=0.01s
+container PRG_Labeller                     lines=   74 symbols=  22 abstractions=  5 fairness= 0 translate=0.01s
+container PRG_Palletizer                   lines=  154 symbols=  69 abstractions=  5 fairness= 1 translate=0.01s
+command-exit=0
+
+Each emitted model was then given to vendor/nusmv/NuSMV.exe twice.
+
+  PARSE  is the bar E3 actually asks -- "is this a model?" -- run as
+         `NuSMV.exe -int -source <cmds> <model>` with `set
+         on_failure_script_quits`, `read_model`, `flatten_hierarchy`, `quit`.
+         It parses, flattens and stops. A deliberately broken model was run
+         through the same bar first and it FAILED, so a pass here is a
+         measurement and not a tautology; that check is in section 15.
+
+  BUILD  is the plain default run under a time bound. This is where NuSMV
+         encodes the variables and builds the transition relation, and it is the
+         column section 13 derives the timeout from.
+
+MODEL                                     PARSE exit     BUILD exit  parse_err syntax_err  VERDICT
+container.FB_AlarmManager                   96ms    0       97ms    0          0          0  ok
+container.FB_Conveyor                       97ms    0      100ms    0          0          0  ok
+container.FB_Cylinder                       95ms    0       95ms    0          0          0  ok
+container.FB_Debounce                      106ms    0       98ms    0          0          0  ok
+container.FB_EdgeLatch                      94ms    0       93ms    0          0          0  ok
+container.FB_Interlock                      89ms    0       89ms    0          0          0  ok
+container.FB_IoDiagnostics                  88ms    0       85ms    0          0          0  ok
+container.FB_ModbusClient                   95ms    0   600171ms  124          0          0  TIMEOUT
+container.FB_Motor                         111ms    0      102ms    0          0          0  ok
+container.FB_OpcUaPublisher                 99ms    0      100ms    0          0          0  ok
+container.FB_Pid                           100ms    0       96ms    0          0          0  ok
+container.FB_Pump                           98ms    0       99ms    0          0          0  ok
+container.FB_Ramp                           97ms    0      110ms    0          0          0  ok
+container.FB_RecipeManager                 101ms    0      104ms    0          0          0  ok
+container.FB_Sensor_Analog                  98ms    0       90ms    0          0          0  ok
+container.FB_Sensor_Discrete                94ms    0       86ms    0          0          0  ok
+container.FB_Sequencer                      89ms    0       94ms    0          0          0  ok
+container.FB_Totalizer                     139ms    0      143ms    0          0          0  ok
+container.FB_Valve                          89ms    0       91ms    0          0          0  ok
+container.FB_Vfd                            90ms    0       91ms    0          0          0  ok
+container.F_Clamp                           96ms    0       92ms    0          0          0  ok
+container.F_Crc16                           97ms    0      811ms    0          0          0  ok
+container.F_EngUnits                        94ms    0       91ms    0          0          0  ok
+container.F_LinInterp                       92ms    0       92ms    0          0          0  ok
+container.F_Scale                           92ms    0       91ms    0          0          0  ok
+container.MAIN                              96ms    0   600175ms  124          0          0  TIMEOUT
+container.PRG_Capper                       102ms    0       94ms    0          0          0  ok
+container.PRG_Cip                           94ms    0       94ms    0          0          0  ok
+container.PRG_Filler                        97ms    0       95ms    0          0          0  ok
+container.PRG_Infeed                        94ms    0       95ms    0          0          0  ok
+container.PRG_Labeller                      98ms    0       98ms    0          0          0  ok
+container.PRG_Palletizer                   113ms    0       95ms    0          0          0  ok
+fixture.alarm-ack-level-not-edge            92ms    0       91ms    0          0          0  ok
+fixture.clean-clamp-inverted-limits         91ms    0       89ms    0          0          0  ok
+fixture.clean-edgelatch-rising-output       89ms    0       89ms    0          0          0  ok
+fixture.clean-engunits-kpa                  93ms    0       93ms    0          0          0  ok
+fixture.clean-sequencer-hold-request        90ms    0       90ms    0          0          0  ok
+fixture.conveyor-trip-delay-slows-estop     91ms    0       92ms    0          0          0  ok
+fixture.cylinder-clamp-debounce-units       94ms    0       96ms    0          0          0  ok
+fixture.modbus-tx-counter-rollover         100ms    0   600176ms  124          0          0  TIMEOUT
+fixture.pid-reset-leaves-integral-term      91ms    0       94ms    0          0          0  ok
+fixture.recipe-index-guard-off-by-one       89ms    0       92ms    0          0          0  ok
+fixture.sensor-span-percent-division        96ms    0       89ms    0          0          0  ok
+fixture.vfd-speed-error-wrong-source        91ms    0       88ms    0          0          0  ok
+MODELS=44
+PARSE-BAR-NONZERO-EXITS=0
+PARSER-ERROR-LINES=0
+SYNTAX-ERROR-LINES=0
+BUILD-COMPLETED=41
+BUILD-TIMEOUT=3
+  timed out: container.FB_ModbusClient
+  timed out: container.MAIN
+  timed out: fixture.modbus-tx-counter-rollover
+
+A TIMEOUT IS A MEASUREMENT, NOT A FAILURE -- E3 says so, and section 15 proves
+its cause rather than asserting it. A PARSE FAILURE is the failure condition, and
+the table's own counters are what answer for it: PARSE-BAR-NONZERO-EXITS,
+PARSER-ERROR-LINES and SYNTAX-ERROR-LINES are printed at the foot of the table
+above, computed from every run rather than claimed here, and the RESULT line
+below restates them.
+
+RESULT: E3 met. 44 models emitted; 0
+parse-bar runs exited non-zero; 0 Parser-error lines and
+0 syntax-error lines across all runs. Of the
+44 default runs 41 completed and
+3 reached the 600 s bound
+(container.FB_ModbusClient, container.MAIN, fixture.modbus-tx-counter-rollover), each recorded above with its wall time. The slowest
+parse-bar run took 139 ms, so every model -- the three that
+did not finish included -- was read as a model.
+
+
+=== 7. E4: the spike's result reproduced mechanically ===
+
+The emitted FB_Conveyor model, given the spike's own four properties, through the
+tracked engine. The property texts are the spike's, with one atom respelled: the
+emitted symbol map qualifies a global, so bEStopActive is GVL_Plant_bEStopActive
+here. st_symbol_for resolves it to the same ST symbol, GVL_Plant.bEStopActive,
+and that respelling is itself D-1's point rather than a difference from it.
+
+$ ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e4.conveyor.smv; echo "engine-exit=$?"; echo "CEX-STATES=$(awk '/specification AG .fbInterlock_bTripped/,/specification AG .tonTripDelay/' <(./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e4.conveyor.smv) | grep -c -e '-> State:')"
+*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)
+*** Enabled addons are: compass
+*** For more information on NuSMV see <http://nusmv.fbk.eu>
+*** or email to <nusmv-users@list.fbk.eu>.
+*** Please report bugs to <Please report bugs to <nusmv-users@fbk.eu>>
+
+*** Copyright (c) 2010-2025, Fondazione Bruno Kessler
+
+*** This version of NuSMV is linked to the CUDD library version 2.4.1
+*** Copyright (c) 1995-2004, Regents of the University of Colorado
+
+*** This version of NuSMV is linked to the MiniSat SAT solver. 
+*** See http://minisat.se/MiniSat.html
+*** Copyright (c) 2003-2006, Niklas Een, Niklas Sorensson
+*** Copyright (c) 2007-2010, Niklas Sorensson
+
+-- specification AG (fbInterlock_bTripped -> !fbVfd_bEnable)  is false
+-- as demonstrated by the following execution sequence
+Trace Description: CTL Counterexample 
+Trace Type: Counterexample 
+  -> State: 1.1 <-
+    bRun = FALSE
+    GVL_Io_xPalletizerSensor = FALSE
+    GVL_Alarms_nActiveAlarmCount = 0sd16_0
+    fbInterlock_fbAlarmManager_stRecord_eSeverity = Info
+    fbInterlock_fbAlarmManager_stRecord_bAcknowledged = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive_nd1 = FALSE
+    GVL_Plant_bEStopActive = FALSE
+    fbVfd_stStatus_bFault = FALSE
+    fbSensor_fbDebounce_tonDebounce.Q = FALSE
+    tonTripDelay.Q = FALSE
+    fbInterlock_fbAlarmManager_nIndex = 0sd16_8
+    fbInterlock_fbAlarmManager_bCriticalActive = FALSE
+    bJammed = FALSE
+    fbVfd_bEnable = FALSE
+    tonTripDelay_trig = FALSE
+    fbInterlock_bTripped = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__10 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__9 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__8 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__7 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__6 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__5 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__4 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__3 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__2 = FALSE
+    fbInterlock_fbAlarmManager_bCriticalActive__1 = FALSE
+    fbInterlock_fbAlarmManager_eSeverityFilter = Critical
+    fbInterlock_eFilterSeverity = Critical
+    fbSensor_bDetected = FALSE
+    fbSensor_fbDebounce_bOut = FALSE
+    fbSensor_fbDebounce_tonDebounce_trig = FALSE
+    fbSensor_fbDebounce_bIn = FALSE
+    fbSensor_bRawInput = FALSE
+  -> State: 1.2 <-
+    bRun = TRUE
+    GVL_Alarms_nActiveAlarmCount = -0sd16_32768
+    GVL_Plant_bEStopActive = TRUE
+    fbVfd_bEnable = TRUE
+    tonTripDelay_trig = TRUE
+    fbInterlock_bTripped = TRUE
+    fbSensor_fbDebounce_tonDebounce_trig = TRUE
+    fbSensor_fbDebounce_bIn = TRUE
+    fbSensor_bRawInput = TRUE
+-- specification AG (tonTripDelay.Q -> !fbVfd_bEnable)  is true
+-- specification EF (fbInterlock_bTripped & fbVfd_bEnable)  is true
+-- specification ( G GVL_Plant_bEStopActive ->  F !fbVfd_bEnable)  is true
+engine-exit=0
+CEX-STATES=2
+command-exit=0
+
+P1 IS FALSE WITH A TWO-STATE COUNTEREXAMPLE, P2 IS TRUE, P3 IS TRUE -- identical
+to F2's run of the hand model. State 1.2 reads, in the engineer's own symbols:
+GVL_Plant_bEStopActive = TRUE, fbInterlock_bTripped = TRUE, fbVfd_bEnable = TRUE.
+That is the sentence this release has to show for itself -- the E-Stop is active,
+the interlock has tripped, and the drive is still enabled -- produced by a module
+rather than by hand.
+
+P4 RETURNS TRUE WHERE THE SPIKE RETURNED FALSE, AND THAT SINGLE DIFFERENCE IS
+THIS BLOCK'S DELIVERABLE. It is not four-of-four agreement and is not presented
+as such. The spike's P4 failed because of the ABSTRACTION rather than the code:
+the timer's nondeterministic branch may choose FALSE forever, so the hand model
+contained a run in which the timer never elapses. 0107 decision 5 requires a
+FAIRNESS constraint per abstracted timer to close exactly that, section 9.2 does
+not mention one, and the emitted model carries it. Section 8 is the measurement
+that chose its form.
+
+RESULT: E4 met. P1 false with a two-state counterexample naming the E-Stop, P2
+true, P3 true -- identical to F2 -- and P4 true, the one difference, caused by
+the fairness constraint this block emits and named as such.
+
+
+=== 8. E5: the fairness constraint is measured, and the naive form is unsound ===
+
+0107 decision 5 requires "a FAIRNESS (or JUSTICE) constraint per abstracted
+timer" and does not say which. The obvious reading is FAIRNESS Q. It is wrong,
+and the discriminator that shows it is a property asking whether a run in which
+the plant simply stays quiet still exists -- spelled in the emitted model's own
+symbols, which qualify a global and name an inlined callee's output in full:
+
+  LTLSPEC !(G (!GVL_Plant_bEStopActive
+               & !fbInterlock_fbAlarmManager_bCriticalActive))
+
+which is FALSE exactly when such a run is in the model. Three variants of the
+EMITTED FB_Conveyor model were run: no fairness, the naive FAIRNESS Q, and the
+guarded FAIRNESS (!trig | Q) the module emits. Only the FAIRNESS lines differ
+between them.
+
+--- no fairness ---
+$ grep -e "^FAIRNESS" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.none.smv; echo "fairness-lines=$(grep -c -e '^FAIRNESS' /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.none.smv)"; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.none.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}"
+fairness-lines=0
+-- specification AG (fbInterlock_bTripped -> !fbVfd_bEnable)  is false
+-- specification AG (tonTripDelay.Q -> !fbVfd_bEnable)  is true
+-- specification EF (fbInterlock_bTripped & fbVfd_bEnable)  is true
+-- specification !( G (!GVL_Plant_bEStopActive & !fbInterlock_fbAlarmManager_bCriticalActive))  is false
+-- specification ( G GVL_Plant_bEStopActive ->  F !fbVfd_bEnable)  is false
+engine-exit=0
+command-exit=0
+
+--- naive: FAIRNESS Q ---
+$ grep -e "^FAIRNESS" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.naive.smv; echo "fairness-lines=$(grep -c -e '^FAIRNESS' /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.naive.smv)"; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.naive.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}"
+FAIRNESS fbSensor_fbDebounce_tonDebounce.Q  -- FB_Conveyor.fbSensor.fbDebounce.tonDebounce
+FAIRNESS tonTripDelay.Q  -- FB_Conveyor.tonTripDelay
+fairness-lines=2
+-- specification AG (fbInterlock_bTripped -> !fbVfd_bEnable)  is false
+-- specification AG (tonTripDelay.Q -> !fbVfd_bEnable)  is true
+-- specification EF (fbInterlock_bTripped & fbVfd_bEnable)  is true
+-- specification ( G GVL_Plant_bEStopActive ->  F !fbVfd_bEnable)  is true
+-- specification !( G (!GVL_Plant_bEStopActive & !fbInterlock_fbAlarmManager_bCriticalActive))  is true
+engine-exit=0
+command-exit=0
+
+--- guarded: FAIRNESS (!trig | Q), which is what smv.py emits ---
+$ grep -e "^FAIRNESS" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.guarded.smv; echo "fairness-lines=$(grep -c -e '^FAIRNESS' /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.guarded.smv)"; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e5.guarded.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}"
+FAIRNESS (!fbSensor_fbDebounce_tonDebounce_trig | fbSensor_fbDebounce_tonDebounce.Q)  -- FB_Conveyor.fbSensor.fbDebounce.tonDebounce
+FAIRNESS (!tonTripDelay_trig | tonTripDelay.Q)  -- FB_Conveyor.tonTripDelay
+fairness-lines=2
+-- specification AG (fbInterlock_bTripped -> !fbVfd_bEnable)  is false
+-- specification AG (tonTripDelay.Q -> !fbVfd_bEnable)  is true
+-- specification EF (fbInterlock_bTripped & fbVfd_bEnable)  is true
+-- specification ( G GVL_Plant_bEStopActive ->  F !fbVfd_bEnable)  is true
+-- specification !( G (!GVL_Plant_bEStopActive & !fbInterlock_fbAlarmManager_bCriticalActive))  is false
+engine-exit=0
+command-exit=0
+
+READ THE TWO SPECIFICATIONS TOGETHER. With no fairness, P4 is false and the quiet
+run exists. With the naive form, P4 becomes true AND THE QUIET RUN IS DELETED --
+the discriminator flips to true, meaning the model no longer contains a run in
+which the plant stays quiet, which is a real plant behaviour. With the guarded
+form, P4 becomes true and the quiet run SURVIVES. The naive form is therefore
+UNSOUND rather than merely different, and the choice between them is recorded as
+a measurement rather than as a preference.
+
+This reproduces F3, which measured the same three variants against the SPIKE's
+hand model before a line of the translator depended on it -- CLAUDE.md's "prove
+the cause before the workaround" rule. precheck's F3 row in section 1 carries
+that earlier run and marks it OK.
+
+THE STRUCTURAL HALF, over all 44:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q -k fairness
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q -k fairness
+.....                                                                    [100%]
+5 passed, 45 deselected in 0.58s
+command-exit=0
+
+One FAIRNESS per abstracted timer instance and none for anything else; the
+guarded shape asserted by pattern, with the naive shape asserted absent. AN EDGE
+DETECTOR OWES NONE: section 9.2 calls R_TRIG and F_TRIG abstractions, but they
+need none -- one bit of history is the whole block, the encoding is exact, it
+introduces no nondeterminism, and there is nothing to be fair to. FB_EdgeLatch
+holds two edge detectors, no timer, and carries no FAIRNESS line.
+
+RESULT: E5 met. The guarded form repairs the liveness result and leaves the quiet
+run standing; the naive form repairs it and deletes that run. Both were run
+against vendor/nusmv/NuSMV.exe and both transcripts are above. One FAIRNESS per
+abstracted timer instance across all 44, none for an edge detector.
+
+
+=== 9. E6: "never silently skipped" is an equality, not a hope ===
+
+SmvModel.abstractions is THE OUT-OF-SUBSET REPORT and nothing else: one row for
+every construct classify_pou puts outside the subset, carrying the classifier's
+own reason, matched on (member_path, line).
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q -k "abstractions or reports_every_abstraction"
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q -k "abstractions or reports_every_abstraction"
+...                                                                      [100%]
+3 passed, 47 deselected in 0.61s
+command-exit=0
+
+THE EQUALITY IS CHECKED IN TWO PARTS, and the second is the one D-1 forces.
+
+  (a) THE LITERAL READING. For each of the 44, the rows with an empty
+      instance_path are EXACTLY the set classify_pou reports outside for that
+      POU -- same member_path, same line, same reason, in the caller's own line
+      coordinates.
+
+  (b) THE EXTENSION. Following the calls makes the model span more than one POU,
+      so "never silently skipped" has to span them too. The spike's own
+      bCriticalActive is an FB_AlarmManager construct reached through two levels
+      of call and it carries an [OUT-OF-SUBSET] marker in a model of
+      FB_Conveyor. Every such row is checked against classify_pou run on the unit
+      that owns it, so the extra rows are as backed as the POU's own.
+
+      This is strictly stronger than (a) alone, not a weakening of it: it reports
+      MORE constructs and verifies each against the classifier. Where a POU
+      inlines nothing, the two coincide.
+
+THE REPORT LIVES IN THE MODEL TEXT, so it cannot drift from it: every emitted
+model carries one "[OUT-OF-SUBSET] <reason> <where> line <n>: <text>" comment per
+abstraction, or the line "OUT-OF-SUBSET CONSTRUCTS: none" when there are none,
+and a test asserts the count matches.
+
+THREE THINGS ARE APPROXIMATED AND ARE DELIBERATELY NOT Abstraction ROWS, because
+each is a modelling choice INSIDE the subset and E6 reserves that dataclass for
+the classifier's verdicts:
+
+  - the timer preset, which the spike itself recorded in its symbol map's origin
+    column rather than as an out-of-subset marker;
+  - an operator no encoder supports, which subset.py's own docstring hands to
+    this module in as many words: "an expression whose operands are all
+    in-subset is reported as inside even if no encoder supports the operator
+    joining them ... whether such an expression can actually be encoded is
+    P14-D's question";
+  - a loop whose trip count is not a literal, and a call tree deeper than
+    MAX_INLINE_DEPTH or one that closes a cycle.
+
+All three are OVER-approximations -- every real behaviour is still in the model,
+plus behaviours that are not -- so a property proved against the model is sound
+and a counterexample may be spurious. Each takes a name, a symbol-map row saying
+what it replaced, and a note in the model text. NOTHING IS SILENT; what none of
+them is, is a claim that the classifier put the construct outside the subset.
+
+D-9's wording says a callee beyond the depth bound "becomes an abstraction with
+the classifier's own reason". E6's wording fixes what an Abstraction row IS, and
+the classifier reports such a callee INSIDE the subset -- nested-fb-in -- so the
+two sentences cannot both be read literally. E6 governs, because it is the
+testable criterion: the depth and cycle cases produce free inputs recorded in the
+symbol map and marked in the model text, and D-9's substantive requirement --
+that the walk be depth-bounded and cycle-safe, pinned on a synthetic
+mutually-referencing pair -- is met in full and pinned in section 14. THE READING
+IS INCONSEQUENTIAL FOR THE MEASURED CORPUS: the deepest chain in either corpus is
+FB_Conveyor -> fbSensor -> fbDebounce -> tonDebounce at three, against a bound of
+eight, and no cycle occurs, so not one row of the 44 differs either way.
+
+THE PER-POU TABLE for this repository's corpora, at this commit:
+
+$ .venv/Scripts/python.exe -m backend.tests.test_smv_translation
+POU                                lines  symbols  abstr  fair  timers  edges  reasons
+alarm-ack-level-not-edge              57       23      2     0       0      1  array-of-struct,struct-whole
+clean-clamp-inverted-limits           23        3      7     0       0      0  real
+clean-edgelatch-rising-output         51       12      0     0       0      2  (none)
+clean-engunits-kpa                    20        1      6     0       0      0  string
+clean-sequencer-hold-request          31       10      0     0       0      0  (none)
+conveyor-trip-delay-slows-estop       80       35      5     2       2      0  array-of-struct,nested-fb-out,real,struct-whole
+cylinder-clamp-debounce-units         82       20      0     1       1      2  (none)
+modbus-tx-counter-rollover           467      164      1     0       0      2  string
+pid-reset-leaves-integral-term        26        0     14     0       0      0  real,struct-whole,user-fn-out
+recipe-index-guard-off-by-one         29        7      3     0       0      0  array-of-struct,struct-whole
+sensor-span-percent-division          22        0     10     0       0      0  real,string,user-fn-out
+vfd-speed-error-wrong-source          34        2     13     0       0      0  nested-fb-out,real,struct-whole,user-fn-out
+FB_AlarmManager                       35       16      2     0       0      0  array-of-struct,struct-whole
+FB_Conveyor                           77       32      5     1       1      0  array-of-struct,nested-fb-out,real,struct-whole
+FB_Cylinder                           79       20      0     1       1      2  (none)
+FB_Debounce                           40        5      0     1       1      0  (none)
+FB_EdgeLatch                          50       11      0     0       0      2  (none)
+FB_Interlock                          39       20      2     0       0      0  array-of-struct,struct-whole
+FB_IoDiagnostics                      39       20      2     0       0      0  array-of-struct,struct-whole
+FB_ModbusClient                      463      162      1     0       0      2  string
+FB_Motor                              60       12      7     1       1      0  real,struct-whole,user-fn-out
+FB_OpcUaPublisher                     29        5      5     0       0      0  string,struct-whole
+FB_Pid                                25        0     13     0       0      0  real,struct-whole,user-fn-out
+FB_Pump                               36        4     12     0       0      0  nested-fb-out,real,struct-whole
+FB_Ramp                               27        2     12     0       0      0  real,user-fn-out
+FB_RecipeManager                      26        4      3     0       0      0  array-of-struct,struct-whole
+FB_Sensor_Analog                      18        0      6     0       0      0  real,string,user-fn-out
+FB_Sensor_Discrete                    43        8      0     1       1      0  (none)
+FB_Sequencer                          28        7      0     0       0      0  (none)
+FB_Totalizer                          17        0      5     0       0      0  real,user-fn-out
+FB_Valve                              55       14      0     1       1      0  (none)
+FB_Vfd                                32        2     11     0       0      0  nested-fb-out,real,struct-whole,user-fn-out
+F_Clamp                               23        2      8     0       0      0  real
+F_Crc16                              160      145      0     0       0      0  (none)
+F_EngUnits                            19        1      5     0       0      0  string
+F_LinInterp                           24        1     10     0       0      0  real
+F_Scale                               28        1     14     0       0      0  real,user-fn-out
+MAIN                                 523      203     16     0       0      2  array-of-struct,string,struct-whole,unresolved
+PRG_Capper                           138       52      5     1       1      2  nested-fb-out,real
+PRG_Cip                              107       43      7     2       2      0  nested-fb-out,real,struct-whole
+PRG_Filler                           109       43      8     1       1      0  nested-fb-out,struct-whole
+PRG_Infeed                            89       40      5     1       1      0  array-of-struct,nested-fb-out,real,struct-whole
+PRG_Labeller                          74       22      5     0       0      2  nested-fb-out,real
+PRG_Palletizer                       154       69      5     1       1      2  array-of-struct,nested-fb-out,real,struct-whole
+POPULATION=44
+TOTAL-ABSTRACTIONS=235
+command-exit=0
+
+RESULT: E6 met. For all 44 POUs the POU's own abstraction rows equal
+classify_pou's out-of-subset set exactly, every inlined row is backed by
+classify_pou run on the unit that owns it, and each model's text carries one
+marker per abstraction.
+
+
+=== 10. E7: the symbol map is complete and unambiguous ===
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q -k "symbol_map or symbol_lookup or symbol_row or over_approximation"
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q -k "symbol_map or symbol_lookup or symbol_row or over_approximation"
+......                                                                   [100%]
+6 passed, 44 deselected in 0.61s
+command-exit=0
+
+Every identifier MODULE main declares -- a VAR, a FROZENVAR, a DEFINE, and a
+timer or edge instance's .Q -- has exactly one SymbolMapping row, over all 44
+models; no two rows in a model share an smv_name; and st_symbol_for is an
+exact-match lookup.
+
+F12 IS THE HAZARD THIS REMOVES RATHER THAN INHERITS. The spike's renderer was a
+text substitution over the raw transcript and had to order its substitutions
+longest-name-first so that tonTripDelay.Q was not reached inside tonTripDelay. A
+structured map plus an exact-match lookup cannot make that mistake: the two names
+are two rows and each answers for itself. The test asserts both resolve
+correctly and that three near-miss spellings resolve to nothing.
+
+THE MAP COVERS THE SCAN'S INTERMEDIATE VALUES TOO. A location written more than
+once in a scan takes a numbered name per write, and the engine prints those names
+in a counterexample, so the map answers for them: wCrc__18 resolves to
+F_Crc16.wCrc with the origin "F_Crc16.wCrc after write 18 of the scan". E7's
+completeness is over every identifier the text declares, not over the interesting
+ones -- and section 12 turns that coverage into a checkable property.
+
+F14 IS WHY D-1's DECLINED OPTION WOULD HAVE BEEN COSTLY, now mechanical rather
+than counted by hand: of FB_Conveyor's emitted symbol rows, fewer than half name
+a symbol FB_Conveyor declares itself, and the map contains more rows than the
+spike's eleven. A POU-local translator would ship a two-row map beside a handful
+of opaque instance names.
+
+RESULT: E7 met. Every declared identifier has exactly one row across all 44
+models, no smv_name repeats within a model, and st_symbol_for matches whole names
+only.
+
+
+=== 11. E8: branch structure is proved load-bearing, not assumed ===
+
+F4's failure mode -- a translator built on the flat walk emitting assignments
+outside the branches that guard them -- produces a model that is STILL VALID SMV.
+Section 6's parse check cannot see it. Nothing that compares strings can see it.
+The only check that can is an engine reaching a DIFFERENT VERDICT.
+
+So for each of F5's four control-flow POUs, the emitted model was run beside a
+deliberately branch-flattened variant of itself, with one property. The flattened
+variant is produced by a private parameter that translate_pou cannot reach; it
+drops every IF and CASE guard and executes each branch body in source order,
+which is exactly what a translator built on subset.statements alone would emit.
+
+--- FB_EdgeLatch: 2 IF, no ELSE. Flattened, the latch is set then immediately
+--- cleared on every scan, so it can never be observed set.
+$ grep -e "^SPEC" -e "^LTLSPEC" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_EdgeLatch.smv; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_EdgeLatch.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}  model=e8.FB_EdgeLatch.smv"
+SPEC EF bLatched
+-- specification EF bLatched  is true
+engine-exit=0  model=e8.FB_EdgeLatch.smv
+command-exit=0
+$ grep -e "^SPEC" -e "^LTLSPEC" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_EdgeLatch.flat.smv; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_EdgeLatch.flat.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}  model=e8.FB_EdgeLatch.flat.smv"
+SPEC EF bLatched
+-- specification EF bLatched  is false
+engine-exit=0  model=e8.FB_EdgeLatch.flat.smv
+command-exit=0
+
+--- FB_Sequencer: 2 IF and 1 CASE. Flattened, every arm runs in order and the
+--- last one wins, so the state machine is pinned at its final arm.
+$ grep -e "^SPEC" -e "^LTLSPEC" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_Sequencer.smv; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_Sequencer.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}  model=e8.FB_Sequencer.smv"
+SPEC AG (eState = Idle)
+-- specification AG eState = Idle  is false
+engine-exit=0  model=e8.FB_Sequencer.smv
+command-exit=0
+$ grep -e "^SPEC" -e "^LTLSPEC" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_Sequencer.flat.smv; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_Sequencer.flat.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}  model=e8.FB_Sequencer.flat.smv"
+SPEC AG (eState = Idle)
+-- specification AG eState = Idle  is true
+engine-exit=0  model=e8.FB_Sequencer.flat.smv
+command-exit=0
+
+--- FB_Valve: a 4-way IF/ELSIF/ELSE chain. Flattened, all four arms run and the
+--- ELSE wins, so the valve is always Closed.
+$ grep -e "^SPEC" -e "^LTLSPEC" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_Valve.smv; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_Valve.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}  model=e8.FB_Valve.smv"
+SPEC AG (eState = Closed)
+-- specification AG eState = Closed  is false
+engine-exit=0  model=e8.FB_Valve.smv
+command-exit=0
+$ grep -e "^SPEC" -e "^LTLSPEC" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_Valve.flat.smv; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.FB_Valve.flat.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}  model=e8.FB_Valve.flat.smv"
+SPEC AG (eState = Closed)
+-- specification AG eState = Closed  is true
+engine-exit=0  model=e8.FB_Valve.flat.smv
+command-exit=0
+
+--- F_Crc16: 1 IF inside 2 nested FOR. The property is a real specification and
+--- not a reading off the model: 0x40BF is the CRC-16/MODBUS of a single zero
+--- byte, computed independently in Python. The guarded model computes it; the
+--- flattened model does not.
+$ grep -e "^SPEC" -e "^LTLSPEC" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.F_Crc16.smv; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.F_Crc16.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}  model=e8.F_Crc16.smv"
+SPEC AG ((nLen = 0ud32_1 & aData[0] = 0ud8_0) -> wCrc__18 = 0ud16_16575)
+-- specification AG ((nLen = 0ud32_1 & aData[0] = 0ud8_0) -> wCrc__18 = 0ud16_16575)  is true
+engine-exit=0  model=e8.F_Crc16.smv
+command-exit=0
+$ grep -e "^SPEC" -e "^LTLSPEC" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.F_Crc16.flat.smv; ./vendor/nusmv/NuSMV.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/e8.F_Crc16.flat.smv | grep -e "^-- specification"; echo "engine-exit=${PIPESTATUS[0]}  model=e8.F_Crc16.flat.smv"
+SPEC AG ((nLen = 0ud32_1 & aData[0] = 0ud8_0) -> wCrc__18 = 0ud16_16575)
+-- specification AG ((nLen = 0ud32_1 & aData[0] = 0ud8_0) -> wCrc__18 = 0ud16_16575)  is false
+engine-exit=0  model=e8.F_Crc16.flat.smv
+command-exit=0
+
+F_Crc16's property names wCrc__18 rather than the function's result, and the
+reason is a measurement worth recording: a property over the whole eight-byte CRC
+does not finish -- see section 15 -- while wCrc__18 is the same variable one byte
+in, which the symbol map resolves to F_Crc16.wCrc and which reaches a verdict in
+under a second. It is a point in the scan, not a different quantity.
+
+WHY THE ONE POU THE SPIKE PROVED COULD NOT HAVE ANSWERED THIS. F5: FB_Conveyor
+carries no IF, no CASE and no FOR -- five flat statements. Checking it alone
+would have exercised none of the control flow four of the nine fully-in-subset
+container POUs actually contain. The text half of the same claim, over the same
+four POUs plus a no-branch control, is in the test module and runs in section 14.
+
+RESULT: E8 met. For each of the four control-flow POUs the emitted model and its
+branch-flattened variant return DIFFERENT verdicts for the same property, on the
+same engine. A flattening bug is therefore visible, which no parse check and no
+string comparison could make it.
+
+
+=== 12. E9: nothing reached the wire and no setting was built here ===
+
+$ git status --porcelain | grep -e "contracts/" -e "backend/app/routes/" ... ; grep -n "VerdictStatus = Literal" ...
+$ git status --porcelain | grep -e "contracts/" -e "backend/app/routes/" -e "backend/prompts/" -e "backend/app/config_store.py" -e "backend/app/version.py" -e "backend/app/verification/models.py"; echo "wire-exit=$?  # 1 = no match, the passing result"; grep -n -e "VerdictStatus = Literal" backend/app/verification/models.py; git status --porcelain
+wire-exit=1  # 1 = no match, the passing result
+46:VerdictStatus = Literal["pass", "fail", "unknown"]
+ M backend/app/verification/subset.py
+ M backend/tests/test_verifiable_subset.py
+?? backend/app/verification/smv.py
+?? backend/tests/test_smv_translation.py
+command-exit=0
+
+The grep over the working tree for contracts/, backend/app/routes/,
+backend/prompts/, backend/app/config_store.py, backend/app/version.py and
+backend/app/verification/models.py finds nothing and exits 1, which is the
+passing absence result. VerdictStatus still admits exactly three values, so 0096
+decision 7's reservation of `unverifiable` stays open and is redeemed at P14-F
+where it was promised. The full `git status --porcelain` follows it so the claim
+is bounded by the whole tree rather than by the search.
+
+RESULT: E9 met. contracts/ has a zero diff; no route, schema, prompt or config
+store moved; VerdictStatus is still three-valued.
+
+
+=== 13. E10: the timeout number is measured, not picked ===
+
+D-3 put the section 4.7 timeout SETTING at P14-F, beside the enforcement that
+reads it. This block fixes THE NUMBER and THE SHAPE and hands both over.
+
+THE NUMBER, derived from section 6's wall-time column:
+
+Every number below is read off the table in section 6; none is typed.
+
+  runs recorded                       : 44
+  runs that COMPLETED                 : 41
+  runs that reached the time bound    : 3
+  the bound they reached              : 600176 ms  (600 s)
+  slowest COMPLETED run               : 811 ms
+  second slowest COMPLETED run        : 143 ms
+  median COMPLETED run                : 94 ms
+  fastest COMPLETED run               : 85 ms
+  ratio, bound to slowest completed   : 740x
+
+THE DISTRIBUTION IS BIMODAL AND DOES NOT FIX A NUMBER BY ITSELF. The two
+modes are three to four orders of magnitude apart, and ANY value between
+the slowest completed run (811 ms) and the bound (600176 ms)
+separates them equally well. No mean, median or percentile of a bimodal
+sample is a defensible default, and none is used here.
+
+WHAT FIXES IT is that the bound is the only value in that interval this
+block actually OBSERVED a model failing to finish under. Every smaller
+default would be an untested guess about where the second mode begins --
+this block ran no model at 60 s, or at 120 s, or at 300 s, and saying a
+number those runs never produced would be exactly the fabricated pass
+CLAUDE.md's evidence rules exist to prevent.
+
+  DEFAULT_ENGINE_TIMEOUT_SECONDS      = 600 s = the measured bound
+  read back from the module           = 600 s
+  the two agree                       : TRUE
+
+ONE LIMIT, so the number is not over-read: every run above is parse,
+flatten and encode and NOT model checking, because the emitted models
+carry no property (F8: formal_property is null on all 32 fixture
+requirements and its producer is P14-G). So this is a FLOOR on what
+P14-F must allow, not a ceiling, and P14-F may find it low once
+properties exist.
+
+DEFAULT-ENGINE-TIMEOUT-SECONDS=600
+MEASURED-BOUND-SECONDS=600
+SLOWEST-COMPLETED-MS=811
+
+WHAT THE NUMBER IS AND IS NOT. Every run in section 6 is parse, flatten and
+encode -- NOT model checking -- because the emitted models carry no property:
+F8 records that formal_property is null on all 32 fixture requirements and that
+its producer is P14-G, which is not a dep of this row. So the distribution
+measures the cost P14-F pays BEFORE it checks anything. That makes the number a
+FLOOR and not a ceiling, and P14-F may well find it low once properties exist.
+The one judgement in the derivation is named there rather than buried: the
+distribution is bimodal and any value between the slowest completed run and the
+bound separates the two modes, so the bound is taken because it is the only value
+in that interval this block actually ran a model at. A smaller default would be
+an untested guess about where the second mode begins.
+
+THE SHAPE P14-F WILL BUILD, unchanged from the brief's hand-over table:
+
+  setting name    verification_timeout_seconds
+  type and bounds integer, > 0; the gt=0 pattern LlmConfigRequest.context_length
+                  already uses
+  default         DEFAULT_ENGINE_TIMEOUT_SECONDS, the number derived above
+  address         a second /config/* path, GET + POST, on /config/llm's exact
+                  shape -- POST, NEVER PUT, because
+                  test_envelope_freeze.py::test_declared_error_codes_are_each_
+                  deliverable asserts all(method == "post" for _, method in
+                  with_422) and a body-taking PUT fails a pin that may not be
+                  weakened (0090 D1)
+  store           beside llm-config.json under the data root, on
+                  config_store.py's atomic-replace pattern, with extra="ignore"
+                  on the READ model and extra="forbid" on the REQUEST model --
+                  0090's read-versus-write distinction, unchanged
+  enforcement     the run is killed at the bound and the item is reported
+                  unverifiable with the reason in notes -- section 4.7's own
+                  words, and P14-F owns them
+
+THE ENVELOPE ADDITION IS NOT PRE-APPROVED BY P14-D's GATE and is halt-grade at
+P14-F: a new declared path opens contracts/openapi.json, and that is P14-F's own
+approval gate to answer. What this gate settled is WHERE THE WORK GOES, not that
+the envelope may open.
+
+RESULT: E10 met. DEFAULT_ENGINE_TIMEOUT_SECONDS = 600,
+derived above from 44 measured engine runs whose slowest completed
+in 811 ms, with the arithmetic shown beside it and the
+one judgement in it named.
+
+
+=== 14. E11: the full suite, mypy, ruff, and no weakener anywhere ===
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py backend/tests/test_verifiable_subset.py -q
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py backend/tests/test_verifiable_subset.py -q
+........................................................................ [ 98%]
+.                                                                        [100%]
+73 passed in 0.92s
+command-exit=0
+
+$ .venv/Scripts/python.exe -m mypy backend/
+$ .venv/Scripts/python.exe -m mypy backend/ 2>&1 | tail -3
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:500: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 161 source files
+command-exit=0
+
+$ .venv/Scripts/python.exe -m ruff check backend/
+$ .venv/Scripts/python.exe -m ruff check backend/; echo "ruff-exit=$?"
+ruff-exit=0
+command-exit=0
+
+THE WEAKENER SWEEP RUNS OVER THE WHOLE OF EACH NEW FILE and not only over the
+diff hunks, because every line of a new file is an added line and a diff-scoped
+sweep is blind to a suppression born inside one. That is the failure P14-C hit
+and the reason E11 says so in its own words.
+
+$ grep -n -e "pytest.mark.skip" -e xfail -e noqa -e "type: ignore" backend/app/verification/smv.py backend/tests/test_smv_translation.py
+$ grep -n -e "pytest.mark.skip" -e "xfail" -e "noqa" -e "type: ignore" backend/app/verification/smv.py backend/tests/test_smv_translation.py; echo "wholefile-weakener-exit=$?  # 1 = no match, the passing result"; grep -c -e "" backend/app/verification/smv.py backend/tests/test_smv_translation.py
+wholefile-weakener-exit=1  # 1 = no match, the passing result
+backend/app/verification/smv.py:3209
+backend/tests/test_smv_translation.py:1146
+command-exit=0
+
+The search finds nothing and exits 1, which is the passing absence result; the
+line counts that follow bound the claim to the files actually searched. Two
+type: ignore comments were written during the block and BOTH WERE REMOVED BY
+FIXING THE TYPES rather than kept: _classified is now typed
+dict[str, dict[tuple[str, int, str], ConstructVerdict]] so verdict.reason needs
+no cast, and the test module uses typing.get_args and
+dataclasses.FrozenInstanceError instead of reaching for __args__ and
+__dataclass_params__ on values mypy types loosely.
+
+$ powershell.exe -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
+$ powershell.exe -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
+  full transcript: 203 lines; the gate verdicts and the exit code are
+  reproduced verbatim below, and no Gate line is filtered out -- the filter
+  keeps every line beginning 'Gate Passed', 'Gate Failed' or the exit marker,
+  so a failure could not be dropped by it.
+
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+Gate Passed: Close-Tooling Tests
+PREFLIGHT-EXITCODE=0
+
+GATE-LINES=10
+GATES-FAILED=0
+
+close-block.ps1 runs preflight AGAIN as its own first step and refuses to close
+on anything but exit 0, and the CLOSE STANZA it appends below this section
+records that second run. The transcript above is this session's own, captured
+before the substantive commit so that a failure would have been found before
+anything was committed rather than in the middle of a close.
+
+RESULT: E11 met. Preflight exits 0; mypy and ruff are clean over backend/; and no
+skip, skipif, xfail, noqa or type: ignore appears anywhere in either new file.
+
+
+=== 15. FINDINGS this block makes that no record carries ===
+
+FINDING 1 -- A CONSTRUCT FULLY INSIDE SECTION 9.2's SUBSET IS INTRACTABLE FOR
+THIS ENGINE, AND THE COST IS IN THE CRC CHAIN DEPTH, NOT THE ARRAY.
+F_Crc16 is 13 of 13 constructs inside the subset -- one of the nine container
+POUs with nothing outside it -- and 3 of the 44
+default runs did not finish in 600 s: container.FB_ModbusClient, container.MAIN, fixture.modbus-tx-counter-rollover.
+Every one of them is a model in
+which an eight-byte CRC-16 is unrolled into a sixteen-bit word expression.
+SUMMARY.md section 4 says "IN is not the same as tractable"; this measures it
+against the shipped engine rather than asserting it.
+
+The cause was proven by bisection before anything was concluded from it, which is
+CLAUDE.md's "prove the cause before the workaround" rule. Five hand-written
+probes, each differing from its neighbour in ONE variable:
+
+$ for each probe: NuSMV.exe <probe>.smv under a 45 s bound
+  Five hand-written probes, none emitted by the translator. Each differs
+  from a neighbour in exactly ONE variable: the number of CRC bytes
+  unrolled, the array's element count, or whether the array carries a
+  next relation (VAR) or none (FROZENVAR).
+
+  probe                     exit      wall  what it varies
+  crc_b2_s256_frozen           0    1297ms  2 CRC bytes, 256-element array, FROZENVAR
+  crc_b4_s256_frozen           0   26877ms  4 CRC bytes, 256-element array, FROZENVAR  (bytes x2)
+  crc_b8_s256_frozen     TIMEOUT   45109ms  8 CRC bytes, 256-element array, FROZENVAR  (bytes x2 again)
+  crc_b8_s8_frozen       TIMEOUT   45105ms  8 CRC bytes, 8-element array, FROZENVAR     (array /32)
+  crc_b8_s256_free       TIMEOUT   45116ms  8 CRC bytes, 256-element array, plain VAR   (next relation)
+
+  TIMEOUT is the 45 s bound reached; 0 is a completed run.
+
+READ THE FIVE ROWS TOGETHER. The cost scales with the NUMBER OF CRC BYTES --
+two bytes finish quickly, four take more than an order of magnitude longer, and
+eight do not finish under the probe's own bound -- and it is UNCHANGED by the
+array's size (256 elements against 8) and UNCHANGED by whether the array is a
+VAR carrying a next relation or a FROZENVAR carrying none. So the intractability
+is the CRC chain, and the array is exonerated by measurement rather than by
+argument. This is the input P14-E needs and it is recorded here because
+docs/plans/v2/P14-E.md does not exist to receive it (0085 decision 3).
+
+It also produced one encoder change that is worth its own line: a location the
+scan never writes and the environment never drives is emitted as a FROZENVAR
+rather than as `init(v) := c; next(v) := v;`. Both say the same thing and the
+second costs a transition relation over 2048 state bits for
+FB_ModbusClient's ARRAY[0..255] OF BYTE. The bisection shows this was NOT what
+made those three models intractable -- it is a real saving that does not reach
+the cause, and saying so is the point of measuring rather than assuming.
+
+FINDING 2 -- AN ENUM MEMBER CAN BE NAMED BY A MODEL THAT DECLARES NO VARIABLE
+CARRYING IT, AND NuSMV REFUSES THE WHOLE FILE.
+SMV knows a symbolic constant only from a declaration. An enum-typed location the
+scan overwrites unconditionally before any read is not state, so it is emitted as
+a DEFINE -- and then a model can say `eState := Closed` with no variable whose
+type carries `Closed`. NuSMV answers `"Closed" undefined` and refuses the file.
+
+None of the 44 emitted models happened to hit it; the branch-flattened FB_Valve
+of section 11 did, because flattening turns a conditionally-written enum into an
+unconditionally-written one. The fix is a CONSTANTS section listing every enum
+member the text mentions, which NuSMV accepts alongside an enum-typed VAR
+declaring the same names -- verified against the tracked binary before it was
+adopted. THE SIGNIFICANCE IS NOT THE FLATTENED MODEL: it is that a real project
+whose POU assigns an enum unconditionally would have emitted an unparseable
+model, and only running the engine over a model this corpus does not contain
+found it.
+
+FINDING 3 -- THE PARSE BAR IS A MEASUREMENT AND NOT A TAUTOLOGY.
+A bar that passes everything proves nothing, so a deliberately broken model was
+run through the same command first:
+
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/probe/broken.smv; echo "--- through the same parse bar as all 44 ---"; ./vendor/nusmv/NuSMV.exe -int -source /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/parse-only.cmd /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/probe/broken.smv < /dev/null 2>&1 | grep -i -e "error"; echo "broken-model-parse-bar-exit=${PIPESTATUS[0]}  # non-zero = the bar rejects it, so a pass elsewhere is a measurement"
+MODULE main
+VAR
+  x : boolean
+ASSIGN
+  next(x) := ;
+--- through the same parse bar as all 44 ---
+file C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a4223861-d2de-400c-a31f-39ea026cb197/scratchpad/p14d/probe/broken.smv: line 4: at token "ASSIGN": syntax error
+broken-model-parse-bar-exit=127  # non-zero = the bar rejects it, so a pass elsewhere is a measurement
+command-exit=0
+
+RESULT: three findings recorded here rather than forward-appended, because
+docs/plans/v2/P14-E.md does not exist and 0085 decision 3 forbids a claim naming
+a path that is not there at the moment the claim is written.
+
+
+=== 16. DETERMINATIONS THIS SESSION MADE, under section 6.4 ===
+
+Each is reversible, adds no public contract beyond the seven names D-5 already
+fixed, touches no safety-critical surface, and names the test that pins it. They
+are recorded here rather than forward-appended for the reason section 15 gives.
+
+S-1  BOUNDED INTEGERS ARE SMV WORDS, NOT SMV INTEGER RANGES. NuSMV rejects a
+     range literal wider than a 32-bit signed integer outright -- measured: the
+     probe `big : 0..4294967295` fails with `illegal integer` -- so UDINT has no
+     range form at all. Words also wrap, which is the semantics
+     modbus-tx-counter-rollover turns on. Pinned by
+     test_bounded_integers_are_smv_words_so_the_arithmetic_wraps.
+
+S-2  A READ-ONLY GLOBAL IS A FREE INPUT; A GLOBAL THIS MODEL WRITES IS ITS STATE.
+     Freezing a global at its declared value is an UNDER-approximation and it is
+     the one that matters: it would pin GVL_Plant.bEStopActive to FALSE for the
+     life of the model and prove the interlock safe by deleting the E-Stop. The
+     cost is named rather than hidden -- a global another POU also writes is
+     modelled as this POU's own, which is what a POU-local model means, and the
+     symbol map says so. Pinned by
+     test_a_read_only_global_is_a_free_input_not_a_frozen_zero and
+     test_a_global_the_model_writes_is_state.
+
+S-3  A STRUCT IS FLATTENED MEMBER-WISE EVEN WHEN THE WHOLE-STRUCT DECLARATION IS
+     OUTSIDE THE SUBSET, and its members are then free inputs unless the scan
+     writes them. SURVEY.md section 3.3 is the warrant in its own words: "Struct
+     member access is IN; a whole-struct use is OUT ... flattening one BOOL
+     member out of a struct is mechanical." FB_Motor is the case that forces it:
+     stStatus : ST_MotorStatus is struct-whole and OUT, while
+     stStatus.bRunning := FALSE is struct-member and IN. Pinned by
+     test_a_struct_member_is_flattened_and_the_whole_struct_is_reported.
+
+S-4  A SCAN'S INTERMEDIATE VALUES TAKE NAMES AND THE SYMBOL MAP ANSWERS FOR
+     THEM. A location written more than once per scan cannot reuse one SMV name,
+     and the engine prints whatever names exist. Pinned by
+     test_symbol_map_covers_every_identifier_the_model_declares, which failed on
+     exactly this before the rows were added.
+
+S-5  DECLARATIONS MATERIALISE ON FIRST REFERENCE. GVL_Io declares fourteen
+     signals and FB_Conveyor reads one; flattening every global of every GVL a
+     POU touches would put the rest into the model as free inputs, which costs
+     engine time and clutters every counterexample. Pinned by
+     test_a_read_only_global_is_a_free_input_not_a_frozen_zero, which reads the
+     emitted VAR section, and by the whole-population symbol-map tests.
+
+S-6  CONSTANT FOLDING, because FB_ModbusClient calls F_Crc16 with a literal trip
+     count and without it every one of the sixty-four unrolled guards is the
+     constant comparison `0 <= 7` left for the engine to discover. Pinned by the
+     E8 F_Crc16 pair, which is exact only because the fold makes it exact.
+
+S-7  A METHOD, ACTION OR PROPERTY ACCESSOR IS DECLARED BUT NOT EXECUTED BY THE
+     SCAN. Only the block whose member_path is the POU itself runs every cycle;
+     translating an uncalled method body as though it did would put behaviour in
+     the model the PLC never executes. Its out-of-subset constructs are still
+     reported -- classify_pou reads every block -- so nothing is skipped
+     silently; what is absent is a claim that it runs. Pinned by section 9's
+     equality, which covers method-body constructs.
+
+S-8  THE FLATTENED VARIANT E8 NEEDS IS A PRIVATE PARAMETER ON A PRIVATE
+     FUNCTION. translate_pou cannot reach it and the public surface does not
+     grow. Pinned by test_flattening_the_branches_changes_the_emitted_model and
+     test_a_pou_with_no_branch_is_unchanged_by_flattening.
+
+S-9  AN EARLY EXIT OVER-APPROXIMATES WHAT FOLLOWS IT, AND A LOOP BODY THAT
+     JUMPS OVER-APPROXIMATES ITS OWN TARGETS. Encoding RETURN, EXIT or CONTINUE
+     faithfully needs a control-flow variable this encoder does not have, so the
+     statements after a jump are not executed and every location they would have
+     written becomes nondeterministic -- which covers both the run in which the
+     jump is taken and the run in which it is not -- and a loop whose body jumps
+     has its targets over-approximated after the unrolling, because how many
+     iterations ran is then unknown. This was written as a NOTE first and the
+     note claimed a soundness the code did not deliver; it is recorded because
+     that gap is the kind a docstring hides. None of the three is in either
+     corpus, so the pins are synthetic:
+     test_a_return_over_approximates_what_follows_it and
+     test_an_exit_inside_a_loop_over_approximates_the_loop_body.
+
+S-10 THE OUT-OF-SUBSET REPORT IN THE MODEL TEXT ELIDES A LONG CONSTRUCT AND
+     MARKS THE ELISION. A report that silently drops half a line is the shape
+     section 9.2 forbids; SmvModel.abstractions carries every construct in full
+     and the comment carries the first 69 characters followed by an explicit
+     marker. Pinned by test_the_model_text_reports_every_abstraction, which
+     counts one marker per abstraction across all 44.
+
+S-11 A CALL TO A MEMBER OF AN INLINED INSTANCE DOES NOT RE-RUN THE INSTANCE'S
+     CYCLIC BODY. `fbSeq.ForceIdle()` names a METHOD; the resolution walk stops
+     at the instance because the last part names something inside it, and
+     treating that as an invocation of the block would put behaviour in the
+     model that the call does not perform. What the member does to the
+     instance's state is not known, so the instance's state is
+     over-approximated. This was found by reading the dispatch rather than by a
+     failing test, because NEITHER CORPUS CALLS A MEMBER -- re-emitting all 44
+     models across the change produced byte-identical output, which is stated
+     here so the fix is not mistaken for one the measurements demanded. Pinned
+     by test_a_member_call_does_not_re_run_the_instances_cyclic_body.
+
+SEVEN PATHS NEITHER CORPUS REACHES ARE PINNED SYNTHETICALLY rather than left
+uncovered, because a branch no test enters is a branch nobody has read: TOF and
+TP fairness -- whose forms are the guarded rule applied in each timer's own
+direction and are NOT covered by the measurement that chose TON's, said plainly
+in the test itself -- WHILE unrolling, RETURN, EXIT, a member call, and an
+operator inside the subset that no encoder supports.
+
+RESULT: eleven determinations recorded, each with the test that pins it.
+
+
+=== 17. WHAT THIS BLOCK DID NOT DO ===
+
+  - No engine run inside the product and no unverifiable on the wire -- P14-F.
+    Section 12 asserts VerdictStatus is still three-valued at close.
+  - No timeout setting, no /config path, no settings panel -- P14-F, by D-3.
+    Section 13 hands over the number and the shape and builds neither.
+  - No bounded discrete clock -- P14-E. The abstraction is the only timer mode
+    this block emits; translate_pou gains a mode parameter at P14-E, not here.
+  - No formal property derived -- P14-G, which is a fourth agent system prompt,
+    safety-critical, frontier floor, and a mandatory halt under run-block
+    section 5. This block emits properties it is handed and invents none.
+  - No page -- P14-H. frontend/** stays frozen and backend/app/ui/app.js is
+    untouched.
+  - No counterexample parsing. This block ships the map and the exact-match
+    lookup; P14-F parses the transcript and reconstructs full states, which F12
+    shows is a real job -- NuSMV prints only what changed after the first state,
+    eleven assignments then four.
+  - No parser change. F13: nothing on this path needs one.
+  - No edit to eval/**, testdata/** or docs/spikes/**. All three are read as
+    input, and the spike is the record this block is measured against.
+  - NO LATER BRIEF IS AUTHORED, so docs/plans/v2/P14-E.md and
+    docs/plans/v2/P14-F.md do not exist when this block closes and the boundary
+    after it needs a FRESH PROCESS rather than a context reset (0085 decision 2's
+    precondition is that the next block's brief is already on disk). For the same
+    reason no durable fact was forward-appended: sections 15 and 16 are where
+    they went.
+
+RESULT: the block's scope held. Nothing outside the brief's write_set was
+touched, and section 18's staged set is asserted by derivation.
+
+
+=== 18. DIGESTS AND THE STAGED SET ===
+
+Digests are taken over the STORED BLOB, not the working copy, and the artifact is
+staged before it is digested -- 0060, and the blob does not exist until then.
+A line-ending census by byte count follows them, because git diff normalises
+under core.autocrlf and is blind to a flip, and CLAUDE.md records three editing
+tools that have turned CRLF into LF silently. backend/** carries no -text rule,
+so a working copy that is CRLF against a stored blob that is LF is the normal
+state and not a change; both columns are printed so the claim is checkable
+either way.
+
+THE TABLE BELOW PREDATES THIS FILE, and says so rather than pretending
+otherwise. The four source artifacts are staged, then digested, then this file
+is assembled from those digests -- so this file cannot carry its own blob digest
+and does not claim to, and the `git status --porcelain` printed below was taken
+before it existed. The close commit carries all five; the closure report states
+the final staged set, and PROGRESS.md is written by close-block.ps1 alone.
+
+$ git rev-parse HEAD
+d1ab96a4b74493a61b75c9d4035a9d5a2a596197
+
+$ git status --porcelain
+A  backend/app/verification/smv.py
+M  backend/app/verification/subset.py
+A  backend/tests/test_smv_translation.py
+M  backend/tests/test_verifiable_subset.py
+
+$ git diff --cached --name-only
+backend/app/verification/smv.py
+backend/app/verification/subset.py
+backend/tests/test_smv_translation.py
+backend/tests/test_verifiable_subset.py
+
+$ git diff --cached --numstat
+3209	0	backend/app/verification/smv.py
+93	0	backend/app/verification/subset.py
+1146	0	backend/tests/test_smv_translation.py
+51	9	backend/tests/test_verifiable_subset.py
+
+STORED-BLOB DIGESTS -- reproduce each with: git show <ref>:<path> | sha256sum
+backend/app/verification/smv.py                            148cf6c867fed7705c4a007a77cbcaf24ee2c51da35152cf3e28b275f6336236
+backend/app/verification/subset.py                         a8a1e301638f39115999b4e387dd5390de84feb7f78244c4f62e31f57fb2118c
+backend/tests/test_smv_translation.py                      1aa891af28ba0364b84da70921e41a6adc6d18c5b1f10a2ca938e528d04806a5
+backend/tests/test_verifiable_subset.py                    05be8bad94f5a4ad6802ae1fa7a120682087d303018456a2708a6af0a6c44db5
+
+$ git check-ignore -v docs/verification/evidence/v2-p14d-st-to-smv.txt
+check-ignore-exit=1  # 1 = NOT ignored, so git status does answer for it
+
+LINE-ENDING CENSUS, by byte count, in the session that edited these files --
+never by git diff, which normalises under core.autocrlf and is blind to a
+flip. backend/** carries no -text rule, so the STORED form is LF whatever the
+working copy holds; both are printed so the claim is checkable either way.
+path                                                      work CR  work LF  HEAD CR  HEAD LF  note
+backend/app/verification/smv.py                                 0     3209        0        0  new file at this commit
+backend/app/verification/subset.py                           1394     1394        0     1301  
+backend/tests/test_smv_translation.py                           0     1146        0        0  new file at this commit
+backend/tests/test_verifiable_subset.py                         0     1068        0     1026  
+NOTE: a working copy that is CRLF and a HEAD blob that is LF is the normal
+state for backend/** under core.autocrlf=true and is not a change.
+
+RESULT: the staged set is asserted by derivation above and matches the brief's
+write_set; every source artifact's digest is reproducible from the commit this
+row cites by the command printed beside it.
+
+
+=== 19. CLOSE ===
+
+E1  met -- section 3.   E7  met -- section 10.
+E2  met -- section 5.   E8  met -- section 11.
+E3  met -- section 6.   E9  met -- section 12.
+E4  met -- section 7.   E10 met -- section 13.
+E5  met -- section 8.   E11 met -- section 14.
+E6  met -- section 9.
+
+The block did not split. The brief named the seam if it had to -- D-1's inliner,
+with a P14-D2 taking the call-tree walk -- and it was not needed: the inliner,
+the branch-structure pass, the SMV encoder, the symbol map, the fairness rule and
+the 44-model run all landed in one block.
+
+DEVIATIONS: none from the brief's determinations. Two readings were required
+where two of its sentences could not both be read literally, and both are stated
+where they arise rather than left to be discovered: section 9 on what an
+Abstraction row is against D-9's wording, and section 11 on the symbol
+F_Crc16's E8 property names.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P14-D closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P14-D
+- Appended (UTC):      2026-08-27T18:59:17Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        75debae020102ad8a294d780a33f2789c1339f6b
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

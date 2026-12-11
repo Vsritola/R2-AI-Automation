@@ -1,0 +1,905 @@
+P5-A - CLOUD RESUME - BLOCK EVIDENCE
+Governing record: docs/decisions/0050-cloud-resume.md (spec:- deliberate,
+record-carried scope, P2R/P4R pattern). Operator-directed at the 2026-08-17
+session gate: direction "Push to GitHub", shape "One session, do it now",
+helpers "Solo", CLAUDE.md promotion "Yes".
+Base commit (pre-block HEAD): b4a2c07cb039258aa7cafe44e079f265480d66a5
+Sections 1-9 are written BEFORE the push. The push, the single blocking CI
+watch and the verdict arrive afterwards: the CLOSE STANZA is appended by
+scripts/close-block.ps1 (PUSH path), and the post-close record commit
+appends the verdict transcription and tag-push transcript (0050 decision 7).
+
+== SECTION 1: Purpose and moments ==
+
+Each command below prints its own exit code. Where a command's ABSENCE of
+output is the claim, the exit-code semantics are stated inline, because
+ls-tree and grep disagree about what "nothing found" exits with.
+Moment labels matter in this file (CLAUDE.md, evidence integrity): the
+block itself changes the tree, so every section says WHEN it speaks.
+
+== SECTION 2: Pre-block state, derived from git (not memory) ==
+
+The pre-block tree is asked via the base commit, not via the live
+filesystem, per the evidence-RESULT-moment rule this very block promotes
+into CLAUDE.md (0050 decision 8).
+
+$ date -u
+Mon Aug 17 23:23:36 UTC 2026
+[exit: 0]
+
+$ git log --oneline -1 b4a2c07cb039258aa7cafe44e079f265480d66a5
+b4a2c07 P4-C2: append the tag proof and the post-close board verdict
+[exit: 0]
+
+$ git ls-remote origin refs/heads/main
+6481bf6fa1dca4b313ac4d1a8ff5b6683ccced8b	refs/heads/main
+[exit: 0]
+
+$ git tag -l
+v1.0-slice
+[exit: 0]
+
+$ git rev-parse 'v1.0-slice^0'
+bdb4df7213350dd617530e0437762d7479fce8b7
+[exit: 0]
+
+The pre-block tree HELD the pause file (blob listed, exit 0):
+$ git ls-tree b4a2c07cb039258aa7cafe44e079f265480d66a5 -- docs/verification/GITHUB_PAUSED.md
+100644 blob d990eacc77a524e6690d7cd95089e8e93573961e	docs/verification/GITHUB_PAUSED.md
+[exit: 0]
+
+== SECTION 3: The 0019 premise, measured ==
+
+0019 rested on "storage is full and will remain full". Measured live:
+the repository holds zero Actions artifacts and zero cache bytes.
+The account-level billing endpoint is NOT readable with this token (needs
+the "user" scope) - recorded as the captured failure it is, not silently
+skipped. The repo is the account's only repo per GITHUB_PAUSED.md's own
+(now-historical) record.
+
+$ gh api 'repos/Vsritola/R2-AI/actions/artifacts?per_page=100' --jq '{count: .total_count, total_bytes: ([.artifacts[].size_in_bytes] | add // 0)}'
+{"count":0,"total_bytes":0}
+[exit: 0]
+
+$ gh api repos/Vsritola/R2-AI/actions/cache/usage
+{"full_name":"Vsritola/R2-AI","active_caches_size_in_bytes":0,"active_caches_count":0}[exit: 0]
+
+$ gh api users/Vsritola/settings/billing/shared-storage
+{"message":"Not Found","documentation_url":"https://docs.github.com/rest/billing/billing#get-shared-storage-billing-for-a-user","status":"404"}gh: Not Found (HTTP 404)
+gh: This API operation needs the "user" scope. To request it, run:  gh auth refresh -h github.com -s user
+[exit: 1]
+
+RESULT: count 0, total_bytes 0, active_caches_size_in_bytes 0 - restating
+the values printed verbatim above. The billing call failed with HTTP 404 /
+missing "user" scope, exit 1, as shown above.
+
+== SECTION 4: The resume flip ==
+
+Moment: after commit 2 (the flip commit). The file is gone from the live
+tree AND from HEAD; it existed at the base commit (section 2). Note the
+exit-code semantics stated per command.
+
+Live filesystem - absence is the claim, so exit 1 is the PASSING result:
+$ test -e docs/verification/GITHUB_PAUSED.md
+[exit: 1]
+
+HEAD tree - ls-tree exits 0 with EMPTY stdout when the path is absent;
+empty output here is the passing result:
+$ git ls-tree HEAD -- docs/verification/GITHUB_PAUSED.md
+[exit: 0]
+
+== SECTION 5: Block commits and edit census ==
+
+Moment: after commit 2, before the evidence commit (this file's own commit
+cannot list itself; the close stanza cites the final SHA).
+
+$ git log --oneline b4a2c07cb039258aa7cafe44e079f265480d66a5..HEAD
+a505085 P5-A: the resume flip - delete GITHUB_PAUSED.md, reinstate the push rules
+6de40ed P5-A: decision 0050 - cloud resume; the Phase 5 row
+[exit: 0]
+
+$ git diff --stat b4a2c07cb039258aa7cafe44e079f265480d66a5 HEAD | tail -15
+ .claude/skills/run-block/SKILL.md           |   3 +-
+ CLAUDE.md                                   |  23 +++-
+ MILESTONE_2_MASTER_OUTLINE.md               |   5 +
+ PROGRESS.md                                 |  21 +++-
+ START_HERE.md                               |  34 +++---
+ docs/decisions/0050-cloud-resume.md         | 163 ++++++++++++++++++++++++++++
+ docs/plans/v1-slice/BLOCK_ROUTING.md        |   2 +-
+ docs/plans/v1-slice/V1_SLICE_MASTER_PLAN.md |   7 +-
+ docs/verification/GITHUB_PAUSED.md          |  52 ---------
+ docs/verification/PENDING_CI_RECORDS.md     |   8 ++
+ scripts/local-backup.ps1                    |   4 +-
+ 11 files changed, 236 insertions(+), 86 deletions(-)
+[exit: 0]
+
+== SECTION 6: board.ps1 -Check ==
+
+Moment: while this evidence file existed ONLY in the scratchpad - it is
+moved into docs/verification/evidence/ as this script's last act, so the
+reverse-drift rule could not see it when this check ran. Row P5-A is wip.
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 55 rows, board is internally consistent.
+[exit: 0]
+
+== SECTION 7: Hooks (gitignored logs, checked directly) ==
+
+git status --porcelain proves nothing about these (CLAUDE.md); check-ignore
+first, then read. Both logs gained lines at this session's start.
+
+$ git check-ignore -v .claude/hooks/.smoke.log
+.gitignore:73:.claude/hooks/.smoke.log	.claude/hooks/.smoke.log
+[exit: 0]
+
+$ git check-ignore -v scripts/../.claude/hooks/.stop-check.log
+.gitignore:41:*.log	scripts/../.claude/hooks/.stop-check.log
+[exit: 0]
+
+$ tail -3 .claude/hooks/.smoke.log
+2026-08-17T22:15:34Z SMOKE-OK pid=4776
+2026-08-17T22:58:43Z SMOKE-OK pid=31304
+2026-08-17T22:59:18Z SMOKE-OK pid=9280
+[exit: 0]
+
+$ tail -3 .claude/hooks/.stop-check.log
+2026-08-17T22:15:08Z STOP-CHECK exit=0 PASS: 54 rows, board is internally consistent.
+2026-08-17T22:51:13Z STOP-CHECK exit=0 PASS: 54 rows, board is internally consistent.
+2026-08-17T22:58:23Z STOP-CHECK exit=0 PASS: 54 rows, board is internally consistent.
+[exit: 0]
+
+== SECTION 8: ci.yml triggers (supports 0050 decision 5) ==
+
+The workflow triggers on branch pushes and pull requests only - no tag
+trigger exists, so pushing the v1.0-slice tag starts no run and owes no
+watch. The whole trigger block:
+
+$ sed -n '1,8p' .github/workflows/ci.yml
+name: AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build)
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main, dev ]
+
+[exit: 0]
+
+Absence cross-check - grep for a tags trigger; exit 1 with empty stdout is
+the PASSING result for this absence claim:
+$ grep -n 'tags' .github/workflows/ci.yml
+[exit: 1]
+
+== SECTION 9: What this file does not yet contain ==
+
+No push has occurred as of this section. The following arrive later, each
+machine-written by its own actor:
+- the RC-3 ledger entry, the push transcript, the run id, the single
+  blocking watch and the verdict: scripts/close-block.ps1 (PUSH path),
+  which appends its CLOSE STANZA below and writes the CLEARED ledger entry;
+- the verdict transcription, the tag-push transcript, the W5-D2 push 1
+  conversion and the P0-G run-1-of-2 tally: the post-close record commit
+  (0050 decisions 5, 6, 7, 9).
+If the watch comes back red, the FAILURE form replaces all of that and the
+row stays unticked - a recorded red is compliant output (0050 decision 4).
+
+== SECTION 10: The push happened; the watched run came back RED ==
+
+Moment: after close-block.ps1's PUSH path halted per its design - FAILURE
+verdict committed local-only (RC-4), ledger entry left OPEN, row unticked.
+No CLOSE STANZA appears above because the script fails before evidence
+handling on a red verdict; this section is the post-halt record commit's
+appendix (0050 decision 7, exercised on the red path).
+
+The push itself SUCCEEDED - the 186-commit backlog is on the remote:
+
+$ date -u
+Mon Aug 17 23:34:19 UTC 2026
+[exit: 0]
+
+$ git ls-remote origin refs/heads/main
+befcc95650088ad68a148030833e5552be8a13da	refs/heads/main
+[exit: 0]
+
+$ git log --oneline -2
+c131168 P5-A: record the CI verdict (FAILURE) - LOCAL ONLY, do not push, per RC-4
+befcc95 P5-A: open ledger entry before push (RC-3)
+[exit: 0]
+
+RC-2/RC-3/RC-4 trail: entry opened before the push (commit befcc95, the
+pushed HEAD), exactly one blocking watch (gh run watch 32080439135
+--exit-status, exit 1), verdict committed local-only (c131168). The
+verdict, re-derived from the API rather than the watch transcript:
+
+$ gh api repos/Vsritola/R2-AI/actions/runs/32080439135 --jq '{status, conclusion, head_sha, created_at}'
+{"conclusion":"failure","created_at":"2026-08-17T23:26:35Z","head_sha":"befcc95650088ad68a148030833e5552be8a13da","status":"completed"}
+[exit: 0]
+
+$ gh run view 32080439135 --json jobs --jq '.jobs[] | [.name, .conclusion] | @tsv'
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	failure
+Detect changed paths	success
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest)	cancelled
+Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)	failure
+Release Installer & SHA-256 Manifest Generation	skipped
+[exit: 0]
+
+Failure 1 - backend (ubuntu-latest), mypy, registered as DEF-39. The
+signature lines from the failed-job log (gh run view --log-failed,
+captured this session):
+
+$ grep -F 'get_last_error' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/7c9fc50f-53f7-4523-a967-7dded00141fe/scratchpad/run-32080439135-failed.log'
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	Lint and Type Check	2026-08-17T23:27:01.2098945Z backend/app/llm/credentials.py:131: error: Module has no attribute "get_last_error"  [attr-defined]
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	Lint and Type Check	2026-08-17T23:27:01.2100482Z backend/app/llm/credentials.py:158: error: Module has no attribute "get_last_error"  [attr-defined]
+[exit: 0]
+
+$ grep -F 'Found 2 errors' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/7c9fc50f-53f7-4523-a967-7dded00141fe/scratchpad/run-32080439135-failed.log'
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	Lint and Type Check	2026-08-17T23:27:03.5529348Z Found 2 errors in 1 file (checked 99 source files)
+[exit: 0]
+
+Failure 2 - frontend C#, xUnit, registered as DEF-40. Four of sixteen
+tests fail on the 0021-named interpreter that no GitHub runner has:
+
+$ grep -c 'Repo .venv interpreter not found' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/7c9fc50f-53f7-4523-a967-7dded00141fe/scratchpad/run-32080439135-failed.log'
+4
+[exit: 0]
+
+$ grep -F 'Failed:     4, Passed:    12' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/7c9fc50f-53f7-4523-a967-7dded00141fe/scratchpad/run-32080439135-failed.log'
+Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)	Run xUnit Test Suite	2026-08-17T23:29:22.1450254Z Failed!  - Failed:     4, Passed:    12, Skipped:     0, Total:    16, Duration: 2 s - AutomationAI.Tests.dll (net8.0)
+[exit: 0]
+
+Classification against 0050 decision 4: NOT the DEF-19 signature. The
+dotnet format step passed on this run; the string that defines DEF-19 is
+absent from the failed-job log entirely - grep exits 1 with empty stdout,
+which is the passing result for this absence claim:
+
+$ grep -F 'Unable to locate dotnet CLI' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/7c9fc50f-53f7-4523-a967-7dded00141fe/scratchpad/run-32080439135-failed.log'
+[exit: 1]
+
+Consequences taken, each per its 0050 decision: no rerun (decision 4 - a
+rerun cannot install a missing interpreter, and the backend leg fails
+independently); no second push (the script's own rule); tag push DEFERRED
+(decision 5) - the tag exists locally only, confirmed below, where empty
+stdout at exit 0 is ls-remote's shape for absence; W5-D2 push 1 untouched
+(decision 6 requires green); the P0-G two-green clock not started
+(decision 9). DEF-39 and DEF-40 are registered in the outline's 1.3
+register; the ledger's OPEN entry carries the same diagnosis and a
+disclosure that its "push 2" label was counted from prose, one actual
+push having occurred.
+
+$ git ls-remote origin refs/tags/v1.0-slice
+[exit: 0]
+
+$ git tag -l
+v1.0-slice
+[exit: 0]
+
+
+== SECTION 11: The follow-on fixes (DEF-39, DEF-40), pre-second-close ==
+
+Moment: written AFTER fix commit 6ff4045 and BEFORE the second close /
+push. The mypy/pytest/yaml captures below were taken by the fixing
+session at the moments stated on each; the ruff run and the git
+derivations are live at assembly, which is the right moment for them
+(they speak about the committed fix, not about pre-block state).
+
+Operator gate (2026-08-17): proceed yes; DEF-39 = guarded helper
+(record 0051); DEF-40 = CI creates the pinned .venv (record 0052);
+helpers = solo.
+
+-- DEF-39 BEFORE the edit. Command: .venv\Scripts\python.exe -m mypy
+   backend/ --platform linux. Captured pre-edit this session; exited 1
+   at capture time. This is the local reproduction of run 32080439135's
+   backend ubuntu-latest failure, error-for-error:
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/6fa3b0da-6644-434e-9edc-1592e6cf4f2f/scratchpad/mypy-platform-linux-before.txt
+﻿backend\app\llm\credentials.py:131: error: Module has no attribute "get_last_error"  [attr-defined]
+backend\app\llm\credentials.py:158: error: Module has no attribute "get_last_error"  [attr-defined]
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:362: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Found 2 errors in 1 file (checked 99 source files)
+[exit: 0]
+
+-- DEF-39 AFTER the edit (same command, captured post-edit; exited 0 at
+   capture time):
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/6fa3b0da-6644-434e-9edc-1592e6cf4f2f/scratchpad/mypy-platform-linux-after.txt
+﻿backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:362: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 99 source files
+[exit: 0]
+
+-- Default-platform (Windows) mypy AFTER the edit, proving the guard
+   did not trade one leg for the other (exited 0 at capture time):
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/6fa3b0da-6644-434e-9edc-1592e6cf4f2f/scratchpad/mypy-default-after.txt
+﻿backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:362: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 99 source files
+[exit: 0]
+
+-- Narrow test run AFTER the edit: pytest backend/tests/
+   test_llm_provider.py -q (the one test file importing credentials;
+   exited 0 at capture time). Full suite runs in the close's nested
+   preflight, not here:
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/6fa3b0da-6644-434e-9edc-1592e6cf4f2f/scratchpad/pytest-llm-provider-after.txt
+﻿.............................                                            [100%]
+29 passed in 0.52s
+[exit: 0]
+
+-- ruff over the edited module, live at assembly. Empty output with
+   exit 0 is the passing result, stated so the absence cannot be
+   misread:
+$ ./.venv/Scripts/python.exe -m ruff check backend/app/llm/credentials.py
+[exit: 0]
+
+-- ci.yml AFTER the edit: yaml parse plus the frontend job's step list
+   (captured post-edit; exited 0 at capture time). DEF-40's real pin is
+   the watched run's frontend job; no GitHub runner exists locally:
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/6fa3b0da-6644-434e-9edc-1592e6cf4f2f/scratchpad/ciyml-parse-after.txt
+﻿yaml OK; frontend steps:
+  - actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  - Setup .NET
+  - Set up Python
+  - Create repo .venv for integration tests (decision 0052)
+  - Build C# Frontend Solution
+  - Verify C# formatting (dotnet format)
+  - Run xUnit Test Suite
+[exit: 0]
+
+-- The fix commit, derived live at assembly:
+$ git rev-parse HEAD
+6ff404566f24212533932472c0482ac9227cf6cc
+[exit: 0]
+
+$ git show --stat --oneline HEAD
+6ff4045 P5-A: fix DEF-39 and DEF-40 under records 0051/0052
+ .github/workflows/ci.yml                           |  6 +-
+ backend/app/llm/credentials.py                     | 19 ++++++-
+ .../0051-def39-win32-last-error-platform-guard.md  | 60 ++++++++++++++++++++
+ .../0052-def40-ci-creates-the-pinned-venv.md       | 66 ++++++++++++++++++++++
+ 4 files changed, 147 insertions(+), 4 deletions(-)
+[exit: 0]
+
+$ git show HEAD -- .github/workflows/ci.yml
+commit 6ff404566f24212533932472c0482ac9227cf6cc
+Author: VincentR <vincentritola@gmail.com>
+Date:   Mon Aug 17 17:09:17 2026 -0700
+
+    P5-A: fix DEF-39 and DEF-40 under records 0051/0052
+    
+    DEF-39 (0051, operator-gated: guarded helper over scoped ignores):
+    credentials.py fetches the win32 last-error through a sys.platform-
+    guarded private helper, so the Linux mypy leg skips the Windows-only
+    call instead of failing attr-defined at the two raise sites. Runtime
+    behavior on Windows unchanged; nothing silenced on either platform.
+    Verified: mypy backend/ --platform linux reproduced run 32080439135's
+    two errors first-hand before the edit and reports Success over the
+    same 99 files after; default-platform mypy Success; ruff clean;
+    test_llm_provider.py 29 passed.
+    
+    DEF-40 (0052, operator-gated: CI builds the venv over a test-side
+    override): ci.yml's frontend job replaces the system-python dependency
+    install - load-bearing for nothing since 0021 - with a step that
+    creates the repo .venv the four 0021-pinned xUnit tests name,
+    installing requirements-runtime.lock into it. Tests untouched; 0021's
+    pin stays absolute; no freeze lift needed. Local proof is yaml-parse
+    level; the watched run's frontend job is the real pin.
+    
+    Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 0ec1268..69d3a93 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -86,8 +86,10 @@ jobs:
+         with:
+           python-version: '3.11'
+ 
+-      - name: Install backend runtime dependencies for integration tests
+-        run: pip install --require-hashes -r backend/requirements-runtime.lock
++      - name: Create repo .venv for integration tests (decision 0052)
++        run: |
++          python -m venv .venv
++          .venv\Scripts\python.exe -m pip install --require-hashes -r backend/requirements-runtime.lock
+ 
+       - name: Build C# Frontend Solution
+         run: dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true
+[exit: 0]
+
+RESULT: mypy --platform linux before the edit = "Found 2 errors in 1
+file (checked 99 source files)" at credentials.py:131 and :158; after
+the edit = "Success: no issues found in 99 source files".
+RESULT: default-platform mypy after = "Success: no issues found in 99
+source files"; pytest test_llm_provider.py = "29 passed"; ruff = empty
+output, exit 0.
+RESULT: fix commit = 6ff404566f24212533932472c0482ac9227cf6cc, "P5-A:
+fix DEF-39 and DEF-40 under records 0051/0052", 4 files changed.
+
+== SECTION 12: Push 2 (ledger label 'push 4') watched RED; DEF-39/40 proven fixed; DEF-41 found ==
+
+Moment: written AFTER close-block.ps1's RC-4 FAILURE commit (eff64a4)
+and BEFORE this session's diagnosis commit. The push itself, the watch,
+and the verdict recording were the script's (transcript in the session's
+close log; verdict lines reproduced live below from gh). No second push
+is made; per 0050 decision 4 the fix is the next block's work.
+
+-- The run's verdict and per-job conclusions, derived live from gh:
+$ gh run view 32083639544 --repo Vsritola/R2-AI --json conclusion,headSha --jq "conclusion=\(.conclusion) headSha=\(.headSha)"
+conclusion=failure headSha=49f1f83c946cc1b7c72ca877ef24f726a9c494cb
+[exit: 0]
+
+$ gh run view 32083639544 --repo Vsritola/R2-AI --json jobs --jq .jobs[] | [.name, .conclusion] | @tsv
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest)	cancelled
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	failure
+Detect changed paths	success
+Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)	success
+Release Installer & SHA-256 Manifest Generation	skipped
+[exit: 0]
+
+-- DEF-39 proof: the ubuntu backend job's steps. 'Lint and Type Check'
+   (the step DEF-39 failed on run 32080439135) passed on the pushed
+   tree; the job's failure is the later 'Run Pytest Suite' step:
+$ gh run view --repo Vsritola/R2-AI --job 95551470696
+
+X main AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build) · 32083639544
+Triggered via push about 6 minutes ago
+
+X Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest) in 38s (ID 95551470696)
+  ✓ Set up job
+  ✓ Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  ✓ Set up Python
+  ✓ Install dependencies (hash-locked, fully transitive)
+  ✓ Lint and Type Check
+  X Run Pytest Suite
+  - Post Set up Python
+  ✓ Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  ✓ Complete job
+
+ANNOTATIONS
+X Process completed with exit code 1.
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest): .github#131
+
+
+To see the logs for the failed steps, try: gh run view --log-failed --job=95551470696
+View this run on GitHub: https://github.com/Vsritola/R2-AI/actions/runs/32083639544
+[exit: 0]
+
+-- DEF-40 proof: the frontend job succeeded end-to-end on a runner that
+   has never had a .venv - the 0052 step created it and the xUnit suite
+   (Failed: 4 on run 32080439135) passed:
+$ gh run view --repo Vsritola/R2-AI --job 95551500885
+
+X main AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build) · 32083639544
+Triggered via push about 6 minutes ago
+
+✓ Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests) in 2m10s (ID 95551500885)
+  ✓ Set up job
+  ✓ Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  ✓ Setup .NET
+  ✓ Set up Python
+  ✓ Create repo .venv for integration tests (decision 0052)
+  ✓ Build C# Frontend Solution
+  ✓ Verify C# formatting (dotnet format)
+  ✓ Run xUnit Test Suite
+  ✓ Post Set up Python
+  ✓ Post Setup .NET
+  ✓ Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  ✓ Complete job
+
+To see the full job log, try: gh run view --log --job=95551500885
+View this run on GitHub: https://github.com/Vsritola/R2-AI/actions/runs/32083639544
+[exit: 0]
+
+-- The new failure (DEF-41): the suite's first-ever Linux pytest run.
+   Key lines from gh run view --log-failed (full capture in the
+   session's scratchpad; both failures are the same mechanism):
+$ grep -E FAILED backend|2 failed, 810 passed|platform linux /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/6fa3b0da-6644-434e-9edc-1592e6cf4f2f/scratchpad/run-32083639544-failed.log
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	Run Pytest Suite	2026-08-18T00:13:35.4052618Z platform linux -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	Run Pytest Suite	2026-08-18T00:13:44.2544254Z FAILED backend/tests/test_ui_browse.py::test_the_served_script_still_declares_no_charset - AssertionError: text/javascript; charset=utf-8
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	Run Pytest Suite	2026-08-18T00:13:44.2549003Z FAILED backend/tests/test_ui_graphview.py::test_the_page_still_declares_utf8 - AssertionError: assert 'charset' not in 'text/javasc...harset=utf-8'
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	Run Pytest Suite	2026-08-18T00:13:44.2552308Z ================== 2 failed, 810 passed, 3 skipped in 10.69s ===================
+[exit: 0]
+
+-- Mechanism, demonstrated on the Windows half live (the Linux half is
+   the assertion text above: 'text/javascript; charset=utf-8').
+   main.py:140 mounts /ui as StaticFiles; its FileResponse takes the
+   media type from mimetypes.guess_type. Windows' registry answers
+   application/javascript (not text/*, so Starlette appends no
+   charset); Linux's map answers text/javascript, and Starlette appends
+   '; charset=utf-8' to every text/* type:
+$ ./.venv/Scripts/python.exe -c import mimetypes; print('win32 guess_type app.js ->', mimetypes.guess_type('app.js'))
+win32 guess_type app.js -> ('application/javascript', None)
+[exit: 0]
+
+-- Fail-fast footnote, so nobody chases a phantom: the windows-latest
+   leg's X on 'Install dependencies' is the strategy cancellation, not
+   an install failure. The run's own annotation, derived live:
+$ gh run view 32083639544 --repo Vsritola/R2-AI --json jobs --jq .jobs[] | select(.conclusion=="cancelled") | .name
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest)
+[exit: 0]
+
+RESULT: run 32083639544 conclusion = "failure"; per-job: ubuntu backend
+= failure (at 'Run Pytest Suite'; 'Lint and Type Check' passed),
+windows backend = cancelled (fail-fast), frontend = success, installer
+= skipped.
+RESULT: pytest on linux = "2 failed, 810 passed, 3 skipped" (815
+collected, matching Windows' 815 passed; the 3 skips are the suite's
+own platform guards). The two failures are
+test_ui_browse.py::test_the_served_script_still_declares_no_charset
+and test_ui_graphview.py::test_the_page_still_declares_utf8, both
+asserting 'charset' absent while Linux serves
+'text/javascript; charset=utf-8'. Registered as DEF-41.
+RESULT: DEF-39 and DEF-40 are both proven fixed by this run: ubuntu
+'Lint and Type Check' passed; frontend job success with 'Create repo
+.venv for integration tests (decision 0052)' and 'Run xUnit Test
+Suite' both passing.
+RESULT: DEF-19 one-rerun clause evaluated and not applicable: 'dotnet
+format' passed and the frontend job is green; the failing leg is
+backend pytest, a new signature (DEF-41).
+
+== SECTION 13: The DEF-41 fix (0053), pre-third-close ==
+
+Moment: written AFTER fix commit bc302e0 and BEFORE the third close /
+push. The pytest/ruff/mypy captures below were taken by the fixing
+session at the moments stated on each; the git derivations are live at
+assembly, which is the right moment for them (they speak about the
+committed fix, not about pre-block state).
+
+Operator gate (2026-08-17): proceed yes; DEF-41 fork = deterministic
+label (record 0053: the /ui mount pins .js to application/javascript
+at the file_response choke point, so the host OS's MIME database no
+longer participates; both recorded premises stay true, the two
+existing pins untouched); helpers = solo, model = Fable 5.
+
+-- DEF-41 pin BEFORE the edit. The new test simulates Linux's answer
+   at the seam FileResponse actually reads (it patches
+   starlette.responses.guess_type, bound at import; patching
+   mimetypes.guess_type would miss it) and asserts the served header
+   exactly. Captured pre-edit this session; exited 1 at capture time,
+   reproducing run 32083639544's failing header
+   "text/javascript; charset=utf-8" verbatim (tail of the capture; the
+   [exit: 1] marker was recorded at capture time):
+$ tail -15 "$SCRATCH/pytest-def41-pin-before.txt"
+            lambda *_args, **_kwargs: ("text/javascript", None),
+        )
+        content_type = client.get("/ui/app.js").headers.get("content-type", "")
+>       assert content_type == "application/javascript", content_type
+E       AssertionError: text/javascript; charset=utf-8
+E       assert 'text/javascr...charset=utf-8' == 'application/javascript'
+E         
+E         - application/javascript
+E         + text/javascript; charset=utf-8
+
+backend\tests\test_ui_browse.py:154: AssertionError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_ui_browse.py::test_the_label_no_longer_depends_on_the_host_os
+1 failed in 1.49s
+[exit: 1]
+
+-- Both UI test files AFTER the edit: the new pin, the two premise
+   pins DEF-41 broke on Linux, and every other browse/graphview test
+   (exited 0 at capture time). Full suite runs in the close's nested
+   preflight, not here:
+$ cat "$SCRATCH/pytest-def41-after.txt"
+.....................................                                    [100%]
+37 passed in 1.84s
+[exit: 0]
+
+-- ruff over the two edited files (captured post-edit; exited 0 at
+   capture time). Empty output with exit 0 is the passing result,
+   stated so the absence cannot be misread:
+$ cat "$SCRATCH/ruff-def41-after.txt"
+[exit: 0]
+
+-- Default-platform (Windows) mypy AFTER the edit, proving the new
+   subclass type-checks where the gate runs (tail; exited 0 at capture
+   time):
+$ tail -3 "$SCRATCH/mypy-default-def41.txt"
+backend\tests\test_ui_generate.py:362: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 99 source files
+[exit: 0]
+
+-- Linux-platform mypy AFTER the edit, the leg DEF-39 taught this
+   repo to run first-hand (tail; exited 0 at capture time). No local
+   Linux pytest exists; the Linux pytest proof is the watched run:
+$ tail -3 "$SCRATCH/mypy-linux-def41.txt"
+backend\tests\test_ui_generate.py:362: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 99 source files
+[exit: 0]
+
+-- The fix commit, derived live at assembly:
+$ git rev-parse HEAD
+bc302e043dcafe8b1ae3461d21f2e4f0dd2c25eb
+[exit: 0]
+
+$ git show --stat --oneline HEAD
+bc302e0 P5-A: fix DEF-41 under record 0053 - the /ui mount pins its js media type
+ backend/app/main.py                                | 29 +++++++-
+ backend/tests/test_ui_browse.py                    | 24 ++++++
+ .../0053-def41-ui-mount-pins-its-js-media-type.md  | 87 ++++++++++++++++++++++
+ 3 files changed, 138 insertions(+), 2 deletions(-)
+[exit: 0]
+
+RESULT: the new pin before the edit = "AssertionError:
+text/javascript; charset=utf-8", "1 failed in 1.49s", exit 1; after
+the edit both UI test files = "37 passed in 1.84s", exit 0.
+RESULT: ruff over backend/app/main.py and
+backend/tests/test_ui_browse.py = empty output, exit 0.
+RESULT: mypy default platform = "Success: no issues found in 99
+source files"; mypy --platform linux = "Success: no issues found in
+99 source files".
+RESULT: fix commit = bc302e043dcafe8b1ae3461d21f2e4f0dd2c25eb, "P5-A:
+fix DEF-41 under record 0053 - the /ui mount pins its js media type",
+3 files changed.
+
+== SECTION 14: Push 3 (ledger label 'push 6') watched RED; DEF-41 proven fixed; DEF-42 found ==
+
+Moment: written AFTER the close script's RC-4 FAILURE commit d72e611
+and BEFORE the diagnosis commit that carries this section. The gh
+captures below were taken by this session at the moments stated on
+each; the git derivations are live at assembly.
+
+The close script ran end-to-end by its own sequencing: nested
+preflight (exit 0, all nine gates -- it does not push otherwise),
+RC-3 ledger entry committed before the push (6dbdba3), git push
+origin main, one blocking gh run watch 32085980973 --exit-status
+(exited 1), FAILURE verdict committed local-only (d72e611), halt.
+The ledger label 'push 6' is the script's disclosed prose-counting
+artifact, one further than the prior handoff predicted (it now also
+counts the push-4 entry's own "will open 'P5-A push 5'" prose); this
+is the THIRD actual push.
+
+-- The run's verdict, obtained by gh run view (not the watch
+   transcript alone; captured this session, exit 0 at capture time):
+$ cat "$SCRATCH/run3-meta.json"
+{"conclusion":"failure","createdAt":"2026-08-18T00:49:47Z","databaseId":32085980973,"headSha":"6dbdba343f3b299a1b4897edc1ecc2725fdf2643","status":"completed"}
+
+
+$ cat "$SCRATCH/run3-jobs.txt"
+Detect changed paths	success
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)	success
+Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest)	success
+Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)	success
+Release Installer & SHA-256 Manifest Generation	failure
+[exit: 0]
+
+-- The failing step's own log (gh run view 32085980973 --log-failed,
+   captured this session; tail). The artifact existed and was valid;
+   GitHub's account-level Actions storage quota refused the upload:
+$ tail -6 "$SCRATCH/run-32085980973-logfailed.txt"
+Release Installer & SHA-256 Manifest Generation	Upload installer artifact	2026-08-18T00:56:20.3526110Z With the provided path, there will be 1 file uploaded
+Release Installer & SHA-256 Manifest Generation	Upload installer artifact	2026-08-18T00:56:20.3530167Z Artifact name is valid!
+Release Installer & SHA-256 Manifest Generation	Upload installer artifact	2026-08-18T00:56:20.3530832Z Root directory input is valid!
+Release Installer & SHA-256 Manifest Generation	Upload installer artifact	2026-08-18T00:56:21.0250624Z ##[error]Failed to CreateArtifact: Artifact storage quota has been hit. Unable to upload any new artifacts. Usage is recalculated every 6-12 hours.
+Release Installer & SHA-256 Manifest Generation	Upload installer artifact	More info on storage limits: https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions#calculating-minute-and-storage-spending
+[exit: 0]
+
+Classification, recorded in the register (outline section 1.3,
+DEF-42) and the ledger entry:
+
+* All four Tier-1 gates passed -- the first fully green Tier-1 sweep
+  since pushes resumed. DEF-41 is PROVEN FIXED by this run: the
+  ubuntu backend leg, whose pytest step failed at run 32083639544,
+  passed end-to-end with the two premise pins and the new 0053
+  Linux-simulation pin in the suite. Its register entry is
+  closed-by-run.
+* The red is DEF-42: "Failed to CreateArtifact: Artifact storage
+  quota has been hit. Unable to upload any new artifacts. Usage is
+  recalculated every 6-12 hours." -- an account-level GitHub Actions
+  storage-billing state. Nothing in this repository changed to cause
+  it and nothing in it can fix it.
+* Not DEF-17b firing: every packaging step the deferred risk names
+  succeeded on a GitHub runner for the first time post-slice --
+  PyInstaller onedir bundle, C# Release publish, Inno Setup compile,
+  SHA-256 manifest generation. DEF-17b stays open (the bundle-import
+  pass the cut W6-B.a row owns was not run), but the packaging level
+  now has live green evidence.
+* Not the DEF-19 signature: dotnet format passed. 0050 decision 4's
+  one-rerun clause is signature-gated to DEF-19 and therefore NOT
+  applicable, recorded explicitly even though a rerun after the
+  quota recalculation window would plausibly succeed.
+* Per 0050 decision 4: FAILURE recorded local-only, entry OPEN, row
+  stays wip, no rerun, no second push. Tag push deferred (decision
+  5); W5-D2 push 1 untouched (decision 6, red path); P0-G green
+  clock not started (decision 9 counts greens only).
+
+-- Remote state after the push, derived live at assembly: the
+   backlog INCLUDING the DEF-41 fix is on the remote even though the
+   row did not close:
+$ git ls-remote origin refs/heads/main
+6dbdba343f3b299a1b4897edc1ecc2725fdf2643	refs/heads/main
+[exit: 0]
+
+-- Local state at assembly (the diagnosis commit will land on top of
+   d72e611; ahead-count speaks as of this moment):
+$ git status -sb
+## main...origin/main [ahead 1]
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M docs/verification/PENDING_CI_RECORDS.md
+ M docs/verification/evidence/m2-p5a-cloud-resume.txt
+[exit: 0]
+
+$ git log --oneline -4
+d72e611 P5-A: record the CI verdict (FAILURE) - LOCAL ONLY, do not push, per RC-4
+6dbdba3 P5-A: open ledger entry before push (RC-3)
+1c36899 P5-A: register the DEF-41 fix; evidence section 13
+bc302e0 P5-A: fix DEF-41 under record 0053 - the /ui mount pins its js media type
+[exit: 0]
+
+RESULT: run 32085980973 conclusion = "failure"; per-job = four
+Tier-1 jobs "success" ("Detect changed paths", backend
+ubuntu-latest, backend windows-latest, frontend C#), "Release
+Installer & SHA-256 Manifest Generation" = "failure".
+RESULT: failing step log = "Failed to CreateArtifact: Artifact
+storage quota has been hit. Unable to upload any new artifacts.
+Usage is recalculated every 6-12 hours." after "Artifact name is
+valid!" -- registered as DEF-42.
+RESULT: git ls-remote origin refs/heads/main =
+6dbdba343f3b299a1b4897edc1ecc2725fdf2643, the pushed HEAD (the RC-3
+ledger commit) -- the DEF-41 fix bc302e0 is an ancestor on the
+remote.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P5-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P5-A
+- Appended (UTC):      2026-08-18T02:08:41Z
+- Close mode:          PUSH
+- Cited commit:        ce55fcef137db44b4519870d3ee61f95f11d95b9
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+33ece0a P5-A: unblock DEF-42 under record 0054 - the installer job stops uploading
+d34e117 P5-A: diagnose the third red - DEF-42 registered, DEF-41 closed
+d72e611 P5-A: record the CI verdict (FAILURE) - LOCAL ONLY, do not push, per RC-4
+
+== SECTION 15: the GREEN verdict, the tag push, and the GREEN chain ==
+
+Moment: written in the post-close record commit authorized by 0050 decision
+7, AFTER close-block.ps1's PUSH path completed and AFTER the tag push. Every
+command below prints its own exit code. Where the ABSENCE of output is the
+claim, the exit-code semantics are stated inline: grep exits 1 with empty
+stdout when it matches nothing, and that is the passing result here.
+
+This is push 4 of the block. The ledger labels it "P5-A push 8" -- the
+prose-counting artifact disclosed on the three earlier entries, which drifted
+one further again because this session's own commit message contains the word
+"push". The label is left as written so the script's future numbering keeps
+counting the same way.
+
+-- 15.1 The verdict, verified by gh run view and not by the watch alone --
+$ gh run view 32090385240 --json databaseId,headSha,status,conclusion,workflowName,createdAt,updatedAt,event,url
+{"conclusion":"success","createdAt":"2026-08-18T02:02:34Z","databaseId":32090385240,"event":"push","headSha":"ce55fcef137db44b4519870d3ee61f95f11d95b9","status":"completed","updatedAt":"2026-08-18T02:08:34Z","url":"https://github.com/Vsritola/R2-AI/actions/runs/32090385240","workflowName":"AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build)"}
+exit=0
+
+$ gh run view 32090385240 --json jobs -q '.jobs[] | [.conclusion, .name] | @tsv'
+success	Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest)
+success	Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)
+success	Detect changed paths
+success	Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)
+success	Release Installer & SHA-256 Manifest Generation
+exit=0
+
+-- 15.2 The installer job's steps: the two upload-artifact steps are gone and
+-- the 0054 assertion step ran in their place --
+$ gh run view 32090385240 --json jobs -q '.jobs[] | select(.name | startswith("Release Installer")) | .steps[] | [.conclusion, .name] | @tsv'
+success	Set up job
+success	Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+success	Setup .NET
+success	Set up Python
+success	Install backend runtime dependencies and PyInstaller
+success	Build backend PyInstaller onedir bundle
+success	Build C# Frontend Solution (Release)
+success	Publish self-contained C# Frontend (win-x64)
+success	Install Inno Setup
+success	Compile installer with ISCC
+success	Generate Release SHA-256 Manifest
+success	Assert installer and manifest were produced
+success	Post Set up Python
+success	Post Setup .NET
+success	Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+success	Complete job
+exit=0
+
+-- 15.3 The tag push (0050 decision 5: no workflow triggers on a tag, so no
+-- watch is owed). The push itself ran earlier in this same session and
+-- printed "* [new tag]         v1.0-slice -> v1.0-slice"; re-running it here
+-- is idempotent and reports the settled state, and the ls-remote below is the
+-- proof that does not depend on that earlier moment. --
+$ git push origin v1.0-slice
+Everything up-to-date
+exit=0
+
+$ git ls-remote origin refs/tags/v1.0-slice
+16debcac736f7825ada8f52f8e66fdf43404a6b0	refs/tags/v1.0-slice
+exit=0
+
+$ git ls-remote origin refs/heads/main
+ce55fcef137db44b4519870d3ee61f95f11d95b9	refs/heads/main
+exit=0
+
+-- 15.4 The tag push started no workflow run. If it had, a run newer than
+-- 32090385240 would appear at the head of this list. --
+$ gh run list --limit 3 --json databaseId,createdAt,conclusion,headSha -q '.[] | [(.databaseId|tostring), .createdAt, .conclusion, .headSha[0:8]] | @tsv'
+32090385240	2026-08-18T02:02:34Z	success	ce55fcef
+32085980973	2026-08-18T00:49:47Z	failure	6dbdba34
+32083639544	2026-08-18T00:13:05Z	failure	49f1f83c
+exit=0
+
+-- 15.5 The GREEN chain: every OPEN ledger entry is converted. The grep finds
+-- nothing and therefore exits 1 with empty stdout, which is the passing
+-- result and is stated here so it cannot be misread later as a failed check. --
+$ grep -n '^### OPEN' docs/verification/PENDING_CI_RECORDS.md
+exit=1
+
+$ grep -c '^### CLEARED' docs/verification/PENDING_CI_RECORDS.md
+17
+exit=0
+
+-- 15.6 The board accepts the ticked row with the ledger converted and the
+-- P5-A reverse-drift allowlist line removed by hand. --
+$ powershell.exe -ExecutionPolicy Bypass -File scripts/board.ps1 -Check
+PASS: 56 rows, board is internally consistent.
+exit=0
+
+$ grep -c 'partial: m2-p5a-cloud-resume.txt' PROGRESS.md
+0
+exit=1
+
+-- 15.7 State at assembly time, which is one commit BEFORE the terminal
+-- state. This section is written inside the post-close record commit
+-- authorized by 0050 decision 7, so it cannot observe its own commit: the
+-- status below necessarily reports ahead 1 with this file and the three
+-- record files still dirty. Decision 7's designed terminal state is ahead 2
+-- with a clean tree, and it is produced by the commit that carries this very
+-- section. Said this way rather than printing a number the command did not
+-- produce -- the evidence-RESULT-moment rule this block promoted into
+-- CLAUDE.md at 0050 decision 8 applies to this file's own last section. --
+$ git status -sb
+## main...origin/main [ahead 1]
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M docs/verification/PENDING_CI_RECORDS.md
+ M docs/verification/evidence/m2-p5a-cloud-resume.txt
+exit=0
+
+$ git log --oneline -4
+377b755 P5-A: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+ce55fce P5-A: open ledger entry before push (RC-3)
+33ece0a P5-A: unblock DEF-42 under record 0054 - the installer job stops uploading
+d34e117 P5-A: diagnose the third red - DEF-42 registered, DEF-41 closed
+exit=0
+
+-- 15.8 RESULT lines. Each restates a value produced by a command in
+-- this same section, at this same moment. --
+
+RESULT: run 32090385240 conclusion = success
+RESULT: jobs success/total = 5/5 -- every job in the run passed,
+        including "Release Installer & SHA-256 Manifest Generation",
+        the job DEF-42 failed. First fully green run since pushes
+        resumed at 0050.
+RESULT: git ls-remote origin refs/tags/v1.0-slice = 16debcac736f7825ada8f52f8e66fdf43404a6b0 -- the tag
+        resolves on the remote; the single-machine exposure on the
+        tag is over.
+RESULT: git ls-remote origin refs/heads/main = ce55fcef137db44b4519870d3ee61f95f11d95b9
+RESULT: newest run in gh run list = 32090385240, which IS the close run --
+        the tag push created no run, confirming 0050 decision 5
+        first-hand rather than by reading ci.yml. 0054 deliberately
+        left ci.yml triggers untouched so this stays true.
+RESULT: OPEN ledger entries remaining = 0 (grep exited 1 with empty
+        stdout, the passing result); CLEARED entries = 17.
+RESULT: P5-A reverse-drift allowlist lines in PROGRESS.md = 0 --
+        removed by hand at the tick, as the rule requires.
+RESULT: board.ps1 -Check = PASS, 56 rows (55 before; P5-B added).
+RESULT: git status -sb at assembly time = ## main...origin/main [ahead 1], with this evidence
+        file and three record files modified and uncommitted. That
+        is the PRE-COMMIT moment, not the terminal state. 0050
+        decision 7 terminal state -- ahead 2, clean tree -- is
+        produced by the commit carrying this section and is
+        verifiable only after it lands. Recorded this way because a
+        RESULT must restate what its own command produced at its own
+        moment, and this command cannot see its own commit.
+

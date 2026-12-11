@@ -1,0 +1,1735 @@
+================================================================================
+EVIDENCE: m2-p4b-licence.txt
+Block: P4-B  (licence pass: THIRD-PARTY-NOTICES trued up for the LLM layer and
+the served page, proven by an offline census of the shipped dependency closure)
+Date: 2026-08-17 (UTC)
+Brief: docs/plans/v1-slice/P4-B.md
+Assembled by: the P4-B session. Every section below is machine-written -- the
+command output is piped in, not transcribed. The only hand-written content is
+this header block, the one-line captions introducing each section, and the
+RESULT line, which restates values present verbatim in the sections above it.
+No network call was made. Nothing was installed. No product code, contract,
+test, or dependency file was touched.
+
+Sections (lettering per the brief, Phase 4):
+  A. This header
+  B. Repository state at assembly
+  C. The measured gap: httpx provenance and use site
+  D. Phase 1 -- the shipped closure derived two independent ways, and the
+     equality assertion between them
+  E. Phase 2 -- the offline licence census, all columns, not only the winner
+  F. The THIRD-PARTY-NOTICES diff and the assertions over the edited file
+  APPENDIX. The three derivation scripts, verbatim, so the census can be re-run
+  G. RESULT
+
+A note on the two package counts, because they have read as a contradiction
+across handoffs: backend/requirements.lock pins 40 distributions; 39 install
+on this platform. Both are true. uvloop==0.22.1 carries the environment
+marker "platform_python_implementation != 'PyPy' and sys_platform != 'cygwin'
+and sys_platform != 'win32'" and is therefore excluded on Windows. Section D
+evaluates that marker and records the arithmetic: 27 shipped + 12 dev/build
++ 1 marker-excluded = 40 pinned; 27 + 12 = 39 installed.
+================================================================================
+
+--- B. Repository state at assembly ---
+(the notices edit is staged at this point; the evidence file is untracked)
+
+$ git status -sb
+## main...origin/main [ahead 159]
+M  THIRD-PARTY-NOTICES
+?? docs/verification/evidence/m2-p4b-licence.txt
+
+$ git rev-parse HEAD
+7d851c5853d19c1155d1b2e26a6c4b4356f2839c
+
+$ git ls-remote origin refs/heads/main   (never rev-parse origin/main)
+6481bf6fa1dca4b313ac4d1a8ff5b6683ccced8b	refs/heads/main
+exit=0
+
+$ powershell.exe -File scripts/board.ps1 -Check
+FAIL: 1 issue(s) found:
+  - Line 118 [P4-B]: evidence file 'm2-p4b-licence.txt' exists on disk but the row's status is 'todo', not done -- reverse drift. Either close the block for real, or add '- partial: m2-p4b-licence.txt | owner:P4-B | reason:<why>' under PROGRESS.md's Known-partial evidence section.
+exit=1
+
+That FAIL is the expected transient, not a defect, and it is recorded rather
+than hidden. board.ps1 -Check's reverse-drift rule fires the moment an
+evidence file exists on disk for a row that is not yet 'done' -- which is
+this file, in the seconds between its creation and close-block.ps1 writing
+the tick. The brief predicted it (P4-B.md, fact 9: "no reverse-drift exposure
+until the executing session creates it -- which must happen in the same
+session that closes the block"). At session open, before this file existed,
+the same command returned:
+    PASS: 52 rows, board is internally consistent.
+The post-close reading cannot be captured in this file, because this file is
+committed before close-block.ps1 runs and the only thing appended to it after
+that point is the script's own close stanza. It is stated in the session's
+closure report instead, and it is re-derivable at any time by running
+scripts/board.ps1 -Check against the closed row.
+
+--- C. The measured gap: httpx provenance and use site ---
+The runtime section of THIRD-PARTY-NOTICES listed entries 1-7 and stopped.
+httpx is a direct declared runtime dependency and had no entry. This is the
+proof that the gap is real and dates from P2-A, not an assertion that it is.
+
+$ git log -S httpx --oneline -- backend/requirements-runtime.txt
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+exit=0  (exactly one commit; one line of output)
+
+$ git show --stat --oneline e410b39 -- backend/requirements-runtime.txt
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+ backend/requirements-runtime.txt | 1 +
+ 1 file changed, 1 insertion(+)
+exit=0
+
+$ grep -n httpx backend/requirements-runtime.txt
+11:httpx==0.26.0
+exit=0
+
+$ git grep -n -e 'import httpx' -- backend/app
+backend/app/llm/provider.py:34:import httpx
+exit=0
+
+$ git grep -n -e 'httpx.AsyncClient' -- backend/app
+backend/app/llm/provider.py:273:        async with httpx.AsyncClient(
+exit=0
+
+--- D. Phase 1: the shipped closure, derived two independent ways ---
+(a) from backend/requirements.lock's via-comments, by fixpoint over dependents;
+(b) from the installed .venv, by importlib.metadata requires-walk with marker
+and extras evaluation. Both in Python -- never through shell pattern-matching,
+per the PS 5.1 embedded-quote trap that cost P1-B a deleted evidence file.
+Script: APPENDIX 1. Exit 0 means the two derivations agreed.
+
+$ .venv/Scripts/python.exe p4b_closure.py <repo> <shipped-out>
+=== ENVIRONMENT (packaging.markers.default_environment) ===
+  implementation_name          cpython
+  implementation_version       3.11.15
+  os_name                      nt
+  platform_machine             AMD64
+  platform_python_implementation CPython
+  platform_release             10
+  platform_system              Windows
+  platform_version             10.0.19045
+  python_full_version          3.11.15
+  python_version               3.11
+  sys_platform                 win32
+  interpreter                  C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe
+  sys.version                  3.11.15 (main, Mar  3 2026, 14:55:34) [MSC v.1944 64 bit (AMD64)]
+
+=== ROOTS (backend/requirements-runtime.txt, 11 lines declared) ===
+  anyio                    extras=- specifier===4.13.0
+  fastapi                  extras=- specifier===0.109.2
+  httpx                    extras=- specifier===0.26.0
+  pydantic                 extras=- specifier===2.6.1
+  pydantic-settings        extras=- specifier===2.1.0
+  sqlite-vec               extras=- specifier===0.1.1
+  tree-sitter              extras=- specifier===0.26.0
+  tree-sitter-c-sharp      extras=- specifier===0.23.5
+  tree-sitter-cpp          extras=- specifier===0.23.4
+  tree-sitter-sql          extras=- specifier===0.3.11
+  uvicorn                  extras=['standard'] specifier===0.27.1
+
+=== LOCK PARSE ===
+  distributions pinned: 40
+  distributions carrying an environment marker: 2
+    colorama       ; sys_platform == 'win32'            -> applies
+    uvloop         ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32' -> EXCLUDED
+
+=== (a) FROM THE LOCK'S VIA-COMMENTS ===
+  fixpoint rounds: 2
+  reachable from the runtime roots: 28
+  of those, installable on this platform: 27
+    annotated-types          0.8.0
+    anyio                    4.13.0
+    certifi                  2026.7.22
+    click                    8.4.2
+    colorama                 0.4.6
+    fastapi                  0.109.2
+    h11                      0.16.0
+    httpcore                 1.0.9
+    httptools                0.8.0
+    httpx                    0.26.0
+    idna                     3.18
+    pydantic                 2.6.1
+    pydantic-core            2.16.2
+    pydantic-settings        2.1.0
+    python-dotenv            1.2.2
+    pyyaml                   6.0.3
+    sniffio                  1.3.1
+    sqlite-vec               0.1.1
+    starlette                0.36.3
+    tree-sitter              0.26.0
+    tree-sitter-c-sharp      0.23.5
+    tree-sitter-cpp          0.23.4
+    tree-sitter-sql          0.3.11
+    typing-extensions        4.16.0
+    uvicorn                  0.27.1
+    watchfiles               1.2.0
+    websockets               17.0.1
+
+=== (b) FROM THE INSTALLED VENV (importlib.metadata requires-walk) ===
+  distinct (name, extras) nodes visited: 27
+  distinct distributions: 27
+    annotated-types          0.8.0
+    anyio                    4.13.0
+    certifi                  2026.7.22
+    click                    8.4.2
+    colorama                 0.4.6
+    fastapi                  0.109.2
+    h11                      0.16.0
+    httpcore                 1.0.9
+    httptools                0.8.0
+    httpx                    0.26.0
+    idna                     3.18
+    pydantic                 2.6.1
+    pydantic-core            2.16.2
+    pydantic-settings        2.1.0
+    python-dotenv            1.2.2
+    pyyaml                   6.0.3
+    sniffio                  1.3.1
+    sqlite-vec               0.1.1
+    starlette                0.36.3
+    tree-sitter              0.26.0
+    tree-sitter-c-sharp      0.23.5
+    tree-sitter-cpp          0.23.4
+    tree-sitter-sql          0.3.11
+    typing-extensions        4.16.0
+    uvicorn                  0.27.1
+    watchfiles               1.2.0
+    websockets               17.0.1
+
+=== WALK DECISIONS (b), every Requires-Dist line considered ===
+  anyio                                exceptiongroup>=1.0.2; python_version < "3.11"             drop
+  anyio                                idna>=2.8                                                  KEEP:unconditional
+  anyio                                trio>=0.32.0; extra == "trio"                              drop
+  anyio                                typing_extensions>=4.5; python_version < "3.13"            KEEP:base marker
+  click                                colorama; platform_system == 'Windows'                     KEEP:base marker
+  fastapi                              email-validator>=2.0.0; extra == 'all'                     drop
+  fastapi                              httpx>=0.23.0; extra == 'all'                              drop
+  fastapi                              itsdangerous>=1.1.0; extra == 'all'                        drop
+  fastapi                              jinja2>=2.11.2; extra == 'all'                             drop
+  fastapi                              orjson>=3.2.1; extra == 'all'                              drop
+  fastapi                              pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4 KEEP:unconditional
+  fastapi                              pydantic-extra-types>=2.0.0; extra == 'all'                drop
+  fastapi                              pydantic-settings>=2.0.0; extra == 'all'                   drop
+  fastapi                              python-multipart>=0.0.7; extra == 'all'                    drop
+  fastapi                              pyyaml>=5.3.1; extra == 'all'                              drop
+  fastapi                              starlette<0.37.0,>=0.36.3                                  KEEP:unconditional
+  fastapi                              typing-extensions>=4.8.0                                   KEEP:unconditional
+  fastapi                              ujson!=4.0.2,!=4.1.0,!=4.2.0,!=4.3.0,!=5.0.0,!=5.1.0,>=4.0.1; extra == 'all' drop
+  fastapi                              uvicorn[standard]>=0.12.0; extra == 'all'                  drop
+  httpcore                             anyio<5.0,>=4.0; extra == 'asyncio'                        drop
+  httpcore                             certifi                                                    KEEP:unconditional
+  httpcore                             h11>=0.16                                                  KEEP:unconditional
+  httpcore                             h2<5,>=3; extra == 'http2'                                 drop
+  httpcore                             socksio==1.*; extra == 'socks'                             drop
+  httpcore                             trio<1.0,>=0.22.0; extra == 'trio'                         drop
+  httpx                                anyio                                                      KEEP:unconditional
+  httpx                                brotli; (platform_python_implementation == 'CPython') and extra == 'brotli' drop
+  httpx                                brotlicffi; (platform_python_implementation != 'CPython') and extra == 'brotli' drop
+  httpx                                certifi                                                    KEEP:unconditional
+  httpx                                click==8.*; extra == 'cli'                                 drop
+  httpx                                h2<5,>=3; extra == 'http2'                                 drop
+  httpx                                httpcore==1.*                                              KEEP:unconditional
+  httpx                                idna                                                       KEEP:unconditional
+  httpx                                pygments==2.*; extra == 'cli'                              drop
+  httpx                                rich<14,>=10; extra == 'cli'                               drop
+  httpx                                sniffio                                                    KEEP:unconditional
+  httpx                                socksio==1.*; extra == 'socks'                             drop
+  idna                                 mypy >= 1.11.2 ; extra == "all"                            drop
+  idna                                 pytest >= 8.3.2 ; extra == "all"                           drop
+  idna                                 ruff >= 0.6.2 ; extra == "all"                             drop
+  pydantic                             annotated-types>=0.4.0                                     KEEP:unconditional
+  pydantic                             email-validator>=2.0.0; extra == 'email'                   drop
+  pydantic                             pydantic-core==2.16.2                                      KEEP:unconditional
+  pydantic                             typing-extensions>=4.6.1                                   KEEP:unconditional
+  pydantic-core                        typing-extensions >=4.6.0, !=4.7.0                         KEEP:unconditional
+  pydantic-settings                    pydantic>=2.3.0                                            KEEP:unconditional
+  pydantic-settings                    python-dotenv>=0.21.0                                      KEEP:unconditional
+  python-dotenv                        click>=5.0; extra == "cli"                                 drop
+  starlette                            anyio<5,>=3.4.0                                            KEEP:unconditional
+  starlette                            httpx>=0.22.0; extra == 'full'                             drop
+  starlette                            itsdangerous; extra == 'full'                              drop
+  starlette                            jinja2; extra == 'full'                                    drop
+  starlette                            python-multipart>=0.0.7; extra == 'full'                   drop
+  starlette                            pyyaml; extra == 'full'                                    drop
+  starlette                            typing-extensions>=3.10.0; python_version < '3.10'         drop
+  tree-sitter                          sphinx-book-theme; extra == "docs"                         drop
+  tree-sitter                          sphinx~=8.2; extra == "docs"                               drop
+  tree-sitter                          tree-sitter-html==0.23.2; extra == "tests"                 drop
+  tree-sitter                          tree-sitter-javascript==0.25.0; extra == "tests"           drop
+  tree-sitter                          tree-sitter-json==0.24.8; extra == "tests"                 drop
+  tree-sitter                          tree-sitter-python==0.25.0; extra == "tests"               drop
+  tree-sitter                          tree-sitter-rust==0.24.2; extra == "tests"                 drop
+  tree-sitter-c-sharp                  tree-sitter~=0.22; extra == "core"                         drop
+  tree-sitter-cpp                      tree-sitter~=0.22; extra == "core"                         drop
+  tree-sitter-sql                      tree-sitter~=0.24; extra == "core"                         drop
+  uvicorn               [standard]     click>=7.0                                                 KEEP:unconditional
+  uvicorn               [standard]     colorama>=0.4; (sys_platform == 'win32') and extra == 'standard' KEEP:extra=standard
+  uvicorn               [standard]     h11>=0.8                                                   KEEP:unconditional
+  uvicorn               [standard]     httptools>=0.5.0; extra == 'standard'                      KEEP:extra=standard
+  uvicorn               [standard]     python-dotenv>=0.13; extra == 'standard'                   KEEP:extra=standard
+  uvicorn               [standard]     pyyaml>=5.1; extra == 'standard'                           KEEP:extra=standard
+  uvicorn               [standard]     typing-extensions>=4.0; python_version < '3.11'            drop
+  uvicorn               [standard]     uvloop!=0.15.0,!=0.15.1,>=0.14.0; (sys_platform != 'win32' and (sys_platform != 'cygwin' and platform_python_implementation != 'PyPy')) and extra == 'standard' drop
+  uvicorn               [standard]     watchfiles>=0.13; extra == 'standard'                      KEEP:extra=standard
+  uvicorn               [standard]     websockets>=10.4; extra == 'standard'                      KEEP:extra=standard
+  watchfiles                           anyio>=3.0.0                                               KEEP:unconditional
+
+=== EQUALITY ASSERTION ===
+  |a| = 27   |b| = 27
+  a - b = (empty)
+  b - a = (empty)
+  symmetric difference size: 0
+
+=== LOCK REMAINDER (pinned but not in the shipped closure) ===
+  count: 13
+    attrs                    26.1.0     dev/build tier
+    iniconfig                2.3.0      dev/build tier
+    jsonschema               4.21.1     dev/build tier
+    jsonschema-specifications 2025.9.1   dev/build tier
+    mypy                     1.8.0      dev/build tier
+    mypy-extensions          1.1.0      dev/build tier
+    packaging                26.2       dev/build tier
+    pluggy                   1.6.0      dev/build tier
+    pytest                   8.0.0      dev/build tier
+    referencing              0.37.0     dev/build tier
+    rpds-py                  2026.6.3   dev/build tier
+    ruff                     0.2.1      dev/build tier
+    uvloop                   0.22.1     marker-excluded on this platform
+
+  arithmetic: shipped 27 + remainder 13 = 40 pinned
+
+  shipped set written to C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dd2f8efe-b881-4829-bb8b-dc03c895842e/scratchpad/p4b_shipped.txt (27 names, one per line)
+RESULT: the two derivations agree; shipped closure = 27 distributions.
+
+closure derivation exit=0  (the script exits 1 if the two sets differ;
+the empty symmetric difference above is the passing result, stated
+explicitly so an absence of output cannot be misread later)
+
+Determinism check -- the derivation was run twice, the second time with
+the machine-readable output added. The two captures differ by exactly the
+one line announcing that file:
+
+$ diff p4b_closure.out p4b_closure2.out
+199a200
+>   shipped set written to C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dd2f8efe-b881-4829-bb8b-dc03c895842e/scratchpad/p4b_shipped.txt (27 names, one per line)
+exit=1  (1 = differences found, and they are the single expected line)
+
+--- E. Phase 2: the offline licence census ---
+Every distribution pinned in the lock, with EVERY licence column that
+exists recorded -- not only the winner -- so the census can be re-read
+rather than merely believed. Priority order: License-Expression (PEP 639),
+then the License field, then License:: trove classifiers, then the first
+line of the licence file in dist-info. Source is the wheel metadata
+already on disk in .venv, which preflight installs --require-hashes from
+the lock (scripts/preflight.ps1:70). No network, no pip-licenses, no
+install. Script: APPENDIX 2. Exit 0 means no SHIPPED package was left
+without a licence value.
+
+$ .venv/Scripts/python.exe p4b_census.py <repo> <shipped-list>
+=== CENSUS SOURCE ===
+  lock: backend/requirements.lock, 40 distributions pinned
+  interpreter: C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe
+  method: importlib.metadata over the wheels already installed in .venv
+  no network call, no install, no pip-licenses; stdlib + packaging only
+
+=== SHIPPED CLOSURE (27) -- FULL CEREMONY, ALL COLUMNS ===
+------------------------------------------------------------------------------
+annotated-types  0.8.0   (lock pin 0.8.0)
+  1 License-Expression : MIT
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : annotated_types-0.8.0.dist-info\licenses\LICENSE (1083 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+anyio  4.13.0   (lock pin 4.13.0)
+  1 License-Expression : MIT
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : (none)
+  4 Licence file       : anyio-4.13.0.dist-info\licenses\LICENSE (1081 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+certifi  2026.7.22   (lock pin 2026.7.22)
+  1 License-Expression : (absent)
+  2 License field      : MPL-2.0   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)
+  4 Licence file       : certifi-2026.7.22.dist-info\licenses\LICENSE (989 bytes)
+      first line        : This package contains a modified version of ca-bundle.crt:
+  -> LICENCE           : MPL-2.0
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+click  8.4.2   (lock pin 8.4.2)
+  1 License-Expression : BSD-3-Clause
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : (none)
+  4 Licence file       : click-8.4.2.dist-info\licenses\LICENSE.txt (1475 bytes)
+      first line        : Copyright 2014 Pallets
+  -> LICENCE           : BSD-3-Clause
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+colorama  0.4.6   (lock pin 0.4.6)
+  1 License-Expression : (absent)
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: BSD License
+  4 Licence file       : colorama-0.4.6.dist-info\licenses\LICENSE.txt (1491 bytes)
+      first line        : Copyright (c) 2010 Jonathan Hartley
+  -> LICENCE           : BSD License
+     derived from      : 3 trove classifier(s)
+------------------------------------------------------------------------------
+fastapi  0.109.2   (lock pin 0.109.2)
+  1 License-Expression : MIT
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : fastapi-0.109.2.dist-info\licenses\LICENSE (1086 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+h11  0.16.0   (lock pin 0.16.0)
+  1 License-Expression : (absent)
+  2 License field      : MIT   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : h11-0.16.0.dist-info\licenses\LICENSE.txt (1124 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+httpcore  1.0.9   (lock pin 1.0.9)
+  1 License-Expression : BSD-3-Clause
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: BSD License
+  4 Licence file       : httpcore-1.0.9.dist-info\licenses\LICENSE.md (1518 bytes)
+      first line        : Copyright \xa9 2020, [Encode OSS Ltd](https://www.encode.io/).
+  -> LICENCE           : BSD-3-Clause
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+httptools  0.8.0   (lock pin 0.8.0)
+  1 License-Expression : MIT
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : (none)
+  4 Licence file       : httptools-0.8.0.dist-info\licenses\LICENSE (1114 bytes)
+      first line        : The MIT License
+  4 Licence file       : httptools-0.8.0.dist-info\licenses\vendor\http-parser\LICENSE-MIT (1096 bytes)
+      first line        : Copyright Joyent, Inc. and other Node contributors.
+  4 Licence file       : httptools-0.8.0.dist-info\licenses\vendor\llhttp\LICENSE (1091 bytes)
+      first line        : MIT License
+  -> LICENCE           : MIT
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+httpx  0.26.0   (lock pin 0.26.0)
+  1 License-Expression : BSD-3-Clause
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: BSD License
+  4 Licence file       : httpx-0.26.0.dist-info\licenses\LICENSE.md (1508 bytes)
+      first line        : Copyright \xa9 2019, [Encode OSS Ltd](https://www.encode.io/).
+  -> LICENCE           : BSD-3-Clause
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+idna  3.18   (lock pin 3.18)
+  1 License-Expression : BSD-3-Clause
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : (none)
+  4 Licence file       : idna-3.18.dist-info\licenses\LICENSE.md (1541 bytes)
+      first line        : BSD 3-Clause License
+  -> LICENCE           : BSD-3-Clause
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+pydantic  2.6.1   (lock pin 2.6.1)
+  1 License-Expression : MIT
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : pydantic-2.6.1.dist-info\licenses\LICENSE (1129 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+pydantic-core  2.16.2   (lock pin 2.16.2)
+  1 License-Expression : (absent)
+  2 License field      : MIT   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : (none found in dist-info)
+  -> LICENCE           : MIT
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+pydantic-settings  2.1.0   (lock pin 2.1.0)
+  1 License-Expression : MIT
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : pydantic_settings-2.1.0.dist-info\licenses\LICENSE (1103 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+python-dotenv  1.2.2   (lock pin 1.2.2)
+  1 License-Expression : (absent)
+  2 License field      : BSD-3-Clause   [1 line(s) in metadata]
+  3 Classifier         : (none)
+  4 Licence file       : python_dotenv-1.2.2.dist-info\licenses\LICENSE (1556 bytes)
+      first line        : Copyright (c) 2014, Saurabh Kumar (python-dotenv), 2013, Ted Tieken (django-dotenv-rw), 2013, Jacob Kaplan-Moss (django-dotenv)
+  -> LICENCE           : BSD-3-Clause
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+pyyaml  6.0.3   (lock pin 6.0.3)
+  1 License-Expression : (absent)
+  2 License field      : MIT   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : pyyaml-6.0.3.dist-info\licenses\LICENSE (1101 bytes)
+      first line        : Copyright (c) 2017-2021 Ingy d\xf6t Net
+  -> LICENCE           : MIT
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+sniffio  1.3.1   (lock pin 1.3.1)
+  1 License-Expression : (absent)
+  2 License field      : MIT OR Apache-2.0   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: MIT License
+  3 Classifier         : License :: OSI Approved :: Apache Software License
+  4 Licence file       : sniffio-1.3.1.dist-info\LICENSE (185 bytes)
+      first line        : This software is made available under the terms of *either* of the
+  4 Licence file       : sniffio-1.3.1.dist-info\LICENSE.APACHE2 (11358 bytes)
+      first line        : Apache License
+  4 Licence file       : sniffio-1.3.1.dist-info\LICENSE.MIT (1046 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT OR Apache-2.0
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+sqlite-vec  0.1.1   (lock pin 0.1.1)
+  1 License-Expression : (absent)
+  2 License field      : MIT License, Apache License, Version 2.0   [1 line(s) in metadata]
+  3 Classifier         : (none)
+  4 Licence file       : (none found in dist-info)
+  -> LICENCE           : MIT License, Apache License, Version 2.0
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+starlette  0.36.3   (lock pin 0.36.3)
+  1 License-Expression : BSD-3-Clause
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: BSD License
+  4 Licence file       : starlette-0.36.3.dist-info\licenses\LICENSE.md (1518 bytes)
+      first line        : Copyright \xa9 2018, [Encode OSS Ltd](https://www.encode.io/).
+  -> LICENCE           : BSD-3-Clause
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+tree-sitter  0.26.0   (lock pin 0.26.0)
+  1 License-Expression : (absent)
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : tree_sitter-0.26.0.dist-info\licenses\LICENSE (1109 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT License
+     derived from      : 3 trove classifier(s)
+------------------------------------------------------------------------------
+tree-sitter-c-sharp  0.23.5   (lock pin 0.23.5)
+  1 License-Expression : (absent)
+  2 License field      : MIT   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : tree_sitter_c_sharp-0.23.5.dist-info\licenses\LICENSE (1133 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+tree-sitter-cpp  0.23.4   (lock pin 0.23.4)
+  1 License-Expression : (absent)
+  2 License field      : MIT   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : tree_sitter_cpp-0.23.4.dist-info\LICENSE (1080 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+tree-sitter-sql  0.3.11   (lock pin 0.3.11)
+  1 License-Expression : (absent)
+  2 License field      : MIT   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : tree_sitter_sql-0.3.11.dist-info\licenses\LICENSE (1069 bytes)
+      first line        : MIT License
+  -> LICENCE           : MIT
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+typing-extensions  4.16.0   (lock pin 4.16.0)
+  1 License-Expression : PSF-2.0
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : (none)
+  4 Licence file       : typing_extensions-4.16.0.dist-info\licenses\LICENSE (13936 bytes)
+      first line        : A. HISTORY OF THE SOFTWARE
+  -> LICENCE           : PSF-2.0
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+uvicorn  0.27.1   (lock pin 0.27.1)
+  1 License-Expression : BSD-3-Clause
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : License :: OSI Approved :: BSD License
+  4 Licence file       : uvicorn-0.27.1.dist-info\licenses\LICENSE.md (1526 bytes)
+      first line        : Copyright \xa9 2017-present, [Encode OSS Ltd](https://www.encode.io/).
+  -> LICENCE           : BSD-3-Clause
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+watchfiles  1.2.0   (lock pin 1.2.0)
+  1 License-Expression : (absent)
+  2 License field      : MIT   [1 line(s) in metadata]
+  3 Classifier         : License :: OSI Approved :: MIT License
+  4 Licence file       : watchfiles-1.2.0.dist-info\licenses\LICENSE (1112 bytes)
+      first line        : The MIT License (MIT)
+  -> LICENCE           : MIT
+     derived from      : 2 License field
+------------------------------------------------------------------------------
+websockets  17.0.1   (lock pin 17.0.1)
+  1 License-Expression : BSD-3-Clause
+  2 License field      : (absent or UNKNOWN)
+  3 Classifier         : (none)
+  4 Licence file       : websockets-17.0.1.dist-info\licenses\LICENSE (1538 bytes)
+      first line        : Copyright (c) Aymeric Augustin and contributors
+  -> LICENCE           : BSD-3-Clause
+     derived from      : 1 License-Expression
+------------------------------------------------------------------------------
+
+=== REMAINDER (13) -- BUILT WITH, NOT SHIPPED; NO NOTICES ENTRY OWED ===
+  distribution               version     licence                                        derived from
+  attrs                      26.1.0      MIT                                            1 License-Expression
+  iniconfig                  2.3.0       MIT                                            1 License-Expression
+  jsonschema                 4.21.1      MIT                                            2 License field
+  jsonschema-specifications  2025.9.1    MIT                                            1 License-Expression
+  mypy                       1.8.0       MIT                                            2 License field
+  mypy-extensions            1.1.0       MIT                                            1 License-Expression
+  packaging                  26.2        Apache-2.0 OR BSD-2-Clause                     1 License-Expression
+  pluggy                     1.6.0       MIT                                            2 License field
+  pytest                     8.0.0       MIT                                            2 License field
+  referencing                0.37.0      MIT                                            1 License-Expression
+  rpds-py                    2026.6.3    MIT                                            1 License-Expression
+  ruff                       0.2.1       MIT                                            2 License field
+  uvloop                     0.22.1      (no metadata: NOT INSTALLED in .venv)          -
+
+=== UNDETERMINED CHECK (halt condition: any SHIPPED package) ===
+  shipped with no licence value: (none)
+  remainder with no licence value: ['uvloop']
+
+=== COPYLEFT SCAN (every column of every distribution in the lock) ===
+  pattern: \b(?:A?GPL|LGPL|GNU General Public|GNU Lesser|GNU Affero|MPL|Mozilla Public|EPL|Eclipse Public|CDDL|EUPL|OSL|Open Software License|CeCILL|SSPL|Copyleft)\b
+  certifi                    SHIPPED  tokens=['MPL', 'Mozilla Public']
+      licence: MPL-2.0
+  total distributions with a copyleft token: 1
+
+RESULT: 40 pinned, 27 shipped, 13 remainder; undetermined shipped=0; copyleft-token distributions=1 (1 of them shipped).
+
+census exit=0  (the script exits 1 if any shipped package's licence is
+undeterminable after all four extraction steps -- the brief's second halt
+condition. It did not fire.)
+
+Three notes on the census output above, each a fact it contains:
+
+1. certifi 2026.7.22 is MPL-2.0, confirmed from the wheel's own License
+   field and its trove classifier, not from the brief's prediction and not
+   from a published summary. It is the ONLY copyleft licence in the whole
+   40-distribution lock. THIRD-PARTY-NOTICES gains a Copyleft-flags line
+   for it (section F) and no numbered entry, because the runtime list is
+   the direct declared dependency list and certifi is a transitive.
+
+2. uvloop 0.22.1 is the one distribution with no metadata to read: it is
+   marker-excluded on win32 and therefore not installed in .venv. It is
+   NOT in the shipped closure on this platform, so this is not the brief's
+   undeterminable-licence halt condition, which is scoped to shipped
+   packages. Stated rather than left to be rediscovered: its licence was
+   not determined here, and none is owed.
+
+3. httptools ships two vendored licence files of its own inside its
+   dist-info (vendor/http-parser/LICENSE-MIT and vendor/llhttp/LICENSE),
+   both MIT. They are recorded in the census because the extraction reads
+   every licence file present; they add no copyleft obligation, and
+   httptools is a transitive, so no entry is owed.
+
+--- F. The THIRD-PARTY-NOTICES diff and the assertions over it ---
+
+F1. The diff.
+
+$ git diff HEAD -- THIRD-PARTY-NOTICES
+diff --git a/THIRD-PARTY-NOTICES b/THIRD-PARTY-NOTICES
+index 4f2a3bb..c99cc1c 100644
+--- a/THIRD-PARTY-NOTICES
++++ b/THIRD-PARTY-NOTICES
+@@ -43,9 +43,14 @@ Runtime dependencies (backend, per backend/requirements-runtime.txt):
+    License: MIT License
+    Usage: Async concurrency primitives underlying FastAPI/Starlette.
+ 
++8. httpx 0.26.0
++   License: BSD-3-Clause
++   Usage: Async HTTP client for the LLM layer's OpenAI-compatible transport
++   (backend/app/llm/provider.py); added at P2-A.
++
+ Build-time dependency (backend, per backend/requirements-build.txt):
+ 
+-8. PyInstaller
++9. PyInstaller
+    License: GPL-2.0-with-bootloader-exception
+    Usage: Freezes the backend into the onedir bundle shipped by the installer.
+    Note: PyInstaller's bootloader carries an explicit exception permitting
+@@ -57,44 +62,44 @@ Build-time dependency (backend, per backend/requirements-build.txt):
+ 
+ Frontend dependency (per frontend/AutomationAI/AutomationAI.csproj):
+ 
+-9. SkiaSharp.Views.WPF
+-   License: MIT License
+-   Usage: 2D graphics rendering surface for WPF (pre-adopted ahead of the
+-   graph-visualization work; not yet wired into a view as of Milestone 1).
++10. SkiaSharp.Views.WPF
++    License: MIT License
++    Usage: 2D graphics rendering surface for WPF (pre-adopted ahead of the
++    graph-visualization work; not yet wired into a view as of Milestone 1).
+ 
+ Frontend test-only dependencies (per frontend/AutomationAI.Tests/AutomationAI.Tests.csproj;
+ not shipped in any release artifact):
+ 
+-10. Microsoft.NET.Test.Sdk
++11. Microsoft.NET.Test.Sdk
+     License: MIT License
+ 
+-11. xunit / xunit.runner.visualstudio
++12. xunit / xunit.runner.visualstudio
+     License: Apache License 2.0
+ 
+ Build/installer tooling:
+ 
+-12. Inno Setup
++13. Inno Setup
+     License: Inno Setup License (freeware; permits use for building installers
+     for both free and commercial software without royalty)
+     Usage: Compiles the per-user Windows installer (installer/installer.iss).
+ 
+ Runtime/toolchain:
+ 
+-13. NuSMV
++14. NuSMV
+     License: LGPL v2.1
+     Usage: Formal verification engine binary shipped in bin/ directory.
+ 
+-14. Python & Standard Libraries
++15. Python & Standard Libraries
+     License: Python Software Foundation License
+     Usage: Backend runtime.
+ 
+-15. .NET Runtime & Libraries
++16. .NET Runtime & Libraries
+     License: MIT License
+     Usage: Frontend C# WPF runtime and framework libraries.
+ 
+ Served page asset (vendored into backend/app/ui/vendor/, per decision 0041):
+ 
+-16. Cytoscape.js 3.34.1
++17. Cytoscape.js 3.34.1
+     License: MIT License
+     Source: https://registry.npmjs.org/cytoscape/-/cytoscape-3.34.1.tgz
+     Usage: Renders the interactive node-and-edge graph view on the local page
+@@ -125,10 +130,35 @@ Copyleft flags:
+ - NuSMV (LGPL v2.1): weak copyleft; used as an unmodified external binary
+   invoked at arm's length, not statically linked into any shipped assembly.
+ - PyInstaller (GPL-2.0-with-bootloader-exception): the exception is the
+-  reason this is safe to ship; see entry 8 above.
++  reason this is safe to ship; see entry 9 above.
++- certifi (MPL-2.0): weak, file-level copyleft. Consumed unmodified as an
++  installed transitive dependency of httpx/httpcore -- not vendored, not
++  modified, not statically linked into any shipped assembly. MPL-2.0's
++  obligations attach per covered file, and those files ship unchanged as an
++  installed Python package. It carries no numbered entry of its own because
++  the runtime list above is the direct declared dependency list (per
++  backend/requirements-runtime.txt) and certifi is a transitive; it is named
++  here so the claim below stays exact. Confirmed from the wheel's own
++  metadata at P4-B, not from a published summary.
+ 
+ No other copyleft-licensed component is currently vendored, built, or
+-shipped. The AGPL-3.0-licensed RepoWise reference tree that was previously
+-present in this repository's working tree has been removed; see
++shipped. That claim was re-proven at P4-B rather than restated: the shipped
++Python dependency closure was derived two independent ways -- from
++backend/requirements.lock's via-comments and from the installed virtual
++environment's own metadata -- which agreed on 27 distributions, and every
++one of those was licence-censused offline from its wheel metadata. certifi
++above is the only copyleft licence the census found. See
++docs/verification/evidence/m2-p4b-licence.txt.
++
++The AGPL-3.0-licensed RepoWise reference tree that was previously present in
++this repository's working tree has been removed; see
+ docs/decisions/0006-clean-room-protocol.md. Nothing from it ships in any
+ artifact, so no THIRD-PARTY-NOTICES entry is required for it.
++
++The Anthropic model transport added at P2-A does not vendor, ship, build, or
++link any Anthropic-owned code. It invokes the separately installed,
++separately authenticated Claude Code CLI as a child process; it speaks no
++HTTP to api.anthropic.com, does not vendor the anthropic SDK, and holds no
++Anthropic credential -- see docs/decisions/0029-llm-provider-credentials-and-transports.md
++decision 3. Under this file's own scope, what is actually shipped or built,
++no THIRD-PARTY-NOTICES entry is required for that tool. Reviewed at P4-B.
+exit=0
+
+F2. Assertions over the edited file. Script: APPENDIX 3. Exit 0 means all
+four hold: entry numbers 1..17 strictly consecutive with no gap and no
+duplicate; every one of the 11 direct declared runtime dependencies has a
+numbered entry; every in-file 'entry N' cross-reference resolves (the
+PyInstaller back-reference moved 8 -> 9 with the renumbering); and the
+file's non-ASCII code-point set is unchanged from before the edit.
+
+$ .venv/Scripts/python.exe p4b_assert.py
+=== 1. ENTRY NUMBERING ===
+  entry 1   line 11   FastAPI
+  entry 2   line 15   uvicorn (incl. "standard" extras)
+  entry 3   line 19   pydantic
+  entry 4   line 23   pydantic-settings
+  entry 5   line 27   sqlite-vec
+  entry 6   line 31   tree-sitter / tree-sitter-cpp / tree-sitter-c-sharp / tree-sitter-sql
+  entry 7   line 41   anyio
+  entry 8   line 46   httpx 0.26.0
+  entry 9   line 53   PyInstaller
+  entry 10  line 65   SkiaSharp.Views.WPF
+  entry 11  line 73   Microsoft.NET.Test.Sdk
+  entry 12  line 76   xunit / xunit.runner.visualstudio
+  entry 13  line 81   Inno Setup
+  entry 14  line 88   NuSMV
+  entry 15  line 92   Python & Standard Libraries
+  entry 16  line 96   .NET Runtime & Libraries
+  entry 17  line 102  Cytoscape.js 3.34.1
+  [PASS] count: 17 numbered entries found (expected 17)
+  [PASS] consecutive: sequence is 1..17 strictly consecutive
+  [PASS] no duplicate: 17 distinct of 17
+
+=== 2. DIRECT DECLARED RUNTIME DEPENDENCIES ALL PRESENT ===
+  fastapi                present
+  uvicorn                present
+  pydantic               present
+  pydantic-settings      present
+  sqlite-vec             present
+  tree-sitter            present
+  tree-sitter-cpp        present
+  tree-sitter-c-sharp    present
+  tree-sitter-sql        present
+  anyio                  present
+  httpx                  present
+  [PASS] coverage: 11 declared, 0 absent from the runtime section 
+
+=== 3. IN-FILE CROSS-REFERENCES TO AN ENTRY NUMBER ===
+  line 133  -> entry 9   resolves | reason this is safe to ship; see entry 9 above.
+  [PASS] cross-references: 1 reference(s) checked
+
+=== 4. ENCODING ===
+  bytes: 7615   non-ascii code points: ['0xa7', '0x2014']
+  [PASS] BOM absent: first bytes b'THI'
+  [PASS] charset unchanged: expected exactly the pre-edit set ['0xa7', '0x2014'] (SECTION SIGN, EM DASH)
+  [PASS] line endings consistent: working tree has 164 CRLF and 0 bare LF; core.autocrlf=true checks this path out as CRLF and stores LF (staged-blob check is section D2)
+
+RESULT: all assertions pass
+
+assertions exit=0
+
+F3. What git will actually store. core.autocrlf=true and .gitattributes
+carries no rule for this path, so the working tree holds CRLF while the
+committed blob holds LF. The assertion above checks the working tree is
+internally consistent; this checks the bytes that land in the object
+store, which is the artifact that matters.
+
+$ git check-attr -a THIRD-PARTY-NOTICES
+exit=0  (no output = no attribute set for this path)
+
+$ git config --get core.autocrlf
+true
+exit=0
+
+$ git cat-file -p :THIRD-PARTY-NOTICES | <line-ending census>
+staged blob: 7451 bytes, 0 CRLF, 164 bare LF
+BOM present: False
+non-ascii code points: ['0x2014', '0xa7']
+exit=0
+
+F4. The entries the census does not reach, and why that is sufficient.
+
+The census covers the Python dependency closure. Entries 9 (PyInstaller),
+10-12 and 16 (the C#/WPF side and the .NET runtime), and 13-15 (Inno
+Setup, NuSMV, Python itself) are declared elsewhere and are unchanged this
+slice. That is asserted here by derivation, not by memory: the last commit
+to touch each declaration file is shown below, and each predates the LLM
+layer and the served page, which are the review scope the plan names
+(V1_SLICE_MASTER_PLAN.md:994). frontend/** is frozen for the v1.0 slice
+(decision 0018).
+
+$ cat backend/requirements-build.txt
+pyinstaller==6.21.0
+exit=0  (entry 9, PyInstaller, still the whole build tier)
+
+$ git log -1 --format='%h %ad %s' --date=short -- backend/requirements-build.txt
+28e4124 2026-07-31 chore(build): installer hardening, CI OS matrix + format gate, pinned PyInstaller, NuGet lock files, aligned Python pins (F-11, F-13, F-14, F-22a/b/c/g)
+
+$ git log -1 --format='%h %ad %s' --date=short -- frontend/AutomationAI/AutomationAI.csproj
+95732c9 2026-08-03 W1-G Step 4: self-contained win-x64 deployment (D9)
+
+$ git log -1 --format='%h %ad %s' --date=short -- frontend/AutomationAI.Tests/AutomationAI.Tests.csproj
+95732c9 2026-08-03 W1-G Step 4: self-contained win-x64 deployment (D9)
+
+$ git log -1 --format='%h %ad %s' --date=short -- installer/installer.iss
+d5ccf5d 2026-08-03 W1-G Step 7: installer frontend Source path -> self-contained publish dir (D9)
+
+For contrast, the two things this slice DID add, and which this pass
+therefore had to cover:
+
+$ git log -1 --format='%h %ad %s' --date=short -- backend/requirements-runtime.txt
+e410b39 2026-08-14 P2-A: the LLM provider layer, both transports, and the DPAPI store
+
+$ git log -1 --format='%h %ad %s' --date=short -- backend/app/ui/vendor
+45f2be8 2026-08-15 P3-B2: the interactive graph view, behind a page setting, tree still the default
+
+F5. Entry 17 (Cytoscape.js) is verification here, not work -- P3-B2 landed
+it and said so in its own row. The claim being verified is that the two
+SHA-256 pins written into THIRD-PARTY-NOTICES still match the bytes on
+disk, and that the vendor directory holds those two files and nothing else.
+
+$ git ls-files backend/app/ui/vendor
+backend/app/ui/vendor/cytoscape-LICENSE.txt
+backend/app/ui/vendor/cytoscape.min.js
+exit=0
+
+$ .venv/Scripts/python.exe -c '<sha256 over backend/app/ui/vendor/*>'
+eb319c6e6f233607f71e8e2f450391751883cfc0eeb3ca7ef574c13d1d9c2203  cytoscape-LICENSE.txt    recorded in THIRD-PARTY-NOTICES: True
+5141892eb19898946e5af8300e14cec15a63a22186a4ca56d76819a91e2a3fe6  cytoscape.min.js         recorded in THIRD-PARTY-NOTICES: True
+files in backend/app/ui/vendor: 2
+exit=0  (0 = both digests appear verbatim in the notices file and the
+directory holds exactly two files)
+
+--- APPENDIX. The three derivation scripts, verbatim ---
+
+These are scratchpad files, deliberately not committed -- this block adds
+no tooling to the repository. They are reproduced here because the census
+in section E is entirely machine-derived, and a machine-written result
+whose producer is unrecorded cannot be re-run by a later session. The
+precedent is P3-C, whose stand-in provider source was recorded verbatim in
+ev:m2-p3c-journey.txt for the same reason. Each is pure ASCII, asserted
+below.
+
+$ <non-ASCII byte census over the three scripts>
+p4b_closure.py      8155 bytes  non-ascii=0
+p4b_census.py       9135 bytes  non-ascii=0
+p4b_assert.py       3525 bytes  non-ascii=0
+exit=0  (0 = all three are pure ASCII)
+
+================ APPENDIX 1: p4b_closure.py ================
+"""P4-B Phase 1: derive the shipped dependency closure two independent ways.
+
+(a) From backend/requirements.lock via-comments (fixpoint over dependents).
+(b) From the installed .venv via importlib.metadata requires-walk.
+
+Both evaluate environment markers for this interpreter/platform. Prints two
+sorted lists, both counts, and the symmetric difference. Exit 0 iff the two
+sets are equal.
+
+ASCII only. No network. No installs.
+"""
+import re
+import sys
+from importlib import metadata
+from packaging.markers import Marker, default_environment
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
+REPO = sys.argv[1]
+LOCK = REPO + "/backend/requirements.lock"
+RUNTIME = REPO + "/backend/requirements-runtime.txt"
+
+ENV = default_environment()
+
+print("=== ENVIRONMENT (packaging.markers.default_environment) ===")
+for k in sorted(ENV):
+    print("  %-28s %s" % (k, ENV[k]))
+print("  interpreter                  %s" % sys.executable)
+print("  sys.version                  %s" % sys.version.replace("\n", " "))
+print()
+
+# ---------------------------------------------------------------- roots
+root_reqs = []
+with open(RUNTIME, "r", encoding="utf-8") as fh:
+    for line in fh:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        root_reqs.append(Requirement(line))
+ROOTS = {canonicalize_name(r.name): r for r in root_reqs}
+print("=== ROOTS (backend/requirements-runtime.txt, %d lines declared) ===" % len(root_reqs))
+for name in sorted(ROOTS):
+    r = ROOTS[name]
+    print("  %-24s extras=%s specifier=%s" % (name, sorted(r.extras) or "-", r.specifier))
+print()
+
+# ------------------------------------------------- (a) lock via-comments
+PKG_RE = re.compile(
+    r"^(?P<name>[A-Za-z0-9._-]+)==(?P<ver>[^\s;\\]+)"
+    r"(?:\s*;\s*(?P<marker>.*?))?\s*\\?\s*$"
+)
+
+lock_versions = {}
+lock_markers = {}
+lock_via = {}           # package -> set of dependent names (or "-r <file>")
+order = []
+
+with open(LOCK, "r", encoding="utf-8") as fh:
+    lock_lines = fh.read().splitlines()
+
+cur = None
+in_via = False
+for raw in lock_lines:
+    if not raw.strip():
+        in_via = False
+        continue
+    if raw.startswith("#"):          # file-level header comment
+        continue
+    if not raw[0].isspace():
+        m = PKG_RE.match(raw)
+        if not m:
+            raise SystemExit("UNPARSED lock line: %r" % raw)
+        cur = canonicalize_name(m.group("name"))
+        lock_versions[cur] = m.group("ver")
+        lock_markers[cur] = (m.group("marker") or "").strip()
+        lock_via.setdefault(cur, set())
+        order.append(cur)
+        in_via = False
+        continue
+    s = raw.strip()
+    if s.startswith("--hash="):
+        continue
+    if s == "# via":
+        in_via = True
+        continue
+    if s.startswith("# via "):
+        rest = s[len("# via "):].strip()
+        if rest:
+            lock_via[cur].add(rest)
+        in_via = False
+        continue
+    if s.startswith("#") and in_via:
+        lock_via[cur].add(s[1:].strip())
+        continue
+    if s.startswith("#"):
+        continue
+    raise SystemExit("UNPARSED lock continuation: %r" % raw)
+
+print("=== LOCK PARSE ===")
+print("  distributions pinned: %d" % len(lock_versions))
+marked = {n: m for n, m in lock_markers.items() if m}
+print("  distributions carrying an environment marker: %d" % len(marked))
+for n in sorted(marked):
+    ok = Marker(marked[n]).evaluate(ENV)
+    print("    %-14s ; %-34s -> %s" % (n, marked[n], "applies" if ok else "EXCLUDED"))
+print()
+
+# marker-excluded distributions cannot install here at all
+installable = set()
+for n in lock_versions:
+    mk = lock_markers[n]
+    if not mk or Marker(mk).evaluate(ENV):
+        installable.add(n)
+excluded = set(lock_versions) - installable
+
+# fixpoint: ships if root, or any via-parent ships
+ships = set(n for n in ROOTS if n in lock_versions)
+missing_roots = set(ROOTS) - set(lock_versions)
+if missing_roots:
+    raise SystemExit("ROOT NOT IN LOCK: %s" % sorted(missing_roots))
+
+changed = True
+rounds = 0
+while changed:
+    changed = False
+    rounds += 1
+    for n in lock_versions:
+        if n in ships:
+            continue
+        parents = set()
+        for v in lock_via[n]:
+            if v.startswith("-r "):
+                continue
+            parents.add(canonicalize_name(v))
+        if parents & ships:
+            ships.add(n)
+            changed = True
+set_a = set(n for n in ships if n in installable)
+print("=== (a) FROM THE LOCK'S VIA-COMMENTS ===")
+print("  fixpoint rounds: %d" % rounds)
+print("  reachable from the runtime roots: %d" % len(ships))
+print("  of those, installable on this platform: %d" % len(set_a))
+for n in sorted(set_a):
+    print("    %-24s %s" % (n, lock_versions[n]))
+print()
+
+# ------------------------------------ (b) installed venv requires-walk
+def dist_for(name):
+    try:
+        return metadata.distribution(name)
+    except metadata.PackageNotFoundError:
+        return None
+
+seen = {}
+stack = [(canonicalize_name(r.name), frozenset(r.extras)) for r in root_reqs]
+walk_log = []
+not_installed = []
+while stack:
+    name, extras = stack.pop()
+    key = (name, extras)
+    if key in seen:
+        continue
+    seen[key] = True
+    d = dist_for(name)
+    if d is None:
+        not_installed.append(name)
+        continue
+    for req_str in (d.requires or []):
+        req = Requirement(req_str)
+        keep = False
+        why = None
+        if req.marker is None:
+            keep, why = True, "unconditional"
+        else:
+            env0 = dict(ENV)
+            env0["extra"] = ""
+            if req.marker.evaluate(env0):
+                keep, why = True, "base marker"
+            else:
+                for e in sorted(extras):
+                    env1 = dict(ENV)
+                    env1["extra"] = e
+                    if req.marker.evaluate(env1):
+                        keep, why = True, "extra=%s" % e
+                        break
+        walk_log.append((name, sorted(extras), req_str, "KEEP:" + why if keep else "drop"))
+        if keep:
+            stack.append((canonicalize_name(req.name), frozenset(req.extras)))
+
+set_b = set(n for (n, _e) in seen)
+print("=== (b) FROM THE INSTALLED VENV (importlib.metadata requires-walk) ===")
+print("  distinct (name, extras) nodes visited: %d" % len(seen))
+print("  distinct distributions: %d" % len(set_b))
+if not_installed:
+    print("  NOT INSTALLED IN .venv: %s" % sorted(set(not_installed)))
+for n in sorted(set_b):
+    d = dist_for(n)
+    print("    %-24s %s" % (n, d.version if d else "(absent)"))
+print()
+
+print("=== WALK DECISIONS (b), every Requires-Dist line considered ===")
+for name, extras, req_str, verdict in sorted(walk_log):
+    print("  %-22s%-14s %-58s %s" % (name, "[" + ",".join(extras) + "]" if extras else "", req_str, verdict))
+print()
+
+# ------------------------------------------------------- reconciliation
+only_a = sorted(set_a - set_b)
+only_b = sorted(set_b - set_a)
+print("=== EQUALITY ASSERTION ===")
+print("  |a| = %d   |b| = %d" % (len(set_a), len(set_b)))
+print("  a - b = %s" % (only_a if only_a else "(empty)"))
+print("  b - a = %s" % (only_b if only_b else "(empty)"))
+print("  symmetric difference size: %d" % (len(only_a) + len(only_b)))
+print()
+
+print("=== LOCK REMAINDER (pinned but not in the shipped closure) ===")
+rest = sorted(set(lock_versions) - set_a)
+print("  count: %d" % len(rest))
+for n in rest:
+    tag = "marker-excluded on this platform" if n in excluded else "dev/build tier"
+    print("    %-24s %-10s %s" % (n, lock_versions[n], tag))
+print()
+print("  arithmetic: shipped %d + remainder %d = %d pinned" % (
+    len(set_a), len(rest), len(lock_versions)))
+print()
+
+if set_a == set_b:
+    if len(sys.argv) > 2:
+        with open(sys.argv[2], "w", encoding="ascii", newline="\n") as fh:
+            for n in sorted(set_a):
+                fh.write(n + "\n")
+        print("  shipped set written to %s (%d names, one per line)"
+              % (sys.argv[2], len(set_a)))
+    print("RESULT: the two derivations agree; shipped closure = %d distributions." % len(set_a))
+    sys.exit(0)
+print("RESULT: DERIVATIONS DISAGREE - halt condition (brief, Phase 1).")
+sys.exit(1)
+================ end APPENDIX 1 ================
+
+================ APPENDIX 2: p4b_census.py ================
+"""P4-B Phase 2: offline licence census from wheel metadata already in .venv.
+
+For every distribution pinned in backend/requirements.lock, record name,
+version, and EVERY licence column that exists -- not only the winner:
+
+  1. License-Expression   (PEP 639)
+  2. License              (if non-empty and not UNKNOWN)
+  3. every "License ::" trove classifier
+  4. the licence file named in dist-info (License-File / licenses/), first line
+
+The winner is the first of those that yields a value. Shipped set at full
+ceremony; the remainder one line each. Nothing is fetched; nothing is
+installed. Output is forced to ASCII (non-ASCII is backslash-escaped) so the
+evidence file cannot be corrupted by a codepage.
+"""
+import re
+import sys
+from importlib import metadata
+from pathlib import Path
+from packaging.utils import canonicalize_name
+
+REPO = sys.argv[1]
+with open(sys.argv[2], "r", encoding="ascii") as _fh:
+    SHIPPED = set(x.strip() for x in _fh if x.strip())
+LOCK = REPO + "/backend/requirements.lock"
+
+COPYLEFT_RE = re.compile(
+    r"\b(?:A?GPL|LGPL|GNU General Public|GNU Lesser|GNU Affero|MPL|"
+    r"Mozilla Public|EPL|Eclipse Public|CDDL|EUPL|OSL|Open Software License|"
+    r"CeCILL|SSPL|Copyleft)\b",
+    re.IGNORECASE,
+)
+
+
+def ascii_safe(s):
+    if s is None:
+        return None
+    return str(s).encode("ascii", "backslashreplace").decode("ascii")
+
+
+def one_line(s, limit=300):
+    s = ascii_safe(s)
+    s = " ".join(s.split())
+    return s if len(s) <= limit else s[:limit] + " ...[truncated]"
+
+
+PKG_RE = re.compile(r"^(?P<name>[A-Za-z0-9._-]+)==(?P<ver>[^\s;\\]+)")
+lock = {}
+with open(LOCK, "r", encoding="utf-8") as fh:
+    for raw in fh:
+        if not raw or raw[0].isspace() or raw.startswith("#"):
+            continue
+        m = PKG_RE.match(raw)
+        if m:
+            lock[canonicalize_name(m.group("name"))] = m.group("ver")
+
+
+def distinfo_dir(d):
+    p = getattr(d, "_path", None)
+    return Path(str(p)) if p is not None else None
+
+
+def licence_files(d):
+    """Return [(displayed path, first non-empty line, byte size)]."""
+    out = []
+    seen = set()
+    di = distinfo_dir(d)
+    declared = d.metadata.get_all("License-File") or []
+    cands = []
+    for name in declared:
+        if di is not None:
+            cands.append((name, di / "licenses" / name))
+            cands.append((name, di / name))
+    if di is not None and di.is_dir():
+        for sub in (di / "licenses", di):
+            if not sub.is_dir():
+                continue
+            for f in sorted(sub.iterdir()):
+                if f.is_file() and re.match(
+                    r"^(LICEN[CS]E|COPYING|NOTICE|AUTHORS)", f.name, re.IGNORECASE
+                ):
+                    cands.append((f.name, f))
+    for name, path in cands:
+        try:
+            if not path.is_file():
+                continue
+            rp = str(path.resolve())
+            if rp in seen:
+                continue
+            seen.add(rp)
+            data = path.read_bytes()
+            text = data.decode("utf-8", "replace")
+            first = ""
+            for line in text.splitlines():
+                if line.strip():
+                    first = line.strip()
+                    break
+            rel = str(path)
+            if di is not None:
+                try:
+                    rel = str(path.relative_to(di.parent))
+                except ValueError:
+                    pass
+            out.append((ascii_safe(rel), one_line(first, 200), len(data)))
+        except OSError as exc:
+            out.append((ascii_safe(name), "READ FAILED: %s" % exc, -1))
+    return out
+
+
+def census(name):
+    """Return a dict of every licence column that exists for one dist."""
+    rec = {
+        "name": name,
+        "lock_version": lock.get(name),
+        "installed": False,
+        "version": None,
+        "expression": None,
+        "license_field": None,
+        "license_field_lines": 0,
+        "classifiers": [],
+        "files": [],
+        "winner": None,
+        "winner_source": None,
+        "error": None,
+    }
+    try:
+        d = metadata.distribution(name)
+    except metadata.PackageNotFoundError:
+        rec["error"] = "NOT INSTALLED in .venv"
+        return rec
+    rec["installed"] = True
+    rec["version"] = ascii_safe(d.version)
+    md = d.metadata
+
+    expr = md.get_all("License-Expression") or []
+    expr = [e for e in expr if e and e.strip()]
+    if expr:
+        rec["expression"] = one_line("; ".join(expr))
+
+    lic = md.get("License")
+    if lic is not None and lic.strip() and lic.strip().upper() != "UNKNOWN":
+        rec["license_field_lines"] = len(str(lic).splitlines())
+        rec["license_field"] = one_line(lic)
+
+    rec["classifiers"] = [
+        ascii_safe(c) for c in (md.get_all("Classifier") or [])
+        if c.startswith("License ::")
+    ]
+    rec["files"] = licence_files(d)
+
+    if rec["expression"]:
+        rec["winner"], rec["winner_source"] = rec["expression"], "1 License-Expression"
+    elif rec["license_field"]:
+        rec["winner"], rec["winner_source"] = rec["license_field"], "2 License field"
+    elif rec["classifiers"]:
+        rec["winner"] = " | ".join(
+            c.split("::")[-1].strip() for c in rec["classifiers"]
+        )
+        rec["winner_source"] = "3 trove classifier(s)"
+    elif rec["files"]:
+        rec["winner"] = rec["files"][0][1]
+        rec["winner_source"] = "4 licence file first line (%s)" % rec["files"][0][0]
+    return rec
+
+
+records = {n: census(n) for n in sorted(lock)}
+
+print("=== CENSUS SOURCE ===")
+print("  lock: backend/requirements.lock, %d distributions pinned" % len(lock))
+print("  interpreter: %s" % sys.executable)
+print("  method: importlib.metadata over the wheels already installed in .venv")
+print("  no network call, no install, no pip-licenses; stdlib + packaging only")
+print()
+
+print("=== SHIPPED CLOSURE (%d) -- FULL CEREMONY, ALL COLUMNS ===" % len(SHIPPED))
+for n in sorted(SHIPPED):
+    r = records[n]
+    print("-" * 78)
+    print("%s  %s   (lock pin %s)" % (r["name"], r["version"] or "?", r["lock_version"]))
+    if r["error"]:
+        print("  ERROR: %s" % r["error"])
+    print("  1 License-Expression : %s" % (r["expression"] or "(absent)"))
+    if r["license_field"] is None:
+        print("  2 License field      : (absent or UNKNOWN)")
+    else:
+        print("  2 License field      : %s   [%d line(s) in metadata]"
+              % (r["license_field"], r["license_field_lines"]))
+    if r["classifiers"]:
+        for c in r["classifiers"]:
+            print("  3 Classifier         : %s" % c)
+    else:
+        print("  3 Classifier         : (none)")
+    if r["files"]:
+        for path, first, size in r["files"]:
+            print("  4 Licence file       : %s (%d bytes)" % (path, size))
+            print("      first line        : %s" % first)
+    else:
+        print("  4 Licence file       : (none found in dist-info)")
+    print("  -> LICENCE           : %s" % (r["winner"] or "UNDETERMINED"))
+    print("     derived from      : %s" % (r["winner_source"] or "NO COLUMN YIELDED A VALUE"))
+print("-" * 78)
+print()
+
+rest = [n for n in sorted(lock) if n not in SHIPPED]
+print("=== REMAINDER (%d) -- BUILT WITH, NOT SHIPPED; NO NOTICES ENTRY OWED ===" % len(rest))
+print("  %-26s %-11s %-46s %s" % ("distribution", "version", "licence", "derived from"))
+for n in rest:
+    r = records[n]
+    if r["error"]:
+        print("  %-26s %-11s %-46s %s" % (n, r["lock_version"], "(no metadata: " + r["error"] + ")", "-"))
+        continue
+    print("  %-26s %-11s %-46s %s"
+          % (n, r["version"], one_line(r["winner"] or "UNDETERMINED", 46),
+             r["winner_source"] or "NONE"))
+print()
+
+print("=== UNDETERMINED CHECK (halt condition: any SHIPPED package) ===")
+und_shipped = [n for n in sorted(SHIPPED) if not records[n]["winner"]]
+und_rest = [n for n in rest if not records[n]["winner"]]
+print("  shipped with no licence value: %s" % (und_shipped if und_shipped else "(none)"))
+print("  remainder with no licence value: %s" % (und_rest if und_rest else "(none)"))
+print()
+
+print("=== COPYLEFT SCAN (every column of every distribution in the lock) ===")
+print("  pattern: %s" % COPYLEFT_RE.pattern.replace("\n", ""))
+hits = []
+for n in sorted(lock):
+    r = records[n]
+    blob = " || ".join(
+        [x for x in [r["expression"], r["license_field"]] if x]
+        + r["classifiers"]
+        + [f[1] for f in r["files"]]
+    )
+    found = sorted(set(m.group(0) for m in COPYLEFT_RE.finditer(blob)))
+    if found:
+        hits.append((n, found, r["winner"], n in SHIPPED))
+if not hits:
+    print("  no copyleft token matched in any column of any distribution.")
+for n, found, winner, shipped in hits:
+    print("  %-26s %-8s tokens=%s" % (n, "SHIPPED" if shipped else "dev-only", found))
+    print("      licence: %s" % winner)
+print("  total distributions with a copyleft token: %d" % len(hits))
+print()
+
+print("RESULT: %d pinned, %d shipped, %d remainder; undetermined shipped=%d; "
+      "copyleft-token distributions=%d (%d of them shipped)."
+      % (len(lock), len(SHIPPED), len(rest), len(und_shipped), len(hits),
+         sum(1 for h in hits if h[3])))
+sys.exit(1 if und_shipped else 0)
+================ end APPENDIX 2 ================
+
+================ APPENDIX 3: p4b_assert.py ================
+"""P4-B Phase 4: assertions over the edited THIRD-PARTY-NOTICES.
+
+1. Entry numbers are 1..N, strictly consecutive, no gap and no duplicate.
+2. Every direct declared runtime dependency has a numbered entry.
+3. Every in-file cross-reference to an entry number resolves.
+4. The file's non-ASCII byte set is unchanged from before the edit.
+
+Exit 0 iff all four hold. ASCII output only.
+"""
+import re
+import sys
+
+PATH = "THIRD-PARTY-NOTICES"
+RUNTIME = "backend/requirements-runtime.txt"
+
+data = open(PATH, "rb").read()
+text = data.decode("utf-8")
+lines = text.splitlines()
+
+ok = True
+
+
+def check(label, condition, detail):
+    global ok
+    print("  [%s] %s: %s" % ("PASS" if condition else "FAIL", label, detail))
+    if not condition:
+        ok = False
+
+
+print("=== 1. ENTRY NUMBERING ===")
+ENTRY_RE = re.compile(r"^(\d+)\.\s+(\S.*)$")
+entries = []
+for i, line in enumerate(lines, 1):
+    m = ENTRY_RE.match(line)
+    if m:
+        entries.append((int(m.group(1)), i, m.group(2)))
+for num, ln, title in entries:
+    print("  entry %-3d line %-4d %s" % (num, ln, title))
+nums = [e[0] for e in entries]
+check("count", len(nums) == 17, "%d numbered entries found (expected 17)" % len(nums))
+check("consecutive", nums == list(range(1, len(nums) + 1)),
+      "sequence is %s" % ("1..%d strictly consecutive" % len(nums)
+                          if nums == list(range(1, len(nums) + 1)) else nums))
+check("no duplicate", len(set(nums)) == len(nums),
+      "%d distinct of %d" % (len(set(nums)), len(nums)))
+print()
+
+print("=== 2. DIRECT DECLARED RUNTIME DEPENDENCIES ALL PRESENT ===")
+declared = []
+for raw in open(RUNTIME, "r", encoding="utf-8"):
+    raw = raw.strip()
+    if raw and not raw.startswith("#"):
+        declared.append(re.split(r"[\[=<>!~;]", raw)[0].strip().lower())
+runtime_block = text.split("Build-time dependency", 1)[0].lower()
+missing = [d for d in declared if d not in runtime_block]
+for d in declared:
+    print("  %-22s %s" % (d, "present" if d not in missing else "ABSENT"))
+check("coverage", not missing,
+      "%d declared, %d absent from the runtime section %s"
+      % (len(declared), len(missing), missing if missing else ""))
+print()
+
+print("=== 3. IN-FILE CROSS-REFERENCES TO AN ENTRY NUMBER ===")
+xrefs = []
+for i, line in enumerate(lines, 1):
+    for m in re.finditer(r"\bentry (\d+)\b", line):
+        xrefs.append((int(m.group(1)), i, line.strip()))
+for num, ln, line in xrefs:
+    resolves = num in set(nums)
+    print("  line %-4d -> entry %-3d %s | %s"
+          % (ln, num, "resolves" if resolves else "DANGLING", line))
+check("cross-references", all(n in set(nums) for n, _l, _t in xrefs),
+      "%d reference(s) checked" % len(xrefs))
+print()
+
+print("=== 4. ENCODING ===")
+nonascii = sorted(set(ch for ch in text if ord(ch) > 127))
+print("  bytes: %d   non-ascii code points: %s"
+      % (len(data), [hex(ord(c)) for c in nonascii]))
+check("BOM absent", data[:3] != b"\xef\xbb\xbf", "first bytes %r" % data[:3])
+check("charset unchanged", [hex(ord(c)) for c in nonascii] == ["0xa7", "0x2014"],
+      "expected exactly the pre-edit set ['0xa7', '0x2014'] (SECTION SIGN, EM DASH)")
+crlf = data.count(b"\r\n")
+lf = data.count(b"\n") - crlf
+check("line endings consistent", crlf == 0 or lf == 0,
+      "working tree has %d CRLF and %d bare LF; core.autocrlf=true checks this "
+      "path out as CRLF and stores LF (staged-blob check is section D2)"
+      % (crlf, lf))
+print()
+
+print("RESULT: %s" % ("all assertions pass" if ok else "AT LEAST ONE ASSERTION FAILED"))
+sys.exit(0 if ok else 1)
+================ end APPENDIX 3 ================
+
+--- G. RESULT ---
+
+RESULT: PASS. The licence pass is complete and every claim in it is machine-
+derived from artifacts on this disk.
+
+Restating values that appear verbatim above:
+
+  Closure (section D). backend/requirements.lock pins 40 distributions.
+  Derivation (a), the lock's via-comments, and derivation (b), the installed
+  .venv's own metadata, both produced the same 27: "|a| = 27   |b| = 27",
+  "a - b = (empty)", "b - a = (empty)", "symmetric difference size: 0".
+  Arithmetic recorded in the same section: "shipped 27 + remainder 13 = 40
+  pinned". The remainder is 12 dev/build-tier distributions plus uvloop
+  0.22.1, marker-excluded on win32 -- which is the 40-versus-39 reconciliation
+  that had been carried unqualified across handoffs.
+
+  Census (section E). "40 pinned, 27 shipped, 13 remainder; undetermined
+  shipped=0; copyleft-token distributions=1 (1 of them shipped)". Every
+  shipped distribution's licence was determined from its own wheel metadata,
+  offline. The single copyleft licence in the entire lock is certifi
+  2026.7.22, MPL-2.0, taken from that wheel's License field and corroborated
+  by its trove classifier "License :: OSI Approved :: Mozilla Public License
+  2.0 (MPL 2.0)".
+
+  The gap that was closed (section C). httpx==0.26.0 entered
+  backend/requirements-runtime.txt at exactly one commit -- "e410b39 P2-A: the
+  LLM provider layer, both transports, and the DPAPI store" -- and is used at
+  backend/app/llm/provider.py:34 and :273. It had no notices entry. It is now
+  entry 8, licensed BSD-3-Clause per its own License-Expression metadata.
+
+  The edited file (section F). "17 numbered entries found (expected 17)",
+  "sequence is 1..17 strictly consecutive", "17 distinct of 17", "11 declared,
+  0 absent from the runtime section", "1 reference(s) checked" resolving, and
+  the non-ASCII code-point set unchanged at ['0xa7', '0x2014']. The staged
+  blob is "7451 bytes, 0 CRLF, 164 bare LF", no BOM.
+
+None of the brief's three halt conditions fired, and each was tested rather
+than assumed:
+
+  1. Copyleft beyond what the file already flags -- tested by the section E
+     scan over every licence column of all 40 distributions. One hit,
+     certifi, which the brief predicted (fact 6) and which is now a Copyleft-
+     flags line. The closing claim "No other copyleft-licensed component is
+     currently vendored, built, or shipped" is true as written, because it
+     says "no other".
+  2. An undeterminable licence -- tested by the census's own exit code, which
+     is 1 if any SHIPPED package has no value after all four extraction
+     steps. It exited 0. uvloop is undetermined and is not shipped; that is
+     stated in section E note 2 rather than left to be inferred.
+  3. The two derivations disagreeing -- tested by the equality assertion in
+     section D. Symmetric difference 0.
+
+No decision record is owed. Nothing here touches a frozen HTTP envelope, the
+graph store, frontend/**, or any run-block section 5 safety-critical surface.
+The delegated-CLI answer follows from decision 0029 decision 3 rather than
+deciding anything new, and now lives in THIRD-PARTY-NOTICES itself instead of
+in a handoff.
+
+The OBSERVED: designation was not conferred by this block's brief and no
+OBSERVED: line appears in this file. Every line above is command output or a
+caption over command output.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P4-B closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P4-B
+- Appended (UTC):      2026-08-17T04:09:23Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        9ad11604d321be20a063dbd300a4051687ac9d8a
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+9ad1160 P4-B: the licence pass - httpx entry, certifi flag, and the closure re-proven
+7d851c5 P4-B: author the block brief (row was spec:-); execution owed to a fresh session
+332d45c P4R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8253da7 P4R-A: the evidence - four fixes proven, red-first, at the committed tree
+6cfd689 P4R-A: four fixes, four pins - the out-of-the-box path works again
+b58b8a6 P4R-A: 0045 - the carried-defect bundle, gated and scoped before any fix
+fed6571 P4-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1248e4e P4-A: the rehearsal - both criteria proven, and four defects a test could not find
+ec23dde P4-A: 0044 - the real call is authorised, before it is made
+3d32ab7 P4-A: the brief, and the first real model call the slice has authorised
+7a81a18 P3-C2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e77f477 P3-C2: the diff view and Apply, and the halt it took to get there
+4acde4a P3-C2: the brief, and what "explicit user confirmation" turns out to mean
+f90e169 P3-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aabed46 P3-C: the prompt box, and 32 refusals that say what to do about them
+2ac5bcd P3-C: the brief, and the split that gives Apply its own row
+73026fe P3-B2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+45f2be8 P3-B2: the interactive graph view, behind a page setting, tree still the default
+b5a8216 0041: the vendored bytes need a -text rule, or their digests hold only here
+92e6a8d 0041: record the measured cause of the naive-scan failure, and the embedded sub-components
+8dc7b15 P3-B2: decision 0041 - the vendored graph library, alone and ahead of the bytes
+6a29d74 P3-B2 brief: reconcile the storage choice with the /settings candidate; one new candidate
+1762de5 P3-B2: the brief - one authorised fetch, and the offline pin that cannot be a text scan
+cac4dbc PROGRESS.md: name the 422 envelope's pydantic URL as a candidate
+a415849 P3-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a8c35a8 P3-B: evidence - criterion 5 both halves, the tripwire, the observation
+23df496 P3-B: the browse pane - a click shows the real .TcPOU line, as source
+99738fb 0040: correct how total_lines counts a trailing newline, still ahead of the code
+e5b4af9 0040: the source-window endpoint - P3-B's record, ahead of its code
+32e6b6a P3-B: author the block brief (row was spec:-); five questions answered
+2e2d0e1 P3-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c2d7214 P3-A: evidence - B0 corrections, red/green, the observation, preflight 9/9
+6b353fb P3-A: the workspace pane - the page authenticates, submits, polls, and explains
+519c289 0039: how the page authenticates, and the credential pin re-expressed (P3-A)
+a4261f5 P3-A: author the block brief (row was spec:-); execution owed to a fresh session
+09836ea P2-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+389875f P2-G: evidence - red/green, before/after write primitives, preflight, self-review disposition
+afe32e8 P2-G: the apply step 0038 governs - write_into_project, the route, the pins
+ed83ceb 0038: the apply step - the record, ahead of the code it governs (P2-G)
+c7bd202 P2-G: author the block brief (row was spec:-); execution owed to a fresh session
+4e7ed90 P2R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8860ab0 P2R-B: evidence - state, gap-before/pin-after proofs, audits, preflight
+e9e4815 P2R-B: the fixes 0037 governs - two test pins, anyio dev-extra, board row
+16f6716 0037: three verification-gap candidates close as one row (P2R-B) - the record, ahead of the changes
+5841a9c P2R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b1d29fb P2R-A: evidence - state, fix proofs, security review, preflight
+b057a4e P2R-A: the fixes 0036 governs - contract-doc rename, routing, stale prose
+3fa548d 0036: carried-item disposition at the P2-F/P2-G boundary + PLAN routing
+746e698 P2-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0d72384 P2-F: evidence for the unified-diff endpoint, committed ahead of close-block.ps1
+165ead1 P2-F: the unified-diff endpoint, governed by 0035 which landed first
+fc44a4b 0035: the unified-diff endpoint - what is shown, what it writes, how it finds its project
+77ce170 P2-F: author the block brief (row was spec:-); execution owed to a fresh session
+b222146 0034: the language and vendor rule library - real, deferred past the v1.0 slice
+80a286c P2-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+59d5cff P2-E: evidence for the EditKey bridge, committed ahead of close-block.ps1
+47967d1 P2-E: the generated-text to EditKey bridge, plus the row the apply step now has
+f9ccf32 P2-E: decision 0033 - edit-to-container resolution, the apply workspace, and who owns the apply step
+43e6945 P2-E: author the block brief (row was spec:-); execution owed to a fresh session
+6705124 P2-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+979f02a P2-D: /generate through the executor, plus the endpoint that returns the code
+2ce21fb P2-D: decision 0032 - result retrieval, provider config, one assembly path
+32c7244 P2-D: author the block brief (row was spec:-); execution owed to a fresh session
+c05160f P2-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1f053a4 P2-C: the evidence file, committed ahead of close-block.ps1
+3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+ced22b4 P2-C: author the block brief (row was spec:-); execution owed to a fresh session
+a1b26a9 P2-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire ΓÇö the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

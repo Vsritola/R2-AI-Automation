@@ -1,0 +1,278 @@
+==============================================================================
+P4-A -- every page-state readback, with the expression that produced it
+==============================================================================
+
+Block:   P4-A (PROGRESS.md line 117), lane L4
+Brief:   docs/plans/v1-slice/P4-A.md @ 3d32ab7
+Record:  docs/decisions/0044-the-rehearsal-and-the-first-real-model-call.md
+Date:    2026-08-16
+
+Enumerated by the brief as backing for this block's OBSERVED: lines
+(run-block section 6). Precedent: p3c2-readback.txt.
+
+HOW THIS FILE IS PRODUCED, stated plainly because it is the one artifact here
+that is not pipeable. The browser harness returns javascript_tool results into
+the session transcript; it cannot redirect them to a file, and it cannot export
+a screenshot -- now proven across six blocks (P3-A, P3-B, P3-B2, P3-C, P3-C2,
+P4-A). Each entry below is therefore a TRANSCRIPTION of a real tool call: the
+expression exactly as sent, and the value exactly as returned. Nothing here is
+a summary and nothing is reconstructed from memory. Where a returned string was
+JSON, it is reproduced as returned, escaping included.
+
+Session tokens are locally invented, non-secret, and redacted as <redacted>.
+
+==============================================================================
+RUN A -- clone A -- http://127.0.0.1:8741/ui
+==============================================================================
+
+--- A1. the starting state of a browser that has never seen this product ---
+expr:
+  JSON.stringify({url: location.href,
+    storedToken: sessionStorage.getItem('automationai.session-token'),
+    sessionStorageKeys: Object.keys(sessionStorage),
+    localStorageKeys: Object.keys(localStorage), title: document.title})
+returned:
+  "{\"url\":\"http://127.0.0.1:8741/ui\",\"storedToken\":null,
+    \"sessionStorageKeys\":[],\"localStorageKeys\":[],
+    \"title\":\"AutomationAI - Workspace\"}"
+
+OBSERVED: on a clean clone nothing is remembered -- no session token, both
+browser storages empty. Brief fact 12 calls this the correct starting state and
+worth observing in itself, and no block before this one could observe it,
+because every earlier drive ran in a browser already used against this product.
+
+--- A2. ingest of the clone's own corpus ---
+expr: (after filling the token and project fields and clicking Ingest project)
+  document.body.innerText, sliced from '2 - INGEST A PROJECT'
+returned, in part:
+  "Job job-67cea537: succeeded (100%) - indexed 45 files"
+  "45 files, 50 units inside"
+
+OBSERVED: ingest succeeded against testdata/ INSIDE the clone. That is what
+makes resolve_projects_root's containment guard a non-event here (fact 13):
+the constraint that cost P3-C2 its first drive stops biting the moment the
+corpus stops living in the scratchpad.
+
+--- A3. the token is remembered for the tab, and survives a reload ---
+expr: JSON.stringify({tokenStored: sessionStorage.getItem(
+        'automationai.session-token') ? 'PRESENT' : 'absent', ...})
+returned: {"tokenStored":"PRESENT", ...}
+and after a full page reload later in the run:
+expr: sessionStorage.getItem('automationai.session-token')
+returned: {"tokenSurvivedReload":"YES", ...}
+
+--- A4. browsing to the target member ---
+expr: [...document.querySelectorAll('button.tree-row')] filtered to the
+      FB_AlarmManager rows, reporting dataset.nodeId and .kind
+returned:
+  [{"id":"plc:file:3db676724f58ff61756648831c99ce5d","kind":"file",
+    "name":"FB_AlarmManager.TcPOU"},
+   {"id":"plc:pou:b292107ab7a1e4909aa52506e016b451","kind":"pou",
+    "name":"FB_AlarmManager"},
+   {"id":"plc:method:d99b75042c69612b74ac4cc5aed736cf","kind":"method",
+    "name":"AcknowledgeAll"}]
+then, after clicking the method row:
+expr: document.getElementById('generate-selection').innerText
+returned: "Selected: AcknowledgeAll"
+
+--- A5. all five sections are present in the clone ---
+expr: document.body.innerText.match(/\d+ - [A-Z ]+/g)
+returned:
+  ["1 - CONNECT","2 - INGEST A PROJECT","3 - BROWSE THE CODE",
+   "4 - ASK FOR A CHANGE","5 - REVIEW AND APPLY"]
+
+OBSERVED: P3-C's prompt box and P3-C2's review-and-apply pane are both present
+in a clone built from the lock file, which is the first time either has been
+seen outside the working repository.
+
+--- A6. the provider notice, and a correction it gets RIGHT ---
+expr: document.body.innerText, sliced from '4 - ASK FOR A CHANGE'
+returned, in part:
+  "Generating sends the selected code to an AI provider. Unless it has been
+   configured otherwise that is the Claude CLI installed on this machine, which
+   needs an internet connection. AUTOMATIONAI_LLM_PROVIDER is the setting that
+   changes it ... That setting lives with the backend and this page cannot read
+   it, so what is named here is the default rather than what is actually
+   running."
+
+OBSERVED, and worth stating because the register now carries the opposite
+mistake twice: THE PAGE IS CORRECT. It names the installed Claude CLI as the
+default. P3-C's brief, the P3-C board row and the handoff into this block all
+asserted that ERR_GENERATE_NOT_CONFIGURED is "the first thing a real user
+meets (nothing configures a provider)", which 0044 decision 6 corrects. The one
+artifact in the product that had to state the default out loud got it right.
+
+--- A7. the first real model call, timed off the button press ---
+expr: window.__p4aStart = Date.now();
+      document.getElementById('generate-run').click()
+then repeatedly:
+      JSON.stringify({elapsedMs: Date.now()-window.__p4aStart,
+        status: document.getElementById('generate-status').innerText,
+        error: document.getElementById('generate-error').innerText})
+returned, in sequence:
+  {"elapsedMs":5906,  "status":"Job job-a389357a: running (35%) - Asking the model","error":""}
+  {"elapsedMs":53015, "status":"Job job-a389357a: running (35%) - Asking the model","error":""}
+  {"elapsedMs":58911, "status":"Job job-a389357a: running (35%) - Asking the model","error":""}
+  {"elapsedMs":64631, "status":"Job job-a389357a: failed (35%) - Asking the model",
+   "error":"The generation ended as failed. claude did not answer within 60s
+    and was terminated. The configured model could not be reached, or it
+    refused the request. Check that the address in AUTOMATIONAI_LLM_ENDPOINT is
+    running and reachable from this machine, and that the key named by
+    AUTOMATIONAI_LLM_CREDENTIAL is the one it expects. Nothing was generated
+    and nothing was changed."}
+
+OBSERVED, and this is DEF-32 in the product's own words, twice over. The
+shipped 60s deadline killed the shipped default model on the shipped default
+configuration. AND the sentence the user is shown names AUTOMATIONAI_LLM_ENDPOINT
+and AUTOMATIONAI_LLM_CREDENTIAL -- NEITHER OF WHICH EXISTS ON THE CLI
+TRANSPORT. A user who hits this out of the box is sent to check two settings
+that have nothing to do with their problem.
+
+--- A8. the same press after the clone-only deadline experiment (300.0s) ---
+expr: as A7, on a restarted backend
+returned:
+  {"elapsedMs":415188,"status":"Job job-f55f4581: running (35%) - Asking the model","error":""}
+and later, read from the API because the page had by then given up:
+  {"id":"job-f55f4581","type":"generate","state":"succeeded","progress":1.0,
+   "phase_text":"Storing the generated code",
+   "created_at":"2026-08-16T23:51:32.828860+00:00",
+   "updated_at":"2026-08-17T00:01:50.267196+00:00","error":null}
+
+RESULT: 23:51:32.828 -> 00:01:50.267 is 617 seconds. Recorded in DEF-32.
+
+--- A9. the page gives up seventeen seconds before the job succeeds ---
+expr: JSON.stringify({genStatus: document.getElementById('generate-status').innerText,
+        genError: document.getElementById('generate-error').innerText,
+        section5: document.body.innerText.slice(idx('5 - REVIEW AND APPLY'), +800)})
+returned:
+  {"genStatus":"Job job-f55f4581: running (35%) - Asking the model",
+   "genError":"Gave up waiting after 600 seconds. The job may still be running;
+    reload to check on it.",
+   "section5":"... Compare against my files  Nothing to compare.  Ask for a
+    change in section 4 first. The comparison is of the answer that generation
+    produced, so there has to be one. ... Nothing compared yet."}
+
+OBSERVED: this is DEF-35, and it is the reason run A's diff and Apply had to be
+driven through the API instead of the page. The job SUCCEEDED server-side at
+617s; the page stopped watching at 600s (app.js:73, POLL_MAX_ATTEMPTS 600 at
+POLL_INTERVAL_MS 1000). The advice it gives cannot be followed: P3-C2 holds the
+generation's job id in memory only, with no input by which a user could type
+one, so a reload discards it permanently and a paid-for generation becomes
+unreachable. Pressing Compare in this state fired no request at all -- confirmed
+against p4a-backend.txt, which shows no GET /generate/.../diff for clone A.
+
+==============================================================================
+RUN B -- clone B -- http://127.0.0.1:8742/ui
+==============================================================================
+
+A different origin (a different port is a different origin), so clone B's
+browser state is clean by construction rather than by clearing.
+
+--- B1. clean start, independently ---
+expr: JSON.stringify({storedToken: sessionStorage.getItem(
+        'automationai.session-token'), keys: Object.keys(sessionStorage)})
+returned: "{\"storedToken\":null,\"keys\":[]}"
+
+--- B2. independent ingest ---
+expr: document.body.innerText matched for the job line and the counts
+returned:
+  {"ingest":"Job job-254fe3a8: succeeded (100%) - indexed 45 files",
+   "counts":"45 files, 50 units inside"}
+
+RESULT: a different job id from run A's job-67cea537, from a separate database
+in a separate clone. The two runs share nothing.
+
+--- B3. a different container, so the criterion is not proven on one lucky file ---
+expr: clicking the FB_Totalizer file row then its pou row
+returned:
+  {"file":"plc:file:5eb0ca80a66f68489e62ad440b6a1063",
+   "pou":"plc:pou:823415a4328ef43a783dcf6de9d74790",
+   "label":"Selected: FB_Totalizer"}
+
+--- B4. the generation, caught by the page this time ---
+expr: as A7
+returned:
+  {"elapsedMs":618226,"status":"Job job-38bf1312: succeeded (100%) - Storing the
+   generated code","error":""}
+
+OBSERVED: 618s, and the poll caught it. DEF-35 is a ceiling, not a logic error:
+when the timing allows, the rest of the journey works.
+
+--- B5. Compare, pressed on the page ---
+expr: clicking the "Compare against my files" button, then reading section 5
+returned, in part:
+  "Compared against PlantLine_PLC. Nothing has been written to your files.
+   testdata/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Totalizer.TcPOU
+   +2 / -2
+   --- a/testdata/.../FB_Totalizer.TcPOU
+   +++ b/testdata/.../FB_Totalizer.TcPOU
+   @@ -4,14 +4,14 @@
+        <Declaration><![CDATA[FUNCTION_BLOCK FB_Totalizer
+    VAR_INPUT
+    \trFlowRate : REAL;
+   +\trMaxRate : REAL := 100.0;
+    END_VAR
+    VAR_OUTPUT
+    \trTotal : REAL;
+    END_VAR
+    VAR
+    \trScaledRate : REAL;
+   -END_VAR
+   -]]></Declaration>
+   +END_VAR]]></Declaration>
+        <Implementation><![CDATA[rScaledRate := F_Scale(...)
+   Apply to my files
+   This overwrites the files listed in the comparison above."
+
+Corroborated independently in p4a-backend.txt:
+  GET /generate/job-38bf1312/diff HTTP/1.1" 200 OK
+
+--- B6. explicit user confirmation, as 0043 defined it ---
+expr: clicking "Apply to my files", then reading the region back
+returned:
+  "OVERWRITE THESE FILES? The tool is about to replace the contents of the
+   files below with the change you just compared. It applies a change whole or
+   not at all -- there is no way to pick some of these files and not others.
+   testdata/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Totalizer.TcPOU
+   Yes, overwrite these files   Cancel"
+
+OBSERVED: BLUEPRINT_V2_4.md:157/:159's "explicit user confirmation" is a second
+step naming every file, exactly as 0043 specified it. This is the first time it
+has been seen guarding a change a MODEL chose rather than one the evidence
+author chose.
+
+--- B7. the write, and the after-write report ---
+expr: clicking "Yes, overwrite these files", then reading section 5
+returned:
+  "Written. One file in PlantLine_PLC was overwritten:
+   testdata/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Totalizer.TcPOU
+   Every original was copied first, before anything was overwritten, into a
+   backups folder named after this job inside the tool's own data directory.
+   AUTOMATIONAI_DATA_DIR is the setting that decides where that directory is.
+   The copies are stored under generated names rather than their original
+   filenames, so look for the job id. The tool's picture of this project is now
+   out of date, because the files on disk no longer match what it read when you
+   ingested them. Ingest the project again in section 2 before asking for
+   another change to these files."
+
+Corroborated in p4a-backend.txt:
+  POST /generate/job-38bf1312/apply HTTP/1.1" 200 OK
+
+RESULT: the report names all three things 0043 required -- the files, the
+backups, and the now-stale index.
+
+--- B8. the second Apply, refused (brief fact 17) ---
+expr: clicking "Apply to my files" and confirming a second time on the same job
+returned:
+  "line map for testdata/project/PlantLine/PlantLine_PLC/POUs/Control/
+   FB_Totalizer.TcPOU describes container
+   470e5973ede2bbdf96fcc787a05a6ac0bde995b1ea7e9cd71668918d8f99621b, not
+   395e8ed655820f7a216c518103eb47192758b11cd32d820fea5ae32c479ffd20; refusing
+   to substitute against a stale map. The change could not be written back into
+   the original file's structure, so nothing was written."
+
+OBSERVED, and this is the strongest cross-check in the whole block. The refusal
+names TWO SHA-256 digests, and they are the SAME two this session captured
+independently with sha256sum before and after the write -- see section D of
+m2-p4a-rehearsal.txt. The product's own error message corroborates the
+criterion evidence, from a different code path, without being asked to.

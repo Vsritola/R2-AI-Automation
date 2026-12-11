@@ -1,0 +1,787 @@
+P16-M6 - review: the page, first half (app.js 1-4955 and index.html whole, the skeleton test whole, three UI test modules at their 4.0.0 hunks); 0155 (a) answered by a file-wide pin that already exists, 0153 SO-3's skeleton half found empty, two pollJob exits that skip the hook, a strict-mode throw on the requirements editor, nothing fixed
+Governing brief: docs/plans/v2/P16-M6.md (v2 front-matter; autonomy ping; model fable-5)
+Session model: claude-fable-5-1 (Fable 5.1), checked first, solo, no helpers of any kind (0160 D3, 0121 D3; the brief forbids helpers, so the question was not re-put and the put-and-declined run does not advance)
+Base commit at open: 6a799c0 (git rev-parse HEAD at the session's first command; origin/main was 4b61fbc, local ahead 1 by the held P16-M5 verdict per RC-4)
+Read-only review: nothing under backend/, contracts/, scripts/, frontend/, installer/ or testdata/ was written; findings went to docs/verification/review-p16/FINDINGS.md (0160 D6)
+Probes: none against the product. Two scratchpad scripts, both text-only and re-run by this assembler so the pasted output is this file's own run: dom_census.py classifies every top-level function of app.js by the DOM-writing idioms in its body and diffs the result against the 32-name tuple; routes_vs_constants.py imports the FastAPI app in-process and reads app.routes (no request made) against every URL constant in app.js 1-4955. One node -e line demonstrates a strict-mode semantic. app.js past line 4955 was read as function NAMES and declaration lines only (P16-M7 owns the bodies); the census derives line spans without a body being read
+One trap met and recorded: a cd inside a compound shell command moved the persistent working directory and every later command in that batch failed on relative paths; re-issued with absolute paths, nothing was lost. A helper script run by path did not see the repository root on sys.path (the scratchpad memory note); sys.path.insert(0, '.') fixed it
+
+==================== 0. Environment ====================
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-09-05T23:12:55Z
+exit=0
+$ git rev-parse HEAD; git rev-parse --short HEAD; git ls-remote origin refs/heads/main; git status -sb | head -1
+6a799c01f71d47131b2ccc4426c587620ec39432
+6a799c0
+4b61fbc5a67079b3d8654378e2c85fb88a9b2bcd	refs/heads/main
+## main...origin/main [ahead 1]
+exit=0
+$ .venv/Scripts/python.exe --version; node --version
+Python 3.11.15
+v24.15.0
+exit=0
+RESULT 0: recorded; HEAD is the base the ledger cites and the remote is one commit behind it by the held P16-M5 verdict.
+
+==================== 1. Facts F1-F5 re-derived live at assembly (the brief's own commands; this block wrote nothing under backend/, so the tree these read is the tree at open - section 3b proves that), plus the tuple count F3's prose carries ====================
+$ wc -l backend/app/ui/app.js backend/app/ui/index.html; sed -n 4956p backend/app/ui/app.js
+  8738 backend/app/ui/app.js
+  2790 backend/app/ui/index.html
+ 11528 total
+function setSitlStatus(text) {
+exit=0
+$ grep -c -e innerHTML backend/app/ui/app.js
+10
+exit=0
+$ grep -n -e 'def test_no_new_view_uses_inner_html' backend/tests/test_ui_generate.py
+1533:def test_no_new_view_uses_inner_html():
+exit=0
+$ wc -l backend/tests/test_ui_generate.py backend/tests/test_ui_apply.py backend/tests/test_ui_skeleton.py backend/tests/test_ui_workspace.py
+  2425 backend/tests/test_ui_generate.py
+   740 backend/tests/test_ui_apply.py
+   368 backend/tests/test_ui_skeleton.py
+   278 backend/tests/test_ui_workspace.py
+  3811 total
+exit=0
+$ grep -n -i -e sitl backend/app/ui/index.html | head -1
+149:  #sitl-deploy-progress-track, #sitl-cases-progress-track,
+exit=0
+$ sed -n '1533,1622p' backend/tests/test_ui_generate.py | grep -c -E '^        "[A-Za-z]+",$'
+32
+exit=0
+RESULT F1-F5: '8738' and '2790' lines and line 4956 reads 'function setSitlStatus(text) {'; '10' innerHTML lines; the tuple test opens at '1533:def test_no_new_view_uses_inner_html'; '3811 total' test lines; the first sitl line of index.html is '149:' - every claim holds at 6a799c0, read from the outputs above. The tuple holds 32 names where the prose of F3 said 22 (P16-I4 added ten after 0155 was written); the rederive of F3 finds the def line only, so the count is not load-bearing (P16M6-03).
+
+==================== 1b. brief_check validate and precheck, as run at open (scratch captures, pasted whole) ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/brief_validate.txt'
+VALID docs/plans/v2/P16-M6.md
+  block=P16-M6 lane=L4 dep=P16-J,P16-R2 autonomy=ping model=fable-5
+  facts=5 exit=3 write_set=5 forbidden=15 evidence=v2-p16m6-review-page-1.txt
+exit=0
+$ tail -12 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/precheck.txt'
+
+F5  OK  at=854667e
+  claim: The SITL markup begins in index.html at line 149 (the progress-track selectors) - the markup is read here whole, the behaviour behind it in P16-M7
+  cmd:   grep -n -i -e sitl backend/app/ui/index.html | head -1
+  live:  exit=0, 1 line(s)  |  149:  #sitl-deploy-progress-track, #sitl-cases-progress-track,
+  base:  exit=0, 1 line(s)  |  149:  #sitl-deploy-progress-track, #sitl-cases-progress-track,
+
+precheck: OK -- 5 fact(s): 5 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+exit=0
+RESULT 1b: 'VALID docs/plans/v2/P16-M6.md' and 'precheck: OK -- 5 fact(s): 5 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT'. The LIMIT line applies: OK means did not change between the live run and the run at 854667e.
+
+==================== 2. The constants block against the served route table (the brief's hunt item): routes_vs_constants.py (scratchpad, UNTRACKED - the digest is the on-disk file's) imports backend.app.main:app and reads app.routes in-process; then the call sites that use each constant, with the verb the page sends ====================
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/routes_vs_constants.py' | cut -c1-64; wc -l 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/routes_vs_constants.py'
+1fdbffe780f334ccfe039297e10c0761cba0fdf6ca930f33d3d683b7c69c5c79
+35 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/routes_vs_constants.py
+exit=0
+$ .venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/routes_vs_constants.py' 2>'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/routes.err'; echo routes-exit=$?; wc -l < 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/routes.err'
+INGEST_URL                   /ingest                            POST
+JOB_URL_PREFIX               /jobs/                             GET
+GRAPH_QUERY_URL              /graph/query                       POST
+SUBGRAPH_URL                 /graph/subgraph                    POST
+SOURCE_WINDOW_URL            /source/window                     POST
+CONTEXT_PREVIEW_URL          /context/preview                   POST
+CONTEXT_TEXT_URL             /context/text                      POST
+CONFIG_LLM_URL               /config/llm                        GET,POST
+CONFIG_VERIFICATION_URL      /config/verification               GET,POST
+CONFIG_SITL_URL              /config/sitl                       GET,POST
+CONFIG_REPLAY_URL            /config/replay                     GET,POST
+SITL_PREFLIGHT_URL           /sitl/preflight                    POST
+SITL_DEPLOY_URL              /sitl/deploy                       POST
+SITL_DEPLOY_RESULT_URL       /sitl/deploy/{job_id}/result       GET
+JOB_CANCEL_URL               /jobs/{job_id}/cancel              POST
+SITL_CASES_URL               /sitl/cases                        GET,POST
+SITL_CASES_GENERATE_URL      /sitl/cases/generate               POST
+SITL_RUN_URL                 /sitl/run                          POST
+SITL_RUN_RESULT_URL          /sitl/{job_id}/result              GET
+SITL_REPLAY_URL              /sitl/replay                       POST
+SITL_REPLAY_RESULT_URL       /sitl/replay/{job_id}/result       GET
+REQUIREMENTS_URL             /requirements                      GET,POST
+REQUIREMENTS_EXTRACT_URL     /requirements/extract              POST
+REQUIREMENTS_FORMALIZE_URL   /requirements/formalize            POST
+GENERATE_URL                 /generate                          POST
+GENERATE_RESULT_URL          /generate/{job_id}/result          GET
+GENERATE_DIFF_URL            /generate/{job_id}/diff            GET
+GENERATE_APPLY_URL           /generate/{job_id}/apply           POST
+GENERATE_REPAIR_URL          /generate/{job_id}/repair          GET
+VERIFY_URL                   /verify                            POST
+VERIFY_RESULT_URL            /verify/{job_id}/result            GET
+(inline literal :1817)       /ingest/{project}/findings         GET
+constants=31 unresolved=0
+routes-exit=0
+0
+exit=0
+$ sed -n '1,4955p' backend/app/ui/app.js | grep -n -E 'postJson\(|\bfetch\(' | grep -v -E 'function (postJson|pollJob)' | cut -c1-120
+1289:  return fetch(url, {
+1599:  postJson(INGEST_URL, token, { project_path: projectPath })
+1675:    fetch(JOB_URL_PREFIX + encodeURIComponent(jobId), {
+1821:  fetch(url, {
+2124:  postJson(SOURCE_WINDOW_URL, token, {
+2194:  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"], limit: GRAPH_SEED_LIMIT })
+2207:      return postJson(SUBGRAPH_URL, token, {
+2407:  postJson(SUBGRAPH_URL, token, {
+2445:  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"], limit: GRAPH_SEED_LIMIT })
+2460:      return postJson(SUBGRAPH_URL, token, {
+2712:  postJson(GENERATE_URL, token, generateBody(scope, project, prompt))
+2737:  postJson(CONTEXT_PREVIEW_URL, token, generateBody(scope, project, prompt))
+2933:  fetch(REQUIREMENTS_URL, { headers: authHeaders(token) })
+2982:  postJson(REQUIREMENTS_URL, token, doc)
+3092:  postJson(REQUIREMENTS_EXTRACT_URL, token, {
+3205:  postJson(
+3511:  postJson(CONTEXT_TEXT_URL, token, body)
+3548:  fetch(GENERATE_RESULT_URL.replace(JOB_ID_PLACEHOLDER, encodeURIComponent(jobId)), {
+3661:  postJson(VERIFY_URL, token, { generation_job_id: jobId })
+3694:  fetch(VERIFY_RESULT_URL.replace(JOB_ID_PLACEHOLDER, encodeURIComponent(jobId)), {
+3953:  fetch(GENERATE_REPAIR_URL.replace(JOB_ID_PLACEHOLDER, encodeURIComponent(jobId)), {
+4370:  fetch(
+4508:  postJson(
+4682:  fetch(CONFIG_LLM_URL, { headers: authHeaders(token) })
+4708:  postJson(CONFIG_LLM_URL, token, body)
+4842:  fetch(CONFIG_VERIFICATION_URL, { headers: authHeaders(token) })
+4873:  postJson(CONFIG_VERIFICATION_URL, token, body)
+exit=0
+RESULT 2: 'constants=31 unresolved=0' and 'routes-exit=0' - every root-relative URL constant declared in the first half resolves to a served path, the inline literal of loadIngestFindings resolves to GET, and the method column beside each constant carries the verb the page sends at the call sites listed: POST at every postJson site, GET at every header-only fetch site. No constant names a route the table does not serve and none is served with a different method from the one the page uses (P16-M4 read the routes; this is the page side of that lens).
+
+==================== 3. The DOM-writer census for 0155 (a): dom_census.py (scratchpad, UNTRACKED - the digest below is the on-disk file's and is reproducible only beside that file) over every top-level function of app.js, both halves, diffed against the 32 names of the tuple as read from the test ====================
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census.py' | cut -c1-64; wc -l 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census.py'
+7a61e1d79569d90a10b2cf2b7ce656857728d5d336660919774234dd4ae04d94
+83 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census.py
+exit=0
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/tuple_names.txt' | cut -c1-64; wc -l < 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/tuple_names.txt'
+1de081450ace2b7b97bc9e62aaaf6a895c2bf01a93052ed61f3f77e9a3826173
+32
+exit=0
+$ .venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/tuple_names.txt' > 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census_run.out' 2> 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census_run.err'; echo census-exit=$?; wc -l 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census_run.out' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census_run.err'
+census-exit=0
+  127 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census_run.out
+    0 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census_run.err
+  127 total
+exit=0
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/dom_census_run.out'
+functions=251 writers=120 M6-writers=56 M7-writers=64
+clear                                       1024-1028  M6 clear(,removeChild(
+textNode                                    1030-1037  M6 textContent=,textNode(,createElement(
+restoreSettings                             1128-1136  M6 value=
+setStatus                                   1152-1154  M6 textContent=
+showBox                                     1156-1164  M6 textContent=,classList
+setProgress                                 1174-1182  M6 setAttribute(,style.
+releaseButton                               1207-1209  M6 disabled=
+startIngest                                 1570-1623  M6 textContent=,disabled=
+loadIngestFindings                          1801-1841  M6 textContent=
+makeRow                                     1925-1959  M6 textNode(,createElement(,appendChild(,setAttribute(,style.
+renderBranch                                1961-1986  M6 createElement(,appendChild(
+renderTree                                  1990-2007  M6 textNode(,createElement(,appendChild(,clear(
+renderInspector                             2009-2063  M6 textNode(,createElement(,appendChild(,clear(
+renderSource                                2065-2098  M6 textNode(,createElement(,appendChild(,clear(
+sourceFailed                                2100-2109  M6 textNode(,appendChild(,clear(
+describeGraph                               2166-2171  M6 textContent=
+loadGraph                                   2173-2266  M6 textNode(,appendChild(,clear(,disabled=,classList
+noteDiagramTruncation                       2378-2382  M6 classList
+resetDiagram                                2384-2389  M6 classList
+showWholeProject                            2432-2488  M6 disabled=
+setDiagramView                              2490-2529  M6 hidden=,classList
+describeSelection                           2538-2547  M6 textContent=
+resetAnswer                                 2549-2553  M6 textNode(,appendChild(,clear(
+startGenerate                               2645-2755  M6 textContent=,disabled=
+appendRequirementProperty                   2849-2877  M6 textNode(,appendChild(
+renderRequirements                          2879-2905  M6 textContent=,textNode(,createElement(,appendChild(,clear(,value=
+hideRequirementsConfirm                     3036-3040  M6 textContent=,hidden=
+showRequirementsConfirm                     3042-3055  M6 textContent=,hidden=
+startRequirementsDraft                      3066-3113  M6 disabled=
+startFormalize                              3156-3227  M6 disabled=
+renderContextPreview                        3371-3375  M6 textContent=
+clearContextText                            3455-3467  M6 textContent=,hidden=
+showContextText                             3484-3540  M6 textContent=,hidden=
+renderAnswer                                3585-3610  M6 textNode(,createElement(,appendChild(,clear(
+startVerification                           3627-3683  M6 disabled=
+clearVerificationReport                     3685-3689  M6 textNode(,appendChild(,clear(
+renderCounterexample                        3773-3863  M6 textNode(,createElement(,appendChild(
+renderVerificationReport                    3878-3948  M6 textNode(,createElement(,appendChild(,clear(
+renderNoRepairTrace                         3989-3994  M6 textContent=,textNode(,appendChild(,clear(
+renderRepairTrace                           4025-4137  M6 textContent=,textNode(,createElement(,appendChild(,clear(
+setDiffStatus                               4181-4183  M6 textContent=
+hideConfirm                                 4185-4187  M6 hidden=
+resetReview                                 4192-4221  M6 textNode(,appendChild(,clear(,hidden=,disabled=
+renderDiffBody                              4245-4254  M6 textNode(,createElement(,appendChild(
+renderContainer                             4256-4304  M6 textNode(,createElement(,appendChild(
+renderDiff                                  4308-4339  M6 textNode(,appendChild(,clear(,hidden=
+fetchDiff                                   4341-4396  M6 disabled=
+showConfirm                                 4402-4420  M6 textNode(,appendChild(,clear(,hidden=
+renderApplied                               4425-4479  M6 textNode(,createElement(,appendChild(,clear(,hidden=
+applyConfirmed                              4481-4547  M6 disabled=
+setProviderStatus                           4583-4588  M6 textContent=
+setProviderError                            4590-4595  M6 textContent=
+renderProviderConfig                        4616-4655  M6 textNode(,createElement(,appendChild(,clear(,value=
+setVerificationSettingsStatus               4747-4752  M6 textContent=
+setVerificationSettingsError                4754-4759  M6 textContent=
+renderVerificationSettings                  4777-4815  M6 textNode(,createElement(,appendChild(,clear(,value=
+setSitlStatus                               4956-4961  M7 textContent=
+setSitlError                                4963-4968  M7 textContent=
+setSitlPreflightStatus                      4970-4975  M7 textContent=
+setSitlPreflightError                       4977-4982  M7 textContent=
+renderSitlRegistered                        5053-5080  M7 textNode(,createElement(,appendChild(,clear(,hidden=
+appendSitlEditorRow                         5082-5122  M7 textContent=,textNode(,createElement(,appendChild(,value=,setAttribute(,removeChild(
+syncSitlEditorEmptiness                     5128-5138  M7 hidden=
+renderSitlEditor                            5140-5150  M7 clear(
+fillSitlTargetPicker                        5171-5186  M7 textContent=,createElement(,appendChild(,clear(,value=
+renderSitlConfig                            5219-5229  M7 disabled=
+forgetSitlConfig                            5235-5241  M7 disabled=
+hideSitlConfirm                             5344-5350  M7 hidden=
+appendSitlChanges                           5352-5365  M7 textNode(,appendChild(,clear(
+showSitlConfirm                             5376-5429  M7 hidden=
+addSitlTarget                               5440-5474  M7 value=
+setSitlRootsStatus                          5527-5532  M7 textContent=
+setSitlRootsError                           5534-5539  M7 textContent=
+renderSitlRootsRegistered                   5544-5566  M7 textNode(,createElement(,appendChild(,clear(,hidden=
+syncSitlRootsEditorEmptiness                5572-5582  M7 hidden=
+appendSitlRootRow                           5584-5614  M7 textContent=,createElement(,appendChild(,value=,removeChild(
+renderSitlRootsEditor                       5616-5626  M7 clear(
+renderSitlReplayRoots                       5634-5653  M7 textNode(,appendChild(,clear(
+renderSitlRootsConfig                       5681-5691  M7 disabled=
+forgetSitlRootsConfig                       5697-5703  M7 disabled=
+hideSitlRootsConfirm                        5802-5808  M7 hidden=
+showSitlRootsConfirm                        5813-5856  M7 hidden=
+addSitlRoot                                 5867-5884  M7 value=
+appendSitlReportRow                         5890-5895  M7 textNode(,createElement(,appendChild(
+renderSitlReport                            5905-5991  M7 textNode(,createElement(,appendChild(,clear(
+startSitlPreflight                          5993-6051  M7 disabled=
+showSitlDeployCancel                        6091-6100  M7 hidden=,disabled=
+appendSitlDeployFact                        6192-6197  M7 textNode(,createElement(,appendChild(
+appendSitlDeployNames                       6203-6214  M7 textNode(,createElement(,appendChild(
+appendSitlDeployTable                       6216-6241  M7 textNode(,createElement(,appendChild(
+renderSitlDeployRecord                      6256-6385  M7 textNode(,createElement(,appendChild(,clear(
+cancelSitlDeploy                            6395-6444  M7 disabled=
+startSitlDeploy                             6453-6521  M7 clear(,disabled=
+appendSitlCaseDetail                        6642-6650  M7 textNode(,appendChild(
+renderSitlCases                             6684-6712  M7 textContent=,textNode(,createElement(,appendChild(,clear(,value=
+hideSitlCasesConfirm                        6893-6897  M7 textContent=,hidden=
+showSitlCasesConfirm                        6903-6920  M7 textContent=,hidden=
+startSitlCasesDraft                         6947-7002  M7 disabled=
+showSitlRunCancel                           7039-7048  M7 hidden=,disabled=
+hideSitlRunConfirm                          7050-7055  M7 hidden=
+showSitlRunConfirm                          7057-7065  M7 hidden=
+startSitlRun                                7118-7197  M7 clear(,disabled=
+cancelSitlRunConfirmed                      7204-7252  M7 disabled=
+appendSitlRunFact                           7281-7286  M7 textNode(,createElement(,appendChild(
+appendSitlObservations                      7298-7328  M7 textNode(,createElement(,appendChild(
+appendSitlResultCase                        7330-7360  M7 textNode(,createElement(,appendChild(
+renderSitlRunResult                         7362-7391  M7 textNode(,createElement(,appendChild(,clear(
+showSitlReplayCancel                        7465-7474  M7 hidden=,disabled=
+cancelSitlReplay                            7508-7555  M7 disabled=
+clearSitlReplayResult                       7646-7657  M7 textContent=
+startSitlReplay                             7670-7742  M7 disabled=
+confirmSitlReplayMapping                    7752-7812  M7 disabled=
+renderSitlReplayWarnings                    7892-7902  M7 textNode(,appendChild(,clear(,hidden=
+appendSitlReplayMappingRow                  7904-7919  M7 textNode(,createElement(,appendChild(,value=
+renderSitlReplayMapping                     7926-7940  M7 clear(,hidden=
+renderSitlReplayUnmapped                    7946-7972  M7 textNode(,createElement(,appendChild(,clear(,value=,hidden=
+renderSitlReplayCases                       7974-7998  M7 textNode(,createElement(,appendChild(,clear(
+renderSitlReplayResult                      8000-8012  M7 textContent=
+syncSitlReplayPromote                       8077-8085  M7 disabled=
+promoteSitlReplayCases                      8216-8267  M7 value=
+markup-writers=0
+tuple=32
+tuple names not defined in app.js: none
+tuple names that write no DOM by this census: ['renderSitlTargetPicker']
+M6 DOM writers absent from the tuple (50): applyConfirmed, clear, clearContextText, clearVerificationReport, describeGraph, describeSelection, fetchDiff, hideConfirm, hideRequirementsConfirm, loadGraph, loadIngestFindings, makeRow, noteDiagramTruncation, releaseButton, renderAnswer, renderApplied, renderBranch, renderContainer, renderContextPreview, renderDiff, renderDiffBody, renderInspector, renderProviderConfig, renderSource, renderTree, renderVerificationSettings, resetAnswer, resetDiagram, resetReview, restoreSettings, setDiagramView, setDiffStatus, setProgress, setProviderError, setProviderStatus, setStatus, setVerificationSettingsError, setVerificationSettingsStatus, showBox, showConfirm, showContextText, showRequirementsConfirm, showWholeProject, sourceFailed, startFormalize, startGenerate, startIngest, startRequirementsDraft, startVerification, textNode
+M7 DOM writers absent from the tuple (39): addSitlRoot, addSitlTarget, appendSitlChanges, appendSitlReportRow, cancelSitlDeploy, cancelSitlReplay, cancelSitlRunConfirmed, clearSitlReplayResult, confirmSitlReplayMapping, forgetSitlConfig, forgetSitlRootsConfig, hideSitlCasesConfirm, hideSitlConfirm, hideSitlRootsConfirm, hideSitlRunConfirm, promoteSitlReplayCases, renderSitlConfig, renderSitlRootsConfig, setSitlError, setSitlPreflightError, setSitlPreflightStatus, setSitlRootsError, setSitlRootsStatus, setSitlStatus, showSitlCasesConfirm, showSitlConfirm, showSitlDeployCancel, showSitlReplayCancel, showSitlRootsConfirm, showSitlRunCancel, showSitlRunConfirm, startSitlCasesDraft, startSitlDeploy, startSitlPreflight, startSitlReplay, startSitlRun, syncSitlEditorEmptiness, syncSitlReplayPromote, syncSitlRootsEditorEmptiness
+exit=0
+RESULT 3: 'census-exit=0'; 'functions=251 writers=120 M6-writers=56 M7-writers=64' and 'markup-writers=0' - no function in either half writes markup by innerHTML, outerHTML or insertAdjacentHTML; 'tuple=32', 'tuple names not defined in app.js: none', one member 'renderSitlTargetPicker' writes no DOM by this census; 'M6 DOM writers absent from the tuple (50)' and 'M7 DOM writers absent from the tuple (39)', with 'appendSitlChanges' in the second list as 0155 (a) said (P16M6-03).
+
+==================== 3b. The tree the census and the review ran against is the tree at open: nothing under a forbidden path differs from 6a799c0 ====================
+$ git diff --name-only 6a799c0 -- backend contracts scripts frontend installer testdata eval .github
+exit=0
+$ git diff --name-only 6a799c0 -- backend contracts scripts frontend installer testdata eval .github | wc -l
+0
+exit=0
+$ git status --porcelain
+M  PROGRESS.md
+M  docs/plans/v2/P16-M11.md
+MM docs/plans/v2/P16-M7.md
+MM docs/verification/review-p16/FINDINGS.md
+?? docs/verification/evidence/v2-p16m6-review-page-1.txt
+exit=0
+RESULT 3b: the first command printed no path and the second printed 0 - no file under backend/, contracts/, scripts/, frontend/, installer/, testdata/, eval/ or .github/ differs from 6a799c0; an empty name list from git diff is the passing result here and is stated so it is not misread. The porcelain lists only 'docs/verification/review-p16/FINDINGS.md', PROGRESS.md and the two forward-appended briefs, all modified and unstaged at this moment.
+
+==================== 3c. The page censuses: every innerHTML mention classified, the file-wide pin that already holds the rule, every element id the first half writes against the ids the page serves, every journey element, every role=alert box against the three shared boxed-error rules ====================
+$ grep -n -e innerHTML backend/app/ui/app.js | cut -c1-110
+26:// textContent throughout, never innerHTML. Node names, ids and file paths come
+2847:// textContent throughout, never innerHTML: a formal property is a model reply
+3372:  // textContent, never innerHTML (app.js:26-29). What lands here is numbers
+3388://   1. textContent, NEVER innerHTML (app.js:26-29). What lands here is the
+3771:// textContent throughout, never innerHTML. Every string here is a symbol name
+3875:// textContent throughout, never innerHTML. Every string here reached this page
+4022:// textContent throughout, never innerHTML, and for a sharper reason than
+4242:// textContent per line, never innerHTML. This is arbitrary text out of the
+6681:// textContent throughout, never innerHTML. A case id, a variable name and a
+7884:// The result view. textContent throughout, never innerHTML.
+exit=0
+$ grep -n -e innerHTML backend/app/ui/app.js | grep -c -E '^[0-9]+:\s*//'
+10
+exit=0
+$ sed -n '161,177p' backend/tests/test_ui_browse.py
+def test_the_script_never_uses_inner_html() -> None:
+    """`app.js`'s own rule, and the source window makes it sharper.
+
+    Node names, ids and file paths come from parsed source. The source window
+    goes further and renders arbitrary bytes out of the engineer's project.
+    There is no sanitiser on this page and there must not need to be one.
+
+    Scanned against the code rather than the whole file: the script's own
+    header comment names `innerHTML` in order to forbid it, and the first run
+    of this test failed on exactly that sentence.
+    """
+    code = _script_code()
+
+    assert "innerHTML" not in code
+    assert "outerHTML" not in code
+    assert "insertAdjacentHTML" not in code
+    assert "document.write" not in code
+exit=0
+$ sed -n '1,4955p' backend/app/ui/app.js | grep -o -E 'el\("[a-z0-9-]+"\)' | sed -E 's/el\("([^"]+)"\)/\1/' | sort -u > 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/js_ids.txt'; grep -o -E 'id="[^"]+"' backend/app/ui/index.html | sed -E 's/id="([^"]+)"/\1/' | sort -u > 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/html_ids.txt'; wc -l < 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/js_ids.txt'; wc -l < 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/html_ids.txt'; echo unserved:; comm -23 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/js_ids.txt' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/html_ids.txt'
+51
+212
+unserved:
+source
+exit=0
+$ grep -n -E 'source\.id = "source"' backend/app/ui/app.js
+2058:  source.id = "source";
+exit=0
+$ sed -n '1,4955p' backend/app/ui/app.js | grep -o -E '(statusId|errorId|trackId|barId|buttonId): "[a-z0-9-]+"' | sed -E 's/.*: "([^"]+)"/\1/' | sort -u | wc -l; sed -n '1,4955p' backend/app/ui/app.js | grep -o -E '(statusId|errorId|trackId|barId|buttonId): "[a-z0-9-]+"' | sed -E 's/.*: "([^"]+)"/\1/' | sort -u | comm -23 - 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f1dac950-6eb2-446f-b543-8b04c717e504/scratchpad/html_ids.txt' | wc -l
+45
+0
+exit=0
+$ grep -c -E 'role="alert"' backend/app/ui/index.html; grep -n -E 'role="alert"' backend/app/ui/index.html | sed -E 's/.*id="([^"]+)".*/\1/' | sort | tr '\n' ' '; echo
+17
+apply-error browse-error diff-error formalize-error generate-error job-error provider-error requirements-error sitl-cases-error sitl-deploy-error sitl-error sitl-preflight-error sitl-replay-error sitl-roots-error sitl-run-error verification-settings-error verify-error 
+exit=0
+$ sed -n '164,182p' backend/app/ui/index.html
+    height: 100%;
+    background: var(--accent);
+    transition: width .2s linear;
+  }
+  #job-status, #generate-status, #requirements-status, #formalize-status,
+  #verify-status, #repair-trace-status, #sitl-deploy-status,
+  #sitl-cases-status, #sitl-run-status, #sitl-replay-status {
+    margin: 0;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  #browse-banner, #graph-banner {
+    display: none;
+    margin: 0 0 1rem;
+    padding: .75rem 1rem;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    border-left-width: 4px;
+    border-radius: 4px;
+exit=0
+RESULT 3c: all ten innerHTML mentions are comment lines - the comment-line count reads '10'; the file-wide pin at test_ui_browse.py:161 reads 'assert "innerHTML" not in code' and the same for outerHTML, insertAdjacentHTML and 'document.write'; of the 51 ids the first half writes to, the only one not served is 'source', which renderInspector creates (the grep for its assignment shows the line); 45 journey element ids and 0 of them unserved; 17 role=alert boxes, of which the twelve in the three rules at index.html:164-182 are the boxed idiom and the five outside them (provider, verification-settings, sitl, sitl-preflight, sitl-roots) are the plain idiom by design.
+
+==================== 3d. The other commands the entries cite, run here so each number sits beside its command ====================
+$ sed -n '1711,1737p' backend/app/ui/app.js
+        if (journey.onProgress) {
+          journey.onProgress(job);
+        }
+        if (TERMINAL_STATES.indexOf(job.state) !== -1) {
+          finishJob(journey, job);
+          return;
+        }
+        pollJob(journey, jobId, token, waitedMs + interval, 0);
+      })
+      .catch(function (error) {
+        if (error.fatal) {
+          releaseButton(journey);
+          setJobError(journey, error.message);
+          return;
+        }
+        if (consecutiveErrors + 1 >= POLL_MAX_ERRORS) {
+          releaseButton(journey);
+          setJobError(
+            journey,
+            "The backend stopped answering: " + error.message + ". Gave up after " +
+            POLL_MAX_ERRORS + " consecutive attempts."
+          );
+          return;
+        }
+        pollJob(journey, jobId, token, waitedMs + interval, consecutiveErrors + 1);
+      });
+  }, interval);
+exit=0
+$ grep -n -E 'sitl-(run|deploy|replay)-cancel' backend/app/ui/app.js | cut -d: -f1 | while read -r n; do awk -v n="$n" 'NR<=n && /^function [A-Za-z_$]+\(/ { name=$2 } NR==n { sub(/\(.*/, "", name); print n ": " name }' backend/app/ui/app.js; done | sort -t: -k2 -u
+6410: cancelSitlDeploy
+7523: cancelSitlReplay
+7220: cancelSitlRunConfirmed
+6092: showSitlDeployCancel
+7466: showSitlReplayCancel
+7040: showSitlRunCancel
+8563: start
+exit=0
+$ grep -n -E '^function (sitlDeployTick|sitlRunTick|sitlReplayTick|showSitlDeployCancel|showSitlRunCancel|showSitlReplayCancel|appendSitlChanges|readEditedSitlCases)\(' backend/app/ui/app.js
+5352:function appendSitlChanges(listId, lines) {
+6091:function showSitlDeployCancel(on) {
+6111:function sitlDeployTick(job) {
+6714:function readEditedSitlCases() {
+7039:function showSitlRunCancel(on) {
+7077:function sitlRunTick(job) {
+7465:function showSitlReplayCancel(on) {
+7485:function sitlReplayTick(job) {
+exit=0
+$ sed -n '1634,1648p' backend/app/ui/app.js
+function finishJob(journey, job) {
+  releaseButton(journey);
+  renderJob(journey, job);
+  if (job.state === "succeeded") {
+    setJobError(journey, "");
+    journey.onSucceeded(job);
+    return;
+  }
+  // JobModel.error carries the envelope shape or null (backend/app/jobs.py:56),
+  // and jobErrorMessage reads its code through SWEEP-A's table.
+  setJobError(journey, jobErrorMessage(job, journey.noun));
+}
+
+// How long to wait before the next ask, given how long this job has already
+// been running. Three steps, and the thresholds are the schedule 0115
+exit=0
+$ grep -n -E '\.approval = "' backend/app/ui/app.js; grep -n -E '^"use strict"' backend/app/ui/app.js
+3025:  doc.approval = "draft";
+3048:  doc.approval = "approved";
+6888:  doc.approval = "draft";
+6914:  doc.approval = "approved";
+31:"use strict";
+exit=0
+$ node -e "'use strict'; var d = JSON.parse('\"abc\"'); try { d.approval = 'draft'; console.log('no throw'); } catch (e) { console.log('THROWS ' + e.name + ': ' + e.message); } var a = JSON.parse('[]'); a.approval = 'draft'; console.log('array-serialises-as ' + JSON.stringify(a)); console.log('falsy-guard ' + [0, '', false, null].map(function (v) { return !v; }).join(','));"
+THROWS TypeError: Cannot create property 'approval' on string 'abc'
+array-serialises-as []
+falsy-guard true,true,true,true
+exit=0
+$ sed -n '73,76p' backend/app/graph/store.py; sed -n '185,187p' backend/app/graph/store.py; sed -n '1400,1401p' backend/app/graph/store.py
+DEFAULT_QUERY_LIMIT = 200
+MAX_QUERY_LIMIT = 5000
+MAX_TRAVERSAL_DEPTH = 6
+MAX_SUBGRAPH_NODES = 2000
+    max_nodes: int = Field(
+        default=MAX_SUBGRAPH_NODES, ge=1, le=MAX_SUBGRAPH_NODES
+    )
+            if len(visited) > request.max_nodes:
+                visited = set(sorted(visited)[:request.max_nodes])
+exit=0
+$ sed -n '2205,2214p' backend/app/ui/app.js; sed -n '1476,1480p' backend/app/ui/index.html; sed -n '1932p' backend/app/ui/app.js
+      // /graph/query never returns edges (0027 decision 2), so the structure
+      // comes from a seeded traversal rather than from the query above.
+      return postJson(SUBGRAPH_URL, token, {
+        seed_ids: fileNodes.map(function (node) {
+          return node.id;
+        }),
+        edge_kinds: [DECLARES_EDGE],
+        direction: "outbound",
+        depth: TREE_DEPTH
+      });
+    <p id="browse-banner" role="status">
+      <strong>Partial answer.</strong>
+      This result was capped before the whole graph was returned, so some files are
+      missing from the tree below.
+    </p>
+    (expandable ? " expandable" : " leaf");
+exit=0
+$ grep -n -e 'at /config/sitl' backend/app/ui/app.js; sed -n '2124,2125p' backend/app/ui/index.html
+747:    "targets is empty until you register one on purpose at /config/sitl, " +
+753:    "registered at /config/sitl can be deployed to or run against: check " +
+    <details id="sitl-targets">
+      <summary>Which simulators this tool is allowed to write to</summary>
+exit=0
+$ sed -n '46p;49p;57p;550p;742,743p;4092p;4167,4168p' backend/app/ui/app.js; sed -n '794p' backend/app/ui/index.html
+// and last path under this prefix, in the same shape as the one above.
+// allowlist (P16-B, record 0132 decision 3). The THIRD and last path under
+// and last path under this prefix, in the same shape as the three above: GET to
+  // The page has no verification pane yet -- P13-H builds one. These
+  // version. Census 61 -> 64 at P16-A, 64 -> 66 at P16-B, 66 -> 68 at P16-D
+  // and 68 -> 74 at P16-F, amended and not weakened.
+      // is deliberately not written in this file, not even inside a comment --
+// showed. Page state, never a browser storage: the pinned storage set stays at
+// three keys, and the two storages are already awaiting reconciliation under
+     idiom. #browse-error and its six siblings are hidden by the three id
+exit=0
+$ grep -c -E '^var [A-Z_]+_STORAGE_KEY' backend/app/ui/app.js; sed -n '331,1015p' backend/app/ui/app.js | grep -c -E '^  "ERR_[A-Z_]+":'; grep -rho -E '"ERR_[A-Z_]+"' backend/app --include=*.py | sort -u | wc -l
+4
+113
+113
+exit=0
+$ git diff v3.0.0..HEAD --stat -- backend/tests/test_ui_skeleton.py | wc -l; git diff v3.0.0..HEAD -- backend/tests/test_ui_skeleton.py | wc -c
+0
+0
+exit=0
+$ grep -n -E 'assert len\(error_ids\) == 9|assert len\(rules\) == 3|assert len\(codes\) == 113|assert set\(descriptors\) == \{|assert re\.findall\(r.<section id=|assert len\(declared_tracks\) == len\(descriptors\)|def test_the_page_adds_no_new_browser_storage_key' backend/tests/test_ui_generate.py
+377:    assert len(codes) == 113, (
+758:    assert set(descriptors) == {
+916:def test_the_page_adds_no_new_browser_storage_key():
+1258:    assert re.findall(r'<section id="([a-z]+)">', served) == [
+2105:    assert len(rules) == 3, (
+2113:    assert len(error_ids) == 9, (
+2197:    assert len(declared_tracks) == len(descriptors), sorted(declared_tracks)
+exit=0
+$ grep -n -E 'REPAIR_ENABLED' backend/app/repair/coordinator.py | head -4
+135:REPAIR_ENABLED_ENV: Final = "AUTOMATIONAI_REPAIR_ENABLED"
+136:REPAIR_ENABLED: Final = False
+160:#: The values `REPAIR_ENABLED_ENV` reads as on. Anything else -- including a
+168:    raw = os.environ.get(REPAIR_ENABLED_ENV, "").strip().lower()
+exit=0
+$ grep -n -E 'assert "token=" not in script' backend/tests/test_ui_workspace.py; grep -n -i -E '"/[a-z/-]*token' backend/app/ui/app.js; echo token-route-exit=$?; grep -rn -E 'Clipboard\.SetText\(token\)' frontend --include=*.cs; sed -n '1,4955p' backend/app/ui/app.js | grep -c -E 'console\.'; echo console-exit=$?
+162:    assert "token=" not in script, "the script puts the token in a query string"
+token-route-exit=1
+frontend/AutomationAI/MainWindow.xaml.cs:221:                Clipboard.SetText(token);
+0
+console-exit=1
+exit=0
+$ sed -n '1,4955p' backend/app/ui/app.js | grep -c -E 'postJson\('; sed -n '1,4955p' backend/app/ui/app.js | grep -c -E '\bfetch\('; sed -n '1,4955p' backend/app/ui/app.js | grep -c -E '\.catch\('
+18
+10
+25
+exit=0
+$ grep -n -e phase_text backend/app/jobs.py | head -1; sed -n '246p' backend/app/graph/models.py; grep -n -E 'text_is_lossy: bool' backend/app/routes/source.py; grep -n -E '^    formal_property' backend/app/requirements/models.py; grep -n -E '^    (total_tokens|sections): ' backend/app/context/budget.py; grep -n -E '^    (answer_summary|identical_to_previous|unverifiable_req_ids): ' backend/app/repair/models.py
+64:    phase_text: str = ""
+    span: Span
+136:    text_is_lossy: bool
+77:    formal_property: str | None = None
+208:    sections: list[ContextSection]
+209:    total_tokens: int = Field(ge=0)
+155:    answer_summary: str
+202:    unverifiable_req_ids: tuple[str, ...] = ()
+218:    identical_to_previous: bool = False
+exit=0
+RESULT 3d: the two exits of pollJob (the arm at 1721 and the arm at 1726) call releaseButton and setJobError and return without reaching the hook at 1711 (P16M6-01); the functions touching a cancel control id are 'showSitlDeployCancel', 'showSitlRunCancel', 'showSitlReplayCancel' and the three cancel handlers, names only. The node line prints 'THROWS TypeError: Cannot create property' for a quoted string, 'array-serialises-as []' for an array and 'falsy-guard true,true,true,true' for the four falsy shapes (P16M6-02). 'MAX_SUBGRAPH_NODES = 2000' is the default the page never overrides in loadGraph, the store keeps the first max_nodes seeds sorted, and the banner reads 'missing from the tree below' (P16M6-06). The two sentences carry 'at /config/sitl' (P16M6-05). The seven prose sites print as cited; 4 storage keys are declared, the table holds 113 keys and the backend 113 distinct codes (P16M6-08). The skeleton diff prints 0 lines and 0 bytes (P16M6-04). 'token-route-exit=1' and 'console-exit=1' are the no-match exits of grep and the passing absences here; the clipboard copy in the supervisor is the handover the brief called a fetch. 18 lines match postJson( (one the definition), 10 match fetch( (one inside postJson), 25 match .catch( (one inside readBody): 24 request chains, 24 catch handlers. Every renderer field named in the preamble prints from its model.
+
+==================== 4. The ledger's P16-M6 section, verbatim (X1) ====================
+$ sed -n '/^## P16-M6 /,/^## P16-M7 /p' docs/verification/review-p16/FINDINGS.md | sed '$d'
+## P16-M6 — the page, first half
+
+Base `6a799c0`; every cite below is against it. Session model `claude-fable-5-1`, solo, no
+helpers -- the brief forbids them (`0121` D3, `0160` D3), so the question was not re-put and
+the put-and-declined run does not advance. No probe touched the product: one scratchpad
+script, `dom_census.py`, read `app.js` as text and classified every top-level function by the
+DOM-writing idioms in its body; the served route table was read in-process
+(`backend.app.main:app.routes`, no request made); one `node -e` line demonstrated a strict-mode
+semantic. Nothing under the repository was written; the tree stayed clean throughout
+(`git status --porcelain` empty before and after, `git diff --name-only 6a799c0 -- backend
+contracts` empty). The whole of `app.js` 1-4955 and of `index.html` was read in file order
+(`0160` D8), the skeleton test whole, the other three UI test modules at their 4.0.0 hunks.
+
+The two intake rows owned here are each answered. `0155` (a) (`-03`): the tuple has 32 names,
+not 22 -- `P16-I4` added ten after `0155` was written -- and `appendSitlChanges` is still not
+in it; but `test_ui_browse.py:161` already asserts four markup tokens absent from the
+comment-stripped WHOLE script, so the tuple guards nothing that pin does not and the
+derive-or-hand-write question dissolves. `0153` SO-3's skeleton half (`-04`): the module named
+for the page holds no page-wide count at all and is byte-identical to `v3.0.0`; every such
+count lives in `test_ui_generate.py`. What did NOT turn up, stated so the gate can read the
+absence: all 31 root-relative URL constants in this half resolve to a served route with the
+method the page uses (evidence section 2, `unresolved=0`), and the one inline literal
+(`/ingest/{project}/findings`, `:1817`) does too; all ten `innerHTML` mentions are comment
+lines (F2) and no function among the 251 declared writes markup by any of `innerHTML`,
+`outerHTML`, `insertAdjacentHTML` (census: `markup-writers=0`); every element id this half
+writes to is served, except `source`, which `renderInspector` creates (`:2009-2063`); every
+one of the 45 journey element ids is served, all 12 boxed error boxes sit in all three shared
+rules (`index.html:164-182`) and the five plain ones sit in none by design; all nine tracks,
+bars and status lines are in the grouped rules (`:149-175`); `ERROR_HELP` holds 113 keys and
+the backend emits 113 distinct codes (`test_ui_generate.py:377` pins it); every wire field a
+renderer dereferences exists on its model (`JobModel.phase_text`, `Node.span`, the source
+window, `Requirement`, `ContextBundle`, `RepairTrace`, `LlmConfigView`, the verification
+report -- evidence section 3d); every request chain in this half ends in a `.catch` that
+writes a visible element and re-enables what it disabled; `saveRequirements` always posts a
+draft and `approveConfirmed` posts the object that was shown (`:3015-3064`); the four
+refuse-before-destroy pins hold as read (`:2645-2755`, `:3627-3683`); the page's four storage
+keys are pinned as a set (`test_ui_generate.py:916`). **The token surface has no finding, and
+the brief's own description of it is not what the code does**: the page never fetches a
+token -- there is no token route in the served table -- it is pasted into a `type="password"`
+field (`index.html:1421`) after the desktop supervisor copies it to the clipboard
+(`frontend/AutomationAI/MainWindow.xaml.cs:221`, by grep), remembered in `sessionStorage`
+(`:1069-1071`, `0039` D2), sent only as a bearer header (`:1139-1144`), never in a query
+string (`test_ui_workspace.py:162` pins `token=` absent), and this half makes no `console`
+call. `ERR_REPAIR_TRACE_NOT_FOUND`'s sentence is still true (`repair/coordinator.py:135-170`
+reads `AUTOMATIONAI_REPAIR_ENABLED`, default off). `GRAPH_WHOLE_DEPTH` and
+`GRAPH_WHOLE_MAX_NODES` equal the store's caps and are pinned (`test_ui_graphview.py:546-547`);
+`GRAPH_SEED_LIMIT` equals `MAX_QUERY_LIMIT` and is pinned (`test_ui_browse.py:273`).
+
+- [P16M6-01] S1 bug | backend/app/ui/app.js:1671@6a799c0 | safety-critical: no
+  Claim: `pollJob` ends a journey on two paths that run no journey hook -- the fatal 401/404 refusal and the `POLL_MAX_ERRORS` give-up -- so a control a journey retires only in `onProgress` survives those exits, beside a start button the same exit re-enables and a status line still reading `running`.
+  Seen: `journey.onProgress` is invoked at `:1711-1713`, inside the success arm after `renderJob`. The fatal arm (`:1721-1725`) and the give-up arm (`:1726-1735`) each call `releaseButton` and `setJobError` and return; neither calls `setStatus`, so the last tick's `Job X: running (NN%)` (`:1625-1632`) stays beside the box. The hook's own contract (`:1705-1710`) says it is reached on EVERY tick, terminal ones included, "so a journey can also use it to retire a control the moment its job stops"; `RUN_JOB` (`:1516-1533`, "HOWEVER it stops" at `:1536`), `REPLAY_JOB` (`:1555-1568`) and `DEPLOY_JOB` (`:1448-1475`) declare the hook for exactly that, and `index.html` serves the three controls hidden (`#sitl-deploy-cancel` `:2438`, `#sitl-replay-cancel` `:2532`, `#sitl-run-cancel` `:2745`). By grep, the functions that touch those ids are `showSitlDeployCancel` (`:6091`), `showSitlRunCancel` (`:7039`), `showSitlReplayCancel` (`:7465`), and the hooks are `sitlDeployTick` (`:6111`), `sitlRunTick` (`:7077`), `sitlReplayTick` (`:7485`) -- names only; `P16-M7` reads them.
+  Expected: `0153` D4's own sentence, "retire the control the moment its job STOPS, however it stops": a journey-ending exit either runs the hook with the terminal fact or calls a hook of its own, and the status line says what the box says. Reachable by five consecutive unreachable polls -- a backend restart mid-run -- or a 404 after a data-directory change.
+  How found: read of `pollJob` as one path against the three descriptors' comments; `grep -n -E 'sitl-(run|deploy|replay)-cancel'` mapped to enclosing function names (evidence section 3d).
+  Intake: none (`P16M4-05` is the wire side of the same control; `0151` D3 and `0153` D4 are the records).
+  Suggested disposition: candidate (two exits in one function; `P16-M7` confirms the tick functions hide the control from nowhere else).
+
+- [P16M6-02] S1 bug | backend/app/ui/app.js:3025@6a799c0 | safety-critical: no
+  Claim: `saveRequirements` and `showRequirementsConfirm` assign `doc.approval` to whatever `JSON.parse` returned, and under the file's `"use strict"` (`:31`) that assignment throws `TypeError` on a JSON primitive, so an editor holding a quoted string, a number or `true` makes Save and Approve do nothing visible.
+  Seen: `readEditedRequirements` (`:2907-2913`) returns `JSON.parse(...)` or `null`; both callers guard only `if (!doc)` (`:3017`, `:3044`) and then write `doc.approval = "draft"` (`:3025`) or `"approved"` (`:3048`). `node -e` under `'use strict'`: `Cannot create property 'approval' on string 'abc'` (evidence section 3d). `0`, `""` and `false` are falsy and get the "not valid JSON" sentence (`:3005-3013`), which is a message but a wrong one; an array survives the assignment, serialises as `[]` and is refused by the backend with a sentence. The same two assignments sit at `:6888` and `:6914` after `readEditedSitlCases` (`:6714`, its `JSON.parse` at `:6716`) -- names and lines by grep, `P16-M7` reads them.
+  Expected: the refusal at `:3005` for anything that is not a JSON object -- `typeof doc !== "object" || doc === null || Array.isArray(doc)` -- so every shape a person can type into the editor gets a sentence.
+  How found: read of the three functions; strict-mode semantics demonstrated with `node`.
+  Intake: none.
+  Suggested disposition: candidate (one guard, two callers; the cases editor twin is `P16-M7`'s to log).
+
+- [P16M6-03] S4 test-gap | backend/tests/test_ui_generate.py:1533@6a799c0 | safety-critical: no
+  Claim: `test_no_new_view_uses_inner_html` hand-names 32 renderers and asserts one token absent from each, while `test_ui_browse.py:161` already asserts four markup tokens absent from the comment-stripped whole script -- so the tuple pins nothing the file-wide pin does not, `0155` Context 9's premise that an unnamed renderer is invisible to the suite is false, and the derive-or-hand-write question `0155` (a) asks has a third answer: neither.
+  Seen: the tuple (`:1564-1621`) holds 32 names -- `0155` counted 22 at `P16-I4`'s base and that block added ten; the assertion is `"innerHTML" not in _function_body(script, view)` (`:1622`), and `_function_body` asserts the function exists (`:101-104`), so a rename fails rather than passes vacuously. `test_the_script_never_uses_inner_html` (`test_ui_browse.py:161-177`) strips comments (`_script_code`, `:55`) and asserts `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` absent from the whole script with a non-vacuity check. The census (evidence section 3): 251 top-level functions, 120 write DOM (56 in this half, 64 in `P16-M7`'s), `markup-writers=0`; the tuple omits 50 writers in this half -- among them `showContextText` (`:3484`, the engineer's own source, the content `:3388-3391` calls the last that should ever reach a markup path), `renderSource`, `renderInspector`, `makeRow` (parsed source), `renderContainer`, `renderDiffBody` (project text), `loadIngestFindings` (ingest warnings), `renderApplied` -- and 39 in the other half, `appendSitlChanges` (`:5352`) among them; one member, `renderSitlTargetPicker`, writes no DOM by this census (it delegates to `fillSitlTargetPicker`, which the tuple also names). The tuple's docstring (`:1551-1555`) says a renderer not named here is "invisible to this test ... the same silent hole" as `P16-G`'s AST allowlist; true of the test, false of the suite, and the analogy to a safety-critical allowlist overstates what is at stake.
+  Expected: one pin per property. The whole-file pin is the derived form `0155` (a) asks about and it already exists; the tuple can be retired into that test's docstring, or kept as a non-vacuity floor (the derived writer count is at least N) if a count is wanted. What neither pin covers, if the gate wants it: `srcdoc`, `DOMParser`, `createContextualFragment`, and `href`/`src` attribute writes -- none used today (`setAttribute` targets are `data-node-id`, `aria-expanded`, `aria-valuenow`).
+  How found: read of both tests; `dom_census.py` over the whole script with the 32 names as input; `grep -rn -e innerHTML backend/tests` for every assertion on the token (ten, in six modules, one file-wide).
+  Intake: 0155-a.
+  Suggested disposition: record-only (a test-shape choice for the gate; `P16-M11`'s census lens is handed the instance).
+
+- [P16M6-04] S4 test-gap | backend/tests/test_ui_skeleton.py:1@6a799c0 | safety-critical: no
+  Claim: the module named for the served page's pins asserts no journey, section, error-box or progress count, and is byte-identical to its `v3.0.0` state; every page-wide count `0153` SO-3 describes sits in `test_ui_generate.py`, a module named for one panel -- which is SO-3's pattern, confirmed on the skeleton side by absence.
+  Seen: `git diff v3.0.0..HEAD --stat -- backend/tests/test_ui_skeleton.py` prints nothing (evidence section 3d); its eleven tests pin serving, bytes, no origin, no token, fixtures and `/ui`'s absence from the schema (`:1-12` says so). The page-wide facts: the six-section list (`test_ui_generate.py:1258`), the nine-descriptor set (`:758`), `len(error_ids) == 9` (`:2113`), `len(rules) == 3` (`:2105`), `len(codes) == 113` (`:377`), the tracks and bars derived from the descriptor count (`:2197`). Three of those tests were renamed at `P16-I`, `P16-I2`, `P16-I3` and `P16-I4` because their names encoded a count (`:628-757`, `:1221-1256`), one rename left a dangling citation for a block, and `:799-855` now pins citations mechanically. `:2113` is a hand literal beside a sibling (`:2197`) that derives the same count from the same descriptor list.
+  Expected: SO-3's shape -- a page-wide fact in a page-scoped module. `test_ui_skeleton.py` is that module by name and by its own docstring ("the pins for the served UI page"); the section list, the descriptor set and the boxed-rule census belong there or the module's name does not.
+  How found: whole read of the skeleton test against the four generate hunks; `git diff --stat`.
+  Intake: 0153-SO3 (the skeleton half; `P16-M7` owns the panel-module half).
+  Suggested disposition: candidate (move or mirror four assertions; derive `:2113` as `:2197` does -- `0153` SO-2's shape, `P16-M11`).
+
+- [P16M6-05] S5 smell | backend/app/ui/app.js:747@6a799c0 | safety-critical: no
+  Claim: the two interlock refusals a user meets first tell them to register a target "at /config/sitl" -- an API address -- while the page has carried the editor for that list since `P16-I`.
+  Seen: `ERR_SITL_NO_TARGET_REGISTERED` (`:745-750`) and `ERR_SITL_TARGET_NOT_REGISTERED` (`:751-756`) both say "at /config/sitl"; `index.html:2124-2125` serves `<details id="sitl-targets">` titled "Which simulators this tool is allowed to write to" in section 6. The requirements siblings point at the page ("Use the buttons above the list", `:627-628`).
+  Expected: the sentence names the control on the page, as every other `ERROR_HELP` sentence written after its panel existed does.
+  How found: read of the table against the markup.
+  Intake: none.
+  Suggested disposition: candidate (two sentences).
+
+- [P16M6-06] S5 smell | backend/app/ui/index.html:1476@6a799c0 | safety-critical: no
+  Claim: the browse banner says "some files are missing from the tree below", which is false for the cap most likely to fire since `P16-R2`: on a project of 2,001 to 5,000 containers every file is in the tree and what is missing is the units inside the files past the seed cap, drawn as leaf rows indistinguishable from an empty file.
+  Seen: `loadGraph` seeds the tree with up to `GRAPH_SEED_LIMIT` (5000, `:296`) file ids and sends no `max_nodes` (`:2205-2214`), so `SubgraphRequest.max_nodes` defaults to `MAX_SUBGRAPH_NODES` (2000, `store.py:76`, `:185-187`); since `DEF-62` the seed set counts against the cap and a wider one keeps the first 2000 sorted by id and reports `truncated` (`store.py:1400-1401`, `0158` D1). The page shows the banner on `truncated` (`:2243`) and appends "- capped" to the summary (`:2166-2171`); the roots are every file node from `/graph/query` (`:1900-1908`), so no file is missing; a file whose children were not fetched gets the `leaf` class (`:1932`). Only `/graph/query` truncating -- more than 5,000 files -- makes the sentence true.
+  Expected: a sentence true of both caps ("some files below show none of their contents"), or a mark on the files whose contents were not fetched.
+  How found: cross-read of `loadGraph` against `store.subgraph` as `P16-R2` left it.
+  Intake: none (`0158`'s page side, not walked by that record).
+  Suggested disposition: candidate.
+
+- [P16M6-07] S5 smell | backend/app/ui/app.js:1634@6a799c0 | safety-critical: no
+  Claim: `finishJob` draws every non-succeeded terminal state through the error box, so a cancel the operator asked for ends as "The <noun> ended as cancelled. The backend recorded no further detail." in a warning box, and the sentence written for that case (`ERROR_HELP["ERR_JOB_CANCELLED"]`, `:423-425`) is unreachable from a job row.
+  Seen: `:1634-1648` -- `succeeded` clears the box and runs the hook; everything else calls `setJobError(journey, jobErrorMessage(job, journey.noun))`; `jobErrorMessage` (`:1277-1286`) falls through to `envelopeMessage(job.error, "The backend recorded no further detail")` when `job.error` is null, which `P16M5-03` measured is what a cancelled row carries (`error_json=None`; `ERR_JOB_CANCELLED` is never written to a row).
+  Expected: `cancelled` drawn as a status, not a refusal -- the operator did it -- or the row carrying the code the table already has a sentence for (the executor half is `P16M5-03`).
+  How found: read of `finishJob` against `P16M5-03`'s measurement.
+  Intake: none (extends `P16M5-03`).
+  Suggested disposition: candidate (the page half; `P16-M7` checks what the three Stop flows show after the cancel lands).
+
+- [P16M6-08] S5 smell | backend/app/ui/app.js:46@6a799c0 | safety-critical: no
+  Claim: seven comment sentences in this half describe a page that no longer exists, each one falsified by a count or a line elsewhere in the same file or its tests.
+  Seen: `:46` "the second and last path under this prefix" and `:49` "the THIRD and last" beside `:57` "the FOURTH and last" (only the last is true); `:550` "The page has no verification pane yet -- P13-H builds one" (`index.html:1904` serves it); `:742-743` the `ERROR_HELP` census trail stops at 74 while the table holds 113 keys and `test_ui_generate.py:377` pins 113; `:4092` "deliberately not written in this file, not even inside a comment" about the `innerHTML` token that F2 counts on ten comment lines; `:4167-4168` "the pinned storage set stays at three keys" while four `_STORAGE_KEY` vars are declared (`:264`, `:265`, `:311`, `:336`) and `test_ui_generate.py:916` pins four; `index.html:794` "#browse-error and its six siblings" while the lists at `:164-166` name twelve.
+  Expected: prose that agrees with the counts beside it, or no counts in prose.
+  How found: read; each count re-derived by grep (evidence section 3d).
+  Intake: none.
+  Suggested disposition: record-only.
+
+**Coverage.** Read whole: `app.js:1-4955` (F1) in file order, including the 4.0.0 hunks in
+this half (`:45-150`, `:489-503`, `:570-579`, `:717-1020`, `:1427-1572`, `:1694-1716`,
+`:2651-2710`, `:3192-3204`, `:3309-3370`, `:3629-3683`, `:3774-3805`, `:3892-3910`) and the
+pre-existing code beside them; `index.html:1-2790` whole (F1, F5), CSS then markup;
+`test_ui_skeleton.py` whole (368, F4). At their 4.0.0 hunks, read at HEAD:
+`test_ui_generate.py` (20 hunks, +771: `:29`, `:220-388`, `:625`, `:668-856`, `:1146-1258`,
+`:1261`, `:1288-1394`, `:1547-1624`, `:1768-1784`, `:1948-2024`, `:2072-2218`, `:2336-2388`)
+plus `test_no_new_view_uses_inner_html` whole (`:1533-1622`) and the helpers `:64-104`;
+`test_ui_apply.py` (`:215-268`, `:330-420`); `test_ui_workspace.py` (`:163-180`, `:187-214`)
+plus `:90-157`, the fetch-target census, pre-4.0.0, read for the constants block. Fixtures:
+inventory only -- `graph_query.json` 14,367 bytes, `graph_query_truncated.json` 1,396 bytes;
+neither opened, no test raised a question about their content. Targeted reads outside the read
+set, each named for its entry: `backend/app/graph/store.py:73-76`, `:166-200`, `:1366-1401`
+(`-06`); `backend/app/jobs.py:64`; `backend/app/graph/models.py:240-247`, `:262-275`;
+`backend/app/routes/source.py:124-136`; `backend/app/requirements/models.py:60-120`;
+`backend/app/context/budget.py:158-210`; `backend/app/repair/models.py:96-256`;
+`backend/app/routes/config.py:87-187`; `backend/app/repair/coordinator.py:135-170`;
+`backend/app/llm/credentials.py:285-328`; `backend/tests/test_ui_browse.py:55`, `:161-177`,
+`:243-282` (`-03`); `backend/tests/test_ui_graphview.py:546-547`;
+`frontend/AutomationAI/MainWindow.xaml.cs:221` and `Services/BackendSupervisor.cs:103` by grep
+(the token handover); the served route table in-process. `app.js` past 4955: function NAMES
+and declaration lines only, by grep and by the census script, which derives each function's
+line span and DOM-write kinds without any body being read -- `appendSitlChanges:5352`,
+`sitlDeployTick:6111`, `sitlRunTick:7077`, `sitlReplayTick:7485`, `showSitlDeployCancel:6091`,
+`showSitlRunCancel:7039`, `showSitlReplayCancel:7465`, `cancelSitlDeploy:6395`,
+`cancelSitlRunConfirmed:7204`, `cancelSitlReplay:7508`, `readEditedSitlCases:6714` (its `JSON.parse` at `:6716`), and the
+two `doc.approval` assignments at `:6888` and `:6914`. Not read: the body of any function
+past 4955; the four `test_ui_sitl*.py` modules; the fixtures' contents; the vendored
+`cytoscape.min.js`. Hunted and absent, beyond the preamble's list: no fetch failure path that
+renders nothing or leaves a control disabled; no error box outside its list; no URL constant a
+route does not serve or serves with another method; no page-wide fact in this half's tests that
+the SITL half changed without the test being renamed (the renames are `-04`'s subject). The
+brief's F3 prose ("22-name tuple") is stale by ten (`-03`); its hunt line "the page fetches its
+own session token" describes a mechanism the page does not have (preamble). Nothing was fixed.
+exit=0
+$ sed -n '/^## P16-M6 /,/^## P16-M7 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -c -e '^- \[P16M6-'
+8
+exit=0
+RESULT X1: 8 entries. 0155 (a) carries P16M6-03 (the tuple re-derived at 32, appendSitlChanges absent, the file-wide pin that makes the question dissolve, the derived-versus-hand-written answer given with the shape a floor would take); 0153 SO-3's skeleton half carries P16M6-04; the whole read added -01 (two poll exits that skip the hook), -02 (the strict-mode throw), -05, -06, -07, -08; and a Coverage paragraph closes the section naming what was read, what was read by name only, what was not read, and what was hunted and absent.
+
+==================== 5. The safety-critical flag census over the section: no entry lacks the flag, and none is yes, with the reason stated in each entry that touches the injection last hop or the cancel control ====================
+$ sed -n '/^## P16-M6 /,/^## P16-M7 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -c -e 'safety-critical: yes'; echo yes-exit=$?
+0
+yes-exit=1
+exit=0
+$ sed -n '/^## P16-M6 /,/^## P16-M7 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -c -e 'safety-critical: no'
+8
+exit=0
+$ sed -n '/^## P16-M6 /,/^## P16-M7 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -E '^- \[P16M6-' | grep -v -c -e 'safety-critical:'; echo unflagged-exit=$?
+0
+unflagged-exit=1
+exit=0
+RESULT 5: 0 yes ('yes-exit=1', the no-match of grep) and 8 no; the third command printed 0 and 'unflagged-exit=1' - no entry lacks the flag. The token surface, the interlock editor markup and the apply gate were read and produced no entry; the page-side rendering rule (-03) is 0043's rule and not a run-block section 5 surface, and the surviving Stop control (-01) can only send a cancel the executor already guards.
+
+==================== 6. X2: the ledger status row for P16-M6 ====================
+$ grep -n -e '^| P16-M6 |' docs/verification/review-p16/FINDINGS.md
+58:| P16-M6 | the page, first half — app.js 1–4955 and index.html whole; 0155 (a) and 0153 SO-3's skeleton half re-derived | DONE | `app.js:1-4955` whole (4,955 lines), `index.html` whole (2,790), `test_ui_skeleton.py` whole (368), `test_ui_generate.py` at its 20 4.0.0 hunks (+771) plus `test_no_new_view_uses_inner_html` whole, `test_ui_apply.py` at its 3 hunks (+120), `test_ui_workspace.py` at its 3 hunks (+30) plus `:90-157`; fixtures by inventory; remainder: none |
+exit=0
+RESULT X2: the row reads DONE with 'remainder: none'.
+
+==================== 7. X3: the staged set at close, by derivation (the evidence file itself is written after these commands run and staged next) ====================
+$ git add docs/verification/review-p16/FINDINGS.md PROGRESS.md docs/plans/v2/P16-M7.md docs/plans/v2/P16-M11.md
+[stderr]
+warning: in the working copy of 'docs/plans/v2/P16-M7.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/verification/review-p16/FINDINGS.md', LF will be replaced by CRLF the next time Git touches it
+exit=0
+$ git diff --cached --name-only
+PROGRESS.md
+docs/plans/v2/P16-M11.md
+docs/plans/v2/P16-M7.md
+docs/verification/review-p16/FINDINGS.md
+exit=0
+$ git status --porcelain
+M  PROGRESS.md
+M  docs/plans/v2/P16-M11.md
+M  docs/plans/v2/P16-M7.md
+M  docs/verification/review-p16/FINDINGS.md
+?? docs/verification/evidence/v2-p16m6-review-page-1.txt
+exit=0
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P16-M6.md; echo staged-check-exit=$?
+staged-check docs/plans/v2/P16-M6.md (block P16-M6)
+  write_set: docs/verification/review-p16/FINDINGS.md, docs/plans/v2/, docs/decisions/, PROGRESS.md, docs/verification/evidence/v2-p16m6-review-page-1.txt
+  forbidden: backend/, scripts/, contracts/, frontend/, testdata/, installer/, eval/, .github/, CHANGELOG.md, README.md, ROADMAP.md, BLUEPRINT_V2_5.md, BLUEPRINT_V2_4.md, MILESTONE_2_MASTER_OUTLINE.md, docs/deployment/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P16-M6.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       docs/plans/v2/P16-M11.md  -- via 'docs/plans/v2/'
+  OK       docs/plans/v2/P16-M7.md  -- via 'docs/plans/v2/'
+  OK       docs/verification/review-p16/FINDINGS.md  -- via 'docs/verification/review-p16/FINDINGS.md'
+staged-check: PASS -- 4 staged path(s), none forbidden, none outside write_set
+staged-check-exit=0
+exit=0
+$ git diff --cached --numstat
+1	1	PROGRESS.md
+9	0	docs/plans/v2/P16-M11.md
+10	0	docs/plans/v2/P16-M7.md
+145	2	docs/verification/review-p16/FINDINGS.md
+exit=0
+RESULT X3: the staged set is exactly the ledger, PROGRESS.md (proof pointer only, one line) and the two forward-appended briefs P16-M7 and P16-M11; every path is inside the write_set of the brief and none is under a forbidden path ('staged-check-exit=0'). No product surface was written. This evidence file is staged after assembly and is the fifth path of the work commit.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16-M6 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16-M6
+- Appended (UTC):      2026-09-05T23:25:42Z
+- Close mode:          PUSH
+- Cited commit:        a4a09bf41f4dbf578c9ea68627ba8739e98e7ceb
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+9d6fd71 P16-M6: review of the page, first half - 8 ledger entries, 0155 (a) answered by a file-wide pin that already exists, 0153 SO-3's skeleton half empty, two poll exits that skip the hook, nothing fixed
+6a799c0 P16-M5: record the CI verdict - LOCAL ONLY, do not push, per RC-4

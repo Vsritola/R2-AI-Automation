@@ -1,0 +1,472 @@
+P15-G evidence: review of the UI (app.js, index.html, fixtures, UI tests)
+Block: P15-G | spec: docs/plans/v2/P15-G.md | ledger: docs/verification/review-p15/FINDINGS.md
+Mode: LOCAL-ONLY close expected (drain state, ahead of origin, no push)
+All commands below were run by the assembler script at evidence time; outputs
+are verbatim. Sections 1-9 were captured before staging; section 10 after.
+
+----- SECTION 1: brief facts F1-F3 re-derived -----
+$ wc -l backend/app/ui/app.js backend/app/ui/index.html
+  4480 backend/app/ui/app.js
+  1640 backend/app/ui/index.html
+  6120 total
+[exit 0]
+$ git ls-files backend/app/ui/fixtures backend/app/ui/vendor
+backend/app/ui/fixtures/graph_query.json
+backend/app/ui/fixtures/graph_query_truncated.json
+backend/app/ui/vendor/cytoscape-LICENSE.txt
+backend/app/ui/vendor/cytoscape.min.js
+[exit 0]
+$ wc -l backend/tests/test_ui_skeleton.py backend/tests/test_ui_apply.py
+  368 backend/tests/test_ui_skeleton.py
+  624 backend/tests/test_ui_apply.py
+  992 total
+[exit 0]
+
+----- SECTION 2: cite stability - UI surface unchanged since 56147ff -----
+$ git diff --stat 56147ff..HEAD -- backend/app/ui backend/tests/test_ui_skeleton.py backend/tests/test_ui_apply.py backend/tests/test_ui_browse.py backend/tests/test_ui_generate.py backend/tests/test_ui_graphview.py backend/tests/test_ui_ingest_findings.py backend/tests/test_ui_workspace.py
+[exit 0]
+Empty output with exit 0 above is the passing result: no UI file changed
+between 56147ff and HEAD, so every ledger cite against 56147ff holds at HEAD.
+
+----- SECTION 3: markup-insertion and eval census over app.js (safety-critical hunt) -----
+$ grep -n -e innerHTML -e insertAdjacentHTML -e outerHTML -e 'document.write' -e srcdoc backend/app/ui/app.js
+26:// textContent throughout, never innerHTML. Node names, ids and file paths come
+2272:// textContent throughout, never innerHTML: a formal property is a model reply
+2770:  // textContent, never innerHTML (app.js:26-29). What lands here is numbers
+2786://   1. textContent, NEVER innerHTML (app.js:26-29). What lands here is the
+3162:// textContent throughout, never innerHTML. Every string here is a symbol name
+3240:// textContent throughout, never innerHTML. Every string here reached this page
+3374:// textContent throughout, never innerHTML, and for a sharper reason than
+3594:// textContent per line, never innerHTML. This is arbitrary text out of the
+[exit 0]
+Every hit above is a comment stating the textContent-only rule; none is a call
+site. The eval census below finding nothing exits 1 with empty stdout - that
+IS the passing result for this absence check.
+$ grep -n -e 'eval(' -e 'new Function' backend/app/ui/app.js
+[exit 1]
+
+----- SECTION 4: id wiring census - el() ids vs served markup ids -----
+$ grep -o 'el("[^"]*")' backend/app/ui/app.js | sort -u | sed 's/el("//;s/")//' | wc -l
+64
+[exit 0]
+$ grep -o 'id="[^"]*"' backend/app/ui/index.html | sed 's/id="//;s/"//' | sort -u | wc -l
+108
+[exit 0]
+$ comm -23 <(grep -o 'el("[^"]*")' backend/app/ui/app.js | sort -u | sed 's/el("//;s/")//') <(grep -o 'id="[^"]*"' backend/app/ui/index.html | sed 's/id="//;s/"//' | sort -u)
+source
+[exit 0]
+The single surviving name above is the id family the script itself builds at
+runtime (renderInspector assigns .id = "source"); test_ui_apply.py's
+two-population pin (line 143) holds exactly that split. No other el() target
+is absent from the served markup, and the reverse direction was checked in
+session: every markup id not reached by an el() literal is reached via a
+journey descriptor, a row table, showBox, or is a CSS/section anchor.
+
+----- SECTION 5: config routes emit no ERR_ codes of their own (P15G-05 support) -----
+$ git grep -o -e 'ERR_[A-Z_]*' -- backend/app/routes/config.py
+[exit 1]
+Zero matches with exit 1 above is the passing result: routes/config.py raises
+no envelope code of its own, so handleProviderResponse's explainCode bypass
+(P15G-05) affects only the generic codes such as ERR_UNAUTHORIZED.
+
+----- SECTION 6: zero-iteration repair trace is reachable and stored (P15G-04 support) -----
+$ sed -n '503,505p' backend/app/repair/coordinator.py
+    iterations: list[RepairIteration] = []
+    termination = TerminationReason.ABORTED
+    reason = ""
+[exit 0]
+$ sed -n '667,682p' backend/app/repair/coordinator.py
+        termination = TerminationReason.ABORTED
+        reason = f"{type(exc).__name__}: {exc}"
+
+    return RepairOutcome(
+        answer=best,
+        trace=RepairTrace(
+            job_id=job_id,
+            termination=termination,
+            reason=reason,
+            max_iterations=cap,
+            deadline_seconds=window,
+            agent_calls=agent_calls,
+            seconds=round(clock() - started, 3),
+            iterations=tuple(iterations),
+        ),
+    )
+[exit 0]
+iterations starts empty and termination defaults to ABORTED; the blanket
+except finalizes the trace with iterations=() on any pre-first-iteration
+failure, and the RepairTrace return below it stores exactly that shape.
+
+----- SECTION 7: ledger P15-G section, verbatim (exit criterion X1) -----
+$ sed -n '1648,1848p' docs/verification/review-p15/FINDINGS.md
+## P15-G — UI
+
+All cites against `56147ff`; `git diff --stat 56147ff..HEAD` over `backend/app/ui`
+and the seven UI test files is empty, so the cites hold at HEAD too.
+
+- [P15G-01] S1 | backend/app/ui/app.js:2087@56147ff | safety-critical: no
+  Claim: A Generate click that the page itself refuses destroys the on-screen
+  answer, the verification report, the repair trace, the diff and the review
+  key, with no request made and no way back short of paying for a new
+  generation.
+  Seen: `startGenerate` runs `resetAnswer("Nothing generated yet.")`,
+  `resetReview("Generate a change in section 4 first.")` and clears
+  `#generate-context` (app.js:2085-2094) *before* its four guards
+  (app.js:2096-2131). `resetReview` nulls `reviewJobId` (app.js:3545), and the
+  answer/report/trace are re-fetchable only by that id, which no element holds
+  (0043 decision 8 forbids a typed id by design). So pressing Generate with the
+  prompt accidentally empty — or the token cleared, or the graph not loaded —
+  wipes everything section 4 and 5 showed about the current answer while the
+  page then says "Not started."
+  Expected: the comments justify the wipe as "a new generation replaces that
+  answer" — but on a client-side refusal no generation starts. Guards should
+  refuse before state is destroyed; every refusal branch intends the page to
+  stand still ("Not started.").
+  How found: read; order of statements in `startGenerate`.
+  test_ui_apply.py:294 pins that `resetReview(` appears in the body but not its
+  position, so a guards-first fix keeps every pin green.
+  Suggested disposition: fix-now.
+
+- [P15G-02] S1 | backend/app/ui/app.js:3173@56147ff | safety-critical: no
+  Claim: A counterexample with `states: []` — the probe-confirmed wire shape a
+  refuted existential property produces (P15F-12) — renders as the false
+  sentence "The engine found a run of this code that breaks the property. ...
+  it is 0 steps long and does not repeat." over an empty fold.
+  Seen: `renderCounterexample` computes `states.length` into the sentence with
+  singular/plural handling for 1-vs-many but no zero branch, then builds the
+  "Every step of the run" `<details>` with zero state blocks inside it. For a
+  refuted `EF` property there IS no run — the refutation means no reachable
+  state satisfies the goal — so the pane asserts a concrete run was found and
+  then shows nothing.
+  Expected: a zero-state case that says what it means (no witness run exists;
+  the property was refuted without one) instead of a self-contradictory count.
+  Same rendering reached from both consumers: the verification pane
+  (app.js:3278-3280) and the repair trace (app.js:3451-3453).
+  How found: read, driven by the carried-in P15F-12; not a duplicate of it —
+  that finding is the wire half, this is the render half. Test-gap rider:
+  test_ui_generate.py:1578's fixture carries only 2-state traces; no pin
+  covers `states: []`.
+  Suggested disposition: fix-now (one wording branch), with P15F-12 at P15-M.
+
+- [P15G-03] S5 | backend/app/ui/app.js:3033@56147ff | safety-critical: no
+  Claim: A refused check leaves the verification pane's placeholder reading
+  "Checking..." though nothing is running.
+  Seen: `startVerification` calls `clearVerificationReport("Checking...")`
+  before its guards; the no-token and no-job refusals (app.js:3035-3051) set
+  status and error but never rewrite the placeholder, so the pane says
+  "Checking..." indefinitely beside "Nothing checked yet." Also destroys a
+  prior report on a refused click — recoverable here, unlike P15G-01, because
+  `verify-run` re-reads `reviewJobId`.
+  Expected: the placeholder set only once a job is actually submitted, or reset
+  in the refusal branches.
+  How found: read.
+  Suggested disposition: candidate.
+
+- [P15G-04] S5 | backend/app/ui/app.js:3387@56147ff | safety-critical: no
+  Claim: A repair trace with zero iterations renders an empty bordered pane
+  with no placeholder.
+  Seen: `renderRepairTrace` clears `#repair-trace` and appends only iteration
+  cards; with `iterations: []` nothing is appended. That shape is reachable and
+  stored: `coordinator.py:503-505` initialises `iterations = []` and
+  `termination = ABORTED`, and any pre-first-iteration failure (no project, no
+  approved requirements, deadline passed before iteration 0) returns the trace
+  with `iterations=()` (coordinator.py:667-682). The status line above the pane
+  does explain the stop; the pane itself is a silent empty box, while the
+  sibling `renderNoRepairTrace` writes "No repair iterations to show." for the
+  404 case only.
+  Expected: the zero-iteration branch reuses the placeholder sentence.
+  How found: read, cross-checked against coordinator.py's aborted path.
+  Suggested disposition: candidate.
+
+- [P15G-05] S5 | backend/app/ui/app.js:4017@56147ff | safety-critical: no
+  Claim: The two config panels bypass SWEEP-A, so a refusal there loses the
+  actionable sentence every other surface composes.
+  Seen: `handleProviderResponse` (app.js:4009-4025) and
+  `handleVerificationSettingsResponse` (app.js:4169-4185) render
+  `envelopeMessage` only, never `refusalMessage`/`explainCode`. A 401 on either
+  panel shows the backend's bare phrase without ERR_UNAUTHORIZED's "check what
+  you pasted matches AUTOMATIONAI_IPC_TOKEN" sentence. routes/config.py emits
+  no codes of its own (`git grep -o "ERR_[A-Z_]*" -- backend/app/routes/config.py`
+  finds none, exit 1), so only the generic codes are affected.
+  Expected: 0042 decision 2's dispatch — the code's sentence composed after the
+  backend's message — on every surface that renders an envelope.
+  How found: read + grep.
+  Suggested disposition: candidate.
+
+- [P15G-06] S5 | backend/app/ui/app.js:2587@56147ff | safety-critical: no
+  Claim: `startFormalize` is the only requirements-store writer that leaves the
+  approve confirmation open, so an approval can silently overwrite freshly
+  drafted formal properties with the pre-draft document.
+  Seen: `saveRequirements` (app.js:2451) and `startRequirementsDraft`
+  (app.js:2497) both call `hideRequirementsConfirm()`; `startFormalize` never
+  does. Sequence: open the approve confirmation, press Draft formal properties,
+  let it succeed (list re-renders with properties, approval dropped per 0113
+  decision 4), then press "Yes, approve this list" — `pendingApproval` still
+  holds the pre-draft document and it is stored approved, discarding the draft.
+  Obligation 2 (what is stored is what was shown) technically holds; the loss
+  is silent anyway.
+  Expected: the third writer hides the confirmation as the other two do.
+  How found: read; grep for `hideRequirementsConfirm` callers.
+  Suggested disposition: candidate.
+
+- [P15G-07] S5 | backend/app/ui/app.js:1600@56147ff | safety-critical: no
+  Claim: The browse summary counts methods, actions and properties as "units".
+  Seen: `describeGraph` is fed `Object.keys(graph.byId).length -
+  fileNodes.length` (app.js:1679-1683) — every depth-2 node, members included —
+  and labels it "units inside", while the pane's own help text distinguishes
+  units from their methods/actions/properties.
+  Expected: a label that matches the count ("units and members") or a count
+  that matches the label.
+  How found: read.
+  Suggested disposition: candidate.
+
+Hunt items answered without a finding, so P15-M does not re-open them:
+
+- **Untrusted text into the DOM (safety-critical hunt): clean.** Zero live
+  markup-insertion sites: `grep -n -e innerHTML -e insertAdjacentHTML -e
+  outerHTML -e "document.write" -e srcdoc app.js` returns 8 hits, every one a
+  comment saying "never innerHTML" (exit 0); `grep -n -e "eval(" -e "new
+  Function" app.js` returns nothing (exit 1). Every render path uses
+  `textContent` via `textNode`/`clear`; cytoscape labels go through the
+  `data(label)` mapper (app.js:1767-1771); test_ui_generate.py:1093 and
+  test_ui_apply.py:317 pin the named views.
+- **Error-box selector census: consistent.** The three id lists in
+  index.html:181-199 carry the same eight boxes (browse, job, generate, diff,
+  apply, requirements, formalize, verify), exactly the five journey `errorId`s
+  plus the three review-pane boxes; test_ui_generate.py:1484 pins the three
+  rules and the five journey ids both directions. `#provider-error`,
+  `#verification-settings-status/-error` use the paragraph idiom deliberately
+  (index.html:780-793); `#requirements-warnings` hides via `:empty`
+  (index.html:920) and its only writer assigns `textContent`, which empties the
+  element. No unhidden boxed element found.
+- **Stuck-state sweep beyond the findings above: clean.** Every disabled
+  button is re-enabled on every error path (`releaseButton` in `pollJob`'s
+  fatal and give-up branches, `.then` finalizers in `loadGraph`/
+  `showWholeProject`/`fetchDiff`/`applyConfirmed`); the post-apply disabling of
+  Compare/Apply is deliberate and pinned (test_ui_apply.py:479). The poll loop
+  has no attempt ceiling by design (0115 decision 2), gives up on
+  `POLL_MAX_ERRORS` consecutive failures, stops on 401/404; `POLL_MAX_ATTEMPTS`
+  is a retained relationship pin (test_ui_workspace.py:181), not dead code —
+  suspected overlap with a P15-B routes-side note, P15-M merges.
+- **`0116` D3 nulls: handled.** The served repair trace's `"counterexample":
+  null` and `"loop_start": null` fall into the same falsy checks as omission
+  (`if (item.counterexample)` app.js:3278, `if (failure.counterexample)`
+  app.js:3451, `typeof counterexample.loop_start === "number"` app.js:3166).
+  No render code distinguishes null from omitted.
+- **P15F-01 (carried in): no UI double-log.** The verification pane renders no
+  warnings area at all, so the page does not imply the missing channel exists;
+  the injection-report channel is on screen only via the repair trace
+  (`iteration.warnings`, app.js:3483-3485) and the extraction warnings line
+  (`#requirements-warnings`). The default configuration — auto-check on, repair
+  off — therefore surfaces no injection warnings anywhere, and that is the
+  backend's omission (P15F-01), not this page's.
+- **P15F-03 (carried in): no UI double-log.** `producerSentence`
+  (app.js:3118-3129) renders `"agent"` — and the defaulted absent case — as
+  the reviewing model's judgement, which is faithful to the wire; the page
+  cannot say the engine was never asked because the backend does not store it.
+- **`0119` D6 scale factor: not folklore, and not this page's to enforce.** The
+  recorded cause is the drill tooling's screenshot-to-viewport y-axis scaling
+  (Browser pane), not product code; no enforcement point exists or should exist
+  in app.js/index.html. Its home is `0119` D6's practical rule: derive both
+  factors from the screenshot's reported size, verify a click by reading state
+  back.
+- **Fixture drift: none possible while the suite is green.**
+  test_ui_skeleton.py:305 compares both fixtures byte-equal to live
+  `POST /graph/query` responses on every run, and :283 validates them against
+  the frozen schema; fixture nodes carry the `project` field the page's
+  resolver depends on. Noted for P15-M: `/graph/subgraph` — the call the tree's
+  structure actually comes from — has no committed fixture and no equivalent
+  byte-equality pin.
+- **Dead code and dead wiring: none.** Both censuses clean: every id `el()`
+  reaches exists in the served markup except the `#source` family the script
+  itself builds (pinned as exactly that two-population split by
+  test_ui_apply.py:143); every markup id not reached by an `el()` literal is
+  reached via a journey descriptor, a row table, `showBox`, or is a CSS/section
+  anchor.
+
+Coverage: full read_set. app.js 4480 and index.html 1640 read whole, by feature
+area: helpers/storage/reporting, journeys+poller, ingest findings, browse tree
++inspector+source, diagram (against both fixtures), generate+context
+preview/exact-text, requirements, formalize, verification report
++counterexample, repair trace, review/apply, provider panel, verification
+settings, start() wiring. Both fixtures parsed and shape-checked. 0116:81-111
+read. Tests: test_ui_skeleton.py and test_ui_apply.py whole;
+test_ui_generate.py targeted (census docstring, journeys collision, answer
+view, polling+backoff, innerHTML sweep, error-box rules, requirement-property
+row, counterexample pair); test_ui_workspace.py targeted (token header,
+give-up, worst-case, path rules); test_ui_browse.py targeted (endpoints, seed
+limits); test_ui_graphview.py and test_ui_ingest_findings.py by test-name
+inventory only — their subjects (vendored digests, legend, storage fallback,
+findings line) were verified from the app.js side instead. No fixes, no
+selector-list edits, no fixture regeneration, no live browser, no subagents.
+
+[exit 0]
+
+----- SECTION 8: ledger status row for P15-G (exit criterion X2) -----
+$ grep -n '^| P15-G |' docs/verification/review-p15/FINDINGS.md
+52:| P15-G | UI | DONE | full read_set; 7 findings (2×S1, 5×S5); page and markup whole, skeleton/apply tests whole, four more targeted, two by inventory (named in section); markup-insertion census clean; error-box census clean; three carried-in items and five hunt items answered in section |
+[exit 0]
+
+----- SECTION 9: line-ending byte census of the two edited docs -----
+$ python -c "import sys; d=open('docs/verification/review-p15/FINDINGS.md','rb').read(); print('FINDINGS.md CR=%d LF=%d' % (d.count(b'\r'), d.count(b'\n')))"
+FINDINGS.md CR=0 LF=1867
+[exit 0]
+$ python -c "import sys; d=open('PROGRESS.md','rb').read(); print('PROGRESS.md CR=%d LF=%d' % (d.count(b'\r'), d.count(b'\n')))"
+PROGRESS.md CR=0 LF=1672
+[exit 0]
+Both files were edited with the Edit tool this session. Whatever the working
+copy's line endings read above, the stored blobs are LF-normalized on commit
+(no -text rule covers docs/ or PROGRESS.md and no gate reads their endings),
+so a flip here changes no stored byte - recorded per the byte-census rule
+rather than left unmeasured.
+
+----- SECTION 10: staged set at commit time (exit criterion X3) -----
+$ git diff --cached --name-only
+PROGRESS.md
+docs/verification/evidence/v2-p15g-review-ui.txt
+docs/verification/review-p15/FINDINGS.md
+[exit 0]
+Three paths and no others: the ledger, the board row (proof pointer set, row
+still open pending the close-block tick), and this evidence file. No product
+surface, no *.db/-wal/-shm, no forbidden path. This section was appended
+after staging; the re-add below picks up the appended lines without changing
+the staged path set.
+RESULT: X1 ledger section quoted verbatim in SECTION 7; X2 status row DONE
+quoted in SECTION 8; X3 staged set above is exactly the ledger, PROGRESS.md,
+and this evidence file.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15-G closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15-G
+- Appended (UTC):      2026-08-29T16:41:20Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        77493df8ac4bf0704e2a24e03c4d47b7945b14b4
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

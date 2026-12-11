@@ -1,0 +1,615 @@
+# P1-F -- W7-A: real /ingest through the executor, /graph/* wired to the store
+#
+# Block:  P1-F (lane L1)          Date: 2026-08-13
+# Mode:   LOCAL-ONLY (decision 0019) -- no push, no GitHub Actions run.
+# Brief:  docs/plans/v1-slice/P1-F.md @ e9ad6d6
+# Record: docs/decisions/0027-ingest-and-graph-read-wiring.md (authored by this block)
+#
+# Machine-written. Every command output below was produced by running the
+# command shown. Hand-written content is confined to section headers and to
+# prose that restates a value already present verbatim in this same file.
+# No OBSERVED: line appears here -- this block is not hardware-gated and not
+# UI-observed, and the brief confers no such designation (run-block section 6).
+#
+# Encoding: UTF-8, LF, no BOM. The file is ASCII except for two characters in
+# section B0's captured `sed` output -- an em-dash and a section sign that are
+# genuinely present in store.py's GraphResult docstring. They are left verbatim
+# because the alternative is editing captured command output. Read this file
+# with -Encoding utf8 under PowerShell 5.1; without it those two render as
+# mojibake, which is a read artifact and not corruption.
+
+==========================================================================
+## B0 -- RE-DERIVATION OF THE BRIEF'S TWELVE FACTS
+==========================================================================
+
+Facts 1-9, 11 and 12 re-derived clean, line numbers included.
+
+FACT 10 IS WRONG, and a pin was about to be built on it. The brief states the
+corpus is testdata/project/PlantLine, 35 .TcPOU files, citing
+`find testdata -name "*.TcPOU" | wc -l` = 35. The command is real; the
+inference is not -- `find testdata` walks the whole fixture tree, not the
+project. The project holds 32 .TcPOU, 8 .TcDUT and 5 .TcGVL. The three extra
+.TcPOU are testdata/malformed/Truncated.TcPOU, testdata/st/FB_Pump.TcPOU and
+testdata/st/Pragmas_DirectAddress.TcPOU -- one of them deliberately malformed.
+The brief's in-flight-decidable table row 4 says to pin the walker's collected
+count against "fact 10: 35 .TcPOU"; written as specified that pin asserts 35
+and fails, or gets "fixed" by aiming the walker at all of testdata/.
+The walker's pin instead derives the count from disk on both sides
+(test_ingest_route.py::test_walker_collects_every_container_extension).
+
+Also confirmed at B0: 0027 is the next free decision number; 409 tests
+collected at HEAD e9ad6d6.
+
+FOUND AT B0, NOT IN THE BRIEF -- exit criterion 6 resolved here rather than at
+B6. MILESTONE_2_MASTER_OUTLINE.md section 5 line 356 reads:
+  | 1 | /testdata sample repo ingests cleanly; golden parser tests pass | W7 | W7-B | m2-criterion-1-ingest.txt |
+It assigns acceptance criterion 1 to W7-B. The board gives
+m2-criterion-1-ingest.txt to P1-F (W7-A) and gives P2-B (W7-B) the
+criterion-4 file. That is a board-versus-outline drift. Recorded, not fixed:
+it is not this block's row to edit.
+
+Transcript follows.
+
+### B0 RE-DERIVATION TRANSCRIPT -- machine-written, P1-F
+HEAD: e9ad6d691ecb9b154e0ff680d515a6a6bcdfad82
+git status -sb: ## main...origin/main [ahead 76]
+
+--- fact 1: /graph/* return literals ---
+10:    return {"nodes": [], "edges": []}
+15:    return {"nodes": [], "edges": []}
+grep for backend.app.graph import in graph.py (expect exit 1, empty):
+exit=1
+
+--- fact 2: /ingest discards payload ---
+11:async def trigger_ingest(payload: dict):
+13:    job = await job_store.create_job_async(job_type="ingest")
+
+--- fact 3: registry empty at runtime; lifespan bound ---
+# W1-E, Exception B: binds JobExecutor.start()/stop() to the ASGI lifespan.
+# No production task is registered here -- the registry is empty at runtime
+# and the worker loop idles; a real `ingest` handler is W7's work.
+job_executor = JobExecutor()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    await job_executor.start()
+    yield
+    await job_executor.stop()
+
+--- fact 4/6: executor symbols ---
+328:class TaskRegistry:
+340:    def register(
+370:    def job_class_for(self, name: str) -> JobClass:
+383:class JobExecutor:
+533:    async def submit(self, task_name: str, payload: BaseModel) -> str:
+
+--- fact 5: create_job_async keyword-only additive params ---
+    async def create_job_async(
+        self,
+        job_type: str,
+        *,
+        task_name: str | None = None,
+        payload: dict[str, Any] | None = None,
+    ) -> JobModel:
+
+--- fact 7/8: store symbols ---
+120:class GraphQuery(BaseModel):
+138:class SubgraphRequest(BaseModel):
+157:class GraphResult(BaseModel):
+240:class AbsolutePathRejectedError(GraphStoreError):
+248:class GraphRebuildBlockedError(GraphStoreError):
+743:    def index_file(self, result: ParserResult, project: str) -> None:
+1098:    def query(self, request: GraphQuery) -> GraphResult:
+1143:    def subgraph(self, request: SubgraphRequest) -> GraphResult:
+
+--- fact 9: no project-walk driver in backend/app ---
+exit=1 (1 with empty stdout = none found = the passing result for this absence claim)
+backend/app/parsers/st_parser.py:469:            if any(current.glob(pattern)):
+exit=0 (only st_parser project-file locator expected)
+
+--- fact 10: corpus counts (CORRECTION) ---
+testdata/project/PlantLine *.TcPOU = 32
+testdata (whole tree)  *.TcPOU = 35
+testdata/project/PlantLine *.TcDUT = 8
+testdata (whole tree)  *.TcDUT = 9
+testdata/project/PlantLine *.TcGVL = 5
+testdata (whole tree)  *.TcGVL = 6
+files outside PlantLine:
+testdata/malformed/Truncated.TcPOU
+testdata/st/FB_Pump.TcPOU
+testdata/st/GVL_Constants.TcGVL
+testdata/st/Pragmas_DirectAddress.TcPOU
+testdata/st/ST_Status.TcDUT
+
+--- fact 11/12: test line numbers ---
+104:        for node in data["nodes"]:
+106:        for edge in data["edges"]:
+127:        for node in data["nodes"]:
+129:        for edge in data["edges"]:
+127:def non_empty_graph_result() -> dict[str, Any]:
+430:def test_no_error_status_codes_are_declared_by_this_freeze() -> None:
+445:    assert declared == {"200", "202", "401", "404"}
+
+--- Q1 collision: model vs frozen schema ---
+class GraphResult(BaseModel):
+    """Nodes and edges returned by a read.
+
+    `truncated` is explicit so a capped result is never mistaken for a
+    complete one — an honest partial answer, per the §5 preview discipline.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    truncated: bool = False
+schema properties:
+6:  "required": [
+7:    "nodes",
+8:    "edges"
+11:    "nodes": {
+16:    "edges": {
+22:  "additionalProperties": false
+
+--- Q3: openapi declares no requestBody anywhere ---
+0
+exit=1 (0 count / exit 1 = none declared)
+
+--- 0027 is the next free decision number ---
+0024-engine-amendments-alias-read-and-warning-channel.md
+0025-engine-amendment-self-reference-exclusion.md
+0026-http-envelope-freeze.md
+
+--- test collection ---
+409 tests collected (./.venv/Scripts/python.exe -m pytest backend/tests --collect-only -q)
+
+==========================================================================
+## B1 -- OPERATOR ANSWERS
+==========================================================================
+
+Seven questions, asked one at a time. Q1-Q5 are the brief's. Q6 was found at
+B0. Q7 was found during implementation and is a correction to Q5's premise.
+
+PROCESS NOTE, recorded because it bears on whether these answers are real:
+the first framing of the question set was REJECTED by the operator -- "You're
+asking questions I don't understand, not breaking down the pros/cons or
+detailing the implications. I'm guiding the decisions to a codebase I'm not
+building." Every question was then re-asked in plain language with its costs
+stated. The answers below are answers to the second framing. Two answers
+(Q1, Q2) had been given against the first framing and were re-taken; both came
+back the same. V1_SLICE_MASTER_PLAN.md section 11.4 makes these decisions
+human-gated so the model does not grant itself the answer, and an answer to a
+question the operator could not parse would defeat that.
+
+### B1 -- OPERATOR ANSWERS, verbatim, P1-F
+Attribution: operator (Vincent), 2026-08-13, via one-at-a-time gated questions.
+Each option label below is the operator's selected answer exactly as presented.
+
+SCOPE (raised per brief "This block is large", asked before Q1)
+  Question: "P1-F bundles two substantial pieces joined only by the row's wording.
+             Do you want it split, or run whole?"
+  Answer:   "Run P1-F whole"
+
+Q1 -- GraphResult.truncated vs the 0026-frozen wire schema
+  Question: "When a graph search returns a capped list, should the response tell the
+             caller it was cut short?"
+  Answer:   "Yes, always (Recommended)"
+  Effect:   0027 amends 0026 decision 1 -- `truncated` joins
+            contracts/schemas/GraphResult.schema.json properties AND `required`.
+            0027 explicitly authorises updating non_empty_graph_result()
+            (test_envelope_freeze.py:127) rather than that edit being made silently.
+            0027 must also add the pin 0026 lacked: a real store.GraphResult passed
+            through graph_result_validator().
+
+Q2 -- the error half (0026 decision 8)
+  Question: "Malformed requests currently return an undocumented error in a
+             non-standard shape. How much of that does this block fix?"
+  Answer:   "Fix it everywhere (Recommended)"
+  Effect:   App-wide RequestValidationError handler emitting ErrorEnvelope;
+            openapi.json declares the error codes; 0027 amends the
+            test_envelope_freeze.py:445 declared-code-set assertion.
+  Note recorded to the operator before the answer: the session's FIRST framing of
+  this question wrongly stated that fixing it everywhere was the largest work item.
+  Corrected in the re-ask -- an app-wide handler is LESS code than a route-scoped one.
+
+Q3 -- request bodies constrained by nothing
+  Question: "The three endpoints accept any JSON at all. How formally should a valid
+             request be defined?"
+  Answer:   "Formally, reusing what exists (Recommended)"
+  Effect:   store.GraphQuery and store.SubgraphRequest become the request models for
+            /graph/query and /graph/subgraph -- their own docstrings (store.py:121,
+            store.py:139) already declare them "the shape behind" those endpoints.
+            A new IngestRequest model is authored for /ingest. All three get a
+            contracts/schemas/*.json file and an openapi.json requestBody entry.
+
+Q4 -- graph database handle lifecycle
+  Question: "How should the running app hold its connection to the graph database?"
+  Answer:   "One shared handle (Recommended)"
+  Effect:   One module-level GraphStore created at app start (construction does no
+            I/O -- store.py:400-402). Reads keep using _reader_connection()'s own
+            short-lived connection (store.py:1128). The ingest job opens the writer
+            when it starts and closes it when it ends, so nothing holds the file
+            open between operations and rebuild() is never blocked.
+  Decided in flight under MASTER PLAN 6.4 and disclosed to the operator in the same
+  message, with no objection raised: the project walker lives in backend/app/graph/,
+  pinned by a test asserting it collects the corpus's 45 files (32+8+5).
+
+Q5 -- the route-boundary path guard (SAFETY-CRITICAL, run-block 5)
+  Question: "A caller sends the tool a folder path to ingest. Which folders should be
+             allowed?"
+  Answer:   "One configured projects folder (Recommended)"
+  Effect:   A configured root setting names the folder projects live under. Requests
+            carry a path relative to that root; any escape -- including via `..` --
+            is rejected before a single file is read.
+  Implication surfaced to the operator before the answer: ingested content is
+  material the tool later feeds to an external LLM via the context/generate path, so
+  a mis-aimed ingest is an off-machine disclosure risk, not merely wasted time.
+
+Q6 -- FOUND AT B0, NOT IN THE BRIEF: filter search never returns edges
+  Question: "The filter search always returns an empty connections list, but the
+             frozen response format describes that field as holding connections.
+             How is that settled?"
+  Answer:   "Fix the wording (Recommended)"
+  Effect:   store.query() keeps returning edges=[] (store.py:1137, unconditional);
+            0027 corrects GraphResult.schema.json's `edges` description to state the
+            field is populated by /graph/subgraph and is always empty for
+            /graph/query. No behaviour change in lane L1.
+  Consequence for the brief's exit criterion 3 ("the two previously-vacuous live
+  tests assert against non-empty arrays"): unachievable as written for
+  /graph/query's edges array. Restated as: non-empty NODES for both endpoints,
+  non-empty EDGES for /graph/subgraph only. Recorded in 0027.
+
+Q7 -- FOUND DURING IMPLEMENTATION: a configured root outside the working directory
+  Question: "The tool records each file under the same path it opened it with,
+             and refuses absolute paths. So a configured projects folder
+             outside the tool's own working area cannot be ingested. How do we
+             proceed?"
+  Answer:   "Narrow the guard for now (Recommended)"
+  Finding:  StructuredTextParser.parse(path) uses ONE Path for two purposes --
+            it reads the bytes from it (st_parser.py:808) and records
+            source_file = path.as_posix() (st_parser.py:807), which
+            derive_node_id folds into every node id. twincat_unwrap.unwrap does
+            the same for line_map.container_file (twincat_unwrap.py:286).
+            _check_repository_relative (store.py:311-325) then refuses any
+            source_file that is POSIX-absolute, drive-lettered, or contains a
+            backslash. Together: a file is indexable only if the path used to
+            open it is already a relative forward-slash string.
+            `git grep` over backend/app for base_dir, relative_to,
+            project_root and root_dir returns nothing -- no mechanism
+            separating read-location from recorded identity exists anywhere.
+  Effect:   0027 decision 7. AUTOMATIONAI_PROJECTS_DIR must resolve inside the
+            backend's working directory; a root elsewhere is refused with the
+            same 400 as a traversal escape. Ingesting a project from an
+            arbitrary filesystem location is deferred and named as a candidate
+            row, with its route costed in the record.
+  Declined: the alternative (an optional identity override on parse/unwrap,
+            defaulting to today's behaviour) is small in code and expensive in
+            governance -- it changes the parser's public interface and the
+            input to the frozen identity ladder, which the brief never named.
+
+==========================================================================
+## B2 -- THE DECISION RECORD
+==========================================================================
+
+docs/decisions/0027-ingest-and-graph-read-wiring.md authored, in 0026's house
+shape: numbered decision/reason/citation items, a Consequences section naming
+the blocks affected, and an explicit "Not decided here".
+
+Eight decisions: 1 truncated required on the wire; 2 the /graph/query edges
+wording defect; 3 typed request bodies reusing the two store models that
+already declared themselves the shape behind these endpoints; 4 one
+process-wide store reached through an accessor; 5 the route-boundary path
+guard (safety-critical); 6 the error half declared and made true; 7 the
+working-directory constraint found during implementation; 8 graph responses
+omit null optionals.
+
+0027 amends 0026 decisions 1 and 8. 0026 is NOT back-edited -- the house
+convention 0024, 0025 and 0026 itself all followed. Two 0026 pins are edited,
+and both edits are authorised IN the record rather than made silently by the
+session that tripped them:
+  - non_empty_graph_result() gains "truncated": False (0027 decision 1)
+  - the declared-status-code assertion is amended to the new set (decision 6)
+
+==========================================================================
+## B3/B4/B5 -- WHAT WAS BUILT
+==========================================================================
+
+New, lane L1:
+  backend/app/graph/project_walk.py   guard + walker + the two-phase driver
+  backend/app/graph/runtime.py        the process-wide store accessor
+Changed:
+  backend/app/routes/ingest.py        IngestRequest, real handler, real route
+  backend/app/routes/graph.py         both hardcoded returns replaced
+  backend/app/main.py                 task registration + validation handler
+  backend/app/errors.py               RequestValidationError -> ErrorEnvelope
+New contracts:
+  contracts/schemas/IngestRequest.schema.json
+  contracts/schemas/GraphQuery.schema.json
+  contracts/schemas/SubgraphRequest.schema.json
+Changed contracts:
+  contracts/schemas/GraphResult.schema.json   truncated required; edges reworded
+  contracts/openapi.json                      requestBody + 400/422/500
+
+NO NEW PUBLIC METHOD was added to backend/app/graph/store.py. run-block
+section 5 requires the brief to name any such identifier and it names none;
+the store already exposed query() and subgraph() returning GraphResult, so
+none was needed. That is also why the shared store handle lives in a new
+module rather than as a singleton appended to store.py.
+
+The two-phase order is not this block's invention. It is 0016 Q1's, already
+encoded at backend/tests/graph/test_builder.py:162-180 with the note "this is
+the seam P1-F's ingest caller will wire".
+
+FINDING, fixed and recorded as 0027 decision 8: GraphEdge.schema.json types
+network_details as an object with no null branch, so an ordinary declares edge
+must OMIT the field. FastAPI's default emits "network_details": null, which
+the frozen schema rejects. Caught by a failing test, not by inspection -- the
+subgraph route failed its own frozen schema until both routes were given
+response_model_exclude_none=True.
+
+THE 0026 TRIPWIRE FIRED AS DESIGNED. Wiring the routes broke exactly three
+tests and no others: the declared-status-code assertion (built at 0026 as a
+tripwire for this block), non_empty_graph_result via the truncated freeze, and
+the vacuous /graph/subgraph contract test. None was edited to make this
+block's change pass; each is disposed of by a numbered decision in 0027.
+
+==========================================================================
+## GATES
+==========================================================================
+
+--- scripts/preflight.ps1: the nine gates (run detached; full log preflight2.txt) ---
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+NOTE: an earlier preflight run in this same session FAILED at Gate 5:
+  backend\tests\test_envelope_freeze.py:519: error: "ModelMetaclass" has no attribute "model_json_schema"
+  Gate Failed: Mypy Type Check (Exit Code: 1)
+It is recorded because a captured failure is evidence and hiding it would not be.
+Cause: preflight's mypy gate covers backend/ (71 files) including tests, while this
+session had verified with mypy backend/app (43 files). Fixed by annotating the tuple
+as tuple[tuple[type[BaseModel], str], ...] -- NOT by a type: ignore, which CLAUDE.md
+forbids. One fix attempt of the two-attempt budget was used.
+
+--- pytest: full backend suite ---
+..                                                                       [100%]
+434 passed in 10.39s
+pytest exit=0
+
+--- ruff (prints nothing on success; the exit code IS the verdict) ---
+ruff exit=0  (0 with empty stdout = pass)
+
+--- mypy, over backend/ -- the scope the preflight gate uses ---
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 71 source files
+
+--- collected test count ---
+at HEAD e9ad6d6, re-derived at this block's B0: 409
+434 tests collected in 0.84s
+
+--- corpus, counted from disk (the brief's fact 10 was wrong; see section B0) ---
+  testdata/project/PlantLine *.TcPOU = 32
+  testdata/ (whole tree)     *.TcPOU = 35
+  testdata/project/PlantLine *.TcDUT = 8
+  testdata/ (whole tree)     *.TcDUT = 9
+  testdata/project/PlantLine *.TcGVL = 5
+  testdata/ (whole tree)     *.TcGVL = 6
+  files under testdata/ but NOT under the project:
+    testdata/malformed/Truncated.TcPOU
+    testdata/st/FB_Pump.TcPOU
+    testdata/st/GVL_Constants.TcGVL
+    testdata/st/Pragmas_DirectAddress.TcPOU
+    testdata/st/ST_Status.TcDUT
+
+--- working tree before the implementation commit ---
+ M backend/app/errors.py
+ M backend/app/main.py
+ M backend/app/routes/graph.py
+ M backend/app/routes/ingest.py
+ M backend/tests/test_contracts.py
+ M backend/tests/test_envelope_freeze.py
+ M contracts/openapi.json
+ M contracts/schemas/GraphResult.schema.json
+?? backend/app/graph/project_walk.py
+?? backend/app/graph/runtime.py
+?? backend/tests/test_ingest_route.py
+?? contracts/schemas/GraphQuery.schema.json
+?? contracts/schemas/IngestRequest.schema.json
+?? contracts/schemas/SubgraphRequest.schema.json
+?? docs/decisions/0027-ingest-and-graph-read-wiring.md
+?? docs/verification/evidence/m2-criterion-1-ingest.txt
+
+--- database artifacts: git status --porcelain proves NOTHING about a gitignored path ---
+  found: ./data/jobs.db
+  found: ./data/jobs.db-shm
+  found: ./data/jobs.db-wal
+  check-ignore data/jobs.db -> .gitignore:38:data/	data/jobs.db
+  check-ignore data/jobs.db-shm -> .gitignore:38:data/	data/jobs.db-shm
+  check-ignore data/jobs.db-wal -> .gitignore:38:data/	data/jobs.db-wal
+  tracked under data/: 0
+  (0 = none tracked)
+  -rw-r--r-- 1 maddv 197609 28672 2026-07-31 11:46 jobs.db
+  -rw-r--r-- 1 maddv 197609 32768 2026-07-31 11:46 jobs.db-shm
+  -rw-r--r-- 1 maddv 197609 16512 2026-07-31 11:46 jobs.db-wal
+  mtimes are 2026-07-31 -- pre-existing, NOT created by this session's ingests.
+
+==========================================================================
+## CONTRACT CHANGES, PROVED STRUCTURALLY
+==========================================================================
+
+--- contracts/openapi.json: structural diff, committed HEAD vs working tree ---
+Compares parsed leaf values, not text, so the reformat json.dumps performed
+cannot hide a semantic change. Nothing REMOVED and nothing CHANGED is the claim.
+leaves at HEAD=121  leaves now=184
+REMOVED=0  CHANGED=0  ADDED=63
+added leaves by kind: {'400': 2, '422': 20, '500': 32, 'components.schemas': 3, 'requestBody': 6}
+
+--- the three request schemas are generated from their models, not hand-written ---
+GraphQuery.schema.json  regenerates-identical=True  additionalProperties=False  required=None
+SubgraphRequest.schema.json  regenerates-identical=True  additionalProperties=False  required=['seed_ids']
+IngestRequest.schema.json  regenerates-identical=True  additionalProperties=False  required=['project_path']
+
+==========================================================================
+## EXIT CRITERIA
+==========================================================================
+
+1. POST /ingest submits a registered task through job_executor, the handler
+   runs, and the corpus reaches the store -- proven by reading rows back.
+   MET. test_walk_persists_the_corpus_and_reports_progress asserts rows are
+   readable back from the store, not that a job reached succeeded.
+   test_ingest_returns_the_frozen_job_envelope drives the real route under the
+   ASGI lifespan, which is what applies the queue's additive columns.
+
+2. Both graph routes return store-backed results validating against
+   GraphResult.schema.json as Q1 settled it, with a pin passing a real
+   store.GraphResult through the validator.
+   MET. test_a_real_store_graph_result_validates is that pin -- the one 0026
+   lacked, and the reason the collision survived 409 green tests.
+
+3. The two previously-vacuous live tests assert against non-empty arrays.
+   MET AS RESTATED BY 0027 DECISION 2. Unachievable as written: store.query()
+   returns edges=[] unconditionally (store.py:1137), so /graph/query's edges
+   array can never be non-empty. Restated and recorded in the decision:
+   non-empty NODES for both endpoints, non-empty EDGES for /graph/subgraph
+   only. The /graph/query test additionally asserts edges == [] so the
+   emptiness is a pinned property rather than an untested accident.
+
+4. The direct /ingest pin 0026 says is owed.
+   MET. test_ingest_returns_the_frozen_job_envelope. Before this block no test
+   posted /ingest at all; the Job envelope was proven only at POST /jobs/dummy.
+
+5. Decision 0027 records every question answered and what remains owed.
+   MET. Eight decisions; "Not decided here" names five outstanding items.
+
+6. Acceptance criterion 1 satisfied, or the gap recorded.
+   GAP RECORDED. See section B0: outline section 5 line 356 assigns criterion 1
+   to W7-B while the board gives this evidence filename to P1-F (W7-A).
+   The substantive half of the criterion -- "/testdata sample repo ingests
+   cleanly" -- is met for the committed project, and "golden parser tests pass"
+   is met by the full suite above. The row-ownership drift is left to its owner.
+
+7. Preflight nine gates exit 0; close-block.ps1 writes evidence and ticks.
+   See the CLOSE STANZA appended below by close-block.ps1.
+
+==========================================================================
+## WHAT THIS BLOCK DID NOT CLOSE
+==========================================================================
+
+- Ingesting a project from an arbitrary filesystem location. Deferred by 0027
+  decision 7; route costed in the record; a candidate row, not a block.
+- The ProcMon replacement obligation (decision 0017): a pytest asserting the
+  backend writes nothing outside AUTOMATIONAI_DATA_DIR. This block gives the
+  containment guard teeth but does NOT add that test. Still owed, still
+  unowned by any row.
+- Configuring AUTOMATIONAI_PROJECTS_DIR through the API. POST /settings
+  persists nothing; not designed and not attempted.
+- Pagination. truncated says an answer was capped; nothing says how to ask for
+  the next page.
+- Two contracts/openapi.json drifts found while deriving the route table and
+  left unfixed as out of scope: the document declares /jobs/{id} and
+  /jobs/{id}/cancel while the app serves /jobs/{job_id} and
+  /jobs/{job_id}/cancel, and the app's root GET / is absent from the document.
+- The board-versus-outline criterion-1 ownership drift (section B0).
+- Whether /graph/query should ever return edges (0027 decision 2 declines the
+  behaviour change and records the question as the UI designer's).
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P1-F closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P1-F
+- Appended (UTC):      2026-08-14T00:48:37Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        acf6bc11740c05e3234fb09ca2c0366865dce3f7
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

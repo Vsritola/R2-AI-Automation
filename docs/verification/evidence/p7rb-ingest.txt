@@ -1,0 +1,50 @@
+P7R-B artifact: ingest of the committed testdata corpus
+=======================================================
+Block:   P7R-B
+Purpose: the verification step docs/getting-started.md publishes - ingest the
+         TwinCAT corpus committed to this repository and confirm the graph
+         built. Captured from the API directly; the same ingest was also driven
+         through the page, and that run is quoted in the main transcript.
+Redaction: the session bearer token is replaced by <SESSION_TOKEN> in the echoed
+         commands below. The real value was generated per-launch and died with
+         the process; it is deliberately absent from this record.
+
+$ curl.exe -s -H 'Authorization: Bearer <SESSION_TOKEN>' http://127.0.0.1:65261/health
+{"status":"ok","service":"AutomationAI Backend"}
+HTTP 200
+[exit code: 0]
+
+$ curl.exe -s -X POST -H 'Authorization: Bearer <SESSION_TOKEN>' -d '{"project_path":"project"}' http://127.0.0.1:65261/ingest
+{"id":"job-e23dcc05","type":"ingest","state":"queued","progress":0.0,"phase_text":"Queued","created_at":"2026-08-18T23:36:54.330458+00:00","updated_at":"2026-08-18T23:36:54.330458+00:00","result_ref":null,"error":null}
+HTTP 202
+[exit code: 0]
+
+--- job id parsed from the response above: job-e23dcc05 ---
+
+$ curl.exe -s -H 'Authorization: Bearer <SESSION_TOKEN>' http://127.0.0.1:65261/jobs/job-e23dcc05
+{"id":"job-e23dcc05","type":"ingest","state":"succeeded","progress":1.0,"phase_text":"indexed 45 files","created_at":"2026-08-18T23:36:54.330458+00:00","updated_at":"2026-08-18T23:36:55.214147+00:00","result_ref":"testdata/project","error":null}
+HTTP 200
+[exit code: 0]
+
+$ curl.exe -s -X POST -H 'Authorization: Bearer <SESSION_TOKEN>' -d '{"kinds":["pou"],"limit":200}' http://127.0.0.1:65261/graph/query | python -c '<count nodes, print first 5 names>'
+pou nodes returned: 54
+truncated flag    : False
+first five, name <- file:
+   FB_Conveyor <- testdata/project/PlantLine/PlantLine_PLC/POUs/Devices/FB_Conveyor.TcPOU
+   FB_RecipeManager <- projects/PlantLine/PlantLine_PLC/POUs/Control/FB_RecipeManager.TcPOU
+   FB_Motor <- projects/PlantLine/PlantLine_PLC/POUs/Devices/FB_Motor.TcPOU
+   PRG_Cip <- projects/PlantLine/PlantLine_PLC/POUs/Stations/PRG_Cip.TcPOU
+   FB_IoDiagnostics <- testdata/project/PlantLine/PlantLine_PLC/POUs/Comms/FB_IoDiagnostics.TcPOU
+[exit code: 0]
+
+$ curl.exe -s http://127.0.0.1:65261/graph/query   (no Authorization header at all)
+{"code":"ERR_UNAUTHORIZED","message":"Invalid or missing session bearer token.","detail":null,"correlation_id":"96cca5d2-5318-4f80-8e39-6db61c2ab3b4"}
+HTTP 401
+[exit code: 0]
+
+RESULT: POST /ingest returned HTTP 202 with a queued job; that job read
+        back as state "succeeded", progress 1.0, phase_text
+        "indexed 45 files". A subsequent POST /graph/query returned pou
+        nodes from the ingested corpus, and the same call with no
+        Authorization header was refused - the exit codes and bodies
+        above are the proof of each.

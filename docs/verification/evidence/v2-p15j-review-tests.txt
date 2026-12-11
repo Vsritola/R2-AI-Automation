@@ -1,0 +1,518 @@
+P15-J - REVIEW: TESTS QUALITY - THE CENSUS OF WHAT THE SUITE ACTUALLY PINS
+Block: P15-J | brief: docs/plans/v2/P15-J.md | baseline: 56147ff
+Review-only block: no product surface written, no mark corrected, no test
+strengthened or weakened, no subagents, no push. Findings live in
+docs/verification/review-p15/FINDINGS.md section "P15-J - tests quality".
+Sections: 1 facts F1-F3, 2 surface identity vs baseline, 3 marks ownership,
+4 census C1 silent-skip/marks, 5 census C2 weakeners, 6 census C3 assertion
+density, 7 census C4 mock-vs-seam, 8 census C5 platform traps, 9 census tool
+identity, 10 ledger section (X1), 11 status row (X2), 12 staged set (X3).
+
+=== SECTION 1: brief facts F1-F3 re-derived ===
+
+$ find backend/tests -name 'test_*.py' | wc -l
+79
+[find exit 0]
+RESULT F1: 79 test files under backend/tests (claim: 79), find exit 0.
+
+$ wc -l backend/tests/conftest.py
+14 backend/tests/conftest.py
+[exit 0]
+RESULT F2: conftest.py is 14 lines (claim: 14), exit 0.
+
+$ wc -l backend/tests/test_smv_translation.py backend/tests/test_repair.py backend/tests/test_envelope_freeze.py
+  2183 backend/tests/test_smv_translation.py
+  2022 backend/tests/test_repair.py
+  1860 backend/tests/test_envelope_freeze.py
+  6065 total
+[exit 0]
+RESULT F3: the three giants are 2183/2022/1860 (claim: 2183, 2022, 1860), exit 0.
+
+=== SECTION 2: review surface byte-identical to the 56147ff baseline ===
+
+$ git rev-parse HEAD
+41090a41a92e8f9a6429f8c0bc05fae45a6dee36
+[exit 0]
+$ git diff --stat 56147ff..HEAD -- backend/tests backend/pyproject.toml
+[exit 0]
+RESULT: empty diff with exit 0 - no test file and no pyproject changed between
+the baseline and this block's HEAD, so every ledger line cited at 56147ff holds.
+
+=== SECTION 3: marks ownership - pyproject.toml owns pytest config ===
+
+$ ls backend/pytest.ini
+ls: cannot access 'backend/pytest.ini': No such file or directory
+[exit 2]
+RESULT: exit 2 - backend/pytest.ini does not exist, so pyproject.toml's
+[tool.pytest.ini_options] owns marks. Its whole pytest table:
+
+$ grep -n -A 2 -e tool.pytest.ini_options backend/pyproject.toml
+33:[tool.pytest.ini_options]
+34-pythonpath = ["..", "."]
+35-
+[exit 0]
+RESULT: the table carries pythonpath only - no markers key, no addopts, no
+filterwarnings (finding P15J-04).
+
+=== SECTION 4: census C1 - silent-skip / async marks ===
+
+$ grep -rn --include='*.py' -e 'async def test_' backend/tests
+(hit count: 131) [exit 0]
+RESULT: 131 async test definitions, grep exit 0.
+
+$ grep -rn --include='*.py' -e 'pytest\.mark\.anyio' backend/tests
+(hit count: 77) [exit 0]
+RESULT: 77 anyio-mark lines, grep exit 0.
+
+$ grep -rn --include='*.py' -e 'pytest\.mark\.asyncio' backend/tests
+(hit count: 0) [exit 1]
+RESULT: 0 hits with grep exit 1 - a PASSING ABSENCE: the asyncio-on-anyio
+silent-skip trap is not present anywhere in the suite.
+
+$ grep -rn --include='*.py' -e 'pytestmark' backend/tests
+(hit count: 7) [exit 0]
+RESULT: 7 module-level pytestmark lines, grep exit 0.
+
+AST attachment census (decorator, class mark, class/module pytestmark, over
+all 79 files) - grep-count equality per file is not attachment proof:
+
+$ python census.py marks C:/Users/maddv/Projects/R2-AI
+# total async test functions: 131
+# unmarked async tests: 0
+[exit 1]
+RESULT: 131 async test functions, 0 unmarked, exit 1 - exit 1 is the
+census's passing-absence code (zero hits). Every async test is anyio-marked.
+
+=== SECTION 5: census C2 - weakeners, whole tree, one -e per invocation ===
+
+$ grep -rn --include='*.py' -e 'pytest\.mark\.skip' backend/tests
+backend/tests/graph/test_store.py:631:@pytest.mark.skipif(
+backend/tests/graph/test_store.py:812:@pytest.mark.skipif(os.name != "nt", reason="Windows-only: held-handle unlink failure")
+backend/tests/test_close_block_push_numbering.py:50:WINDOWS_ONLY = pytest.mark.skipif(
+backend/tests/test_engine_run.py:84:windows_engine = pytest.mark.skipif(
+backend/tests/test_llm_provider.py:47:WINDOWS_ONLY = pytest.mark.skipif(
+backend/tests/test_verify_route.py:695:windows_engine = pytest.mark.skipif(
+[exit 0]
+RESULT: 6 hits, exit 0 - all skipif with documented platform/capability
+predicates; judged recorded-and-legitimate in the ledger (P15J-10 for the
+engine pair's coupled predicate).
+
+$ grep -rn --include='*.py' -e 'pytest\.mark\.xfail' backend/tests
+(hit count: 0) [exit 1]
+RESULT: 0, exit 1 - passing absence.
+$ grep -rn --include='*.py' -e 'pytest\.skip(' backend/tests
+(hit count: 0) [exit 1]
+RESULT: 0, exit 1 - passing absence.
+$ grep -rn --include='*.py' -e 'pytest\.xfail(' backend/tests
+(hit count: 0) [exit 1]
+RESULT: 0, exit 1 - passing absence.
+$ grep -rn --include='*.py' -e 'importorskip' backend/tests
+(hit count: 0) [exit 1]
+RESULT: 0, exit 1 - passing absence.
+
+$ grep -rn --include='*.py' -e 'noqa' backend/tests
+backend/tests/parsers/test_st_parser.py:584:    from backend.app.parsers import line_map  # noqa: F401
+backend/tests/parsers/test_st_parser.py:585:    from backend.app.parsers import base  # noqa: F401
+backend/tests/parsers/test_st_parser.py:586:    from backend.app.graph import models  # noqa: F401
+backend/tests/test_repair.py:1432:    async def generate(provider, prompt, *, system, max_attempts=None):  # noqa: ANN001
+[exit 0]
+RESULT: 4 hits, exit 0 - three F401 import-is-the-assertion lines, one ANN001
+stub signature; judged legitimate.
+
+$ grep -rn --include='*.py' -e 'type: ignore' backend/tests
+(hit count: 25) [exit 0]
+RESULT: 25 hits, exit 0 - deliberate wrong-type probes and dynamic-attr
+reads; the 11-site attr-defined cluster is finding P15J-06.
+
+$ grep -rn --include='*.py' -e 'suppress(' backend/tests
+(hit count: 1) [exit 0]
+RESULT: 1 hit, exit 0 - judged at P15J-02.
+$ grep -rn --include='*.py' -e 'except AssertionError' backend/tests
+(hit count: 0) [exit 1]
+RESULT: 0, exit 1 - passing absence.
+$ grep -rn --include='*.py' -e 'except Exception' backend/tests
+(hit count: 3) [exit 0]
+RESULT: 3 hits, exit 0 - two docstring mentions, one capability probe.
+
+=== SECTION 6: census C3 - assertion density (AST) ===
+
+$ python census.py density C:/Users/maddv/Projects/R2-AI
+# total test functions: 1431
+backend/tests/test_context_preview_route.py:113 NO-ASSERT test_preview_response_validates_against_the_frozen_envelope
+backend/tests/test_context_text_route.py:195 NO-ASSERT test_the_response_validates_against_its_frozen_schema
+backend/tests/test_envelope_freeze.py:489 NO-ASSERT test_context_section_accepts_the_reserved_budget_field
+backend/tests/test_findings_route.py:116 NO-ASSERT test_the_response_validates_against_its_frozen_schema
+backend/tests/test_repair_trace_route.py:552 NO-ASSERT test_the_trace_validates_against_its_contract_schema
+# zero-assert tests: 5
+[exit 0]
+RESULT: 1431 test functions, 5 zero-assert, exit 0. All five read: each is a
+jsonschema.validate raise-on-failure pin against a committed contract file.
+Judged legitimate; zero findings from this census.
+
+=== SECTION 7: census C4 - mock versus seam ===
+
+$ grep -rln --include='*.py' -e 'unittest\.mock' backend/tests
+[exit 1]
+RESULT: 0 files, exit 1 - a FALSE EMPTY: the import form in this suite is
+'from unittest import mock'. Re-run per the census discipline:
+
+$ grep -rln --include='*.py' -e 'from unittest import mock' backend/tests
+backend/tests/test_repair.py
+[exit 0]
+RESULT: 1 file (test_repair.py), exit 0 - the only mock import in 79 files.
+
+$ grep -rln --include='*.py' -e 'monkeypatch' backend/tests | wc -l
+40
+[grep exit 0]
+RESULT: 40 of 79 files use monkeypatch, grep exit 0. Sampled judgment is in
+the ledger: seam-appropriate throughout; zero S4 entries from this census.
+
+=== SECTION 8: census C5 - platform traps (DEF-60 family) ===
+
+$ grep -rn --include='*.py' -e '%TEMP%' backend/tests
+(hit count: 0) [exit 1]
+RESULT: 0, exit 1 - passing absence.
+$ grep -rn --include='*.py' -e 'environ\[.TE\?MP.\]' backend/tests
+(hit count: 0) [exit 1]
+RESULT: 0, exit 1 - passing absence. (An earlier bare-TEMP grep returned 53
+hits, exit 0, all MAX_ATTEMPTS/TEMPLATE overmatches; re-run as above.)
+
+Unpinned encodings. First AST pass counted 35 sites, exit 0 - 34 were false
+positives: attribute calls named open that are GraphStore.open(), not a file
+API. Corrected pass (builtin open only):
+
+$ python census.py encoding C:/Users/maddv/Projects/R2-AI
+backend/tests/test_eval_task.py:173 write_text() no encoding
+# unpinned-encoding call sites: 1
+[exit 0]
+RESULT: exactly 1 unpinned-encoding call site in the suite (finding P15J-07).
+
+Residual sweep for Path.open-style attribute calls the corrected pass skips:
+
+$ grep -rn --include='*.py' -e '\.open(' backend/tests | grep -v -e 'store\.open()' -e 's\.open()'
+backend/tests/graph/test_network_exchange.py:233:    graph.open()
+backend/tests/test_verifiable_subset.py:432:    with SURVEY_TSV.open(encoding="utf-8", newline="") as handle:
+backend/tests/test_verifiable_subset.py:804:    with SURVEY_TSV.open(encoding="utf-8", newline="") as handle:
+backend/tests/test_walk_degradation.py:70:    graph.open()
+[first grep exit 0]
+RESULT: the only real file-API attribute opens are two SURVEY_TSV.open calls,
+both pinning encoding=utf-8; the rest are graph-store opens. First grep exit 0.
+
+$ grep -rln --include='*.py' -e 'subprocess' backend/tests | wc -l
+11
+[grep exit 0]
+RESULT: 11 files touch subprocess, grep exit 0. Read: verify_bundle_readiness
+(clean), bootstrap_port (P15J-05), engine_run (P15J-09/-10, spawn AST-pinned
+to create_subprocess_exec). No execute-then-rewrite shape outside the known
+DEF-60 site.
+
+=== SECTION 9: census tool identity ===
+
+The AST censuses ran from a scratchpad tool, UNTRACKED by design (a review
+block's write_set does not include scripts/). Per decision 0060 an untracked
+artifact keeps its on-disk digest and the record says it is untracked:
+reproducible only beside the artifact itself, a labelled limitation.
+
+$ sha256sum C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/4b9cae38-3be5-41ee-805e-778799cbd654/scratchpad/census.py
+099b65b1347fff11557fd7c0265fdcd94412990a52425e26af71e44a0195e8a3 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/4b9cae38-3be5-41ee-805e-778799cbd654/scratchpad/census.py
+[exit 0]
+RESULT: the digest above is machine-local (untracked file); the tool's three
+sub-commands and their exit-code contract are described in sections 4, 6, 8.
+
+=== SECTION 10: exit X1 - the ledger section, quoted verbatim ===
+
+$ sed -n 2355,2481p docs/verification/review-p15/FINDINGS.md
+## P15-J — tests quality
+
+Scope commit `56147ff`; `git diff --stat 56147ff..HEAD -- backend/tests backend/pyproject.toml`
+is empty (exit 0), so every line cited below is identical at `56147ff` and at HEAD.
+Marks ownership settled first: `backend/pytest.ini` does not exist (`ls` exit 2), so
+`backend/pyproject.toml`'s `[tool.pytest.ini_options]` owns pytest configuration; it
+carries `pythonpath` only. `conftest.py` (14 lines, read whole) is data-dir isolation
+only — no fixtures, no marks, which is why every census below looks inside files.
+
+- [P15J-01] S4 | backend/tests/test_repair.py:2002@56147ff | safety-critical: no
+  Claim: `test_the_loop_module_does_not_reach_the_wall_clock_in_a_test` asserts nothing falsifiable.
+  Seen: `assert loop_module.run_repair_loop.__defaults__ is None` and `assert time.monotonic is not None`.
+  Expected: `run_repair_loop` is keyword-only after `provider` (coordinator.py:437-450), so its defaults live in `__kwdefaults__` — which holds `clock=time.monotonic`, the very wall-clock default the test's name disclaims. `__defaults__` is `None` for any keyword-only signature no matter what defaults are added, and `time.monotonic is not None` is a tautology. Both asserts pass unconditionally.
+  How found: read whole; signature confirmed by `grep -n -A 20 'async def run_repair_loop' backend/app/repair/coordinator.py`.
+  Suggested disposition: candidate (re-pin on `__kwdefaults__` content or on driving the loop with no clock argument).
+- [P15J-02] S4 | backend/tests/test_repair.py:1942@56147ff | safety-critical: no
+  Claim: `test_omitting_prove_passes_none_at_both_harness_call_sites` enforces one call site, not two.
+  Seen: each drive is wrapped in `contextlib.suppress(_StopTheLoop, Exception)`; the guard is `assert seen` (non-empty), then `all(value is None ...)`.
+  Expected: the docstring's own rule — "a pin covering one of two call sites covers neither" — needs `assert len(seen) == 2`. If `drive_and_check_spans` drifts and raises before reaching the loop, the broad suppress eats it, `seen` holds one entry, and the test stays green while covering half of what `0117` decision 9 names.
+  How found: read whole; traced the suppress against the assert.
+  Suggested disposition: candidate (one-token strengthen, but never-strengthen-mid-review holds — ledger only).
+- [P15J-03] S5 | backend/tests/test_smv_translation.py:643@56147ff | safety-critical: no
+  Claim: an `or`-weakened assertion makes its precise half decorative.
+  Seen: `assert _edge_instances(latch) == ["fbEdgeLatch_rtrigIn", "fbEdgeLatch_ftrigReset"] or len(_edge_instances(latch)) == 2`.
+  Expected: any two edge instances of any name satisfy the disjunction, so the exact-name equality pins nothing. The test's load-bearing asserts (no timers, no fairness) are unaffected.
+  How found: read whole (file read in full as one of the three giants).
+  Suggested disposition: candidate.
+- [P15J-04] S5 | backend/pyproject.toml:33@56147ff | safety-critical: no
+  Claim: nothing makes a misspelled pytest mark an error.
+  Seen: `[tool.pytest.ini_options]` has no `markers` registration, no `addopts` (so no `--strict-markers`), no `filterwarnings`.
+  Expected: a typo'd `@pytest.mark.anyoi` on an async test would collect, warn, and skip silently in a green run — the repo's own recorded `anyio`-trap shape. The current suite is fully clean (census below: 131/131 marked), so this is a missing guard, not a live skip.
+  How found: read whole; the marks census is what proves it currently costs nothing.
+  Suggested disposition: candidate (`--strict-markers` plus `filterwarnings = ["error::pytest.PytestUnhandledCoroutineWarning"]`-class hardening is a one-file change, but it strengthens a gate and so waits for disposition).
+- [P15J-05] S5 | backend/tests/test_bootstrap_port.py:66@56147ff | safety-critical: no
+  Claim: the 30-second handshake deadline cannot fire while `readline()` blocks.
+  Seen: `while time.monotonic() < deadline: line = process.stdout.readline()` — `readline()` on a live, silent child blocks indefinitely; the deadline is only re-checked after it returns. No pytest-timeout exists anywhere in the tree.
+  Expected: a real backend that wedges before its handshake (the exact failure this test guards) hangs the whole suite — and preflight — rather than failing at 30 s. A dead child returns EOF immediately, so only the wedge case is exposed.
+  How found: read whole; judged against the subprocess census.
+  Suggested disposition: candidate.
+- [P15J-06] S5 | backend/tests/test_eval_verification.py:262@56147ff | safety-critical: no
+  Claim: one `-> object` annotation forces 11 mypy suppressions.
+  Seen: helper `a_card()` is annotated `-> object`, so every attribute access on a card carries `# type: ignore[attr-defined]` — 11 of the file's 11 attr-defined ignores, the largest suppression cluster in the suite.
+  Expected: annotating the real card type deletes all 11 and restores mypy's coverage of those assertions (preflight's mypy gate covers tests).
+  How found: census C2 (`type: ignore` per file) + read whole.
+  Suggested disposition: candidate.
+- [P15J-07] S5 | backend/tests/test_eval_task.py:173@56147ff | safety-critical: no
+  Claim: the suite's only unpinned-encoding file write is locale-dependent.
+  Seen: `(tmp_path / name).write_text(dump_task(EvalTask.model_validate(MINIMAL)))` — no `encoding=`.
+  Expected: cp1252 bytes on Windows, UTF-8 on CI's ubuntu leg; a non-ASCII character entering `dump_task` output diverges the two or raises `UnicodeEncodeError` on one platform only. Every other file-API call site in 79 files pins its encoding (census below).
+  How found: census C5, corrected AST pass plus `\.open(` sweep.
+  Suggested disposition: candidate.
+- [P15J-08] S5 | backend/tests/test_envelope_freeze.py:425@56147ff | safety-critical: no
+  Claim: six sites mutate `os.environ` directly instead of `monkeypatch.setenv`.
+  Seen: `os.environ["AUTOMATIONAI_IPC_TOKEN"] = "test-token"` ... `finally: os.environ.pop("AUTOMATIONAI_IPC_TOKEN", None)` at lines 425, 440, 832, 861, 1332, 1835 — the same tests use `monkeypatch` for `AUTOMATIONAI_DATA_DIR` in the same body.
+  Expected: the unconditional `pop` deletes a token that was set in the operator's shell for the remainder of the suite; `monkeypatch.setenv` restores the prior value. Order-dependent, currently harmless (401-expecting tests would fail loudly either way).
+  How found: read whole.
+  Suggested disposition: candidate.
+- [P15J-09] S5 | backend/tests/test_engine_run.py:856@56147ff | safety-critical: no
+  Claim: DEF-60's suspected mechanism has a concrete structural basis the register lists only as hypothesis.
+  Seen: `pinned_engine_root` is `scope="module"` — one shared `NuSMV.exe` copy; earlier `@windows_engine` tests execute that copy as a child process, and `test_the_engine_resolves_only_through_the_pinned_digest` (line 893-899) rewrites the same bytes in place.
+  Expected: the register's candidate fix (per-test temp copy) removes exactly this sharing; the module scope is the reason one test's image lock can reach another test's write. Suspected duplicate: known-items intake DEF-60 / P15F-14 — logged per the dedupe rule with the mechanism named.
+  How found: census C5 (subprocess) + targeted read of the fixture and test.
+  Suggested disposition: DEF-60 (fold into its existing row at P15-M).
+- [P15J-10] S5 | backend/tests/test_engine_run.py:84@56147ff | safety-critical: no
+  Claim: a missing vendored engine is indistinguishable from a non-Windows platform.
+  Seen: `windows_engine = pytest.mark.skipif(sys.platform != "win32" or not VENDORED_ENGINE.is_file(), ...)` — the same guard in test_verify_route.py:695; 10 tests gated across the two files.
+  Expected: on windows-latest with a broken checkout (LFS miss, path issue), the 10 deepest engine pins skip silently instead of failing. The engine is tracked and present today (`git ls-files vendor/nusmv/NuSMV.exe` exit 0), so this is a guard-shape smell, not a live skip.
+  How found: census C2; `@windows_engine` use-count census.
+  Suggested disposition: record-only.
+
+### Census record
+
+Every command run from the repo root under Git Bash; exit codes captured immediately
+after each invocation. A zero-match grep with exit 1 is a passing absence. Two censuses
+hit traps and were re-run rather than explained away; both runs are recorded.
+
+C1 — silent-skip / async marks:
+- `grep -rn --include='*.py' -e 'async def test_' backend/tests` → 131 hits, exit 0
+- `grep -rn --include='*.py' -e 'pytest\.mark\.anyio' backend/tests` → 77 hits, exit 0
+- `grep -rn --include='*.py' -e 'pytest\.mark\.asyncio' backend/tests` → 0 hits, exit 1 — passing absence; the anyio trap is not present
+- `grep -rn --include='*.py' -e 'pytestmark' backend/tests` → 7 hits (7 module-level `= pytest.mark.anyio`), exit 0
+- AST attachment census (scratchpad `census.py marks`, ast-walk of decorators, class marks, module pytestmark over all 79 files): 131 async test functions, **0 unmarked**, exit 1 — passing absence. Grep-count equality per file is not attachment proof; the AST pass is what settles it.
+
+C2 — weakeners (whole tree, one `-e` per invocation, hits dated by `git log -1` on each file, dates 2026-08-03 .. 2026-08-28):
+- `pytest\.mark\.skip` → 6, exit 0 — all six are `skipif` with documented platform/capability predicates (DPAPI×2, .NET-regex cross-check×1, Windows-unlink×1, sqlite-vec probe×1 via VECTOR_CAPABLE, engine×2 definitions); judged recorded-and-legitimate; the engine pair is P15J-10
+- `pytest\.mark\.xfail` → 0, exit 1; `pytest\.skip(` → 0, exit 1; `pytest\.xfail(` → 0, exit 1; `importorskip` → 0, exit 1 — four passing absences
+- `noqa` → 4, exit 0 — three `F401` on import-is-the-assertion lines (test_st_parser.py:584-586), one `ANN001` on a stub signature (test_repair.py:1432); legitimate
+- `type: ignore` → 25, exit 0 — deliberate wrong-type probes and dynamic-attr reads; the 11-site cluster is P15J-06
+- `suppress(` → 1, exit 0 (judged at P15J-02); `except AssertionError` → 0, exit 1; `except Exception` → 3, exit 0 (two docstrings, one capability probe)
+
+C3 — assertion density (AST: zero `assert`, no `raise`, no pytest.raises/warns/fail, no assert*-named helper call, over all test functions):
+- `census.py density` → 1431 test functions, 5 zero-assert, exit 0. All five read: each is a `jsonschema.validate(...)` raise-on-failure pin against a committed contract file (test_context_preview_route.py:113, test_context_text_route.py:195, test_envelope_freeze.py:489, test_findings_route.py:116, test_repair_trace_route.py:552). Judged legitimate; zero real findings.
+
+C4 — mock-versus-seam:
+- `grep -rln --include='*.py' -e 'unittest\.mock' backend/tests` → 0 files, exit 1 — **false empty**: the import form is `from unittest import mock`. Re-run: `grep -rln --include='*.py' -e 'from unittest import mock' backend/tests` → 1 file (test_repair.py), exit 0. Both runs recorded per the census discipline.
+- `MagicMock` → 1 file, exit 0 (test_repair.py:1923-1935, the call-site spy at P15J-02); `monkeypatch` → 40 of 79 files, exit 0
+- Sampled judgment (heaviest users read): test_verify_route.py (74 hits) patches the provider seam only — parser, store, executor, apply bridge all real; test_repair.py drives the real apply gate per its E10; test_llm_provider.py fakes at the two documented seams (httpx.MockTransport, injected runner). No file found whose tests never construct the real object they claim to test. Zero S4 entries from this census.
+
+C5 — platform traps (DEF-60 family):
+- `%TEMP%` → 0, exit 1; `environ\[.TE?MP.\]` → 0, exit 1 — two passing absences (an earlier bare-`TEMP` grep returned 53 hits, exit 0, all `MAX_ATTEMPTS`/`TEMPLATE` overmatches; re-run with the precise patterns above)
+- Unpinned encodings, first AST pass → 35 sites, exit 0 — **34 were false positives**: the matcher counted attribute calls named `open`, and every one is `GraphStore.open()`, not a file API. Corrected pass (builtin `open` only) → **1 site**, exit 0 (P15J-07). Residual `\.open(` sweep → 4 non-store hits, exit 0: two are `SURVEY_TSV.open(encoding="utf-8", ...)` (pinned), two are graph-store opens. Both AST runs recorded.
+- `subprocess` → 11 files, exit 0. Read: test_verify_bundle_readiness.py (whole — bound-not-listening reproduction, loud-failure pin; clean), test_bootstrap_port.py (whole — P15J-05), test_engine_run.py (targeted — P15J-09/P15J-10; the spawn itself is AST-pinned to `create_subprocess_exec`, never shell). No execute-then-rewrite shape outside the known DEF-60 site.
+
+### Coverage
+
+Censuses: all five the brief names ran, each with command and exit code above; two
+were re-run after hitting recorded traps (C4 import form, C5 attr-call false
+positives) and both runs are kept. Sampled fully (read whole): the three giants —
+test_smv_translation.py (2183), test_repair.py (2022), test_envelope_freeze.py
+(1860) — plus graph/test_store.py, test_llm_provider.py, test_eval_verification.py,
+test_ui_skeleton.py, test_verify_bundle_readiness.py, test_bootstrap_port.py.
+Sampled targeted: test_engine_run.py (fixtures + DEF-60 site + spawn pin),
+test_verify_route.py (header, fixtures, seam judgment). Eleven files across the
+era's phases (W5 through P14-F2). NOT read: the remaining 68 files beyond their
+census hits — every census above covered all 79 files; the sampling depth is the
+reading, not the counting. Suite-level facts confirmed in passing: 1431 test
+functions; CI runs the suite on both ubuntu-latest and windows-latest, so the 15
+conditionally-gated tests do run in CI's Windows leg.
+
+Verdict on the brief's question — what is 1683 passing tests worth: the suite is
+unusually honest. Zero silent skips today, zero xfails, zero skipped-test debt,
+five zero-assert tests all legitimate raise-on-failure pins, one mock-heavy file
+justified at its seam, and the deepest files pin behavior against records rather
+than implementation strings. The residue is ten findings: two S4 pins that pin
+nothing (both in test_repair.py's meta-tests about its own discipline), and eight
+S5 hardening/hygiene items of which two fold into known intake rows.
+
+[exit 0]
+RESULT: the section above is the ledger's P15-J section, lines 2355-2481 of
+docs/verification/review-p15/FINDINGS.md, quoted verbatim by line range.
+
+=== SECTION 11: exit X2 - the status row ===
+
+$ grep -n -e '| P15-J |' docs/verification/review-p15/FINDINGS.md
+55:| P15-J | tests quality | DONE | all five censuses over all 79 files, commands + exit codes in section; 11 files sampled (9 whole incl. the three giants, 2 targeted); 10 findings (2×S4, 8×S5); 2 census traps caught and re-run; marks ownership settled (pyproject.toml, no pytest.ini) |
+[exit 0]
+RESULT: the row reads DONE with the coverage summary above, exit 0.
+
+
+=== SECTION 12: exit X3 - the staged set for the pre-close commit ===
+
+$ git diff --cached --name-only
+PROGRESS.md
+docs/verification/evidence/v2-p15j-review-tests.txt
+[exit 0]
+RESULT: the staged set is the board and this evidence file - the ledger
+section landed in the prior commit 41090a4, and no product surface, test
+file, script, or CI file is staged. (This section was appended after
+staging; the evidence file is re-staged after this append, which cannot
+change the name list above.)
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15-J closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15-J
+- Appended (UTC):      2026-08-29T18:08:55Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        4af851350c3ac4a31fab6abb4529176f90e12a44
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

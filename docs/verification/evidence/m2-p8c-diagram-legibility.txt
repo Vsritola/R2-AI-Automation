@@ -1,0 +1,782 @@
+P8-C -- make the diagram legible: a legend, and tree-and-diagram side by side
+=============================================================================
+
+Block   : P8-C (Phase 8, lane L2, backend/app/ui/**)
+Brief   : docs/plans/v1-slice/P8-C.md
+Base    : 94db637 (HEAD at session open; the pre-block state every "before"
+          half below is taken from, via git show 94db637:<path>)
+Date    : 2026-08-19
+$T      : the session scratch directory, outside the repository. Printed
+          unexpanded in the commands below because the literal path is 130
+          characters and would wrap every line it appears in. $TW is the same
+          directory in Windows form, which is what a native .exe needs.
+
+WHAT THIS FILE IS
+-----------------
+A machine-written transcript. Every "$ " line below is a command that ran in
+this session and the text under it is that command's own output. The only
+hand-written content is this header, the RESULT lines -- each restating a
+value the command directly above it produced -- and the prose sections that
+are marked as reasoning rather than as output.
+
+WHAT THIS FILE IS NOT
+---------------------
+It is not an observation of the running page. There is no JS runner in this
+repository (0018 constraint 3) and every UI test here is a regex over the
+source text, so these pins prove the page SAYS a thing, never that the page
+DOES it. This block's brief does not confer the OBSERVED: designation, and no
+hand-written observation is asserted anywhere in this file. The layout claims
+in particular -- that the tree and the diagram are legible side by side -- are
+source-regex claims. A human looking at the page is the honest test of a
+layout, and that test has not been run here.
+
+== 1. Preconditions, re-derived first-hand
+
+run-block 1.4: the brief's own assertion that these held when it was written
+is not evidence that they hold now.
+
+$ git rev-parse HEAD
+94db637f67a61d7cba8208b5ffe3f36dd245b228
+[exit 0]
+
+$ git status -sb
+## main...origin/main [ahead 1]
+ M backend/app/ui/app.js
+ M backend/app/ui/index.html
+ M backend/tests/test_ui_graphview.py
+?? docs/verification/evidence/m2-p8c-diagram-legibility.txt
+[exit 0]
+
+$ git ls-remote origin refs/heads/main
+8a26b6df74965208e6ea41a1fb0baa441c4efa11	refs/heads/main
+[exit 0]
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 74 rows, board is internally consistent.
+[exit 0]
+
+$ grep -c '^### OPEN' docs/verification/PENDING_CI_RECORDS.md
+0
+[exit 1]
+
+RESULT: base commit 94db637, one commit ahead of origin/main
+        (8a26b6df74965208e6ea41a1fb0baa441c4efa11) -- the designed RC-4 rest
+        state, carrying P8-D's verdict commit forward for this session's push
+        to take with it. The board reports PASS over 74 rows. The OPEN-entry
+        count is 0, and grep exits 1 having found nothing, which is the
+        passing result for that absence.
+
+        The working-tree lines git status prints above are this block's own
+        three modified files and its untracked evidence file, and nothing
+        else. This transcript is assembled at the end of the session, so that
+        command answers about the tree as it stands now -- it is not, and
+        cannot be, a claim about the tree at open. What it does serve is the
+        staged-set derivation the close requires: four paths, all expected,
+        no *.db, no -wal, no -shm.
+
+== 2. Half 1, the gap -- the legend did not exist
+
+The row opened on an absence: the diagram colour-codes its edges and its nodes
+and nothing on screen says what the colours mean. Taken from the stored blobs
+at 94db637 rather than from the working copy, because the working copy is what
+this block just changed.
+
+$ git show $BASE:backend/app/ui/index.html > "$T/index.base.html"; git show $BASE:backend/app/ui/app.js > "$T/app.base.js"; wc -l "$T/index.base.html" "$T/app.base.js"
+   843 /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bb6fc5dc-16da-4c1d-a13c-483651853136/scratchpad/index.base.html
+  2201 /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bb6fc5dc-16da-4c1d-a13c-483651853136/scratchpad/app.base.js
+  3044 total
+[exit 0]
+
+$ grep -inE legend "$T/index.base.html" "$T/app.base.js"
+[exit 1]
+
+RESULT: exit 1 with empty output. That is the passing result for an absence
+        claim: at 94db637 the string "legend" appears nowhere in either file,
+        case-insensitively. This is the exit-1 the brief's exit criterion 1
+        names, and the section below is its inverse.
+
+== 3. Half 1, as shipped -- the six colours, read off the source that draws them
+
+Every colour in the legend is the diagram's own. Neither side is transcribed:
+the tests in section 6 read the style array and the stylesheet and compare
+them, so a recolour on either side fails rather than drifting.
+
+declares is the entry that is easy to get wrong. It has no rule of its own; it
+is drawn in the base edge colour by falling through, so a legend built by
+reading the three kinded selectors alone would omit it or invent a colour.
+
+$ grep -n 'GRAPH_EDGE_KINDS = ' backend/app/ui/app.js
+114:var GRAPH_EDGE_KINDS = ["calls", "declares", "reads", "writes"];
+[exit 0]
+
+$ sed -n '1208,1244p' backend/app/ui/app.js
+function diagramStyle() {
+  return [
+    {
+      selector: "node",
+      style: {
+        "label": "data(label)",
+        "font-size": "10px",
+        "text-wrap": "ellipsis",
+        "text-max-width": "140px",
+        "text-valign": "bottom",
+        "text-margin-y": 3,
+        "color": "#c8d0e0",
+        "background-color": "#7aa2f7",
+        "width": 14,
+        "height": 14
+      }
+    },
+    { selector: 'node[kind = "file"]', style: { "background-color": "#e0af68", "shape": "round-rectangle", "width": 20, "height": 14 } },
+    { selector: 'node[kind = "pou"]', style: { "background-color": "#bb9af7", "width": 18, "height": 18 } },
+    { selector: "node:selected", style: { "border-width": 3, "border-color": "#f7768e" } },
+    {
+      selector: "edge",
+      style: {
+        "width": 1,
+        "line-color": "#3b4261",
+        "target-arrow-color": "#3b4261",
+        "target-arrow-shape": "triangle",
+        "arrow-scale": 0.6,
+        "curve-style": "bezier"
+      }
+    },
+    { selector: 'edge[kind = "calls"]', style: { "line-color": "#9ece6a", "target-arrow-color": "#9ece6a" } },
+    { selector: 'edge[kind = "reads"]', style: { "line-color": "#7dcfff", "target-arrow-color": "#7dcfff" } },
+    { selector: 'edge[kind = "writes"]', style: { "line-color": "#f7768e", "target-arrow-color": "#f7768e" } }
+  ];
+}
+
+[exit 0]
+
+RESULT: four edge kinds are fetched -- calls, declares, reads, writes. Three
+        carry a kinded selector: calls #9ece6a, reads #7dcfff, writes #f7768e.
+        declares has none and takes the base edge line-color #3b4261. Two node
+        kinds are styled: file #e0af68 and pou #bb9af7. Six entries, which is
+        the legend's scope as the brief settled it.
+
+$ grep -n 'graph-legend' backend/app/ui/index.html
+273:  #graph-legend { padding: 0 0 .75rem; }
+274:  #graph-legend[hidden] { display: none; }
+275:  #graph-legend h3 {
+281:  #graph-legend ul {
+291:  #graph-legend li { display: flex; align-items: center; gap: .4rem; }
+292:  #graph-legend .swatch { flex: none; }
+293:  #graph-legend .edge { width: 1.1rem; height: .2rem; border-radius: 1px; }
+294:  #graph-legend .node { width: .95rem; height: .7rem; border-radius: 3px; }
+295:  #graph-legend .node.round { width: .8rem; height: .8rem; border-radius: 50%; }
+296:  #graph-legend [data-legend="node-file"] { background: #e0af68; }
+297:  #graph-legend [data-legend="node-pou"] { background: #bb9af7; }
+298:  #graph-legend [data-legend="edge-declares"] { background: #3b4261; }
+299:  #graph-legend [data-legend="edge-calls"] { background: #9ece6a; }
+300:  #graph-legend [data-legend="edge-reads"] { background: #7dcfff; }
+301:  #graph-legend [data-legend="edge-writes"] { background: #f7768e; }
+759:    <div id="graph-legend" hidden>
+[exit 0]
+
+$ sed -n '759,770p' backend/app/ui/index.html
+    <div id="graph-legend" hidden>
+      <h3>What the diagram shows</h3>
+      <ul>
+        <li><span class="swatch node" data-legend="node-file"></span>file &mdash; a source file or TwinCAT container</li>
+        <li><span class="swatch node round" data-legend="node-pou"></span>pou &mdash; a program organisation unit inside a file</li>
+        <li><span class="swatch edge" data-legend="edge-declares"></span>declares &mdash; what is defined inside what</li>
+        <li><span class="swatch edge" data-legend="edge-calls"></span>calls &mdash; one unit calls another</li>
+        <li><span class="swatch edge" data-legend="edge-reads"></span>reads &mdash; a unit reads that variable</li>
+        <li><span class="swatch edge" data-legend="edge-writes"></span>writes &mdash; a unit writes that variable</li>
+      </ul>
+    </div>
+
+[exit 0]
+
+RESULT: the legend ships as markup and CSS only -- six list items, each a
+        span with a data-legend key and a CSS-declared background. No image,
+        no icon font, no SVG file, and nothing added under
+        backend/app/ui/vendor/**, whose contents 0041 pins by digest.
+
+$ grep -icE 'legend' backend/app/ui/index.html backend/app/ui/app.js
+backend/app/ui/index.html:25
+backend/app/ui/app.js:1
+[exit 0]
+
+RESULT: exit criterion 1 inverted, per file. The same case-insensitive grep
+        that exited 1 with no output at 94db637 now matches in both files --
+        index.html 25 lines, app.js 1 -- and exits 0.
+
+== 4. Half 2, the gap and the change -- the statement that hid the tree
+
+Before this block, turning the diagram on hid the tree, so re-seeding the
+diagram from a different file cost toggle-off, select, toggle-on. One
+statement did that.
+
+$ grep -n "el(\"tree\").hidden" "$T/app.base.js"
+1422:  el("tree").hidden = on;
+[exit 0]
+
+RESULT: present at 94db637, one occurrence, inside setDiagramView.
+
+$ grep -n 'el("tree").hidden' backend/app/ui/app.js
+[exit 1]
+
+RESULT: exit 1 with empty output -- the passing result for this absence. The
+        statement is gone from the whole file, not merely from the handler.
+
+$ sed -n '/^function setDiagramView/,/^}/p' backend/app/ui/app.js | head -20
+function setDiagramView(on) {
+  diagramOn = on;
+
+  // The tree is deliberately not hidden here (P8-C). It stays on screen beside
+  // the diagram, so a selection re-seeds the diagram where it stands instead of
+  // costing toggle-off, select, toggle-on.
+  el("graph").hidden = !on;
+  el("graph-whole-project").hidden = !on;
+  el("graph-legend").hidden = !on;
+  el("browse-panes").classList.toggle("diagram", on);
+
+  if (!on) {
+    el("graph-banner").classList.remove("shown");
+    return;
+  }
+
+  // The container had no size while it was hidden, so the renderer has to be
+  // told the box changed before anything will be visible in it.
+  ensureDiagram().resize();
+
+[exit 0]
+
+$ grep -n 'if (diagramOn)' -A 2 backend/app/ui/app.js
+1089:  if (diagramOn) {
+1090-    seedDiagram(id);
+1091-  }
+[exit 0]
+
+RESULT: the handler still governs the diagram, the whole-project button and
+        the legend, and no longer touches the tree. selectNode() already
+        re-seeds the diagram while it is on, so with the tree visible a
+        selection now reaches the diagram in place. That call site is not new
+        and was not changed by this block; what changed is that it became
+        reachable from a tree the user can see.
+
+== 5. Half 2 -- the grid, and the cascade trap found while making it three tracks
+
+
+$ grep -n -A 3 "\.panes {" "$T/index.base.html" | head -12
+220:  .panes {
+221-    display: grid;
+222-    grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+223-    gap: 1rem;
+--
+227:    .panes { grid-template-columns: minmax(0, 1fr); }
+228-  }
+229-  .pane {
+230-    border: 1px solid var(--line);
+[exit 0]
+
+$ grep -n "panes.diagram\|max-width: 60rem" "$T/index.base.html"
+226:  @media (max-width: 60rem) {
+253:  .panes.diagram { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); }
+[exit 0]
+
+RESULT: at 94db637 the sheet declared .panes with two tracks, .panes.diagram
+        with two swapped tracks at line 253, and a single 60rem block
+        collapsing .panes to one track at line 226-228.
+
+$ grep -n 'panes.diagram\|max-width: 60rem' backend/app/ui/index.html
+226:  @media (max-width: 60rem) {
+255:  .panes.diagram {
+262:  @media (max-width: 60rem) {
+263:    .panes.diagram { grid-template-columns: minmax(0, 1fr); }
+[exit 0]
+
+$ sed -n '/  .panes.diagram {/,/^  }/p' backend/app/ui/index.html
+  .panes.diagram {
+    grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr) minmax(14rem, 20rem);
+  }
+    .panes.diagram { grid-template-columns: minmax(0, 1fr); }
+  }
+[exit 0]
+
+RESULT: .panes.diagram now declares three tracks -- tree, diagram, inspector
+        -- and a second 60rem block collapses it to one, declared after the
+        three-track rule.
+
+FOUND WHILE MAKING THE CHANGE, and stated because it changes what the
+regression guard is worth: a media query adds no specificity. The sheet's
+existing 60rem rule is .panes (0,1,0) and the diagram rule is .panes.diagram
+(0,2,0), which is more specific, so the narrow-window collapse never applied
+in diagram mode -- not after this change, and not before it either. At
+94db637 a narrow window with the diagram on got two columns, silently. Keeping
+the original rule intact and adding a second, equally specific one AFTER the
+three-track rule is what makes the collapse actually bind. Both rules are
+pinned by tests in section 6, including the ordering, which is the whole
+mechanism.
+
+== 6. The tests that pin each change -- named beside what they pin (6.4)
+
+V1_SLICE_MASTER_PLAN.md 6.4 lets a reversible change that adds no public
+contract be decided in flight PROVIDED the test that pins it is named and
+recorded. Eight tests were added to backend/tests/test_ui_graphview.py, beside
+the 19 already there.
+
+  the legend describes exactly what the diagram fetches
+      test_the_legend_covers_exactly_the_edge_kinds_the_diagram_asks_for
+  six entries and not a seventh
+      test_the_legend_names_the_two_node_kinds_the_page_styles
+  every swatch carries the colour the diagram draws
+      test_every_legend_swatch_carries_the_colour_the_diagram_draws
+  declares falls through to the base edge colour
+      test_the_legend_gives_declares_the_base_edge_colour
+  the legend ships hidden and follows the diagram toggle
+      test_the_legend_ships_hidden_and_appears_with_the_diagram
+  the toggle no longer hides the tree
+      test_the_view_toggle_no_longer_hides_the_tree
+  the diagram layout gives the tree a column, and the narrow rule is ordered
+  after it
+      test_the_diagram_layout_gives_the_tree_a_column_of_its_own
+  the 60rem single-column rule survives
+      test_the_narrow_window_still_collapses_to_a_single_column
+
+$ grep -n '^def test_' backend/tests/test_ui_graphview.py | tail -8
+619:def test_the_legend_covers_exactly_the_edge_kinds_the_diagram_asks_for() -> None:
+639:def test_the_legend_names_the_two_node_kinds_the_page_styles() -> None:
+656:def test_every_legend_swatch_carries_the_colour_the_diagram_draws() -> None:
+666:def test_the_legend_gives_declares_the_base_edge_colour() -> None:
+683:def test_the_legend_ships_hidden_and_appears_with_the_diagram() -> None:
+697:def test_the_view_toggle_no_longer_hides_the_tree() -> None:
+732:def test_the_diagram_layout_gives_the_tree_a_column_of_its_own() -> None:
+755:def test_the_narrow_window_still_collapses_to_a_single_column() -> None:
+[exit 0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_graphview.py -q --no-header
+...........................                                              [100%]
+27 passed in 0.97s
+[exit 0]
+
+RESULT: 27 tests pass in the module -- the 19 that were there and the 8 above.
+
+== 7. Do the new pins actually bite? Four mutations, each reverted
+
+A test that exists is not a test that catches the drift it names. Each case
+breaks one thing on purpose, runs only the pin that claims to catch it, and
+asserts the run FAILED. Every file is restored from its own bytes and the
+SHA-256 re-checked, so a crash cannot leave the tree mutated.
+
+$ $PY "$TW/p8c_mutation.py"
+app.js: recolour the calls edge, leaving the legend swatch behind
+    sha256 before 3931072bd78d4afe8b5648495d97886710f4798f286fd57aac3a7526a0b0271f
+    pytest -k test_every_legend_swatch_carries_the_colour_the_diagram_draws -> exit 1 | ['1 failed, 26 deselected in 1.09s']
+    PINNED: the mutation fails the test
+    sha256 after  3931072bd78d4afe8b5648495d97886710f4798f286fd57aac3a7526a0b0271f  (restored, equal: True)
+index.html: drop the writes entry from the legend
+    sha256 before 0482d2078c4fcfc4c7d8142c7318f03f031658fb8bf1157d3f4a9c4d16957815
+    pytest -k test_the_legend_covers_exactly_the_edge_kinds_the_diagram_asks_for -> exit 1 | ['1 failed, 26 deselected in 1.11s']
+    PINNED: the mutation fails the test
+    sha256 after  0482d2078c4fcfc4c7d8142c7318f03f031658fb8bf1157d3f4a9c4d16957815  (restored, equal: True)
+app.js: put back the statement that hid the tree
+    sha256 before 3931072bd78d4afe8b5648495d97886710f4798f286fd57aac3a7526a0b0271f
+    pytest -k test_the_view_toggle_no_longer_hides_the_tree -> exit 1 | ['1 failed, 26 deselected in 1.09s']
+    PINNED: the mutation fails the test
+    sha256 after  3931072bd78d4afe8b5648495d97886710f4798f286fd57aac3a7526a0b0271f  (restored, equal: True)
+index.html: collapse the diagram grid back to two tracks
+    sha256 before 0482d2078c4fcfc4c7d8142c7318f03f031658fb8bf1157d3f4a9c4d16957815
+    pytest -k test_the_diagram_layout_gives_the_tree_a_column_of_its_own -> exit 1 | ['1 failed, 26 deselected in 1.07s']
+    PINNED: the mutation fails the test
+    sha256 after  0482d2078c4fcfc4c7d8142c7318f03f031658fb8bf1157d3f4a9c4d16957815  (restored, equal: True)
+
+unpinned mutations: 0 of 4
+[exit 0]
+
+RESULT: 0 unpinned mutations of 4. Recolouring an edge, deleting a legend
+        entry, restoring the statement that hid the tree, and reverting the
+        grid to two tracks each fail the pin named against them. Both files
+        are byte-identical afterwards -- the SHA-256 printed per case is taken
+        after the restore and equals the digest taken before the mutation.
+
+== 8. The sibling UI modules, unchanged and still passing
+
+The page's other pins are the ones a legend could break sideways: app.js must
+stay pure ASCII (test_ui_browse), no innerHTML anywhere, the vendored
+directory must hold exactly the registered files, and nothing may ask the
+library for an image -- 0041's offline-first argument rests on that last one,
+and a legend is exactly the feature that would reach for an icon.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_browse.py backend/tests/test_ui_skeleton.py backend/tests/test_ui_workspace.py backend/tests/test_ui_apply.py backend/tests/test_ui_generate.py -q --no-header
+........................................................................ [ 94%]
+....                                                                     [100%]
+76 passed in 1.71s
+[exit 0]
+
+$ grep -c 'background-image' backend/app/ui/index.html backend/app/ui/app.js
+backend/app/ui/index.html:0
+backend/app/ui/app.js:2
+[exit 0]
+
+$ grep -n 'background-image' backend/app/ui/app.js
+1203:// No `background-image` anywhere in this style, and its absence is
+1206:// `background-image` value which is neither null nor "none". 0041 decision 3
+[exit 0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_graphview.py -q --no-header -k 'never_asks_the_library_for_an_image'
+.                                                                        [100%]
+1 passed, 26 deselected in 0.78s
+[exit 0]
+
+RESULT: 76 tests pass across the five sibling modules.
+
+        The raw count of background-image is 0 in index.html and 2 in app.js,
+        and the second number is not a violation: both hits are inside
+        comments that exist to explain why the property is forbidden. That is
+        the exact trap _script_code's docstring records -- a file that
+        DOCUMENTS a forbidden identifier fails a naive scan for it -- which is
+        why test_the_page_never_asks_the_library_for_an_image scans the
+        comment-stripped code rather than the raw file. The run above is that
+        test, and it passes. A first draft of this section asserted a raw
+        count of 0 and was contradicted by its own output.
+
+== 9. Line endings and encoding -- measured in bytes, before and after
+
+git status and git diff both normalise line endings under core.autocrlf=true,
+so neither can answer this question. Counted in bytes instead, with the
+pre-block form taken from the stored blob.
+
+Note also that git prints "LF will be replaced by CRLF the next time Git
+touches it" for these files -- visible in section 10's git diff output, and it
+will print again on git add. That warning is about what the index will hold,
+not about what the working copy holds, and the counts below are what settles
+whether anything actually flipped.
+
+$ .venv/Scripts/python.exe C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bb6fc5dc-16da-4c1d-a13c-483651853136/scratchpad/census.py
+index.html  at 94db637 CR=0      LF=843    nonascii=0
+app.js      at 94db637 CR=0      LF=2201   nonascii=0
+index.html  now        CR=0      LF=903    nonascii=0
+app.js      now        CR=0      LF=2207   nonascii=0
+test_ui_graphview.py   CR=0      LF=765    nonascii=0
+[exit 0]
+
+RESULT: every file is CR=0 both before and after -- these are LF files and
+        they stayed LF. Non-ASCII byte count is 0 in all of them, so app.js
+        keeps the pure-ASCII property test_ui_browse pins and index.html keeps
+        its own (the legend's dashes are &mdash; entities, not bytes).
+
+        A first draft of this section passed the scratch paths to python.exe
+        in their /c/... MSYS form. The interpreter is a Windows binary, it
+        resolved them as \c\..., and the command died FileNotFoundError while
+        the RESULT line beneath it still claimed the pass. Caught by reading
+        each RESULT against its own output before committing; the transcript
+        above is the re-run, and $TW exists so it cannot recur here.
+
+== 10. DEF-50 -- measured where it can be, BLOCKED where it cannot
+
+The row folds DEF-50 in and settles the disposition: measure and record, do
+not raise the constant. Changing DEFAULT_QUERY_LIMIT is a halt.
+
+First, that nothing was changed.
+
+$ git diff --name-only 94db637
+warning: in the working copy of 'backend/app/ui/app.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/ui/index.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ui_graphview.py', LF will be replaced by CRLF the next time Git touches it
+backend/app/ui/app.js
+backend/app/ui/index.html
+backend/tests/test_ui_graphview.py
+[exit 0]
+
+$ sed -n '66,73p' backend/app/graph/store.py
+
+# Read-shape caps. §12 targets p95 < 500 ms for a graph query, which is only
+# reachable if a pathological request cannot ask for the whole graph.
+DEFAULT_QUERY_LIMIT = 200
+MAX_QUERY_LIMIT = 5000
+MAX_TRAVERSAL_DEPTH = 6
+MAX_SUBGRAPH_NODES = 2000
+
+[exit 0]
+
+$ grep -n 'GRAPH_WHOLE_DEPTH = \|GRAPH_WHOLE_MAX_NODES = ' backend/app/ui/app.js
+120:var GRAPH_WHOLE_DEPTH = 6;
+121:var GRAPH_WHOLE_MAX_NODES = 2000;
+[exit 0]
+
+$ grep -n 'postJson(GRAPH_QUERY_URL' backend/app/ui/app.js
+1122:  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"] })
+1373:  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"] })
+[exit 0]
+
+RESULT: this block touched three files, none of them backend/app/graph/**.
+        DEFAULT_QUERY_LIMIT is still 200, MAX_QUERY_LIMIT 5000,
+        MAX_TRAVERSAL_DEPTH 6 and MAX_SUBGRAPH_NODES 2000; the page's mirrors
+        are still 6 and 2000. Both /graph/query calls still send exactly
+        { kinds: ["file"] } with no limit field, so both still take the 200.
+        Exit criterion 5's "unchanged, asserted by derivation" is this.
+
+Second, the two corrections the brief makes to how the defect was described,
+both re-derived here rather than inherited.
+
+$ grep -n 'payload.truncated === true' backend/app/ui/app.js
+1128:      truncated = result.payload.truncated === true;
+1169:      truncated = truncated || payload.truncated === true;
+1307:  if (payload.truncated === true) {
+1385:      if (result.payload.truncated === true) {
+[exit 0]
+
+$ grep -n 'browse-banner").classList.add\|function noteDiagramTruncation' backend/app/ui/app.js
+1171:        el("browse-banner").classList.add("shown");
+1306:function noteDiagramTruncation(payload) {
+[exit 0]
+
+RESULT: (1) it is not a silent truncation. Both call sites read the flag and
+        say so -- the tree path raises #browse-banner and the diagram path
+        calls noteDiagramTruncation. A project over the cap gets a smaller
+        picture and is told the picture is partial; what the banner cannot say
+        is which cap fired. That is a calibration defect, not an honesty one.
+        (2) the 2000-node ceiling is a different parameter on a different
+        endpoint -- it governs /graph/subgraph, the missing limit governs
+        /graph/query, and fixing one does not touch the other.
+
+Third, the measurement itself.
+
+$ find testdata/project/PlantLine -type f | wc -l
+47
+[exit 0]
+
+$ find testdata/project/PlantLine -type f \( -name '*.TcPOU' -o -name '*.TcDUT' -o -name '*.TcGVL' \) | wc -l
+45
+[exit 0]
+
+RESULT: the bundled corpus is 47 files, 45 of them containers. The cap fires
+        at 200. It cannot fire here, and it never has.
+
+BLOCKED: the measurement the disposition asks for -- seed count against
+        wall-clock and returned node count at 200 and at a larger figure, on a
+        corpus big enough for the cap to fire -- cannot be taken this session.
+        It needs a corpus of more than 200 containers. The bundled corpus has
+        45, and building a 200-plus-container synthetic fixture is not
+        authorised by this row; the brief says so explicitly and says to
+        record this rather than work around it. A fabricated pass would be
+        worse than a labelled gap.
+
+What CAN be said, and is new, comes from numbers already committed at P8-A
+(evidence m2-p8a-real-project-measurement.txt, block P8-A) rather than from
+any new run against the operator's project. Only aggregate numbers are
+quoted; no name, path, identifier or code fragment appears here or there.
+
+$ grep -n 'CONTAINERS_FOUND\|FILE_NODES_RETURNED\|FILE_QUERY_TRUNCATED\|^TREE_NODES\|DIAGRAM_NODES\|DIAGRAM_TRUNCATED\|DIAGRAM_STORE_CEILING' docs/verification/evidence/m2-p8a-real-project-measurement.txt
+158:CONTAINERS_FOUND              : 45
+205:FILE_NODES_RETURNED           : 45
+206:FILE_QUERY_TRUNCATED          : False
+207:TREE_NODES                    : 95
+211:DIAGRAM_STORE_CEILING         : 2000
+212:DIAGRAM_NODES                 : 95
+214:DIAGRAM_TRUNCATED             : False
+257:112 edges, DIAGRAM_TRUNCATED False, and NON_LOOPBACK_CONNECTIONS 0.
+278:  (c) QUERY_DEFAULT_LIMIT is 200 and FILE_NODES_RETURNED is 45. On this fixture
+416:CONTAINERS_FOUND              : 121
+464:FILE_NODES_RETURNED           : 121
+465:FILE_QUERY_TRUNCATED          : False
+466:TREE_NODES                    : 554
+470:DIAGRAM_STORE_CEILING         : 2000
+471:DIAGRAM_NODES                 : 554
+473:DIAGRAM_TRUNCATED             : False
+[exit 0]
+
+$ .venv/Scripts/python.exe -c "print('fixture : 45 containers -> 95 nodes = %.2f nodes per container' % (95/45)); print('real    : 121 containers -> 554 nodes = %.2f nodes per container' % (554/121)); print('at the real ratio, the 2000-node ceiling binds at %.0f containers' % (2000/(554/121))); print('the 200-seed cap binds at 201 containers, whatever the ratio')"
+fixture : 45 containers -> 95 nodes = 2.11 nodes per container
+real    : 121 containers -> 554 nodes = 4.58 nodes per container
+at the real ratio, the 2000-node ceiling binds at 437 containers
+the 200-seed cap binds at 201 containers, whatever the ratio
+[exit 0]
+
+RESULT: the two corpora ever ingested are 45 containers (fixture, first block
+        of hits above) and 121 containers (the operator's real project, second
+        block). Both report FILE_QUERY_TRUNCATED False and DIAGRAM_TRUNCATED
+        False: the 200-seed cap has never fired on either, and the largest
+        real project measured sits at 121 of 200, about 60 percent of the cap.
+
+        The arithmetic above is a derivation from one project's shape and is
+        labelled as one, not offered as a law. On that project's ratio of 4.58
+        nodes per container, the 200-seed cap starts binding at 201 containers
+        while the 2000-node ceiling would not bind until roughly 437. That is
+        the quantified form of DEF-50's claim -- the 200 binds first, and by a
+        wide margin -- and it is why the ceiling everyone has tuned against is
+        not the number that decides how much of a large project is drawn.
+
+        It also says the defect is not yet urgent for the one real project
+        that has been measured, which is worth recording next to the BLOCKED
+        line above rather than leaving the reader to infer it.
+
+        Nothing here authorises limit: 5000. A 5000-seed traversal at depth 6
+        and max_nodes 2000 remains an unmeasured performance question, and the
+        honest answer may be a different view rather than a bigger one. The
+        constant stays where it is until a record moves it.
+
+== 11. In-flight decisions taken under 6.4, and the one thing settled by the brief
+
+Reasoning, not command output.
+
+6.4 permits a reversible change that adds no public contract when the test
+that pins it is named and recorded. No HTTP envelope moved in this block; no
+request or response schema was touched; backend/app/graph/** was not edited.
+Three choices were made in flight, each named with its pin:
+
+  1. Six legend entries -- four edge kinds and the two styled node kinds --
+     rather than four. Settled by the brief, not by this session. Pinned by
+     test_the_legend_names_the_two_node_kinds_the_page_styles, which derives
+     the set from the selectors that exist, so styling a third node kind
+     without a matching entry fails.
+
+  2. A second 60rem media block for .panes.diagram, declared after the
+     three-track rule. Section 5 gives the reason: a media query adds no
+     specificity, so the sheet's existing collapse never bound in diagram mode
+     and simply keeping it would have shipped three tracks onto a narrow
+     window. Pinned by test_the_diagram_layout_gives_the_tree_a_column_of_its_own
+     (which asserts the ordering) and by
+     test_the_narrow_window_still_collapses_to_a_single_column (which asserts
+     the original rule survived).
+
+  3. The legend follows the diagram toggle rather than shipping visible. It
+     describes the diagram, so it appears with the diagram. Pinned by
+     test_the_legend_ships_hidden_and_appears_with_the_diagram.
+
+None of the three is a safety-critical surface: not interlock, auth or token,
+not the Job Object, not a path guard, not the apply or serialization gate, not
+MCP exposure, and not the untrusted-content declaration in the system prompt.
+No decision record is owed, which is what the brief predicted.
+
+== 12. Corrections to the brief, stated rather than quietly worked around
+
+Reasoning, not command output. The brief says every line number in it was
+derived at 439500e and to re-derive before relying on one. Two of its
+citations had drifted and one of its descriptions is loose.
+
+  1. The node style rules are at app.js:1225-1227, not 1115-1117, and the base
+     edge rule at 1229-1238, not 1128-1137. The brief's table has the content
+     right and the line numbers off by about 110. Section 3's sed output above
+     is the derived form.
+
+  2. The truncation read is at app.js:1128 in the pre-block file, not 1126.
+     DEF-50's own register entry cites 1170 for the banner, which is correct.
+
+  3. The brief says method, class and function nodes "take the library
+     default". They do not: they take this page's own base node rule,
+     background-color #7aa2f7, which is visible in section 3's output. The
+     conclusion the brief draws from it is still right -- the page draws no
+     distinction between those kinds, so a legend entry for any one of them
+     would claim one that does not exist -- but the mechanism named is wrong,
+     and a later reader deciding whether to style them should know the base
+     rule is the page's and not the library's.
+
+That third point leaves a real gap, named and deliberately not built: nodes
+that are neither file nor pou are drawn in #7aa2f7 and the legend does not
+say so. Closing it means either a seventh entry saying "everything else", or
+styling those kinds properly -- new design work the brief puts out of scope.
+Registered as a candidate in PROGRESS.md rather than folded in here.
+
+== 13. Scope -- what this block did not do
+
+Reasoning, not command output.
+
+  - The legend is not a filter. Toggling edge kinds changes what is fetched,
+    which is behaviour, which needs a runtime claim this block cannot make.
+  - No node kind gained a style rule. See correction 3 above.
+  - DEF-50's constants are untouched, and its cap-firing measurement is
+    BLOCKED with its reason recorded (section 10).
+  - No file under backend/app/ui/vendor/** was added or changed.
+  - frontend/** was not touched; it is frozen for the v1.0 slice.
+  - backend/app/graph/** was not touched; that is lane L1 and not this row's
+    lane.
+  - Nothing was driven in a browser. This brief does not confer OBSERVED:, so
+    the layout is evidenced as source-regex claims and said to be exactly
+    that.
+
+== 14. Structural self-check
+
+Counted over a snapshot of this file taken BEFORE this section was appended,
+because a grep that reads the file it is appending to searches a moving
+target and reports about the wrong moment.
+
+$ grep -c "^== " "$T/ev-snapshot.txt"
+14
+[exit 0]
+
+$ grep -c "^RESULT: " "$T/ev-snapshot.txt"
+18
+[exit 0]
+
+$ grep -c "^BLOCKED: " "$T/ev-snapshot.txt"
+1
+[exit 0]
+
+$ grep -c "^OBSERVED:" "$T/ev-snapshot.txt"
+0
+[exit 1]
+
+$ grep -c "OBSERVED:" "$T/ev-snapshot.txt"
+2
+[exit 0]
+
+$ head -2 "$T/ev-snapshot.txt"
+P8-C -- make the diagram legible: a legend, and tree-and-diagram side by side
+=============================================================================
+[exit 0]
+
+$ tail -2 "$T/ev-snapshot.txt"
+because a grep that reads the file it is appending to searches a moving
+target and reports about the wrong moment.
+[exit 0]
+
+$ .venv/Scripts/python.exe C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/bb6fc5dc-16da-4c1d-a13c-483651853136/scratchpad/snapshot_census.py
+bytes=33870 lines=695 CR=38 nonascii=2
+[exit 0]
+
+RESULT: 14 section headers, the last of which is this section itself,
+        so 13 numbered sections precede it. 18 RESULT lines and 1
+        BLOCKED line -- DEF-50 cap-firing, section 10. The five counts
+        above are substituted into this line by the assembler rather
+        than typed, so a RESULT that disagrees with its own command is
+        not expressible here. A reader re-deriving these counts over
+        the FINISHED file will get 19 RESULT lines, not 18: this
+        section adds its own after the snapshot was taken.
+
+        OBSERVED: at the start of a line: 0. That is the claim that
+        matters -- no hand-written observation is asserted anywhere in
+        this file, and the brief conferred none. The unanchored count
+        is 2 and is kept beside it deliberately: the header and
+        section 13 both discuss the designation in prose, so a search
+        for the bare token finds those sentences. Recording only the
+        unanchored number would read as a contradiction; recording only
+        the anchored one would hide why the other is non-zero. The
+        first draft of this file had an anchored count of 1 -- a header
+        sentence that happened to wrap with the token at line start.
+        Same shape as P8-D, two blocks running.
+
+        head and tail above are the snapshot's first and last two lines: the
+        title and its underline, and the last two lines of this section's own
+        preamble -- which is where the file ended at the moment it was copied.
+
+        The byte census needs two words of explanation rather than being left
+        to look like drift. The CR bytes are inherited from quoted output, not
+        authored: pytest, the mutation harness and the census scripts are
+        Windows child processes and end their lines CRLF, while everything
+        this assembler writes itself is LF. The count belongs to the snapshot;
+        the file as finally written has one CR line more, from this section's
+        own census command, which ran after the copy was taken. The two
+        non-ASCII bytes are one character -- the section sign in store.py's
+        comment about the p95 target, quoted verbatim in section 10.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P8-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P8-C
+- Appended (UTC):      2026-08-20T02:59:22Z
+- Close mode:          PUSH
+- Cited commit:        b7bf694e0d10ef9b70b13d605023bfa43ceb5bea
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+bb860a4 P8-C: a legend for the diagram, and the tree beside it
+94db637 P8-D: record the CI verdict - LOCAL ONLY, do not push, per RC-4

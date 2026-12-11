@@ -1,0 +1,802 @@
+================================================================================
+P8R-A - wire the resolver's warnings to their sink (DEF-51)
+================================================================================
+
+Block:      P8R-A (PROGRESS.md, Phase 8R; adopted by decision 0066 decisions 3-5)
+Brief:      docs/plans/v1-slice/P8R-A.md, authored at commit c24253c
+Lane:       L1 - backend/app/graph/**, strictly serial, single writer. No skill
+            and no subagent fan-out wrote this lane; this session used neither.
+Session:    2026-08-19
+Authority:  .claude/skills/run-block/SKILL.md and CLAUDE.md, both at 5ea6a07,
+            which is also this block's base commit. RC-1: cited by block id and
+            SHA, never by a document path alone.
+Mode:       PUSH. docs/verification/GITHUB_PAUSED.md does not exist, so the
+            local-only mode of decision 0019 is not in force.
+
+WHAT THIS FILE IS
+
+  Captured output from commands run in this session, in the order they ran.
+
+  Sections 2 and 4 quote captures taken BEFORE the fix was applied, and say so.
+  They are deliberately not re-run at assembly time: after the fix the ambiguous
+  corpus writes rows and the red test passes, so a live re-run would answer
+  about the post-fix moment while the prose above it described the pre-fix one.
+  That mismatch is the failure CLAUDE.md's evidence-integrity rule names, and
+  avoiding it is why the pre-fix numbers come from a throwaway git worktree
+  checked out at the base commit rather than from memory of an earlier run.
+
+  Every other section is live at assembly time.
+
+  No OBSERVED: line appears in this file. The governing brief designates this
+  block neither hardware-gated nor UI-observed, so section 8 of the evidence
+  template is omitted entirely and no such line is authorized.
+
+--------------------------------------------------------------------------------
+SECTION 1 - PRECONDITIONS, RE-DERIVED FIRST-HAND (run-block 1.4)
+--------------------------------------------------------------------------------
+
+The brief's line numbers were derived at eac9b53 and it says in terms to
+re-derive before relying on one. These are re-derived against the base commit.
+
+THE GAP ITSELF. Asked of the PRE-BLOCK tree through git rather than of the
+working copy, because the working copy is exactly what this block changed --
+the same reasoning CLAUDE.md gives for preferring `git ls-tree <base>` over a
+live filesystem check. The command is UNPIPED: its EMPTY OUTPUT is the finding,
+and an exit code read through a pipe is the last stage's, not grep's.
+
+$ git grep -n -e '[.]append_warnings(' 5ea6a07 -- backend/app/
+[exit 1]
+
+RESULT: exit 1, no output. That absence is the finding: at the base commit no
+code under backend/app/ called append_warnings. The sink two docstrings name
+did not exist.
+
+Its only callers were tests:
+
+$ git grep -n -e '[.]append_warnings(' 5ea6a07 -- backend/
+5ea6a07:backend/tests/graph/test_builder.py:726:    written = store.append_warnings(
+5ea6a07:backend/tests/graph/test_builder.py:748:    assert never_opened.append_warnings([]) == 0
+5ea6a07:backend/tests/graph/test_builder.py:757:        store.append_warnings(
+5ea6a07:backend/tests/graph/test_builder.py:772:    store.append_warnings([warning("plc/a.st")])
+[exit 0]
+
+RESULT: exit 0, four hits, every one in backend/tests/graph/test_builder.py.
+GraphStore's public sink was reached only from a test.
+
+The method is public and already exists, so this block adds NO new store.py
+identifier. That is the W5-F guard, and it is satisfied by construction rather
+than by promise:
+
+$ grep -n 'def append_warnings' backend/app/graph/store.py
+956:    def append_warnings(self, warnings: list[ParserWarning]) -> int:
+[exit 0]
+
+$ grep -rn --include=*.py 'resolve_references' backend/app/
+backend/app/graph/builder.py:11:  `resolve_references` re-points captured user aliases (`0016` Q5, via the
+backend/app/graph/builder.py:247:def resolve_references(
+backend/app/graph/project_walk.py:5:`build_file`, `GraphStore.index_file`, `resolve_references`) all existed,
+backend/app/graph/project_walk.py:12:`resolve_references` once over the whole set, because phase-2 edges have FK
+backend/app/graph/project_walk.py:34:from backend.app.graph.builder import build_file, resolve_references
+backend/app/graph/project_walk.py:185:        warnings = resolve_references(
+backend/app/graph/project_walk.py:191:        # The sink `resolve_references` documents and P1-F never wired
+[exit 0]
+
+RESULT: append_warnings is defined at store.py:956. The second command is
+scoped to ALL of backend/app/ deliberately, so its output backs the claim it is
+used for: resolve_references is DEFINED at builder.py:247, and the only place
+it is CALLED under backend/app/ is project_walk.py:185. Accounting for the
+other five hits so none is left looking like a second call site: three are
+docstring prose (builder.py:11, project_walk.py:5 and :12), one is the import
+at project_walk.py:34, and one is THIS BLOCK'S OWN new comment at :191. One
+call site is what makes append_warnings' "exactly once per ingest" satisfiable
+at a single statement.
+
+The container extensions the walker accepts, which constrain what a fixture can
+be -- a bare .st file is never collected, which is why testdata/st/Sample.st is
+ignored today:
+
+$ grep -n 'SOURCE_SUFFIXES = ' backend/app/graph/project_walk.py
+47:SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+[exit 0]
+
+RESULT: SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL") at project_walk.py:47.
+The fixture is TwinCAT XML for that reason and no other.
+
+THE PRECONDITION THE BRIEF REQUIRED BE CONFIRMED BEFORE COMMITTING A FIXTURE --
+that no test walks testdata/ as a whole. Checked first-hand, two ways:
+
+$ grep -n 'CORPUS_DIR = \|def _corpus_count' backend/tests/test_ingest_route.py
+58:CORPUS_DIR = REPO_ROOT / PROJECTS_ROOT / PROJECT_PATH
+65:def _corpus_count() -> int:
+[exit 0]
+
+$ grep -n -e iterdir -e listdir -e glob backend/app/graph/project_walk.py
+158:        for path in project_dir.rglob("*")
+[exit 0]
+
+RESULT: _corpus_count derives from CORPUS_DIR, which is testdata/project/
+PlantLine -- not testdata/. The only enumeration inside project_walk.py is
+collect_source_files' rglob over the project directory it is handed; nothing
+lists the projects root's children, because resolve_project_dir resolves a
+project BY NAME. A new sibling directory under testdata/ is therefore invisible
+to every existing test unless a test names it. That is what makes the fixture's
+location safe, and it was verified rather than assumed.
+
+--------------------------------------------------------------------------------
+SECTION 2 - THE BASELINE, MEASURED PRE-FIX IN A WORKTREE (captured)
+--------------------------------------------------------------------------------
+
+Question 2 of the brief turns on the committed corpus being unable to
+demonstrate the fix. Rather than assert that, both corpora were measured
+against the UNPATCHED code: a throwaway git worktree was checked out at the
+base commit 5ea6a07, the two fixture containers were copied in, and a probe
+drove ingest_project over each corpus and read ingest_warnings back directly.
+
+The probe prints its own provenance first -- the path of the project_walk
+module actually imported, and the number of times "append_warnings" occurs in
+that file -- so the record cannot be misread as having measured the patched
+code. The worktree has since been removed.
+
+CAPTURED OUTPUT, pre-fix, at 5ea6a07:
+
+  | PROVENANCE - the module actually imported:
+  |   project_walk.__file__ = C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/08686f93-336c-484e-ac77-97ef99ac2f1d/scratchpad/p8ra-before/backend/app/graph/project_walk.py
+  |   'append_warnings' occurrences in that file = 0
+  | 
+  | testdata/project/PlantLine
+  |   files_collected      = 45
+  |   files_indexed        = 45
+  |   summary.warnings     = 0
+  |   ingest_warnings rows = 0   []
+  | 
+  | testdata/ambiguous
+  |   files_collected      = 2
+  |   files_indexed        = 2
+  |   summary.warnings     = 1
+  |   ingest_warnings rows = 0   []
+  | PROBE_EXITCODE=0
+
+RESULT, both corpora, before the fix:
+
+  testdata/project/PlantLine : files_collected 45, files_indexed 45,
+                               summary.warnings 0, ingest_warnings rows 0
+  testdata/ambiguous         : files_collected  2, files_indexed  2,
+                               summary.warnings 1, ingest_warnings rows 0
+
+The provenance block confirms the module imported was the worktree's copy and
+that it contained ZERO occurrences of append_warnings.
+
+The second line IS the defect, reproduced on a real ingest at this repository's
+own scale: one warning produced, zero rows stored. Same shape P8-A measured on
+the operator's real TwinCAT project at 299 and 0.
+
+The first line is why the committed corpus cannot be the test subject. It
+produces zero resolver warnings, so a test asserting "no warnings were lost"
+against it passes just as happily with the sink unwired -- indistinguishable
+from the bug it is supposed to catch.
+
+--------------------------------------------------------------------------------
+SECTION 3 - THE FIXTURE
+--------------------------------------------------------------------------------
+
+A new sibling directory under testdata/, holding two TwinCAT containers. It
+reproduces decision 0016 Q9's by-design rung-2 collision in real XML rather than
+in hand-built GraphNodes: FB_Collide declares methods Motor_Speed and
+MotorSpeed, which normalized_name folds to one key (casefold, underscores
+removed), and FB_Reader reads that key from a second file.
+
+$ git status --porcelain -- testdata/ambiguous
+A  testdata/ambiguous/FB_Collide.TcPOU
+A  testdata/ambiguous/FB_Reader.TcPOU
+[exit 0]
+
+$ ls testdata/ambiguous
+FB_Collide.TcPOU
+FB_Reader.TcPOU
+[exit 0]
+
+Byte census of both containers. Counted as BYTES rather than with a line-based
+tool, because a line-based check reports the wrong thing here -- CLAUDE.md
+records grep -c on line endings calling a pure-LF file 100% CRLF.
+
+$ .venv/Scripts/python.exe census_fixture.py
+--- script source (machine-local; reproduced here so this record stands alone) ---
+  | from pathlib import Path
+  | for p in sorted(Path("testdata/ambiguous").iterdir()):
+  |     b = p.read_bytes()
+  |     cr, lf, crlf = b.count(b"\r"), b.count(b"\n"), b.count(b"\r\n")
+  |     non_ascii = sum(1 for x in b if x > 127)
+  |     print(f"{p.as_posix()}: bytes={len(b)} CR={cr} LF={lf} CRLF={crlf} non_ascii={non_ascii}")
+--- output ---
+testdata/ambiguous/FB_Collide.TcPOU: bytes=898 CR=28 LF=28 CRLF=28 non_ascii=0
+testdata/ambiguous/FB_Reader.TcPOU: bytes=391 CR=12 LF=12 CRLF=12 non_ascii=0
+[exit 0]
+
+RESULT: both files are CRLF throughout (CR == LF == CRLF) and pure ASCII
+(non_ascii 0). CRLF matches the convention the committed corpus already uses --
+FB_Pump.TcPOU and every PlantLine container are CRLF -- so the fixture
+exercises the line map's realistic path.
+
+.gitattributes: NO NEW RULE WAS ADDED. The brief's reasoning is CORRECTED here
+rather than repeated. The brief says "no rule"; in fact testdata/ is already
+covered by a blanket rule, and so is every container suffix, so the fixture
+inherits byte preservation without anything being added:
+
+$ grep -n 'testdata\|TcPOU' .gitattributes
+6:testdata/** -text
+7:*.TcPOU -text
+[exit 0]
+
+$ git check-attr text -- testdata/ambiguous/FB_Collide.TcPOU testdata/ambiguous/FB_Reader.TcPOU
+testdata/ambiguous/FB_Collide.TcPOU: text: unset
+testdata/ambiguous/FB_Reader.TcPOU: text: unset
+[exit 0]
+
+RESULT: `testdata/** -text` and `*.TcPOU -text` both already apply, and
+check-attr reports `text: unset` for both new files -- git will not translate
+their line endings on any clone. The outcome the brief specified (add no rule)
+is right; the reason is stronger than "no rule exists", which is why it is
+restated accurately rather than carried forward.
+
+This is NOT P8-D's question. That row pins a file's BYTES (a deliberately
+non-UTF-8 container); this block's assertion is a COUNT of (file, code) rows,
+invariant under any line-ending normalization. The two questions only look
+alike because both touch testdata/.
+
+Stored-blob digests of the two fixture files, per decision 0060 -- taken over
+the blob git holds rather than the working copy, with the regenerating command
+published beside the number. Both files were staged before digesting, which is
+what makes the blob exist at all.
+
+$ git show :testdata/ambiguous/FB_Collide.TcPOU | sha256sum
+faa46d054af5d5a93d1a8eaea554abb2257dd82aaa8cf999561201d713c3d49e *-
+[exit 0]
+
+$ git show :testdata/ambiguous/FB_Reader.TcPOU | sha256sum
+1d6a20aa1ae6169e6144cce8c2526e670f9ba56183dbb04ed0666accd8b19f87 *-
+[exit 0]
+
+LIMITATION, labelled rather than smoothed over: the command above reads the
+INDEX (`git show :<path>`), which is where the blob lives at the moment this
+file is written -- the closing commit does not exist yet. After the close the
+same numbers are reproducible with `git show <sha>:<path> | sha256sum`. They
+are reproducible on any clone because these paths carry -text, so the stored
+blob and a checked-out working copy are byte-identical.
+
+The six nodes the fixture produces, and the collision itself:
+
+$ PYTHONPATH=. .venv/Scripts/python.exe dump_nodes.py
+--- script source (machine-local; reproduced here so this record stands alone) ---
+  | import asyncio, tempfile
+  | from pathlib import Path
+  | from backend.app.graph.project_walk import ingest_project
+  | from backend.app.graph.store import GraphStore, GraphQuery, MAX_QUERY_LIMIT
+  | 
+  | async def main():
+  |     with tempfile.TemporaryDirectory() as tmp:
+  |         store = GraphStore(db_path=Path(tmp) / "graph.db")
+  |         store.open(); store.apply_schema(); store.close()
+  |         await ingest_project(store, Path("testdata/ambiguous"))
+  |         nodes = store.query(GraphQuery(limit=MAX_QUERY_LIMIT)).nodes
+  |         for n in sorted(nodes, key=lambda n: (n.file, n.kind.value, n.name)):
+  |             print(f"{n.file} | {n.kind.value:7} | name={n.name!r:14} | normalized={n.name_normalized!r}")
+  |         store.close()
+  | 
+  | asyncio.run(main())
+--- output ---
+testdata/ambiguous/FB_Collide.TcPOU | file    | name='FB_Collide.TcPOU' | normalized='fbcollide.tcpou'
+testdata/ambiguous/FB_Collide.TcPOU | method  | name='MotorSpeed'   | normalized='motorspeed'
+testdata/ambiguous/FB_Collide.TcPOU | method  | name='Motor_Speed'  | normalized='motorspeed'
+testdata/ambiguous/FB_Collide.TcPOU | pou     | name='FB_Collide'   | normalized='fbcollide'
+testdata/ambiguous/FB_Reader.TcPOU | file    | name='FB_Reader.TcPOU' | normalized='fbreader.tcpou'
+testdata/ambiguous/FB_Reader.TcPOU | pou     | name='FB_Reader'    | normalized='fbreader'
+[exit 0]
+
+RESULT: two METHOD nodes in FB_Collide.TcPOU, named 'Motor_Speed' and
+'MotorSpeed', both normalizing to 'motorspeed'.
+
+Why that is ambiguous rather than an exact hit: rung 1 is full-qualification id
+equality, and each method's id was derived from its dotted member path
+(FB_Collide.MotorSpeed), so FB_Reader's reference text 'MotorSpeed' re-derives
+to neither id and rung 1 yields zero matches. Rung 2 is normalized-name
+equality and yields two. Two matches at a rung is ambiguity, which per 0016 Q9
+stops the reference with no edge emitted and one WARN_REFERENCE_AMBIGUOUS.
+
+--------------------------------------------------------------------------------
+SECTION 4 - RED: THE TEST SEEN FAILING AGAINST THE UNPATCHED _persist
+--------------------------------------------------------------------------------
+
+Exit criterion 2. The test was written first and run against _persist as it
+stood at the base commit, with no append_warnings call. A test written after
+the fix cannot show the bug was ever there.
+
+CAPTURED OUTPUT, pre-fix. Not re-run at assembly time: it passes now.
+
+  | ============================= test session starts =============================
+  | platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0 -- C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe
+  | cachedir: .pytest_cache
+  | rootdir: C:\Users\maddv\Projects\R2-AI\backend
+  | configfile: pyproject.toml
+  | plugins: anyio-4.13.0
+  | collecting ... collected 22 items / 20 deselected / 2 selected
+  | 
+  | backend\tests\test_ingest_route.py::test_walk_persists_the_resolver_warnings_it_counts[asyncio] FAILED [ 50%]
+  | backend\tests\test_ingest_route.py::test_the_committed_corpus_still_produces_no_warnings[asyncio] PASSED [100%]
+  | 
+  | ================================== FAILURES ===================================
+  | _________ test_walk_persists_the_resolver_warnings_it_counts[asyncio] _________
+  | 
+  | small_project_root = None
+  | store = <backend.app.graph.store.GraphStore object at 0x00000226C3044C90>
+  | 
+  |     @pytest.mark.anyio
+  |     async def test_walk_persists_the_resolver_warnings_it_counts(
+  |         small_project_root: None, store: GraphStore
+  |     ) -> None:
+  |         """DEF-51: the count reached the summary while the rows were dropped.
+  |     
+  |         `resolve_references` returns its warnings and names the sink in its own
+  |         docstring -- *"the ingest caller appends them exactly once, after this
+  |         function returns"* (`0024` Q3) -- and `_persist` returned
+  |         `len(warnings)` without ever calling `append_warnings`. Measured on a
+  |         real TwinCAT project at `P8-A`: **299** warnings produced, **0** rows
+  |         stored, and per the resolver's contract an ambiguous reference emits no
+  |         edge -- so the graph lost those edges and every record of which they were.
+  |     
+  |         **Asserting the count alone is what let this ship.** The count passes
+  |         against the bug, which is why both halves are asserted here and why the
+  |         committed corpus cannot be the subject: it produces zero warnings, so a
+  |         test over it is indistinguishable from the defect.
+  |     
+  |         `small_project_root` is reused for its root only -- it configures
+  |         `testdata`, under which both `st` and `ambiguous` sit.
+  |         """
+  |         project_dir = resolve_project_dir(AMBIGUOUS_PROJECT_PATH)
+  |     
+  |         summary = await ingest_project(store, project_dir)
+  |     
+  |         assert summary.files_collected == 2
+  |         assert summary.files_indexed == 2
+  |         assert summary.warnings == 1
+  |     
+  | >       assert warning_rows(store) == [
+  |             (AMBIGUOUS_WARNING_FILE, WARN_REFERENCE_AMBIGUOUS)
+  |         ], "the resolver's warnings were counted but never persisted"
+  | E       AssertionError: the resolver's warnings were counted but never persisted
+  | E       assert [] == [('testdata/a...E_AMBIGUOUS')]
+  | E         
+  | E         Right contains one more item: ('testdata/ambiguous/FB_Reader.TcPOU', 'WARN_REFERENCE_AMBIGUOUS')
+  | E         
+  | E         Full diff:
+  | E         + []
+  | E         - [
+  | E         -     (...
+  | E         
+  | E         ...Full output truncated (4 lines hidden), use '-vv' to show
+  | 
+  | backend\tests\test_ingest_route.py:378: AssertionError
+  | =========================== short test summary info ===========================
+  | FAILED backend\tests\test_ingest_route.py::test_walk_persists_the_resolver_warnings_it_counts[asyncio]
+  | ================= 1 failed, 1 passed, 20 deselected in 2.04s ==================
+  | pytest exit=1
+
+RESULT: pytest exit 1, "1 failed, 1 passed".
+
+Read WHICH assertions passed, because it is the whole point of this block:
+
+  assert summary.files_collected == 2      PASSED
+  assert summary.files_indexed == 2        PASSED
+  assert summary.warnings == 1             PASSED
+  assert warning_rows(store) == [ ... ]    FAILED   assert [] == [(...)]
+
+THE COUNT ASSERTION PASSED AGAINST THE BUG. summary.warnings reported 1 while
+ingest_warnings held nothing. That is how this shipped and survived a whole
+phase: what was being checked was the number, and the number was right. Only
+reading the rows back falsifies it.
+
+The other test in that run, test_the_committed_corpus_still_produces_no_
+warnings, PASSED here and passes after the fix. It is a guard, not a red test.
+
+--------------------------------------------------------------------------------
+SECTION 5 - THE FIX
+--------------------------------------------------------------------------------
+
+One statement, inside the try while the writer is still open, immediately above
+`return len(warnings)`. The call site needed no restructuring: append_warnings'
+own contract demands it run exactly once per ingest and strictly AFTER
+index_file has run for every file its warnings name, and _persist already runs
+the index_file loop before resolve_references.
+
+$ git diff --cached -- backend/app/graph/project_walk.py
+diff --git a/backend/app/graph/project_walk.py b/backend/app/graph/project_walk.py
+index 44567a3..50eab33 100644
+--- a/backend/app/graph/project_walk.py
++++ b/backend/app/graph/project_walk.py
+@@ -188,6 +188,11 @@ def _persist(
+             [result.source_file for result in results],
+             captured,
+         )
++        # The sink `resolve_references` documents and P1-F never wired
++        # (`0024` Q3, DEF-51). Exactly once per ingest, and here rather than
++        # anywhere earlier because `append_warnings` is not idempotent:
++        # phase 1's per-file delete erases anything appended before it.
++        store.append_warnings(warnings)
+         return len(warnings)
+     finally:
+         store.close()
+[exit 0]
+
+RESULT: five added lines in one file -- one statement, and a four-line comment
+naming the contract and the non-idempotence that fixes the position.
+
+DELIBERATELY NOT WRAPPED IN try/except. append_warnings raises
+GraphIntegrityError / GraphOperationalError on a write failure and _persist does
+not catch them, so an ingest that previously succeeded can now FAIL if the
+warning write fails. index_file and upsert_edges already propagate the same way,
+and swallowing it would recreate the exact silent drop this block exists to
+remove. The brief names this behaviour change; it is recorded here rather than
+left to be discovered.
+
+--------------------------------------------------------------------------------
+SECTION 6 - GREEN, AND THE LANE'S WIDER SUITE
+--------------------------------------------------------------------------------
+
+$ python -m pytest backend/tests/test_ingest_route.py -k 'resolver_warnings or committed_corpus' -v
+============================= test session starts =============================
+collecting ... collected 22 items / 20 deselected / 2 selected
+
+backend\tests\test_ingest_route.py::test_walk_persists_the_resolver_warnings_it_counts[asyncio] PASSED [ 50%]
+backend\tests\test_ingest_route.py::test_the_committed_corpus_still_produces_no_warnings[asyncio] PASSED [100%]
+
+====================== 2 passed, 20 deselected in 1.63s =======================
+[exit 0]
+
+$ python -m pytest backend/tests/test_ingest_route.py backend/tests/graph/ -q
+........................................................................ [ 41%]
+........................................................................ [ 82%]
+...............................                                          [100%]
+175 passed in 7.78s
+[exit 0]
+
+RESULT: both new tests pass, and the whole of the lane's own suite --
+test_ingest_route.py plus backend/tests/graph/ -- passes.
+
+Exit criteria 2 and 3 are met: the test was seen failing (section 4) and now
+passes, and it asserts the rows by reading ingest_warnings back rather than
+trusting the count.
+
+Exit criterion 4 is PINNED BY A TEST rather than only measured once:
+test_the_committed_corpus_still_produces_no_warnings asserts that
+testdata/project/PlantLine still yields _corpus_count() files, zero summary
+warnings and zero rows. The fixture did not leak into P8-A's measured baseline,
+and a future edit that moved it in would fail rather than drift.
+
+--------------------------------------------------------------------------------
+SECTION 7 - EXIT CRITERION 1, BEFORE AND AFTER, WITH EXIT CODES
+--------------------------------------------------------------------------------
+
+The criterion is the inverse of the exit-1 that opened the row, with the exit
+code recorded on both sides. The BEFORE side is asked of the base commit
+through git; the AFTER side is asked of the working tree. Neither is piped.
+
+$ git grep -n -e '[.]append_warnings(' 5ea6a07 -- backend/app/
+[exit 1]
+
+$ grep -rn --include=*.py -e '[.]append_warnings(' backend/app/
+backend/app/graph/project_walk.py:195:        store.append_warnings(warnings)
+[exit 0]
+
+RESULT: exit 1 with empty output at the base commit; exit 0 with exactly one
+hit, backend/app/graph/project_walk.py, in the working tree. Exit criterion 1
+met, and the pair of exit codes is the proof rather than the prose.
+
+--------------------------------------------------------------------------------
+SECTION 8 - WHAT THIS BLOCK DOES NOT DO
+--------------------------------------------------------------------------------
+
+Stated plainly because the brief requires it and because claiming more would be
+an overclaim.
+
+AFTER THIS BLOCK, AN ENGINEER STILL CANNOT SEE THE 299.
+
+The fix stops the warnings being destroyed. It does not surface them. No route,
+no store reader, no job-envelope field and no UI element exposes
+ingest_warnings, and this block added none:
+
+$ grep -rn --include=*.py 'warnings' backend/app/routes/
+[exit 1]
+
+$ grep -rn --include=*.py 'ingest_warnings' backend/app/routes/
+[exit 1]
+
+RESULT: both exit 1 with empty output. The first is scoped to EVERY route
+module, not just ingest.py, so it backs the full claim: no route mentions
+warnings at all, in any form, and none mentions ingest_warnings. Neither is
+piped, because the empty output is the finding.
+
+That absence is the passing result here: it is precisely what makes persisting
+a change that breaks NO frozen envelope.
+
+Surfacing was CONSIDERED AND DEFERRED, on the record. It adds a public
+contract, which run-block section 5 and 0020 Decision 6 send to a decision
+record rather than to an in-flight edit. No new decision record was taken
+because none was needed: this block did not surface, and the deferral is
+recorded in the brief and here. A later session concluding surfacing is
+required HALTS and takes that record -- it does not add a route.
+
+Also deliberately untouched: the ingest() helper at
+backend/tests/graph/test_builder.py:162, a parallel implementation of _persist
+that ALSO lacks the append_warnings call. It exists to exercise
+resolve_references' return value, which remains the contract, and the builder
+tests depend on its current behaviour. Named here because a session grepping
+for the seam will find it and be tempted.
+
+--------------------------------------------------------------------------------
+SECTION 9 - A LINE-ENDING FINDING, DERIVED NOT ASSUMED
+--------------------------------------------------------------------------------
+
+CLAUDE.md records two ways a CRLF file silently becomes LF, and that git diff
+sees neither. Both edited Python files are pure LF on disk while the form git
+would check out is CRLF, so the question "did this block flip them?" had to be
+answered rather than waved past.
+
+It did not. The control is builder.py, in the same directory, which this block
+never touched:
+
+$ .venv/Scripts/python.exe eol_check.py
+--- script source (machine-local; reproduced here so this record stands alone) ---
+  | import subprocess, tempfile
+  | from pathlib import Path
+  | 
+  | paths = [
+  |     "backend/app/graph/project_walk.py",
+  |     "backend/tests/test_ingest_route.py",
+  |     "backend/app/graph/builder.py",
+  | ]
+  | with tempfile.TemporaryDirectory() as tmp:
+  |     prefix = tmp.replace(chr(92), "/") + "/"
+  |     subprocess.run(["git", "checkout-index", "--prefix=" + prefix, "--"] + paths, check=True)
+  |     for rel in paths:
+  |         a = Path(prefix + rel).read_bytes()
+  |         b = Path(rel).read_bytes()
+  |         tag = "UNTOUCHED CONTROL" if "builder" in rel else "EDITED BY P8R-A "
+  |         print(f"{tag}  {rel}")
+  |         print(f"    form git would check out : CR={a.count(chr(13).encode())} LF={a.count(chr(10).encode())}")
+  |         print(f"    actual working copy      : CR={b.count(chr(13).encode())} LF={b.count(chr(10).encode())}")
+--- output ---
+EDITED BY P8R-A   backend/app/graph/project_walk.py
+    form git would check out : CR=248 LF=248
+    actual working copy      : CR=0 LF=248
+EDITED BY P8R-A   backend/tests/test_ingest_route.py
+    form git would check out : CR=458 LF=458
+    actual working copy      : CR=0 LF=458
+UNTOUCHED CONTROL  backend/app/graph/builder.py
+    form git would check out : CR=517 LF=517
+    actual working copy      : CR=0 LF=517
+[exit 0]
+
+RESULT: builder.py -- NEVER edited by this block -- shows exactly the same
+divergence as the two edited files: a CRLF checkout form against a pure-LF
+working copy. The divergence therefore pre-exists this block and was not
+introduced by it.
+
+It also cannot reach the commit: core.autocrlf is true, so git normalizes to LF
+on commit and the stored blob is LF whichever form sits on disk. Nor is this
+the frontend/** trap CLAUDE.md describes -- that one breaks preflight's .NET
+format gate, which covers .cs and .xaml, not Python. Preflight's "Gate Passed:
+.NET Format Verify" in section 10 is the independent confirmation.
+
+--------------------------------------------------------------------------------
+SECTION 10 - PREFLIGHT, ALL NINE GATES
+--------------------------------------------------------------------------------
+
+Run before any push, captured to a file rather than into the transcript per
+CLAUDE.md's context-economy rule, and reproduced here in full -- the capture is
+115 lines, short enough that quoting it whole is better than quoting a filtered
+view of it.
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/preflight.ps1
+  | Running Gate: .NET SDK Band Assertion...
+  | Gate Passed: .NET SDK Band Assertion
+  | 
+  | Running Gate: Interpreter Assertion...
+  | Gate Passed: Interpreter Assertion (Python 3.11.15)
+  | 
+  | Running Gate: Hashed Dependency Install...
+  | Audited 40 packages in 21ms
+  | Gate Passed: Hashed Dependency Install
+  | 
+  | Running Gate: Ruff Linter...
+  | Gate Passed: Ruff Linter
+  | 
+  | Running Gate: Mypy Type Check...
+  | backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+  | backend\tests\test_ui_generate.py:362: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+  | Success: no issues found in 101 source files
+  | Gate Passed: Mypy Type Check
+  | 
+  | Running Gate: Pytest Unit Tests...
+  | ============================= test session starts =============================
+  | platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0
+  | rootdir: C:\Users\maddv\Projects\R2-AI\backend
+  | configfile: pyproject.toml
+  | plugins: anyio-4.13.0
+  | collected 823 items
+  | 
+  | backend\tests\graph\test_builder.py .......................              [  2%]
+  | backend\tests\graph\test_builder_seam.py ......                          [  3%]
+  | backend\tests\graph\test_identity.py ....................                [  5%]
+  | backend\tests\graph\test_incremental.py .........                        [  7%]
+  | backend\tests\graph\test_models_contract_parity.py ..................... [  9%]
+  | ...............                                                          [ 11%]
+  | backend\tests\graph\test_schema_ddl.py .................                 [ 13%]
+  | backend\tests\graph\test_store.py ...................................... [ 18%]
+  | ....                                                                     [ 18%]
+  | backend\tests\parsers\test_degradation.py ............                   [ 20%]
+  | backend\tests\parsers\test_line_map.py ........................          [ 22%]
+  | backend\tests\parsers\test_parser_contract.py ...........                [ 24%]
+  | backend\tests\parsers\test_serializer_twincat.py ....................... [ 27%]
+  | ...........                                                              [ 28%]
+  | backend\tests\parsers\test_st_parser.py ..........................       [ 31%]
+  | backend\tests\parsers\test_twincat_unwrap.py ........................... [ 34%]
+  | ..                                                                       [ 35%]
+  | backend\tests\test_apply_bridge.py ....................                  [ 37%]
+  | backend\tests\test_apply_route.py ..............                         [ 39%]
+  | backend\tests\test_bootstrap_port.py .....                               [ 39%]
+  | backend\tests\test_context_budget.py ..............................      [ 43%]
+  | backend\tests\test_context_node_text.py .                                [ 43%]
+  | backend\tests\test_context_preview_route.py ..................           [ 45%]
+  | backend\tests\test_context_read_boundary.py ..                           [ 46%]
+  | backend\tests\test_contracts.py .........                                [ 47%]
+  | backend\tests\test_diff_route.py ....................                    [ 49%]
+  | backend\tests\test_envelope_freeze.py .........................          [ 52%]
+  | backend\tests\test_errors.py .                                           [ 52%]
+  | backend\tests\test_executor_contract.py ................................ [ 56%]
+  | ...................                                                      [ 58%]
+  | backend\tests\test_executor_lifespan.py .                                [ 59%]
+  | backend\tests\test_executor_queue.py ......                              [ 59%]
+  | backend\tests\test_executor_recovery.py ..........                       [ 60%]
+  | backend\tests\test_generate_route.py ................................    [ 64%]
+  | backend\tests\test_health.py ..                                          [ 65%]
+  | backend\tests\test_ingest_route.py ......................                [ 67%]
+  | backend\tests\test_ipc_auth.py .......                                   [ 68%]
+  | backend\tests\test_jobs.py ........                                      [ 69%]
+  | backend\tests\test_llm_cli_transport.py .....                            [ 70%]
+  | backend\tests\test_llm_provider.py .............................         [ 73%]
+  | backend\tests\test_shutdown.py ....                                      [ 74%]
+  | backend\tests\test_source_route.py ............................          [ 77%]
+  | backend\tests\test_structured_output.py ................................ [ 81%]
+  | ....................................................                     [ 87%]
+  | backend\tests\test_ui_apply.py ...................                       [ 90%]
+  | backend\tests\test_ui_browse.py ..................                       [ 92%]
+  | backend\tests\test_ui_generate.py .................                      [ 94%]
+  | backend\tests\test_ui_graphview.py ...................                   [ 96%]
+  | backend\tests\test_ui_skeleton.py ..........                             [ 97%]
+  | backend\tests\test_ui_workspace.py ............                          [ 99%]
+  | backend\tests\test_write_containment.py .....                            [100%]
+  | 
+  | ============================ 823 passed in 27.01s =============================
+  | Gate Passed: Pytest Unit Tests
+  | 
+  | Running Gate: .NET Format Verify...
+  | Gate Passed: .NET Format Verify
+  | 
+  | Running Gate: .NET Build...
+  |   Determining projects to restore...
+  |   Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 325 ms).
+  |   Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\AutomationAI.Tests.csproj (in 325 ms).
+  |   AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  |   AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+  | 
+  | Build succeeded.
+  |     0 Warning(s)
+  |     0 Error(s)
+  | 
+  | Time Elapsed 00:00:05.11
+  | Gate Passed: .NET Build
+  | 
+  | Running Gate: .NET Tests...
+  |   Determining projects to restore...
+  |   All projects are up-to-date for restore.
+  |   AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  |   AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+  | Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+  | VSTest version 17.11.1 (x64)
+  | 
+  | Starting test execution, please wait...
+  | A total of 1 test files matched the specified pattern.
+  | 
+  | Passed!  - Failed:     0, Passed:    83, Skipped:     0, Total:    83, Duration: 13 s - AutomationAI.Tests.dll (net8.0)
+  | Gate Passed: .NET Tests
+  | 
+  | ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+  | PREFLIGHT_EXITCODE=0
+
+RESULT: nine "Gate Passed:" lines, "ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!",
+and PREFLIGHT_EXITCODE=0 as the final line of the capture.
+
+Nothing was weakened to reach it. No pytest.mark.skip, no xfail, no noqa, no
+type: ignore, and no deleted assertion was introduced by this block -- the
+staged diff in section 5 and the staged set in section 11 are the whole change.
+
+--------------------------------------------------------------------------------
+SECTION 11 - RECORD HYGIENE
+--------------------------------------------------------------------------------
+
+$ git status --porcelain
+M  backend/app/graph/project_walk.py
+M  backend/tests/test_ingest_route.py
+A  testdata/ambiguous/FB_Collide.TcPOU
+A  testdata/ambiguous/FB_Reader.TcPOU
+?? docs/verification/evidence/m2-p8r-a-warnings-sink.txt
+[exit 0]
+
+$ git diff --cached --name-only
+backend/app/graph/project_walk.py
+backend/tests/test_ingest_route.py
+testdata/ambiguous/FB_Collide.TcPOU
+testdata/ambiguous/FB_Reader.TcPOU
+[exit 0]
+
+$ git status -sb
+## main...origin/main [ahead 4]
+M  backend/app/graph/project_walk.py
+M  backend/tests/test_ingest_route.py
+A  testdata/ambiguous/FB_Collide.TcPOU
+A  testdata/ambiguous/FB_Reader.TcPOU
+?? docs/verification/evidence/m2-p8r-a-warnings-sink.txt
+[exit 0]
+
+$ git log --oneline -6
+5ea6a07 P8R-A: drop the row's stale "Ships spec:-" clause, which c24253c falsified
+c24253c P8R-A: author the brief -- both open questions settled, no record needed
+eac9b53 P8R: correct 0066 decision 3 -- the dep encodes less than it claimed
+92d780c P8R: adopt the real project's three findings as two rows (record 0066)
+31b4481 P8-A: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+09f5a8b P8-A: open ledger entry before push (RC-3)
+[exit 0]
+
+$ git ls-remote origin refs/heads/main
+31b448105cb836abb9b6244c13b7758431000c9f	refs/heads/main
+[exit 0]
+
+NOTE ON WHAT THE ABOVE DOES AND DOES NOT COVER: git status --porcelain says
+nothing about a gitignored path. This block produced none -- no PATHFINDER
+directory, no build output, no database file. Its entire footprint is the paths
+listed by `git diff --cached --name-only` above: one product file, one test
+file, two fixture containers, this evidence file, and the PROGRESS.md row.
+
+The scratch artifacts this session used -- the probe scripts, the captures and
+the throwaway worktree -- live outside the repository in the session scratchpad
+and are not committed. The worktree was removed before this file was assembled;
+`git worktree list` shows only the repository itself.
+
+The unpushed commits standing at the time of writing are the designed rest
+state described by RC-4, not a debt. A planning commit is carried to the remote
+by the next block's close, which is what close-block.ps1 does immediately after
+this file is committed.
+
+================================================================================
+END OF P8R-A EVIDENCE
+================================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P8R-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P8R-A
+- Appended (UTC):      2026-08-19T23:26:53Z
+- Close mode:          PUSH
+- Cited commit:        b935f4fcbd405d638b214ec72eca4530ec038848
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+9fd82d5 P8R-A: wire the resolver's warnings to their sink (DEF-51)
+5ea6a07 P8R-A: drop the row's stale "Ships spec:-" clause, which c24253c falsified
+c24253c P8R-A: author the brief -- both open questions settled, no record needed
+eac9b53 P8R: correct 0066 decision 3 -- the dep encodes less than it claimed
+92d780c P8R: adopt the real project's three findings as two rows (record 0066)

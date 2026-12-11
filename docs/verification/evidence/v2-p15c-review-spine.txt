@@ -1,0 +1,652 @@
+P15-C evidence: review of the app spine and safety surfaces
+Block: P15-C (docs/plans/v2/P15-C.md)  Baseline: 56147ff  Mode: read-only review
+Machine-written by scratchpad/assemble_p15c.sh; the only hand-written content is
+this header and the RESULT block at the end, which restates values present
+verbatim above it. Absences below are load-bearing, so every command records
+its exit code. No probe was run this block; every finding is by read, quoted
+source, and grep with captured exit codes.
+
+=== SECTION 1: baseline - tree state and the backend/contracts freeze ===
+
+$ git status -sb
+## main...origin/main [ahead 111]
+M  PROGRESS.md
+AM docs/verification/evidence/v2-p15c-review-spine.txt
+M  docs/verification/review-p15/FINDINGS.md
+EXIT=0
+
+$ git rev-parse HEAD
+919d57f9f7a78bf19427a0b25389ea8990f6baa8
+EXIT=0
+
+$ git diff --stat 56147ff..HEAD -- backend/ contracts/
+EXIT=0
+
+(the empty diff with EXIT=0 above IS the result: backend/ and contracts/ are
+byte-identical to the 56147ff baseline every ledger cite uses)
+
+$ git status --porcelain -- backend/ contracts/
+EXIT=0
+
+(empty with EXIT=0: the working tree touched no product surface; this command
+proves nothing about gitignored paths, none of which are cited here)
+
+=== SECTION 2: brief facts F1-F3 rederived ===
+
+$ wc -l backend/app/executor.py backend/app/apply.py backend/app/jobs.py backend/app/main.py backend/app/external_assets.py backend/app/auth.py backend/app/bootstrap.py backend/app/diff.py
+   995 backend/app/executor.py
+   685 backend/app/apply.py
+   331 backend/app/jobs.py
+   296 backend/app/main.py
+   249 backend/app/external_assets.py
+    81 backend/app/auth.py
+    42 backend/app/bootstrap.py
+   146 backend/app/diff.py
+  2825 total
+EXIT=0
+
+$ wc -l backend/app/parsers/serializer_twincat.py backend/app/parsers/line_map.py
+  424 backend/app/parsers/serializer_twincat.py
+  276 backend/app/parsers/line_map.py
+  700 total
+EXIT=0
+
+$ wc -l backend/tests/test_executor_contract.py backend/tests/test_executor_lifespan.py backend/tests/test_executor_queue.py backend/tests/test_executor_recovery.py backend/tests/test_apply_bridge.py backend/tests/test_apply_route.py backend/tests/test_write_containment.py backend/tests/test_external_assets.py backend/tests/test_ipc_auth.py backend/tests/test_auth_surface.py
+   272 backend/tests/test_executor_contract.py
+    30 backend/tests/test_executor_lifespan.py
+   290 backend/tests/test_executor_queue.py
+   442 backend/tests/test_executor_recovery.py
+   739 backend/tests/test_apply_bridge.py
+   591 backend/tests/test_apply_route.py
+   374 backend/tests/test_write_containment.py
+   453 backend/tests/test_external_assets.py
+   107 backend/tests/test_ipc_auth.py
+    83 backend/tests/test_auth_surface.py
+  3381 total
+EXIT=0
+
+=== SECTION 3: executor - P15C-01 and P15C-05 backing ===
+
+Reclaim has exactly one caller (the def plus the start() call; two hits total):
+
+$ git grep -n -e reclaim_expired_leases -- backend/app
+backend/app/executor.py:732:    async def reclaim_expired_leases(self) -> int:
+backend/app/executor.py:798:        await self.reclaim_expired_leases()
+EXIT=0
+
+The lease census counts every running row toward the caps with no look at
+lease_expires_at (executor.py:571-584):
+
+$ sed -n '571,584p' backend/app/executor.py
+            running = conn.execute(
+                "SELECT task_name FROM jobs WHERE state = ?",
+                (JobState.RUNNING.value,),
+            ).fetchall()
+            write_count = 0
+            read_count = 0
+            for held in running:
+                held_name = held["task_name"]
+                if held_name is None or held_name not in self.registry:
+                    continue
+                if self.registry.job_class_for(held_name) is JobClass.WRITE:
+                    write_count += 1
+                else:
+                    read_count += 1
+EXIT=0
+
+start() is the only reclamation site (executor.py:797-798); reclaim resets
+lease fields only, never cancel_requested (executor.py:756-766):
+
+$ sed -n '797,798p' backend/app/executor.py
+        self.migrate()
+        await self.reclaim_expired_leases()
+EXIT=0
+
+$ sed -n '756,766p' backend/app/executor.py
+                if int(candidate["attempt"]) < MAX_ATTEMPTS:
+                    assert_transition(JobState.RUNNING, JobState.QUEUED)
+                    conn.execute(
+                        """
+                        UPDATE jobs
+                        SET state = ?, lease_owner = NULL, lease_expires_at = NULL,
+                            updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (JobState.QUEUED.value, now, candidate["id"]),
+                    )
+EXIT=0
+
+=== SECTION 4: the apply gate's line-ending seam - P15C-02 backing ===
+
+Classification (twincat_unwrap.py:286-293): empty content has no CRLF, so an
+empty block records LF whatever the container uses:
+
+$ sed -n '286,293p' backend/app/parsers/twincat_unwrap.py
+                container_start_byte=byte_offset(raw_block.char_start),
+                container_end_byte=byte_offset(raw_block.char_end),
+                line_ending=(
+                    LineEnding.CRLF
+                    if "\r\n" in raw_block.content
+                    else LineEnding.LF
+                ),
+                cdata_wrapped=raw_block.cdata_wrapped,
+EXIT=0
+
+The text door normalizes the whole replacement to that recorded ending
+(serializer_twincat.py:382-387):
+
+$ sed -n '382,387p' backend/app/parsers/serializer_twincat.py
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    sequence = block.line_ending.sequence
+    rewrapped = normalized.replace("\n", sequence)
+    if rewrapped and not rewrapped.endswith(sequence):
+        rewrapped += sequence
+    return rewrapped.encode("ascii")
+EXIT=0
+
+The committed fixture holds a zero-length block, pinned byte-domain only
+(test_serializer_twincat.py:298):
+
+$ grep -n -e 'container_start_byte == block.container_end_byte' backend/tests/parsers/test_serializer_twincat.py
+298:    assert block.container_start_byte == block.container_end_byte
+EXIT=0
+
+=== SECTION 5: gate refusal composition - Carried-in P15A-05 answer, P15C-03/04/06 ===
+
+Every door refuses a non-structured stage (three hits: prepare_container and
+the round-trip proof in apply.py, plus rewrap_file's own check):
+
+$ grep -n -e 'is not DegradationStage.STRUCTURED' backend/app/apply.py backend/app/parsers/serializer_twincat.py
+backend/app/apply.py:405:    if unwrapped.tracker.stage is not DegradationStage.STRUCTURED:
+backend/app/apply.py:450:    if proof.tracker.stage is not DegradationStage.STRUCTURED:
+backend/app/parsers/serializer_twincat.py:336:    if result.tracker.stage is not DegradationStage.STRUCTURED:
+EXIT=0
+
+The lossy rung always degrades the stage (twincat_unwrap.py:141-149):
+
+$ sed -n '141,149p' backend/app/parsers/twincat_unwrap.py
+            tracker.note(
+                WARN_ENCODING_REPLACED,
+                f"'{file}' could not be decoded as utf-8-sig or cp1252; "
+                "undecodable bytes were replaced",
+                file,
+            )
+            tracker.fall_back_to_regex(
+                file, "lossy byte decode; structural parse abandoned"
+            )
+EXIT=0
+
+rewrap refuses a hash mismatch before any splice (serializer_twincat.py:263-269):
+
+$ sed -n '263,269p' backend/app/parsers/serializer_twincat.py
+    original_hash = content_hash_bytes(original)
+    if not line_map.matches_container(original_hash):
+        raise StaleLineMapError(
+            f"line map for {line_map.container_file} describes container "
+            f"{line_map.container_hash}, not {original_hash}; refusing to "
+            "substitute against a stale map"
+        )
+EXIT=0
+
+CodeEdit pre-empts the CDATA terminator wholesale (structured.py:278-284):
+
+$ sed -n '278,284p' backend/app/llm/structured.py
+        terminator = value.find("]]>")
+        if terminator != -1:
+            raise ValueError(
+                f"code must not contain the sequence ']]>' (position "
+                f"{terminator}); it would terminate early the container "
+                "section this block is stored in"
+            )
+EXIT=0
+
+write_into_project backs up prepare-time originals then replaces without a
+re-verify (apply.py:624-631):
+
+$ sed -n '624,631p' backend/app/apply.py
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    for container in result.containers:
+        (backup_dir / workspace_name(container.file)).write_bytes(container.original)
+
+    replaced: list[PreparedContainer] = []
+    try:
+        for container in result.containers:
+            _replace_file(container.source, container.result.content)
+EXIT=0
+
+The apply confirmation compares the file list and nothing else
+(routes/generate.py:922-933):
+
+$ sed -n '922,933p' backend/app/routes/generate.py
+    computed = tuple(container.file for container in result.containers)
+    if tuple(request.files) != computed:
+        raise APIException(
+            code=ERR_APPLY_CONFIRMATION_MISMATCH,
+            message=(
+                f"the apply names {list(request.files)!r} but the answer now "
+                f"resolves to {list(computed)!r} -- the project has changed "
+                "since the diff was reviewed. Fetch the diff again and "
+                "confirm what it shows."
+            ),
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+EXIT=0
+
+=== SECTION 6: resolve_data_dir override branch - P15C-07 backing ===
+
+$ sed -n '32,34p' backend/app/jobs.py
+    override = os.environ.get(DATA_DIR_ENV)
+    if override:
+        return Path(override)
+EXIT=0
+
+=== SECTION 7: the ledger's P15-C section, verbatim (exit criterion X1) ===
+
+$ awk '/^## P15-C /{flag=1} /^## P15-D /{flag=0} flag' docs/verification/review-p15/FINDINGS.md
+## P15-C — app spine, safety surfaces
+
+- [P15C-01] S1 bug | backend/app/executor.py:798@56147ff | safety-critical: no
+  Claim: A crash, kill, or drain-timeout shutdown mid-job followed by a restart inside
+  the 300s lease window leaves a zombie `running` row that starves its job class's lane
+  for the entire process lifetime — for the write class (ingest, the only WRITE task,
+  main.py:53-58 with MAX_CONCURRENT_WRITE_JOBS=1) every later ingest queues forever
+  until yet another restart lands after lease expiry.
+  Seen: `reclaim_expired_leases` has exactly one caller, `start()` (executor.py:798;
+  `git grep -n -e reclaim_expired_leases -- backend/app` = the def and that call) — no
+  runtime reclamation exists. `lease_next`'s concurrency census counts every `running`
+  row with a registered task toward the class caps without reading `lease_expires_at`
+  (executor.py:571-584), and only `queued` rows are candidates, so an expired-lease
+  `running` row is never re-leased and never stops counting. `stop()` waits
+  STOP_DRAIN_TIMEOUT_SECONDS=5.0 then cancels in-flight tasks (executor.py:814-833);
+  CancelledError matches none of `run()`'s handlers (`except Exception` excludes it on
+  3.11), so the row stays `running` with a lease that expires up to 300s after the
+  kill. Restart before that instant: reclaim sees the lease valid and skips; after that
+  instant nothing ever looks again. A READ zombie halves the read cap of 2 the same way.
+  Expected: blueprint §3's queue does not starve on the crash the recovery was built
+  for; `0011`'s reclamation fires only when the restart happens to come more than
+  LEASE_DURATION after the kill, which a supervisor relaunch never does.
+  How found: read of the census against the reclaim's single call site; test sweep —
+  test_executor_recovery.py drives reclaim only by direct call after a hand-expired
+  lease, and no test restarts an executor within the lease window (the S4 facet).
+  Suggested disposition: DEF-nn (fix wave: exclude expired leases from `lease_next`'s
+  census, or run reclaim periodically from the worker loop; either alone closes it).
+
+- [P15C-02] S1 bug | backend/app/parsers/twincat_unwrap.py:288@56147ff | safety-critical: yes
+  Claim: Filling a block that was empty (or single-line with no newline) at ingest
+  through the product's text door writes LF line endings into a CRLF TwinCAT
+  container, and nothing on the apply path catches the flip.
+  Seen: `line_ending` is classified `CRLF if "\r\n" in raw_block.content else LF`
+  (twincat_unwrap.py:288-292), so empty content — `<![CDATA[]]>`, e.g. the committed
+  FB_Pump `Speed.Get` declaration, asserted zero-length at
+  test_serializer_twincat.py:298 — records LF whatever the container uses.
+  `encode_block_text` then normalizes the whole replacement to
+  `block.line_ending.sequence` (serializer_twincat.py:382-387), so a CodeEdit
+  targeting `FB_Pump.Speed.Get/declaration` splices LF-terminated text into a CRLF
+  file. The round-trip proof cannot object: the spliced XML is well-formed, the stage
+  stays `structured`, the block resolves — the re-unwrap just records LF again. The
+  hunt instruction this block was given — "verify the gate would catch a flipped
+  write rather than serialize it" — is answered no for exactly this case.
+  Expected: the text door's own promise, "a text-domain edit lands in the ending the
+  block was observed to use" — an empty block observed no ending, and guessing LF is
+  wrong for every TwinCAT-authored (CRLF-native) container. Bytes outside the edit
+  stay untouched; the flip is confined to the substituted block.
+  How found: read of the classifier and `encode_block_text` as one seam; fixture
+  cross-check — the zero-length-block test (test_serializer_twincat.py:294-313)
+  passes CRLF bytes through the byte door, so no pin covers the text door's
+  empty-fill.
+  Suggested disposition: DEF-nn (fix wave: default an ending-less block to the
+  container's dominant ending — or CRLF for TwinCAT containers — in the unwrap; the
+  change lands inside the serialization gate, hence the flag).
+
+- [P15C-03] S5 smell | backend/app/apply.py:628@56147ff | safety-critical: yes
+  Claim: `write_into_project` replaces each source without re-verifying the on-disk
+  bytes still equal `PreparedContainer.original`, so a save landing in the
+  milliseconds between `apply_generated_code`'s hash check and the replace is
+  clobbered — and the backup preserves the prepare-time original, not the just-lost
+  save.
+  Seen: the replace loop writes `container.result.content` over `container.source`
+  unconditionally (apply.py:628-631); the backups written first are
+  `container.original` (apply.py:624-626), bytes read at prepare time. The window is
+  one request wide — the confirm request re-runs the whole pipeline (`0033` D8,
+  generate.py:896-902) — so the exposure is milliseconds, not the user's think time.
+  Expected: nothing structurally better exists on Windows (`os.replace` has no
+  compare-and-swap); the recorded design already shrank the window to its floor.
+  Logged so the gate owns the residual window consciously rather than by silence.
+  How found: read of the two loops against the route's re-run.
+  Suggested disposition: record-only.
+
+- [P15C-04] S5 smell | backend/app/routes/generate.py:922@56147ff | safety-critical: yes
+  Claim: The apply confirmation echoes the file list only, so an engineer who edits a
+  container and re-ingests between fetching the diff and confirming the apply gets
+  content written that no diff ever showed — same file list, different bytes — with
+  `StaleLineMapError` disarmed by the re-ingest.
+  Seen: `ApplyRequest.files` is the whole confirmation (`0038` D1's deliberate
+  design); the mismatch check compares names in order and nothing else
+  (generate.py:922-933). The stale refusal pins bytes against the persisted map
+  (test_apply_route.py:441-463 proves it fires for an edit alone) — but a re-ingest
+  refreshes the map to the edited bytes, so edit + re-ingest + confirm applies the
+  stored answer into surroundings the reviewed diff never showed, silently.
+  Expected: two deliberate acts in sequence on a single-operator loopback product, so
+  this is a gap to re-affirm or close, not an urgent defect. A per-container content
+  hash echoed beside the list (`RewrapResult.content_hash` is already computed) would
+  close it without new mechanism.
+  How found: read of the confirmation check against what the diff response carries;
+  `0038` D1 re-read.
+  Suggested disposition: candidate (extend the confirmation with the produced content
+  hash at the next authorized contract opening, or record the narrowness as accepted).
+
+- [P15C-05] S5 smell | backend/app/executor.py:756@56147ff | safety-critical: no
+  Claim: Crash recovery requeues a `running` row without honoring `cancel_requested`,
+  so a job the user cancelled before the crash is re-leased on restart and re-runs
+  its side effects from the start until its first checkpoint, instead of cancelling
+  immediately.
+  Seen: `reclaim_expired_leases` resets lease fields only (executor.py:756-766);
+  `lease_next` leases queued candidates without reading the flag
+  (executor.py:586-595); `run()` starts the handler before any flag check — the first
+  `ctx.checkpoint()` is the earliest the cancellation can land (executor.py:634-641,
+  981-990). `request_cancel` cancels a queued row immediately only in the no-flag
+  state (executor.py:711-719); a reclaimed row is queued with the flag up — a state
+  that path never produces and no path inspects.
+  Expected: the module's own semantics — "`cancelled` asserts that work actually
+  stopped" — extended over a crash: a cancelled-then-crashed job should not do fresh
+  work on recovery.
+  How found: read of the three sites as one path; no test constructs the
+  reclaimed-with-flag state.
+  Suggested disposition: candidate (reclaim transitions a flagged row straight to
+  `cancelled`, or `run()` checks the flag before dispatching the handler).
+
+- [P15C-06] S5 smell | backend/app/parsers/serializer_twincat.py:209@56147ff | safety-critical: yes
+  Claim: `_check_replacement` refuses `]]>` only inside CDATA-wrapped blocks, but
+  `]]>` in a plain-text block also breaks XML well-formedness (the CDEnd rule), and
+  the pin blessing the allowance states the false half: "``]]>`` only breaks a
+  CDATA-wrapped block" (test_serializer_twincat.py:475-487).
+  Seen: the plain-block branch refuses `<` and `&` only (serializer_twincat.py:
+  209-217), while the module contract says a replacement that would break
+  well-formedness is a refusal (serializer_twincat.py:37-39). Unreachable through the
+  product: `CodeEdit`'s validator pre-empts `]]>` wholesale (structured.py:278-284),
+  and a byte-domain caller's bad splice dies at the apply layer's round-trip proof,
+  whose re-unwrap runs a real `ET.fromstring` well-formedness check
+  (twincat_unwrap.py:227-255) — the harm is a less precise refusal, not a bad write.
+  Expected: either the check covers plain blocks too, or the pin's rationale sentence
+  stops claiming XML permits it.
+  How found: read of `_check_replacement` against the XML CDEnd rule; reachability
+  traced through the validator and the proof.
+  Suggested disposition: candidate (one-line check extension plus the docstring fix,
+  together).
+
+- [P15C-07] S5 smell | backend/app/jobs.py:22@56147ff | safety-critical: no
+  Claim: `resolve_data_dir`'s docstring promises "Never returns a CWD-relative path",
+  and the env-override branch breaks it: `AUTOMATIONAI_DATA_DIR=data` returns the
+  relative `Path("data")` verbatim, landing every write under whatever the CWD is.
+  Seen: `return Path(override)` with no absoluteness check (jobs.py:32-34);
+  test_jobs.py:17-36 pins verbatim honoring (with an absolute value) and
+  test_jobs.py:39-58 pins absoluteness for the default branch only. Every in-repo
+  setter passes an absolute path; the exposure is an operator- or launcher-set
+  relative value, which would silently put jobs.db, backups and generated answers
+  inside the install payload the docstring exists to protect.
+  Expected: the docstring's own sentence — refuse or resolve a relative override, or
+  scope the claim to the default branches.
+  How found: read; test_write_containment.py cross-checked for which branch its
+  guarantee rests on (it sets the override absolute).
+  Suggested disposition: candidate.
+
+**Carried-in answer (P15A-05).** The apply gate cannot splice by the lossy rung's
+skewed byte anchors: both doors re-unwrap the on-disk file and refuse any stage below
+`structured` before `rewrap` runs (`prepare_container`, apply.py:404-412;
+`rewrap_file`, serializer_twincat.py:336-343), and the lossy rung always degrades the
+stage (`fall_back_to_regex`, twincat_unwrap.py:147-149) — same bytes, same ladder,
+same refusal. A file healthy at ingest but lossy at apply is refused by that same
+check; healthy at apply but lossy at ingest dies in `rewrap`'s `container_hash`
+comparison (serializer_twincat.py:263-269). The only theoretical opening is the
+double read inside `prepare_container` (`read_bytes` at apply.py:400, `unwrap`
+re-reads at :404): a same-microsecond file swap could stage-check different bytes
+than are spliced — and behind even that stands the round-trip proof re-unwrapping the
+output with a real XML parse. Verdict: **P15A-05 stays S2**; its fix (suppress or
+correct the LineMap on the lossy rung) is candidate-grade, not a write-corruption
+defect. No test pins this refusal composition end to end — worth one degraded-file
+apply test in the fix wave beside whatever P15A-05's disposition becomes.
+
+**Coverage.** Read end to end at `56147ff` (backend/ and contracts/ verified
+byte-identical `56147ff..HEAD`, `git diff --stat` empty; the working tree's backend/
+untouched): all ten spine modules (executor.py, apply.py, jobs.py, main.py,
+external_assets.py, auth.py, bootstrap.py, diff.py, plus the write-back pair
+serializer_twincat.py and line_map.py — 3525 lines) and all fifteen read_set test
+files in full (4672 lines). Cross-checks outside the read_set, read-only:
+routes/generate.py:770-948 (the diff/apply/confirm seam — the confirm request
+re-runs the pipeline, which P15C-03/04 lean on); llm/structured.py:254-285
+(`CodeEdit`'s pre-validation); parsers/twincat_unwrap.py (decode ladder, the
+`ET.fromstring` well-formedness check, block scan, line-map build — P15-A's surface,
+re-read because the gate's refusals compose with it); context/sources.py:91-144
+(`resolve_readable_source`: resolves before checking, refuses empty/absolute/
+backslash, message leaks no root — the containment `apply_generated_code` and
+`write_into_project` rest on) with graph/project_walk.py:99-132
+(`resolve_projects_root` returns a resolved, cwd-contained root); errors.py by grep
+(envelope `detail` field). Grep sweeps with exit codes in the evidence:
+`reclaim_expired_leases` callers (exactly one, `start()`); Job Object. On which:
+**no Job Object code exists in the backend** — executor.py spawns no process; the
+Job Object is the frozen WPF supervisor's (`frontend/AutomationAI/Native/
+JobObject.cs`, `KILL_ON_JOB_CLOSE`), referenced from verification/engine.py:613-615,
+llm/provider.py:370-371 and routes/shutdown.py:6. The brief's read_set comments
+naming executor.py as "Job Object" and main.py as "the untrusted-content
+declaration's mount point" both point at surfaces that live elsewhere: child-process
+containment belongs to P15-F (engine) and P15-D (CLI provider), and the
+untrusted-content declaration is assembled in routes/generate.py, repair/repair.py,
+requirements/extract.py, requirements/formalize.py and verification/verify.py —
+P15-D/P15-F surfaces, named here so neither misdirection hides a gap. Checked and
+carrying no new finding: bootstrap's loopback bind (127.0.0.1 with
+SO_EXCLUSIVEADDRUSE against local port hijack; cross-process drills in
+test_bootstrap_port.py including the fail-closed no-token launch); auth
+(constant-time compare, fails closed on unset and empty token, dev bypass an
+explicit '1' only; test_auth_surface.py's allowlist enumeration with staleness and
+dead-entry guards); `ensure_asset`'s bare-name/.exe asymmetry (already recorded at
+P14-B in test_external_assets.py:437-442 — not re-logged); PATH as
+`resolve_external_binary`'s unpinned third step (the recorded order, `0017:84` /
+`0070` D2); diff.py (formats only, same decode both sides); line_map resolution
+arithmetic (boundaries, empty blocks, overlap and duplicate refusals all pinned).
+NOT read: routes/ beyond the generate.py seam (P15-B's), llm/provider.py and
+credentials (P15-D), verification/** (P15-F), context/ beyond sources.py:60-160
+(P15-D). No fix was applied anywhere; no probe was run; the working tree's backend/
+is unchanged.
+
+EXIT=0
+
+=== SECTION 8: the ledger status row (exit criterion X2) ===
+
+$ grep -n -e '| P15-C | app spine' docs/verification/review-p15/FINDINGS.md
+48:| P15-C | app spine, safety surfaces | DONE | full read_set (3525 code + 4672 test lines, all whole); 7 findings (2×S1, 5×S5); Carried-in P15A-05 answered in section (splice unreachable, stays S2) |
+EXIT=0
+
+=== SECTION 9: staged set (exit criterion X3) ===
+
+The three paths below are staged before this section is captured; this
+evidence file itself is then re-staged after its final append, which changes
+no name in the listing.
+
+$ git add docs/verification/review-p15/FINDINGS.md PROGRESS.md docs/verification/evidence/v2-p15c-review-spine.txt
+warning: in the working copy of 'docs/verification/evidence/v2-p15c-review-spine.txt', LF will be replaced by CRLF the next time Git touches it
+EXIT=0
+
+$ git diff --cached --name-only
+PROGRESS.md
+docs/verification/evidence/v2-p15c-review-spine.txt
+docs/verification/review-p15/FINDINGS.md
+EXIT=0
+
+$ python scripts/tools/brief_check.py staged-check docs/plans/v2/P15-C.md
+staged-check docs/plans/v2/P15-C.md (block P15-C)
+  write_set: docs/verification/review-p15/FINDINGS.md, docs/plans/v2/, docs/decisions/, PROGRESS.md, docs/verification/evidence/v2-p15c-review-spine.txt
+  forbidden: backend/, scripts/, contracts/, frontend/, testdata/, installer/, eval/, .github/, CHANGELOG.md, README.md, ROADMAP.md, BLUEPRINT_V2_5.md, BLUEPRINT_V2_4.md, MILESTONE_2_MASTER_OUTLINE.md, docs/deployment/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P15-C.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       docs/verification/evidence/v2-p15c-review-spine.txt  -- via 'docs/verification/evidence/v2-p15c-review-spine.txt'
+  OK       docs/verification/review-p15/FINDINGS.md  -- via 'docs/verification/review-p15/FINDINGS.md'
+staged-check: PASS -- 3 staged path(s), none forbidden, none outside write_set
+EXIT=0
+
+=== SECTION 10: line-ending census of the two edited documents ===
+
+Both documents were edited with the Edit tool, which CLAUDE.md says must be
+treated as a line-ending flipper; the counts below are the byte-level check
+that rule requires. Under core.autocrlf=true the stored blob is LF either way,
+so a flipped working copy would not change what this block commits.
+
+$ grep -c -e '' docs/verification/review-p15/FINDINGS.md
+758
+EXIT=0
+
+$ tr -dc '\r' < docs/verification/review-p15/FINDINGS.md | wc -c
+0
+EXIT=0
+
+$ grep -c -e '' PROGRESS.md
+1672
+EXIT=0
+
+$ tr -dc '\r' < PROGRESS.md | wc -c
+0
+EXIT=0
+
+=== RESULT ===
+
+RESULT: F1 rederives to 2825 total, F2 to 700 total, F3 to 3381 total
+RESULT: (section 2) - all three match the brief's claims exactly.
+RESULT: backend/ and contracts/ are byte-identical to 56147ff (section 1:
+RESULT: empty diff, EXIT=0); the working tree touched no product surface.
+RESULT: reclaim_expired_leases appears at exactly 2 sites under backend/app -
+RESULT: the def (executor.py:732) and start()'s call (executor.py:798)
+RESULT: (section 3), so no runtime reclamation exists.
+RESULT: the ledger carries 7 P15-C findings (2 S1, 5 S5) and the Carried-in
+RESULT: P15A-05 answer (section 7); the status row at FINDINGS.md line 48
+RESULT: reads DONE (section 8).
+RESULT: the staged set is PROGRESS.md, this evidence file, and the ledger;
+RESULT: brief_check staged-check: PASS -- 3 staged path(s), none forbidden
+RESULT: (section 9).
+RESULT: both edited documents count 0 CR bytes (section 10).
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15-C
+- Appended (UTC):      2026-08-29T14:52:13Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        88e2d86d6e0203fa82855fd9ec950602af8b87c9
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

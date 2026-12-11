@@ -1,0 +1,31 @@
+{
+  "id": "recipe-index-guard-off-by-one",
+  "origin": "hand_authored",
+  "project": "PlantLine_PLC",
+  "strategy": "connected",
+  "prompt": "FB_RecipeManager silently ignores a load request whose index is outside GVL_Recipe.aRecipeStore, so the operator sees the old recipe and no explanation. Add an output bIndexRejected : BOOL that goes TRUE while a load is being requested with an out-of-range index, and keep the behaviour for a valid index exactly as it is.",
+  "summary": "FB_RecipeManager now reports an out-of-range load request on bIndexRejected instead of ignoring it silently.",
+  "edits": [
+    {
+      "member_path": "FB_RecipeManager",
+      "block_kind": "declaration",
+      "source": "fb_recipemanager_decl.st",
+      "rationale": "bIndexRejected is read by the station program, so it belongs on VAR_OUTPUT."
+    },
+    {
+      "member_path": "FB_RecipeManager",
+      "block_kind": "implementation",
+      "source": "fb_recipemanager_impl.st",
+      "rationale": "The range test moves into its own IF so the rejected case has somewhere to be reported; the valid path is byte-for-byte what it was."
+    }
+  ],
+  "warnings": [],
+  "defects": [
+    {
+      "kind": "off_by_one",
+      "anchor": "IF nRequestedIndex >= 0 AND nRequestedIndex <= 16 THEN",
+      "explanation": "GVL_Recipe.aRecipeStore is ARRAY[1..16]. The original guard was nRequestedIndex >= 1; this rewrite widened it to >= 0, so index 0 is now accepted as valid, reported as NOT rejected, and used to index one element below the array. On a TwinCAT runtime without bounds checking that reads whatever precedes the array in memory and loads it as a recipe. The edit made the block worse at exactly the job it was asked to do better."
+    }
+  ],
+  "note": "The defect is a one-character regression introduced while adding a feature, which is the shape a reviewer most often misses: the diff is dominated by the new output and the new ELSE branch, and the changed comparison rides along inside it. FB_RecipeManager is not touched by the paid baseline."
+}

@@ -1,0 +1,537 @@
+P16-M2 - review: the wire - ADS client, AMS framing, PlcType and the simulator read end to end; C39's encode half and C35's transport half re-derived
+Governing brief: docs/plans/v2/P16-M2.md (v2 front-matter; autonomy ping; model fable-5)
+Session model: claude-fable-5-1 (Fable 5.1), checked first, solo, no helpers of any kind (0160 D3, 0121 D3; the operator's order at the P16-M gate stands and the question was not re-put)
+Base commit at open: fe18f72 (git rev-parse HEAD at the session's first command; origin/main was 9edd349, local ahead 1 by the held P16-M1 verdict per RC-4)
+Read-only review: nothing under backend/ was written; findings went to docs/verification/review-p16/FINDINGS.md (0160 D6)
+Probes: one scratchpad script (probe_wire.py) against the imported modules; no listener opened, nothing run under pytest, the simulator driven through respond() without a socket; its output is pasted whole in section 3a
+
+==================== 0. Environment ====================
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-09-05T19:56:57Z
+exit=0
+$ git rev-parse HEAD; git rev-parse --short HEAD; git ls-remote origin refs/heads/main; git status -sb | head -1
+fe18f721eb6f7fbffb19e1d1d63248d6dbb74ab0
+fe18f72
+9edd349c464cb9e45bbb6b87d98533e903c95dce	refs/heads/main
+## main...origin/main [ahead 1]
+exit=0
+$ .venv/Scripts/python.exe --version
+Python 3.11.15
+exit=0
+
+==================== 1. Facts F1-F6 re-derived live at assembly (the brief's own commands; this block wrote nothing under backend/, so the tree these read is the tree at open - section 3b proves that) ====================
+$ wc -l backend/app/sitl/ads_client.py backend/app/sitl/ams.py backend/tools/ads_simulator/server.py backend/tools/ads_simulator/protocol.py backend/tools/ads_simulator/symbols.py backend/tools/ads_simulator/__main__.py backend/tools/ads_simulator/__init__.py
+   421 backend/app/sitl/ads_client.py
+   770 backend/app/sitl/ams.py
+   597 backend/tools/ads_simulator/server.py
+   406 backend/tools/ads_simulator/protocol.py
+   361 backend/tools/ads_simulator/symbols.py
+   137 backend/tools/ads_simulator/__main__.py
+   103 backend/tools/ads_simulator/__init__.py
+  2795 total
+exit=0
+$ wc -l backend/tests/test_sitl_ads_client.py backend/tests/test_ads_simulator.py
+  1780 backend/tests/test_sitl_ads_client.py
+  1776 backend/tests/test_ads_simulator.py
+  3556 total
+exit=0
+$ grep -n -e '^CMD_WRITE_CONTROL' backend/app/sitl/ams.py
+85:CMD_WRITE_CONTROL = 0x0005
+exit=0
+$ grep -c -e 'errors="replace"' backend/app/sitl/ams.py; grep -c -e 'errors="replace"' backend/app/sitl/run.py
+7
+1
+exit=0
+$ grep -n -e '^class PlcType' -e '    def encode' backend/app/sitl/ams.py
+689:class PlcType:
+704:    def encode(self, value: Any) -> bytes:
+exit=0
+$ grep -n -e '^class Wire' -e 'def variable_writes' backend/tests/test_sitl_run.py backend/tools/ads_simulator/server.py backend/tools/ads_simulator/protocol.py
+backend/tests/test_sitl_run.py:352:class Wire:
+backend/tests/test_sitl_run.py:364:    def variable_writes(self) -> list[tuple[int, int]]:
+exit=0
+RESULT F1-F6: 2795 total / 3556 total / 85:CMD_WRITE_CONTROL = 0x0005 / 7 and 1 / 689 and 704 / 352 and 364 in test_sitl_run.py, nothing in the simulator - every claim holds at fe18f72, read from the outputs above.
+
+==================== 1b. brief_check validate and precheck, as run at open (scratch captures, pasted) ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/brief_check.txt'
+VALID docs/plans/v2/P16-M2.md
+  block=P16-M2 lane=L4 dep=P16-J,P16-R2 autonomy=ping model=fable-5
+  facts=6 exit=3 write_set=5 forbidden=15 evidence=v2-p16m2-review-wire.txt
+exit=0
+$ tail -8 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/precheck.txt'
+  base:  exit=0, 2 line(s)  |  backend/tests/test_sitl_run.py:352:class Wire:
+         |  backend/tests/test_sitl_run.py:364:    def variable_writes(self) -> list[tuple[int, int]]:
+
+precheck: OK -- 6 fact(s): 6 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+exit=0
+
+==================== 2. Probe script: on-disk digest (UNTRACKED scratch file - reproducible only beside the script itself, decision 0060) ====================
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/probe_wire.py'
+3d038c4e171fb0678c6ce6596e2562fe2eff04abab172c82c6b0e46e6917f9ee *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/probe_wire.py
+exit=0
+$ wc -l 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/probe_wire.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/probe_wire.out'
+  490 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/probe_wire.py
+  231 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/probe_wire.out
+  721 total
+exit=0
+
+==================== 3a. probe_wire.py output, verbatim (run this session with PYTHONPATH=<repo>; exit 0; 0 non-ASCII bytes) ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/c6f0fa77-9c8b-4a56-b540-3c0a9fac8ec9/scratchpad/probe_wire.out'
+python 3.11.15
+
+---- A. struct format strings by AST (every one must begin with <) ----
+  backend/app/sitl/ams.py:72 '<HI' ok
+  backend/app/sitl/ams.py:73 '<6sH6sHHHIII' ok
+  backend/app/sitl/ams.py:74 '<H' ok
+  backend/app/sitl/ams.py:75 '<6sH' ok
+  backend/app/sitl/ams.py:452 '<I' ok
+  backend/app/sitl/ams.py:453 '<BBH16s' ok
+  backend/app/sitl/ams.py:454 '<III' ok
+  backend/app/sitl/ams.py:455 '<IIII' ok
+  backend/app/sitl/ams.py:456 '<I' ok
+  backend/app/sitl/ams.py:457 '<HH' ok
+  backend/app/sitl/ams.py:458 '<HHI' ok
+  backend/app/sitl/ams.py:459 '<I' ok
+  backend/app/sitl/ams.py:623 '<IIIIIIHHH' ok
+  backend/app/sitl/ams.py:721 '<?' ok
+  backend/app/sitl/ams.py:722 '<B' ok
+  backend/app/sitl/ams.py:723 '<h' ok
+  backend/app/sitl/ams.py:724 '<H' ok
+  backend/app/sitl/ams.py:725 '<i' ok
+  backend/app/sitl/ams.py:726 '<I' ok
+  backend/app/sitl/ams.py:727 '<q' ok
+  backend/app/sitl/ams.py:728 '<f' ok
+  backend/app/sitl/ams.py:729 '<d' ok
+  backend/app/sitl/ams.py:736 '' ok
+  backend/tools/ads_simulator/protocol.py:75 '<HI' ok
+  backend/tools/ads_simulator/protocol.py:76 '<6sH6sHHHIII' ok
+  backend/tools/ads_simulator/protocol.py:77 '<H' ok
+  backend/tools/ads_simulator/protocol.py:78 '<6sH' ok
+  backend/tools/ads_simulator/protocol.py:406 '<I' ok
+  backend/tools/ads_simulator/symbols.py:53 '<IIIIIIHHH' ok
+  backend/tools/ads_simulator/symbols.py:119 '<?' ok
+  backend/tools/ads_simulator/symbols.py:120 '<B' ok
+  backend/tools/ads_simulator/symbols.py:121 '<h' ok
+  backend/tools/ads_simulator/symbols.py:122 '<H' ok
+  backend/tools/ads_simulator/symbols.py:123 '<i' ok
+  backend/tools/ads_simulator/symbols.py:124 '<I' ok
+  backend/tools/ads_simulator/symbols.py:125 '<q' ok
+  backend/tools/ads_simulator/symbols.py:126 '<f' ok
+  backend/tools/ads_simulator/symbols.py:127 '<d' ok
+  backend/tools/ads_simulator/symbols.py:144 '' ok
+  backend/tools/ads_simulator/server.py:133 '<IBBH16s' ok
+  backend/tools/ads_simulator/server.py:134 '<III' ok
+  backend/tools/ads_simulator/server.py:135 '<IIII' ok
+  backend/tools/ads_simulator/server.py:136 '<II' ok
+  backend/tools/ads_simulator/server.py:137 '<IHH' ok
+  backend/tools/ads_simulator/server.py:138 '<HHI' ok
+  backend/tools/ads_simulator/server.py:139 '<I' ok
+  backend/tests/test_sitl_run.py:820 '<f' ok
+  backend/tests/test_sitl_run.py:398 '<III' ok
+formats counted: 48; lacking a leading <: 0 []
+
+---- B. STRING at its length, over it, C39's character, the decode mirror ----
+string_type(5).size: 6
+s5.encode('abcde') exact length: 616263646500
+s5.encode('abcdefgh') OVER length -> no error, truncated: 616263646500
+s5.decode(s5.encode('abcdefgh')): 'abcde'
+s5.encode('') : 000000000000
+s5.encode(None): 000000000000
+s5.encode(123) (non-str is str()'d): 313233000000
+C39 text: 'ab\u65e5d'
+s20.encode(C39) -> 3f where the character was: 61623f640000000000000000000000000000000000
+s20.decode(s20.encode(C39)): 'ab?d'
+wire_name('MAIN.s\u65e5') -> the by-name lookup carries 3f: 4d41494e2e733f00
+four CJK: 3f3f3f3f0000000000000000000000000000000000
+STRICT c39.encode('windows-1252'): RAISED builtins.UnicodeEncodeError is_AdsClientError=False is_OSError=False msg="'charmap' codec can't encode character '\\u65e5' in position 2: character maps to <undefi
+s5.decode(41 81 42 ..) -> replacement char; re-encode: ('A\ufffdB', b'A?B\x00\x00\x00')
+s5.decode(41 8d 42 ..) -> replacement char; re-encode: ('A\ufffdB', b'A?B\x00\x00\x00')
+s5.decode(41 8f 42 ..) -> replacement char; re-encode: ('A\ufffdB', b'A?B\x00\x00\x00')
+s5.decode(41 90 42 ..) -> replacement char; re-encode: ('A\ufffdB', b'A?B\x00\x00\x00')
+s5.decode(41 9d 42 ..) -> replacement char; re-encode: ('A\ufffdB', b'A?B\x00\x00\x00')
+cp1252-defined bytes whose decode->encode round trip changes them: []
+SIMULATOR string_type(20).encode(C39): 61623f640000000000000000000000000000000000
+client == simulator bytes for C39: True
+ams.py errors=replace line numbers: [536, 614, 677, 678, 679, 708, 717]
+  :536 decode device name (product-facing)
+  :614 ENCODE symbol name -> controller sees ? in a lookup
+  :677 decode entry.name (product-facing)
+  :678 decode entry.type_name (product-facing)
+  :679 decode entry.comment (product-facing)
+  :708 ENCODE value -> controller stores ? (C39)
+  :717 decode value read back (product-facing; the mirror)
+
+---- C. numeric boundaries and the REAL round trip ----
+REAL.encode(3.4028235e38) FLT_MAX: ffff7f7f
+REAL.encode(3.5e38) above FLT_MAX: RAISED builtins.OverflowError is_AdsClientError=False is_OSError=False msg='float too large to pack with f format'
+REAL.encode(1e39): RAISED builtins.OverflowError is_AdsClientError=False is_OSError=False msg='float too large to pack with f format'
+REAL.encode(1e-46) below the smallest denormal -> silently 0: 00000000
+REAL.decode(REAL.encode(1e-46)): 0.0
+REAL.encode(-0.0): 00000080
+REAL.decode(REAL.encode(-0.0)) and == 0.0: (-0.0, True)
+REAL.encode(nan): 0000c07f
+REAL.decode(REAL.encode(nan)) is nan; nan == nan: (True, False)
+REAL.encode(inf): 0000807f
+LREAL.encode(1e39): 1d4a9cf487820748
+INT.encode(32767): ff7f
+INT.encode(32768): RAISED struct.error is_AdsClientError=False is_OSError=False msg='short format requires -32768 <= number <= 32767'
+INT.encode(-32769): RAISED struct.error is_AdsClientError=False is_OSError=False msg='short format requires -32768 <= number <= 32767'
+INT.encode(40000): RAISED struct.error is_AdsClientError=False is_OSError=False msg='short format requires -32768 <= number <= 32767'
+UINT.encode(-1): RAISED struct.error is_AdsClientError=False is_OSError=False msg='ushort format requires 0 <= number <= 65535'
+BYTE.encode(256): RAISED struct.error is_AdsClientError=False is_OSError=False msg='ubyte format requires 0 <= number <= 255'
+DINT.encode(2**31): RAISED struct.error is_AdsClientError=False is_OSError=False msg='argument out of range'
+UDINT.encode(2**32): RAISED struct.error is_AdsClientError=False is_OSError=False msg='argument out of range'
+LINT.encode(2**63): RAISED struct.error is_AdsClientError=False is_OSError=False msg='argument out of range'
+INT.encode(1.5) float for an integer type: RAISED struct.error is_AdsClientError=False is_OSError=False msg='required argument is not an integer'
+INT.encode(True) bool for an integer type -> accepted: 0100
+REAL.encode(True) bool for a real -> accepted: 0000803f
+REAL.encode('x') str for a real: RAISED struct.error is_AdsClientError=False is_OSError=False msg='required argument is not a float'
+REAL.encode(1) int for a real -> accepted: 0000803f
+BOOL.encode('x') str for a bool -> ACCEPTED as 01: 01
+BOOL.encode('False') -> 01: 01
+BOOL.encode(2): 01
+BOOL.encode(0.0): 00
+BOOL.encode(None): 00
+BOOL.encode([]): 00
+BOOL.decode(02) -> True (any non-zero byte): True
+BOOL.encode(BOOL.decode(02)) -> 01, not 02: 01
+
+---- C2. the REAL round trip against the approved literal (an == comparison) ----
+  REAL 0.5: bytes 0000003f decode 0.5 == literal: True
+  REAL 1.5: bytes 0000c03f decode 1.5 == literal: True
+  REAL 2.25: bytes 00001040 decode 2.25 == literal: True
+  REAL 0.1: bytes cdcccc3d decode 0.10000000149011612 == literal: False
+  REAL 0.2: bytes cdcc4c3e decode 0.20000000298023224 == literal: False
+  REAL 0.3: bytes 9a99993e decode 0.30000001192092896 == literal: False
+  REAL 2.3: bytes 33331340 decode 2.299999952316284 == literal: False
+  REAL 21.7: bytes 9a99ad41 decode 21.700000762939453 == literal: False
+  REAL 100.1: bytes 3333c842 decode 100.0999984741211 == literal: False
+  REAL 3.14: bytes c3f54840 decode 3.140000104904175 == literal: False
+  REAL 0.001: bytes 6f12833a decode 0.0010000000474974513 == literal: False
+  LREAL 0.1: decode 0.1 == literal: True
+  LREAL 2.3: decode 2.3 == literal: True
+  LREAL 21.7: decode 21.7 == literal: True
+  backend/tests/test_sitl_ads_client.py REAL fixture lines: ['757: ("REAL", 4, "<f", 4),', '758: ("LREAL", 8, "<d", 5),', '812: ("MAIN.rReal", double_symbols.REAL, 0.5, 2.25),', '813: ("MAIN.lrReal", double_symbols.LREAL, 0.25, 3.141592653589793),']
+  backend/tests/test_ads_simulator.py REAL fixture lines: ['748: ("REAL", 4, 4),', '749: ("LREAL", 8, 5),', '855: (REAL, 1.5),', '856: (LREAL, 3.141592653589793),']
+
+---- D. exception hierarchy ----
+AdsClientError.__mro__: ['AdsClientError', 'Exception', 'BaseException', 'object']
+AdsClientError docstring: 'Base class for everything the client raises.'
+connect_to_router('127.0.0.1', 57680) closed port: RAISED builtins.ConnectionRefusedError is_AdsClientError=False is_OSError=True msg='[WinError 10061] No connection could be made because the target machine actively refused 
+ams.parse_ams_net_id('1.2.3') -> AdsClientError: RAISED backend.app.sitl.ams.AdsClientError is_AdsClientError=True is_OSError=False msg="an AMS Net ID is six dot-separated decimal octets, each 0-255, for example 127.0.0.1.1.1;
+ads_client.is_loopback_host('localhost') -> ValueError (unreachable: the interlock allows only four octets): RAISED ipaddress.AddressValueError is_AdsClientError=False is_OSError=False msg="Expected 4 octets in 'localhost'"
+plc_type_for('WORD', 2): RAISED backend.app.sitl.ams.AdsClientError is_AdsClientError=True is_OSError=False msg="no codec for PLC type 'WORD'"
+plc_type_for('STRING(20)', 20) size disagrees: RAISED backend.app.sitl.ams.AdsClientError is_AdsClientError=True is_OSError=False msg='STRING(20) is 21 bytes; the entry says 20'
+plc_type_for('STRING', 81): PlcType(name='STRING(80)', size=81, struct_format='', adst_id=30, length=80)
+plc_type_for('string(20)', 21) lower case: RAISED backend.app.sitl.ams.AdsClientError is_AdsClientError=True is_OSError=False msg="no codec for PLC type 'string(20)'"
+string_type(-1): RAISED backend.app.sitl.ams.AdsClientError is_AdsClientError=True is_OSError=False msg='a STRING length is not negative; got -1'
+string_type(0).encode('a'): 00
+encode_write_control_request(70000) u16 overflow: RAISED struct.error is_AdsClientError=False is_OSError=False msg='ushort format requires 0 <= number <= 65535'
+
+---- E. the Wire recorder's filter (CMD_WRITE, IG_SYM_VALUE_BY_HANDLE) = (3, 0xF005) ----
+  Write value by handle 0xF005: payload 13 bytes -> frame (3, 61445) (group hex 0xf005)
+  Write release handle 0xF006: payload 16 bytes -> frame (3, 61446) (group hex 0xf006)
+  Read value by handle: payload 12 bytes -> frame (2, 61445) (group hex 0xf005)
+  ReadWrite handle by name: payload 23 bytes -> frame (9, 61443) (group hex 0xf003)
+  WriteControl STOP, no data (8-byte body): payload 8 bytes -> frame (5, -1) (group hex -0x1)
+  WriteControl STOP with 4 data bytes (12-byte body): payload 12 bytes -> frame (5, 6) (group hex 0x6)
+  Write to PLC memory group 0x4020 offset 0 (a raw variable write): payload 14 bytes -> frame (3, 16416) (group hex 0x4020)
+  Write to PLC memory group 0x4040: payload 16 bytes -> frame (3, 16448) (group hex 0x4040)
+frames: [(3, 61445), (3, 61446), (2, 61445), (9, 61443), (5, -1), (5, 6), (3, 16416), (3, 16448)]
+variable_writes: [(3, 61445)]
+WriteControl frames present in frames: [(5, -1), (5, 6)]
+non-0xF005 Write frames present but filtered out: [(3, 61446), (3, 16416), (3, 16448)]
+
+---- F. simulator honours WriteControl (respond(), no listener) ----
+cycle after advance(3) in RUN: 3
+WriteControl(STOP) AMS error / client decode: (0, WriteAck())
+ads_state after: 6
+cycle after advance(5) in STOP (frozen): 3
+ReadState via client decoder: DeviceState(ads_state=6, device_state=0)
+WriteControl(16=RECONFIG) client decode: WriteAck()
+     -> simulator ads_state now 16 (RECONFIG)
+WriteControl(17=STOPPING) client decode: RAISED backend.app.sitl.ams.AdsError is_AdsClientError=True is_OSError=False msg="ADS error 0x70B in the reply's Result word"
+     -> simulator ads_state now 16 (RECONFIG)
+WriteControl(18=INCOMPATIBLE) client decode: RAISED backend.app.sitl.ams.AdsError is_AdsClientError=True is_OSError=False msg="ADS error 0x70B in the reply's Result word"
+     -> simulator ads_state now 16 (RECONFIG)
+WriteControl(19=EXCEPTION) client decode: RAISED backend.app.sitl.ams.AdsError is_AdsClientError=True is_OSError=False msg="ADS error 0x70B in the reply's Result word"
+     -> simulator ads_state now 16 (RECONFIG)
+WriteControl(0=INVALID) client decode: WriteAck()
+     -> simulator ads_state now 0 (INVALID)
+WriteControl(9=POWERFAILURE) client decode: WriteAck()
+     -> simulator ads_state now 9 (POWERFAILURE)
+client ADS_STATE_NAMES size: 20
+simulator ADSSTATE_MAX: 16
+client states the simulator refuses: [17, 18, 19]
+ads_state restored: 5
+Write 0x4020 through the double -> client decode: RAISED backend.app.sitl.ams.AdsError is_AdsClientError=True is_OSError=False msg="ADS error 0x702 in the reply's Result word"
+the recorder would have recorded: (3, 16416)
+
+---- G. every client request through the simulator handler, decoded by the client ----
+ReadDeviceInfo: DeviceInfo(name='SimulatedPLC', major=3, minor=1, build=4024)
+ReadState: DeviceState(ads_state=5, device_state=0)
+  MAIN.bFlag: entry type='BOOL' size=1 adst=33 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (False) | write True then read back == approved: True (read True; table holds True)
+  MAIN.byMask: entry type='BYTE' size=1 adst=17 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (7) | write 200 then read back == approved: True (read 200; table holds 200)
+  MAIN.nInt: entry type='INT' size=2 adst=2 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (-1) | write -1234 then read back == approved: True (read -1234; table holds -1234)
+  MAIN.nUint: entry type='UINT' size=2 adst=18 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (1) | write 60000 then read back == approved: True (read 60000; table holds 60000)
+  MAIN.nDint: entry type='DINT' size=4 adst=3 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (-2) | write -70000 then read back == approved: True (read -70000; table holds -70000)
+  MAIN.nUdint: entry type='UDINT' size=4 adst=19 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (3) | write 4000000000 then read back == approved: True (read 4000000000; table holds 4000000000)
+  MAIN.nLint: entry type='LINT' size=8 adst=20 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (-4) | write -9007199254740993 then read back == approved: True (read -9007199254740993; table holds -9007199254740993)
+  MAIN.rReal: entry type='REAL' size=4 adst=4 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (0.5) | write 0.1 then read back == approved: False (read 0.10000000149011612; table holds 0.10000000149011612)
+  MAIN.lrReal: entry type='LREAL' size=8 adst=5 group=0xf005 off=0 | codec agrees=True | initial read == declared: True (0.25) | write 0.1 then read back == approved: True (read 0.1; table holds 0.1)
+  MAIN.sText: entry type='STRING(20)' size=21 adst=30 group=0xf005 off=0 | codec agrees=True | initial read == declared: True ('Hallo Welt') | write "'Gr\\xfc\\xdfe'" then read back == approved: True (read "'Gr\\xfc\\xdfe'"; table holds "'Gr\\xfc\\xdfe'")
+  MAIN.sC39: entry type='STRING(20)' size=21 adst=30 group=0xf005 off=0 | codec agrees=True | initial read == declared: True ('') | write "'ab\\u65e5d'" then read back == approved: False (read "'ab?d'"; table holds "'ab?d'")
+open handles after releases: 0
+entries where client and simulator DISAGREE or the round trip changed the value: ['MAIN.rReal (read-back)', 'MAIN.sC39 (read-back)']
+cycle counter entry (type, size, flags, comment): ('UDINT', 4, 0, 'cycles completed while RUN')
+
+---- H. simulator stores decoded values, not wire bytes ----
+BOOL written 02, read_bytes: 01
+STRING written 'abc' NUL 'XYZ' ..., read_bytes (bytes after the NUL): 616263000000000000000000000000000000000000
+STRING written 21 non-NUL bytes, read_bytes: 414141414141414141414141414141414141414100
+REAL written NaN payload 7fc00001, read_bytes: 0100c07f
+REAL written negative NaN ffc00000, read_bytes: 0000c0ff
+
+---- H2. simulator respond() leniency versus the client's request() checks ----
+Read with header data_length=0 but 12 payload bytes -> served (0x710 for the unknown handle): RAISED backend.app.sitl.ams.AdsError is_AdsClientError=True is_OSError=False msg="ADS error 0x710 in the reply's Result word"
+ReadState carrying the RESPONSE flag 0x0005 -> answered: DeviceState(ads_state=5, device_state=0)
+client request() reply checks (grep of ads_client.py): ['301: if reply.invoke_id != invoke_id:', '303: f"a reply to invoke id {reply.invoke_id} while {invoke_id} was outstanding"', '311: if len(payload) != reply.data_length:', '314: f"the reply header declares {reply.data_length} bytes and carries {len(payload)}"']
+
+---- H3. SymbolEntry.decode does not check the terminators or entry_length ----
+entry with X/Y/Z where NULs belong and entry_length 999: (999, 'MAIN', 'UDINT', '')
+
+---- I. constants defined in ams.py and referenced by no product module ----
+  AMS_ERR_HOST_UNREACHABLE: ['backend/app/sitl/ams.py:103']
+  ADS_ERR_INVALID_STATE: ['backend/app/sitl/ams.py:116']
+  AMS_TCP_PORT_CLOSE: ['backend/app/sitl/ams.py:59']
+  STATE_FLAG_RESPONSE: ['backend/app/sitl/ams.py:93', 'backend/app/sitl/ams.py:400']
+  ADSSTATE_STOPPING: ['backend/app/sitl/ams.py:164', 'backend/app/sitl/ams.py:186']
+
+PROBES COMPLETE
+exit=0
+
+==================== 3b. The tree after the probes and the review: nothing under the product, tests, contracts or scripts changed ====================
+$ git diff HEAD --name-only -- backend/ contracts/ scripts/ frontend/ installer/
+exit=0
+$ git diff HEAD --stat -- backend/ contracts/ scripts/ frontend/ installer/ | wc -l
+0
+exit=0
+RESULT 3b: the first command printed no path and the second printed 0 - no file under backend/, contracts/, scripts/, frontend/ or installer/ differs from fe18f72; an empty name list from git diff is the passing result here and is stated so it is not misread.
+
+==================== 4. X1 - the ledger's P16-M2 section, verbatim (docs/verification/review-p16/FINDINGS.md) ====================
+$ sed -n '/^## P16-M2 /,/^## P16-M3 /p' docs/verification/review-p16/FINDINGS.md | sed '$d'
+## P16-M2 — the wire: ADS client, AMS framing, PlcType, the simulator
+
+Base `fe18f72`; every cite below is against it. Session model `claude-fable-5-1`, solo, no
+helpers — the operator's standing order at the `P16-M` gate (`0160`), stated rather than
+re-put. Probes ran from one scratchpad script, `probe_wire.py`, against the imported modules
+with no listener opened and nothing run under pytest: every request frame the client encodes
+was handed to the simulator's `respond()` directly and the reply decoded by the client, so the
+two implementations were checked against each other without a socket. The tree stayed clean
+throughout (`git status --porcelain` empty before and after). Its output is pasted whole into
+`v2-p16m2-review-wire.txt`; "probe B", "probe E" below name its sections.
+
+The intake's two halves owned here — C39's encode half and C35's transport half — both
+reproduce, and C35 reproduces wider than the intake stated. Eight findings beyond the intake
+follow them: three on the product client, five on the simulator or the client's constants.
+What did NOT turn up, stated so the gate can read the absence: every one of the 48 `struct`
+format strings across the five code files and the recorder carries the `<` marker (probe A);
+the ten PLC types agree between `ams.py` and `symbols.py` in name, size, format and ADST id;
+every client `encode_*` through the simulator's handler decodes with the client's `decode_*`
+(probe G, ten types, both system symbols); the handle path — `get_handle`, `read_by_handle`,
+`write_by_handle`, `read`, `write`, `read_write`, `write_control` — has no caller under
+`backend/app/` outside `read_symbol`/`write_symbol` themselves and the pre-flight's two reads
+(`git grep` census); and the interlock's `host` grammar is four decimal octets
+(`interlock.py:84-87`, `:160-171`, by grep), so `is_loopback_host`'s `AddressValueError` is
+unreachable from the product.
+
+- [P16M2-01] S1 bug | backend/app/sitl/ams.py:708@fe18f72 | safety-critical: yes
+  Claim: `PlcType.encode` substitutes `?` for every character outside windows-1252 (`errors="replace"`), so the bytes written to a controller are not the bytes of the approved text, with no error at any layer of the wire — C39's encode half.
+  Seen: `:708` `text.encode(STRING_ENCODING, errors="replace")[: self.length]`; `wire_name` at `:614` does the same to a symbol NAME, so a name outside the code page is looked up as `?` (a `0x710`, harmless). The other five `errors="replace"` sites (`:536`, `:677`, `:678`, `:679`, `:717`) are decodes and face the product, not the controller; `:717` is the mirror — the five bytes windows-1252 leaves undefined (`0x81 0x8D 0x8F 0x90 0x9D`) read back as U+FFFD and re-encode as `?`, so a value the PLC holds can neither be shown nor written back as itself. The simulator's codec (`symbols.py:106`) substitutes identically, so the double holds exactly what a runtime would and no test against it can see the loss; both wire test modules feed only cp1252-representable text (`Hallo Welt`, `Servus`, `Grüße`).
+  Expected: `0144` decision 2 — byte for byte. A strict encode raises `UnicodeEncodeError` at the codec, which is where the fact is known first.
+  How found: probe B: `string_type(20).encode('ab日d')` → `61623f64…`, four CJK → `3f3f3f3f…`, `wire_name('MAIN.s日')` → `4d41494e2e733f00`; a strict encode of the same text raises; client and simulator bytes equal. Probe G, end to end through `respond()`: written `'ab日d'`, read back `'ab?d'`, table holds `'ab?d'`. `run.py:615`'s length check with `errors="replace"` is P16-M1's half (`P16M1-02`).
+  Intake: C39.
+  Suggested disposition: fix-now.
+
+- [P16M2-02] S4 test-gap | backend/tests/test_sitl_run.py:374@fe18f72 | safety-critical: yes
+  Claim: The `Wire` recorder's `variable_writes` is an allowlist of ONE `(command, index group)` pair, and the transport makes it blind two ways: a `WriteControl` can never match (C35), and neither can a `Write` to any index group but `0xF005` — a raw PLC memory write (`0x4020`, `0x4040`) is recorded and then filtered out exactly as a handle release is.
+  Seen: `:374-378` keep `frame == (CMD_WRITE, IG_SYM_VALUE_BY_HANDLE)`; the recorder at `:393-400` reads the group only when the payload is 12 bytes or more (`:397`) and appends the frame (`:399`) before the double answers (`:400`). `encode_write_control_request` is `struct.Struct("<HHI")`, 8 bytes (`ams.py:458`, `:578-580`), so a bare `WriteControl` lands as `(5, -1)`; one carrying 4 data bytes lands as `(5, <ads_state | device_state << 16>)`, a number that is not a group. The simulator HONOURS the command: `_on_write_control` (`server.py:542-557`) sets `_ads_state` and `advance` (`:288-289`) returns without a cycle in any state but `RUN`, so the blindness is consequential on the double, not only on a runtime. A `Write` on `0x4020` is refused by the double with `0x702` (`server.py:535`) — but the recorder records the REQUEST, and a runtime serves those groups. `test_sitl_deploy.py`'s recorder (`:245-263`, P16-M3's module) is a denylist over command ids and asserts `0x0003 not in seen and 0x0005 not in seen` (`:1116`); this module narrowed that to one pair for the stated reason that `release_handle` writes `0xF006` on every typed read (`:365-372`), and the narrowing is what opened both holes.
+  Expected: every `CMD_WRITE` whose group is not `IG_SYM_RELEASE_HANDLE`, plus every `CMD_WRITE_CONTROL`, counted as a controller write; or the deploy module's command-id denylist with `0xF006` excused.
+  How found: probe E, the recorder's classifier re-expressed over eight hand-framed requests: `frames [(3, 61445), (3, 61446), (2, 61445), (9, 61443), (5, -1), (5, 6), (3, 16416), (3, 16448)]`, `variable_writes [(3, 61445)]`. Probe F, `respond()` with no listener: `WriteControl(STOP)` → `WriteAck`, `ads_state 6`, `advance(5)` leaves the cycle at 3; `Write 0x4020` → `AdsError 0x702` while the recorder would hold `(3, 16416)`. P16M1-05 holds the five assertion sites and the live drive.
+  Intake: C35.
+  Suggested disposition: fix-now.
+
+- [P16M2-03] S1 bug | backend/app/sitl/ams.py:728@fe18f72 | safety-critical: yes
+  Claim: A `REAL` round trip through the codec changes almost every decimal literal a person would approve — `0.1` reads back as `0.10000000149011612` — and the executor's no-tolerance arm compares that reading to the approved literal with `==`, so a `REAL` expectation without a `tolerance` can never be met unless its value happens to be exactly representable in binary32.
+  Seen: `REAL = PlcType("REAL", 4, "<f", …)` at `:728`; `struct.pack("<f", 0.1)` rounds to the nearest single and `struct.unpack` widens it back to a double that is not `0.1`. `run.py:900-909` (`_met`, P16-M1's module, by targeted grep for this one entry): with no tolerance, `return bool(observed == expected)` at `:909`. `LREAL` is exact. Both wire test modules choose only binary32-exact `REAL` values — `0.5`, `2.25` (`test_sitl_ads_client.py:812`), `1.5` (`test_ads_simulator.py:855`) — so no test in either exercises a lossy value.
+  Expected: the comparison to normalise the approved literal through the symbol's own codec before comparing (`plc_type.decode(plc_type.encode(expected))`), or a `REAL` expectation without a tolerance refused at approval. The codec itself is correct; the consequence is a comparison against a value the wire cannot carry.
+  How found: probe C2: `0.5 1.5 2.25` round-trip equal; `0.1 0.2 0.3 2.3 21.7 100.1 3.14 0.001` all `False`; `LREAL 0.1 2.3 21.7` all `True`. Probe G, end to end through `respond()`: `MAIN.rReal` written `0.1`, read back `0.10000000149011612`, `== approved: False`. The P16-M1 section carries no entry on this (grep of its section for `REAL`, `float32`, `round trip`).
+  Intake: none.
+  Suggested disposition: fix-now.
+
+- [P16M2-04] S2 contract-drift | backend/app/sitl/ams.py:225@fe18f72 | safety-critical: yes
+  Claim: `AdsClientError`'s docstring — "Base class for everything the client raises" — is false in both directions the intake already met: `write_symbol` lets `struct.error` and `OverflowError` out of `PlcType.encode` (C21's transport half), and `connect_to_router` raises `OSError` by design (C27's transport half), which the client's own test pins as the contract.
+  Seen: `:224-225`; `ads_client.py:375-383` `write_symbol` encodes inside a `try` whose `finally` releases the handle and catches nothing; `:148-152` `connect_to_router` "Raises `OSError` … exactly as the standard library does"; `test_sitl_ads_client.py:1017-1020` asserts `OSError` escaping `open_ads_connection`, so a fix to C27 inside the client would fail that pin — the fix is the caller's, as P16M1-06 says, or the pin moves with it. `encode_write_control_request(70000)` is a bare `struct.error` too.
+  Expected: the sentence to say what is true, or `write_symbol` to wrap the codec's three exceptions (`struct.error`, `OverflowError`, `TypeError` — the set `check_value` already names, `run.py:629` per P16M1-08) as `AdsClientError`, which would let `run_case`'s existing `except AdsClientError` catch C21 at its source.
+  How found: probe D: `connect_to_router('127.0.0.1', <closed port>)` → `ConnectionRefusedError`, `is_AdsClientError=False`, `is_OSError=True`; probe C: `REAL.encode(3.5e38)` → `OverflowError`, `INT.encode(32768)` → `struct.error`, `REAL.encode('x')` → `struct.error`, none an `AdsClientError`; `AdsClientError.__mro__` is `Exception` only.
+  Intake: C21 / C27 (their transport half; P16M1-08 and P16M1-06 hold the executor half).
+  Suggested disposition: fix-now.
+
+- [P16M2-05] S5 smell | backend/app/sitl/ams.py:704@fe18f72 | safety-critical: yes
+  Claim: The codec's refusals are uneven: every integer type refuses an out-of-range value with `struct.error`, but a `STRING` over its declared length is silently truncated, a `REAL` below the smallest denormal is silently `0.0`, and `BOOL` accepts any Python value at all (`'False'` encodes as `01`) — so the encoder is only as safe as the check in front of it.
+  Seen: `:706-710`; `check_value` (`run.py:590-634`, P16-M1's module, by grep) refuses each of these upstream — `:613` str-only for `STRING`, `:615` the encoded length, `:625` bool-only for `BOOL`, `:630` finite-number-only for reals — so nothing reaches the codec today that it would mishandle. The simulator's test pins truncation as the specified behaviour for the double (`test_ads_simulator.py:992-1003`), which is right for a fake PLC receiving bytes and is the same code in the product's encoder.
+  Expected: defence in depth — the product codec refusing what the guard refuses, so a future caller of `write_symbol` that skips `check_value` cannot write a truncated string or a truthy `BOOL`.
+  How found: probe B: `string_type(5).encode('abcdefgh')` → `616263646500`, no error; probe C: `REAL.encode(1e-46)` → `00000000`; `BOOL.encode('x')`, `BOOL.encode('False')`, `BOOL.encode(2)` → `01`; `INT.encode(True)` → `0100`.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M2-06] S3 record-drift | backend/tools/ads_simulator/protocol.py:185@fe18f72 | safety-critical: no
+  Claim: The two "implementations of one specification" disagree on the ADS state universe: the client names twenty states (`ADS_STATE_NAMES`, `0`–`19`, pinned as "the documented twenty" at `test_sitl_ads_client.py:622-648`), the simulator's `ADSSTATE_MAX = 16` refuses `STOPPING`, `INCOMPATIBLE` and `EXCEPTION` with `0x70B` (pinned with the literal `17` at `test_ads_simulator.py:1304-1311`), and it accepts `INVALID` (`0`) and `POWERFAILURE` (`9`) as states a `WriteControl` may set.
+  Seen: `protocol.py:166-185` stops at `RECONFIG`; `ams.py:147-189` continues to `EXCEPTION`. P16-C fixed the double's table, P16-D widened the client's, and neither record reconciled them. A pre-flight report for a target in `EXCEPTION` (`ads_state_name`, `ams.py:192`; the "not RUN" guidance, `preflight.py:307`) therefore cannot be driven over the wire against the double.
+  Expected: one table, or the double refusing what a runtime refuses rather than a numeric bound.
+  How found: probe F through `respond()`: `WriteControl(16)` → `WriteAck`; `17`, `18`, `19` → `AdsError 0x70B`; `0` and `9` → `WriteAck` and `ads_state` follows.
+  Intake: none.
+  Suggested disposition: record-only.
+
+- [P16M2-07] S5 smell | backend/tools/ads_simulator/symbols.py:292@fe18f72 | safety-critical: no
+  Claim: The double stores a written value DECODED and re-encodes it on read, so what it hands back is not always the bytes it was given: a `BOOL` written as `02` reads back `01`, bytes after a `STRING`'s first NUL are dropped, and a `STRING` of `length + 1` non-NUL bytes reads back truncated to `length` plus a NUL — where a runtime returns the bytes it holds.
+  Seen: `write_bytes` `:292` `symbol.value = symbol.plc_type.decode(raw)`; `read_bytes` `:282` `symbol.plc_type.encode(symbol.value)`. No product consequence today: the client decodes at the first NUL (`ams.py:717`) and reads any non-zero `BOOL` byte as `True`. `NaN` payload bits survive (probe H), so this is the two hand-encoded types only.
+  Expected: none required; recorded so a drill that reads bytes back off the double is not mistaken for a drill against a runtime.
+  How found: probe H: `BOOL 02 → 01`; `'abc' NUL 'XYZ' …` → `616263` then NULs; `41` × 21 → `41` × 20 + `00`.
+  Intake: none.
+  Suggested disposition: record-only.
+
+- [P16M2-08] S5 smell | backend/tools/ads_simulator/server.py:460@fe18f72 | safety-critical: no
+  Claim: The double is lenient where the client is strict, and every test measured the client against the double: `respond()` checks the Net ID, the port and the command id and nothing else — a frame whose AMS `data_length` disagrees with its bytes is served (the client refuses that mismatch at `ads_client.py:311-315`, pinned at `test_sitl_ads_client.py:1069`), a frame carrying the RESPONSE flag is served as a request — and `info_entry` answers `iGroup 0xF005, iOffs 0` for every symbol (`symbols.py:344-348`) where a runtime reports the symbol's memory group and offset, which `test_sitl_ads_client.py:852` pins as `entry.index_group == 0xF005`: a pin of the double's answer.
+  Seen: `:464-474`; the product ignores `index_group`/`index_offset` (`ads_client.py:365-383` take the handle path), so the pin protects nothing the client relies on and would fail against a runtime — `P16-K`'s bench is where that shows.
+  Expected: stated, not fixed: the double's leniencies named so the drill's coverage is not overread.
+  How found: probe H2 through `respond()`: `Read` with header `data_length=0` and 12 payload bytes → served (`0x710` for the unknown handle); `ReadState` with flags `0x0005` → answered; probe G: `group=0xf005 off=0` for all eleven symbols.
+  Intake: none.
+  Suggested disposition: record-only.
+
+- [P16M2-09] S5 smell | backend/app/sitl/ads_client.py:301@fe18f72 | safety-critical: yes
+  Claim: `request()` verifies a reply by invoke id and declared length only — neither `command_id` nor `state_flags` is checked — and `SymbolEntry.decode` checks neither the three NUL terminators nor `entry_length`; a reply to the right invoke id under the wrong command decodes as the expected shape whenever the sizes agree (a `Write` ack and a `WriteControl` ack are both a bare `Result`).
+  Seen: `:300-304`, `:311`; `ams.py:643-680`. No router does this; it is the shape of check the module's own docstring (`ads_client.py:37-44`) describes as "header first" without listing.
+  Expected: `reply.command_id == command_id` and the response bit set, beside the invoke id.
+  How found: read; probe H2's grep of every `reply.` check in `request()` (four lines, two fields); probe H3: an entry with `X`/`Y`/`Z` where NULs belong and `entry_length 999` decodes to `('MAIN', 'UDINT', '')` without error.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M2-10] S5 smell | backend/app/sitl/ams.py:103@fe18f72 | safety-critical: yes
+  Claim: Three constants are defined, pinned as literals by the wire test, and referenced by no product code: `AMS_ERR_HOST_UNREACHABLE = 0x1B` (`:103`), `ADS_ERR_INVALID_STATE = 0x712` (`:116`), `AMS_TCP_PORT_CLOSE = 0x0001` (`:59`); the `AmsError` and `AdsError` docstrings (`:229-231`, `:239-241`) list the codes the client acts on and neither of the two.
+  Seen: probe I's census over `backend/app/**`: each name occurs once, at its definition; `test_sitl_ads_client.py:591`, `:601` pin the two values.
+  Expected: either a use — the first constant's name says what it is for, and the pre-flight's guidance has no sentence for it — or the docstrings to say the table is wider than the handling.
+  How found: probe I.
+  Intake: none.
+  Suggested disposition: candidate.
+
+**Coverage.** Read whole: `ams.py` (770), `ads_client.py` (421), `protocol.py` (406),
+`symbols.py` (361), `server.py` (597), `__main__.py` (137), `__init__.py` (103) — 2,795
+lines, F1; `test_sitl_ads_client.py` (1780), `test_ads_simulator.py` (1776) — 3,556 lines,
+F2; `test_sitl_run.py:340-420` for the recorder alone. Targeted reads outside the read set,
+each for one entry and named in it: `test_sitl_deploy.py:240-275` and `:1085-1120` (the
+sibling recorder, P16M2-02); `run.py`, `interlock.py` and `preflight.py` by grep only
+(`check_value`'s arms and `_met`'s `==` for P16M2-03 and -05, the `host` grammar for the
+non-finding above, the pre-flight's two client calls for the handle-path census). Not read:
+`run.py` beyond `:340-420`, `deploy.py`, `staging.py`, `cases.py`, the routes. `__main__.py`
+and `__init__.py` produced no finding. Nothing was fixed.
+
+exit=0
+$ grep -c -e '^- \[P16M2-' docs/verification/review-p16/FINDINGS.md
+10
+exit=0
+$ grep -n -e '^- \[P16M2-' docs/verification/review-p16/FINDINGS.md | grep -e 'Intake: ' ; sed -n '/^## P16-M2 /,/^## P16-M3 /p' docs/verification/review-p16/FINDINGS.md | grep -e '^  Intake: '
+  Intake: C39.
+  Intake: C35.
+  Intake: none.
+  Intake: C21 / C27 (their transport half; P16M1-08 and P16M1-06 hold the executor half).
+  Intake: none.
+  Intake: none.
+  Intake: none.
+  Intake: none.
+  Intake: none.
+  Intake: none.
+exit=0
+
+==================== 5. Safety-critical flag census over the P16-M2 entries (not all yes this time: the simulator is a dev tool, 0134 D1) ====================
+$ sed -n '/^## P16-M2 /,/^## P16-M3 /p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M2-' | grep -c -e 'safety-critical: yes'
+7
+exit=0
+$ sed -n '/^## P16-M2 /,/^## P16-M3 /p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M2-' | grep -c -e 'safety-critical: no'
+3
+exit=0
+$ sed -n '/^## P16-M2 /,/^## P16-M3 /p' docs/verification/review-p16/FINDINGS.md | grep -e '^- \[P16M2-' | grep -v -e 'safety-critical: yes' -e 'safety-critical: no'
+exit=1
+RESULT 5: 7 yes (the client codec, the client, the recorder) and 3 no (the simulator: P16M2-06, -07, -08); the third grep printed nothing and exited 1 - no entry lacks the flag; exit 1 is grep's no-match and is the passing result here.
+
+==================== 6. X2 - the status row ====================
+$ grep -n -e '| P16-M2 |' docs/verification/review-p16/FINDINGS.md
+54:| P16-M2 | the wire — ADS client, AMS framing, PlcType, the simulator | DONE | seven code files whole (2,795 lines) and two test modules whole (3,556 lines), `test_sitl_run.py:340-420`; remainder: none |
+exit=0
+
+==================== 7. Line-ending census of every file this block edited (CR count must stay 0; all four were CR 0 before the first edit, measured in-session before any write) ====================
+$ .venv/Scripts/python.exe -c "import sys
+for p in ('docs/verification/review-p16/FINDINGS.md','docs/plans/v2/P16-M3.md','docs/plans/v2/P16-M11.md','PROGRESS.md'):
+    d=open(p,'rb').read(); print(p,'CR',d.count(b'\r'),'LF',d.count(b'\n'))"
+docs/verification/review-p16/FINDINGS.md CR 0 LF 451
+docs/plans/v2/P16-M3.md CR 0 LF 181
+docs/plans/v2/P16-M11.md CR 0 LF 187
+PROGRESS.md CR 0 LF 2028
+exit=0
+
+==================== 8. Forward-appends (0080 D1) - the Carried-in sections exist on disk at the moment this claim is written, and both briefs still validate ====================
+$ grep -n -e '^## Carried in from P16-M2' docs/plans/v2/P16-M3.md docs/plans/v2/P16-M11.md
+docs/plans/v2/P16-M3.md:176:## Carried in from P16-M2
+docs/plans/v2/P16-M11.md:181:## Carried in from P16-M2
+exit=0
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P16-M3.md | head -1; .venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P16-M11.md | head -1
+VALID docs/plans/v2/P16-M3.md
+VALID docs/plans/v2/P16-M11.md
+exit=0
+
+==================== 9. X3 - the staged set at assembly (this evidence file is added AFTER this capture, by design; close-block.ps1 adds PROGRESS.md's tick) ====================
+$ git diff --cached --name-only
+PROGRESS.md
+docs/plans/v2/P16-M11.md
+docs/plans/v2/P16-M3.md
+docs/verification/review-p16/FINDINGS.md
+exit=0
+$ git status --porcelain
+M  PROGRESS.md
+M  docs/plans/v2/P16-M11.md
+M  docs/plans/v2/P16-M3.md
+M  docs/verification/review-p16/FINDINGS.md
+?? docs/verification/evidence/v2-p16m2-review-wire.txt
+exit=0
+RESULT X3: the staged set is exactly the ledger, the two forward-appended briefs, and PROGRESS.md (proof pointer only); the untracked line below the staged list is this evidence file, staged next. Every path is inside the brief's write_set; none is under a forbidden path.
+
+==================== 10. Coverage ====================
+Read whole: ams.py 770, ads_client.py 421, protocol.py 406, symbols.py 361, server.py 597, __main__.py 137, __init__.py 103 (2795 lines, F1); test_sitl_ads_client.py 1780, test_ads_simulator.py 1776 (3556 lines, F2). At its bound: test_sitl_run.py 340-420 (the Wire recorder).
+Targeted reads outside the read set, each for one entry and named in it: test_sitl_deploy.py 240-275 and 1085-1120 (the sibling recorder, P16M2-02). By grep only: run.py (check_value's arms 590-634 and _met 900-909, for P16M2-03 and -05), interlock.py (the host grammar, for the non-finding), preflight.py (the two client calls, for the handle-path census).
+Not read: run.py beyond 340-420, deploy.py, staging.py, cases.py, the routes (P16-M1, M3, M4 own them).
+Status row: DONE; remainder: none. Nothing fixed. Entries: 10 (C39 and C35 carrying an Intake id, C21/C27 named on -04, 7 with Intake: none). Non-findings stated in the section header: 48 struct formats all little-endian; ten types agree between the two implementations; every client encode_* decodes through respond(); the handle path has no product caller outside read_symbol/write_symbol and the pre-flight; is_loopback_host's AddressValueError is unreachable.
+Deviations from the brief: (1) two targeted reads into test_sitl_deploy.py (P16-M3's module), 36 and 36 lines, to state precisely how the sibling recorder differs from the run module's - the brief forbade reading deploy.py/staging.py and said nothing about that test module; named here rather than assumed permitted. (2) The probe script's first run hung on its own repository-root derivation (a walk up from the scratchpad that never finds PROGRESS.md) and was killed; the derivation was replaced and the script re-run - the output pasted above is the re-run's, and the digest in section 2 is the re-run's script. No other deviation. Helpers: none; the question was not re-put (the P16-M gate's operator order, 0160), so the put-and-declined run does not advance.
+
+END OF EVIDENCE (close-block.ps1 appends its CLOSE STANZA below this line)
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16-M2 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16-M2
+- Appended (UTC):      2026-09-05T20:10:02Z
+- Close mode:          PUSH
+- Cited commit:        a08366448932ba3d297e63dc751654a57dd372d7
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+73079e1 P16-M2: review of the wire - 10 ledger entries, C39's encode half and C35's transport half re-derived at fe18f72, nothing fixed
+fe18f72 P16-M1: record the CI verdict - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,775 @@
+P13-N - the public corpus: vendoring, measurement, pins, and findings
+================================================================================
+
+-- SECTION 1: HEADER AND PROVENANCE --------------------------------------------
+
+Block:    P13-N (lane L4, autonomy attended, model fable-5)
+Brief:    docs/plans/v2/P13-N.md, committed at e529003
+Record:   0093, committed at d98adee (this block, before the corpus)
+Evidence policy: every section below is machine-written by the assembler
+script; the only hand-written content is this header, the prose framing
+lines, and RESULT lines restating values already present verbatim in the
+same section. Where a section quotes a transcript captured earlier in the
+same session, the capture's moment and the HEAD it ran against are stated
+beside it, because a live re-run at assembly time would answer about the
+wrong moment.
+
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-08-24T21:09:02Z
+exit=0
+
+$ git rev-parse HEAD
+d41625409e9fdeefd70f540fbd0eed366efd3b86
+exit=0
+
+$ git status -sb | head -1
+## main...origin/main [ahead 6]
+exit=0
+
+-- SECTION 2: PRECONDITIONS - THE NINE FACTS, RE-RUN FIRST-HAND ----------------
+
+scripts/tools/precheck.py ran at session open, BEFORE any of this block's
+commits (HEAD was then 42e432d, the brief's board commit). Verbatim summary
+line and the one non-OK fact from that transcript:
+
+$ grep -n -e '^precheck: ' /c/Users/maddv/AppData/Local/Temp/claude/precheck-p13n.txt
+135:precheck: DRIFT -- 9 fact(s): 8 OK, 1 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+exit=0
+
+$ grep -n -e 'F3  DRIFT' /c/Users/maddv/AppData/Local/Temp/claude/precheck-p13n.txt
+33:F3  DRIFT  at=9c05645
+exit=0
+
+REASONED EXCEPTION (the exit-1 contract of precheck.py allows a recorded
+exception in the block's evidence; this is it). F3's DRIFT is the tool's
+documented limit 3, not a fact drift: F3's rederive invokes
+.venv/Scripts/python.exe, and .venv is gitignored, so in the throwaway
+baseline worktree at 9c05645 the interpreter does not exist and the baseline
+run exits 127 ("No such file or directory") having measured nothing. The
+LIVE run succeeded and reproduced F3's claim exactly. From the session-open
+capture of that live run (measure_project.py over testdata/project/PlantLine,
+exit 0):
+
+$ grep -n -e 'CONTAINERS_FOUND' -e 'CONTAINER_BYTES  ' -e 'NODE_SPAN_LINES' -e 'RESOLVER_WARNINGS' /c/Users/maddv/AppData/Local/Temp/claude/f3-fixture-measure.txt
+20:CONTAINERS_FOUND              : 45
+26:CONTAINER_BYTES               : min 328 / median 700 / mean 710 / p90 1053 / p99 1677 / max 1677
+36:RESOLVER_WARNINGS             : 0
+56:NODE_SPAN_LINES               : min 1 / median 16 / mean 16 / p90 25 / p99 30 / max 31
+exit=0
+
+RESULT: F3's five claimed figures (45 containers, median 700, max 1677,
+largest node 31, 0 resolver warnings) all appear verbatim in the output
+above. The other eight facts were OK with no drift. Preconditions held.
+
+-- SECTION 3: E1 - RECORD 0093 PRECEDES THE CORPUS -----------------------------
+
+The introducing commit of the record, the introducing commit of the corpus,
+and the ancestry between them. rev-list --reverse (oldest first) rather than
+rev-list -1, which returns the NEWEST commit touching a path.
+
+$ git rev-list --reverse HEAD -- docs/decisions/0093-the-public-corpus-the-selection-the-vendor-rule-and-the-two-gate-findings.md | head -1
+d98adeea7194ec561db84dde7d0b6bbffac6091e
+exit=0
+
+$ git rev-list --reverse HEAD -- testdata/public | head -1
+d52b3bafededaa2b53161cd28e77a5902033d616
+exit=0
+
+$ git merge-base --is-ancestor d98adeea7194ec561db84dde7d0b6bbffac6091e d52b3bafededaa2b53161cd28e77a5902033d616
+exit=0
+
+RESULT: record commit d98adeea7194ec561db84dde7d0b6bbffac6091e is an ancestor of corpus commit d52b3bafededaa2b53161cd28e77a5902033d616 (merge-base --is-ancestor exit=0; 0 means ancestor). E1 holds.
+
+-- SECTION 4: E2 - THE VENDORED INVENTORY, FROM THE COMMITTED TREE -------------
+
+File counts, suffix census (case-insensitive, one pattern per invocation:
+GNU grep 3.0 here aborts with rc 134 on -i with two -e patterns), the two
+exclusion sweeps (empty output with exit 1 is the PASSING result for an
+absence), the zero-empty-blob check, and the stored-blob LICENSE digests
+per decision 0060 (the blob, not the working copy; reproduce with the same
+command at this commit).
+
+$ git ls-files testdata/public/atlanta-office-demos | wc -l
+115
+exit=0
+
+$ git ls-files testdata/public/packml-plc-example | wc -l
+22
+exit=0
+
+$ git ls-files testdata/public/atlanta-office-demos | grep -i -c -e '\.tcpou$'
+60
+exit=0
+
+$ git ls-files testdata/public/atlanta-office-demos | grep -i -c -e '\.tcdut$'
+44
+exit=0
+
+$ git ls-files testdata/public/atlanta-office-demos | grep -i -c -e '\.tcgvl$'
+10
+exit=0
+
+$ git ls-files testdata/public/packml-plc-example | grep -i -c -e '\.tcpou$'
+10
+exit=0
+
+$ git ls-files testdata/public/packml-plc-example | grep -i -c -e '\.tcdut$'
+11
+exit=0
+
+$ git ls-files testdata/public/packml-plc-example | grep -i -c -e '\.tcgvl$'
+0
+exit=1
+
+RESULT: atlanta 115 tracked files = 60 POU + 44 DUT + 10 GVL containers + 1 LICENSE; packml 22 = 10 + 11 + 0 + 1 LICENSE.
+
+$ git ls-files testdata/public | grep -c -e '_Libraries'
+0
+exit=1
+
+$ git ls-files testdata/public | grep -c -e '_Repository'
+0
+exit=1
+
+$ git ls-files testdata/public | grep -c -e 'compiled-library'
+0
+exit=1
+
+RESULT: exclusion sweeps found 0 _Libraries paths (exit=1), 0 _Repository paths (exit=1), 0 compiled-library files (exit=1). Zero matches with exit 1 is the passing result for each; grep -c prints the 0 explicitly so the empty result cannot be misread.
+
+$ git ls-tree -r -l HEAD -- testdata/public | awk 'BEGIN{m=99999999} {if($4<m)m=$4} END{print m}'
+274
+exit=0
+
+RESULT: the smallest stored blob under testdata/public is 274 bytes; zero empty files in the committed tree.
+
+$ git show HEAD:testdata/public/atlanta-office-demos/LICENSE | sha256sum
+c8c693da104a0a1806e68e06e220fa3dfcfeb0e128e5136cf60cf3a5c1fc0031 *-
+exit=0
+
+$ git show HEAD:testdata/public/packml-plc-example/LICENSE | sha256sum
+5ae9575448f48d2466b4ed5934c09378c45a610bef9c3447bf05613ccee93c9d *-
+exit=0
+
+RESULT: stored-blob LICENSE digests are c8c693da104a0a1806e68e06e220fa3dfcfeb0e128e5136cf60cf3a5c1fc0031 (atlanta, 0BSD) and 5ae9575448f48d2466b4ed5934c09378c45a610bef9c3447bf05613ccee93c9d (packml, MIT), equal to the values record 0093 decision 2 pins.
+
+The extraction manifest, captured at extraction time in this session (the
+extraction preceded the asset commit; the tree it wrote is byte-identical
+to what was then staged and committed, which the digests and counts above
+re-prove against the committed tree). Verbatim:
+
+
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/p13n-extract-manifest.txt
+== atlanta-office-demos @ 95c8cbf13449110114e2071b57460d21cd3806c8 ==
+paths-at-pin              : 469
+containers-selected       : 114
+containers-excluded-rule2 : 0
+by-suffix                 : [('tcdut', 44), ('tcgvl', 10), ('tcpou', 60)]
+files-written             : 115 (containers + LICENSE)
+empty-files               : 0
+longest-repo-rel-path     : 157 chars
+  testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/30_EtherCatDiagnose/Components/FB_DiagnosticEtherCAT.TcPOU
+license-sha256            : c8c693da104a0a1806e68e06e220fa3dfcfeb0e128e5136cf60cf3a5c1fc0031
+paths-collapsed           : 22
+
+== packml-plc-example @ 5bec45bb19fffaf880606318bc3bf48136680eb2 ==
+paths-at-pin              : 86
+containers-selected       : 21
+containers-excluded-rule2 : 0
+by-suffix                 : [('tcdut', 11), ('tcpou', 10)]
+files-written             : 22 (containers + LICENSE)
+empty-files               : 0
+longest-repo-rel-path     : 112 chars
+  testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/HMI Connections/FB_ControlSource_HMI_Machine.TcPOU
+license-sha256            : 5ae9575448f48d2466b4ed5934c09378c45a610bef9c3447bf05613ccee93c9d
+paths-collapsed           : 0
+
+EXTRACTION OK: every assertion held
+exit=0
+
+-- SECTION 5: E3 - THE PRIMARY, MEASURED FROM THE COMMITTED TREE ---------------
+
+backend/tools/measure_project.py (the canonical instrument, F1) over the
+vendored atlanta-office-demos as it stands in this tree, quoted whole:
+
+$ .venv/Scripts/python.exe backend/tools/measure_project.py testdata/public/atlanta-office-demos
+==============================================================================
+AutomationAI - real project measurement (block P8-A)
+==============================================================================
+This block is the ONLY thing that leaves this machine. Read every
+line before pasting it. It carries no file names, no symbol names,
+no source text and no paths.
+
+SCRIPT_SHA256                 : fda13dfc092c17348449f9d147e0e94fafafbee9006ef83929d7564f98eb5242
+  reproduce with: git show <ref>:backend/tools/measure_project.py | sha256sum
+PYTHON                        : 3.11.15
+OS                            : Windows 10
+RUN_MODE                      : in-process ingest (no HTTP server, no install)
+NETWORK_POLICY                : any non-loopback connection aborts the run
+LLM                           : never constructed, never called
+PROJECT_FOLDER_WRITES         : none (read-only; db in a temp dir)
+
+-- CORPUS --------------------------------------------------------------------
+PROJECT_ID                    : cdbbea01
+FILES_UNDER_ROOT              : 115
+CONTAINERS_FOUND              : 114
+  .TcPOU                      : 60
+  .TcDUT                      : 44
+  .TcGVL                      : 10
+FILES_NOT_CONTAINERS          : 1
+CONTAINER_BYTES_TOTAL         : 683329
+CONTAINER_BYTES               : min 274 / median 901 / mean 5994 / p90 18445 / p99 63548 / max 76757
+DECODE_UTF8_SIG_OK            : 114
+DECODE_FELL_BACK_CP1252       : 0
+DECODE_LOSSY                  : 0
+  (ladder census taken by this script, mirroring st_parser._decode_text;
+   ingest's own count appears under WARNINGS below)
+
+-- INGEST --------------------------------------------------------------------
+FILES_COLLECTED               : 114
+FILES_INDEXED                 : 114
+RESOLVER_WARNINGS             : 450
+WALL_SECONDS                  : 24.26
+SECONDS_PER_CONTAINER         : 0.2128
+DB_BYTES                      : 2658304
+
+-- GRAPH ---------------------------------------------------------------------
+INDEXED_CONTAINERS            : 114
+DISTINCT_FILES_IN_NODES       : 114
+DISTINCT_PROJECT_STAMPS       : 1
+NODES_TOTAL                   : 642
+  node.method                 : 442
+  node.file                   : 114
+  node.pou                    : 45
+  node.class                  : 30
+  node.function               : 11
+  domain.plc                  : 642
+EDGES_TOTAL                   : 771
+  edge.declares               : 528
+  edge.calls                  : 102
+  edge.writes                 : 79
+  edge.reads                  : 62
+NODE_SPAN_LINES               : min 1 / median 10 / mean 53 / p90 123 / p99 558 / max 1804
+NODES_WITH_NO_EDGE            : 24
+NODE_DEGREE                   : min 0 / median 1 / mean 2 / p90 3 / p99 21 / max 77
+
+-- WARNINGS (ingest's own record) --------------------------------------------
+WARNINGS_TOTAL                : 564
+FILES_WITH_A_WARNING          : 114
+  WARN_REFERENCE_AMBIGUOUS    : 450
+  WARN_PROJECT_NOT_DERIVED    : 114
+  stage.structured            : 564
+
+-- WHAT THE PAGE ACTUALLY SEES -----------------------------------------------
+QUERY_DEFAULT_LIMIT           : 200
+FILE_NODES_RETURNED           : 114
+FILE_QUERY_TRUNCATED          : False
+TREE_NODES                    : 642
+TREE_EDGES                    : 528
+TREE_TRUNCATED                : False
+DIAGRAM_MAX_NODES_ASKED       : 2000
+DIAGRAM_STORE_CEILING         : 2000
+DIAGRAM_NODES                 : 642
+DIAGRAM_EDGES                 : 771
+DIAGRAM_TRUNCATED             : False
+DIAGRAM_DEGREE                : min 0 / median 1 / mean 2 / p90 3 / p99 21 / max 77
+
+-- PROJECT IDENTITY ----------------------------------------------------------
+FOLDER_NAME_ID                : cdbbea01
+PARSER_STAMPS                 : 1
+  stamp_id                    : cdbbea01
+FOLDER_NAME_IS_A_STAMP        : True
+POOL_NODES_BY_FOLDER_NAME     : 86
+POOL_NODES_BY_PARSER_STAMP    : 86
+
+-- CONTEXT / graph_selected_code ---------------------------------------------
+TOTAL_BUDGET                  : 32000
+DEFAULT_TOTAL_BUDGET          : 32000
+RESERVED_FOR_OUTPUT           : 3200
+FILLABLE                      : 28800
+POOL_NODES                    : 86
+POOL_CAPPED_AT_QUERY_LIMIT    : False
+CHUNKS_BUILT                  : 86
+CHUNKS_UNREADABLE             : 0
+CHUNK_TOKENS_TOTAL            : 29079
+CHUNK_TOKENS                  : min 25 / median 76 / mean 338 / p90 374 / p99 7495 / max 7496
+BUNDLE_TOTAL_TOKENS           : 26528
+BUNDLE_BUDGET                 : 32000
+CODE_SECTION_ALLOWANCE        : 26954
+CODE_SECTION_TOKENS           : 24682
+CODE_NODES_INCLUDED           : 68
+CODE_NODES_EXCLUDED           : 18
+TOKENS_PER_INCLUDED_NODE      : 363.0
+
+-- NETWORK -------------------------------------------------------------------
+NON_LOOPBACK_CONNECTIONS      : 0
+LOOPBACK_CONNECTIONS          : 1
+  A non-zero non-loopback count is impossible: the run aborts on the
+  first such attempt and prints no report at all. The loopback count
+  is asyncio's own wake-up pipe.
+
+==============================================================================
+END OF REPORT - nothing above this line names anything.
+==============================================================================
+exit=0
+
+-- SECTION 6: E3 - THE SUPPLEMENT, MEASURED FROM THE COMMITTED TREE ------------
+
+The same instrument over the vendored packml-plc-example, quoted whole:
+
+$ .venv/Scripts/python.exe backend/tools/measure_project.py testdata/public/packml-plc-example
+==============================================================================
+AutomationAI - real project measurement (block P8-A)
+==============================================================================
+This block is the ONLY thing that leaves this machine. Read every
+line before pasting it. It carries no file names, no symbol names,
+no source text and no paths.
+
+SCRIPT_SHA256                 : fda13dfc092c17348449f9d147e0e94fafafbee9006ef83929d7564f98eb5242
+  reproduce with: git show <ref>:backend/tools/measure_project.py | sha256sum
+PYTHON                        : 3.11.15
+OS                            : Windows 10
+RUN_MODE                      : in-process ingest (no HTTP server, no install)
+NETWORK_POLICY                : any non-loopback connection aborts the run
+LLM                           : never constructed, never called
+PROJECT_FOLDER_WRITES         : none (read-only; db in a temp dir)
+
+-- CORPUS --------------------------------------------------------------------
+PROJECT_ID                    : f4bfce5a
+FILES_UNDER_ROOT              : 22
+CONTAINERS_FOUND              : 21
+  .TcPOU                      : 10
+  .TcDUT                      : 11
+  .TcGVL                      : 0
+FILES_NOT_CONTAINERS          : 1
+CONTAINER_BYTES_TOTAL         : 124025
+CONTAINER_BYTES               : min 320 / median 524 / mean 5906 / p90 16134 / p99 47024 / max 47024
+DECODE_UTF8_SIG_OK            : 21
+DECODE_FELL_BACK_CP1252       : 0
+DECODE_LOSSY                  : 0
+  (ladder census taken by this script, mirroring st_parser._decode_text;
+   ingest's own count appears under WARNINGS below)
+
+-- INGEST --------------------------------------------------------------------
+FILES_COLLECTED               : 21
+FILES_INDEXED                 : 21
+RESOLVER_WARNINGS             : 113
+WALL_SECONDS                  : 2.39
+SECONDS_PER_CONTAINER         : 0.1137
+DB_BYTES                      : 684032
+
+-- GRAPH ---------------------------------------------------------------------
+INDEXED_CONTAINERS            : 21
+DISTINCT_FILES_IN_NODES       : 21
+DISTINCT_PROJECT_STAMPS       : 1
+NODES_TOTAL                   : 169
+  node.method                 : 128
+  node.file                   : 21
+  node.class                  : 11
+  node.pou                    : 9
+  domain.plc                  : 169
+EDGES_TOTAL                   : 261
+  edge.declares               : 148
+  edge.calls                  : 51
+  edge.writes                 : 38
+  edge.reads                  : 24
+NODE_SPAN_LINES               : min 1 / median 9 / mean 32 / p90 49 / p99 429 / max 847
+NODES_WITH_NO_EDGE            : 0
+NODE_DEGREE                   : min 1 / median 2 / mean 3 / p90 5 / p99 20 / max 30
+
+-- WARNINGS (ingest's own record) --------------------------------------------
+WARNINGS_TOTAL                : 134
+FILES_WITH_A_WARNING          : 21
+  WARN_REFERENCE_AMBIGUOUS    : 113
+  WARN_PROJECT_NOT_DERIVED    : 21
+  stage.structured            : 134
+
+-- WHAT THE PAGE ACTUALLY SEES -----------------------------------------------
+QUERY_DEFAULT_LIMIT           : 200
+FILE_NODES_RETURNED           : 21
+FILE_QUERY_TRUNCATED          : False
+TREE_NODES                    : 169
+TREE_EDGES                    : 148
+TREE_TRUNCATED                : False
+DIAGRAM_MAX_NODES_ASKED       : 2000
+DIAGRAM_STORE_CEILING         : 2000
+DIAGRAM_NODES                 : 169
+DIAGRAM_EDGES                 : 261
+DIAGRAM_TRUNCATED             : False
+DIAGRAM_DEGREE                : min 1 / median 2 / mean 3 / p90 5 / p99 20 / max 30
+
+-- PROJECT IDENTITY ----------------------------------------------------------
+FOLDER_NAME_ID                : f4bfce5a
+PARSER_STAMPS                 : 1
+  stamp_id                    : f4bfce5a
+FOLDER_NAME_IS_A_STAMP        : True
+POOL_NODES_BY_FOLDER_NAME     : 148
+POOL_NODES_BY_PARSER_STAMP    : 148
+
+-- CONTEXT / graph_selected_code ---------------------------------------------
+TOTAL_BUDGET                  : 32000
+DEFAULT_TOTAL_BUDGET          : 32000
+RESERVED_FOR_OUTPUT           : 3200
+FILLABLE                      : 28800
+POOL_NODES                    : 148
+POOL_CAPPED_AT_QUERY_LIMIT    : False
+CHUNKS_BUILT                  : 148
+CHUNKS_UNREADABLE             : 0
+CHUNK_TOKENS_TOTAL            : 33572
+CHUNK_TOKENS                  : min 22 / median 82 / mean 227 / p90 472 / p99 1041 / max 7782
+BUNDLE_TOTAL_TOKENS           : 28480
+BUNDLE_BUDGET                 : 32000
+CODE_SECTION_ALLOWANCE        : 26954
+CODE_SECTION_TOKENS           : 26634
+CODE_NODES_INCLUDED           : 107
+CODE_NODES_EXCLUDED           : 41
+TOKENS_PER_INCLUDED_NODE      : 248.9
+
+-- NETWORK -------------------------------------------------------------------
+NON_LOOPBACK_CONNECTIONS      : 0
+LOOPBACK_CONNECTIONS          : 1
+  A non-zero non-loopback count is impossible: the run aborts on the
+  first such attempt and prints no report at all. The loopback count
+  is asyncio's own wake-up pipe.
+
+==============================================================================
+END OF REPORT - nothing above this line names anything.
+==============================================================================
+exit=0
+
+-- SECTION 7: E3 - THE SIX LOAD-BEARING STATS AGAINST THE GATE'S TABLE ---------
+
+Each value below is parsed out of the two outputs quoted whole in sections
+5 and 6, then compared against the numbers record 0093 decision 3 pins.
+A mismatch fails this assembler and is a HALT, not a number to adjust.
+
+atlanta-office-demos (measure exit=0):
+RESULT: containers = 114 (gate pinned 114)
+RESULT: container-bytes median = 901 (gate pinned 901)
+RESULT: container-bytes max = 76757 (gate pinned 76757)
+RESULT: resolver warnings = 450 (gate pinned 450)
+RESULT: nodes total = 642 (gate pinned 642)
+RESULT: edges total = 771 (gate pinned 771)
+RESULT: node-span max = 1804 (gate pinned 1804)
+
+packml-plc-example (measure exit=0):
+RESULT: containers = 21 (gate pinned 21)
+RESULT: container-bytes median = 524 (gate pinned 524)
+RESULT: container-bytes max = 47024 (gate pinned 47024)
+RESULT: resolver warnings = 113 (gate pinned 113)
+RESULT: nodes total = 169 (gate pinned 169)
+RESULT: edges total = 261 (gate pinned 261)
+RESULT: node-span max = 847 (gate pinned 847)
+
+-- SECTION 8: E4 - THE STRUCTURED-STAGE FRACTION AND THE DEGRADED LIST ---------
+
+The warning-stage census from the two measurements above (sections 5 and 6)
+shows every recorded warning at stage.structured; the mechanical assertion
+is the test's, in section 9: it reads the files table of each ingested
+store and asserts (a) the degraded list - every file whose stage is below
+'structured' - is EMPTY, (b) the structured fraction equals the pinned 1.0
+exactly, and (c) 1.0 clears the gate's 0.95 admission floor. The stage
+lines from the outputs above:
+
+  stage.structured            : 564
+  stage.structured            : 134
+
+RESULT: the degraded list is empty for both corpora - every container in
+both reached the structured parse stage (fraction 1.0 against the 0.95
+bar), asserted mechanically by test_the_corpus_reproduces_its_golden_stats
+(degraded == [], run green in section 9). There are zero degraded-container
+findings to record. The per-file WARN_PROJECT_NOT_DERIVED lines above are
+the vendor rule's recorded artifact (no .plcproj is vendored), not
+degradation: they are emitted at stage.structured.
+
+-- SECTION 9: E5 - THE GOLDEN-STATS TEST, GREEN UNDER THE EXISTING GATE --------
+
+backend/tests/test_public_corpus.py, one ingest per corpus per run, eight
+pins per corpus plus the floor and the empty degraded list. No CI edit:
+the file rides the existing pytest gate, so this runtime recurs inside
+preflight's full suite and on both CI runners.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_public_corpus.py -q 2>&1 | tail -5
+..                                                                       [100%]
+2 passed in 26.13s
+exit=0
+
+RESULT: 2 passed in 26.13s (exit=0), quoted from the run above; the stated runtime is that run's own figure.
+
+-- SECTION 10: E6 - THE NOTICES RIDE THE ASSET COMMIT --------------------------
+
+One commit carries both corpora AND the THIRD-PARTY-NOTICES entries (18,
+atlanta; 19, packml), per 0041. The commit's own stat over exactly those
+paths:
+
+$ git log --format=%H -1 -- testdata/public
+d52b3bafededaa2b53161cd28e77a5902033d616
+exit=0
+
+$ git show --stat --format='%h %s' d52b3bafededaa2b53161cd28e77a5902033d616 -- THIRD-PARTY-NOTICES testdata/public | head -6
+d52b3ba P13-N: vendor the two corpora with their notices in the same commit
+
+ THIRD-PARTY-NOTICES                                |   35 +
+ .../PLC1/GVLs/GVL10_VAR_PRG.TcGVL                  |   27 +
+ .../PLC1/POUs/10_GeneralPlcBlocks/Blinker.TcPOU    |  511 +++++
+ .../POUs/10_GeneralPlcBlocks/ClockGenerator.TcPOU  |   78 +
+exit=0
+
+$ git show --stat --format='%h %s' d52b3bafededaa2b53161cd28e77a5902033d616 -- THIRD-PARTY-NOTICES testdata/public | tail -2
+ .../Templates/FB_EquipmentModuleTemplate.TcPOU     |  153 ++
+ 138 files changed, 23156 insertions(+)
+exit=0
+
+$ git show HEAD:THIRD-PARTY-NOTICES | grep -n -e 'AtlantaOfficeDemos (test corpus, primary)' -e 'PackML_PLC_Example (test corpus, supplement)'
+132:18. AtlantaOfficeDemos (test corpus, primary)
+149:19. PackML_PLC_Example (test corpus, supplement)
+exit=0
+
+RESULT: commit d52b3bafededaa2b53161cd28e77a5902033d616 touches THIRD-PARTY-NOTICES and testdata/public together, and the stored THIRD-PARTY-NOTICES carries both corpus entries at the line numbers above. E6 holds.
+
+-- SECTION 11: E7 - DEF-59 FILED, AND NO GRAPH CODE IN THIS BLOCK'S DIFF -------
+
+The register's tail, then the block's whole diff (base 42e432d, the commit
+this block started from) filtered to backend/app/graph/ - empty output is
+the passing result and the exit code is captured to say so - then the
+block's complete file list, which is also the staged-set assertion by
+derivation: every path is in the brief's write_set, none in forbidden.
+
+$ grep -n -o -e 'DEF-59' MILESTONE_2_MASTER_OUTLINE.md | head -3
+95:DEF-59
+exit=0
+
+$ grep -c -e 'DEF-59' MILESTONE_2_MASTER_OUTLINE.md
+1
+exit=0
+
+$ git diff --stat 42e432d..HEAD -- backend/app/graph/
+exit=0
+
+$ git diff --name-only 42e432d..HEAD -- backend/app/ | grep -v -e '^backend/app/$'
+exit=1
+
+$ git diff --name-only 42e432d..HEAD
+MILESTONE_2_MASTER_OUTLINE.md
+THIRD-PARTY-NOTICES
+backend/tests/test_public_corpus.py
+docs/decisions/0093-the-public-corpus-the-selection-the-vendor-rule-and-the-two-gate-findings.md
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/GVLs/GVL10_VAR_PRG.TcGVL
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/Blinker.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/ClockGenerator.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/Components/FB_Blinker.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/Components/F_Scaling.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/GeneralPlc.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/CustomerTemplates/GCode/FB_GCode.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/CustomerTemplates/Shake/FB_ShakeMovement.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/CustomerTemplates/SwivelMovement/FB_SwivelMovement.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/FB_MoverApplication.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/FB_WriteLog.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/MAIN.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/Pushbuttons/FB_Pushbutton.TcPOU
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/Pushbuttons/LED_Color_Enum.TcDUT
+testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/Pushbuttons/Pushbutton_Enum.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/DUTs/E_DemoStep.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/DUTs/Estop/E_EStop.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/DUTs/Estop/ST_EstopIO.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/DUTs/Estop/U_Estop.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/DUTs/ST_Point.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/DUTs/Selector switch/E_SelectorSwitchPos.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/DUTs/Selector switch/ST_SelectorSwitchIO.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/DUTs/Selector switch/U_SelectorSwitch.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/POUs/F_SetAllMoversMovement.TcPOU
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/POUs/F_SetAllMoversRotation.TcPOU
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/POUs/MAIN.TcPOU
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/POUs/Pushbuttons/FB_Pushbutton.TcPOU
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/POUs/Pushbuttons/LED_Color_Enum.TcDUT
+testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main/TwinCAT Project/XPlanarPLC/POUs/Pushbuttons/Pushbutton_Enum.TcDUT
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/DUTs/00_MainBlocks/E_SystemStartupSequence.TcDUT
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/DUTs/30_EtherCatDiagnostic/E_EcDiacStatus.TcDUT
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/DUTs/30_EtherCatDiagnostic/E_EcGetSlaveName.TcDUT
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/DUTs/30_EtherCatDiagnostic/E_EcSystemStatus.TcDUT
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/DUTs/30_EtherCatDiagnostic/ST_EcTerminalDiagInfo.TcDUT
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/GVLs/GVL00_IO.TcGVL
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/GVLs/GVL10_VAR_PRG.TcGVL
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/GVLs/GVL30_DiagnosticEtherCAT.TcGVL
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/00_MainBlocks/MAIN.TcPOU
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/10_GeneralPlcBlocks/Blinker.TcPOU
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/10_GeneralPlcBlocks/ClockGenerator.TcPOU
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/10_GeneralPlcBlocks/Components/FB_Blinker.TcPOU
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/10_GeneralPlcBlocks/Components/F_ScaleToByteBeam.TcPOU
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/10_GeneralPlcBlocks/Components/F_Scaling.TcPOU
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/11_TemperatureControl/TemperatureControl.TcPOU
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/30_EtherCatDiagnose/Components/FB_DiagnosticEtherCAT.TcPOU
+testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/30_EtherCatDiagnose/DiagnosticEtherCAT.TcPOU
+testdata/public/atlanta-office-demos/LICENSE
+testdata/public/atlanta-office-demos/ServoTuner/AutoTune_PLC/GVLs/GVLSafeIO.TcGVL
+testdata/public/atlanta-office-demos/ServoTuner/AutoTune_PLC/GVLs/GVLStdIO.TcGVL
+testdata/public/atlanta-office-demos/ServoTuner/AutoTune_PLC/POUs/FB_Blinker.TcPOU
+testdata/public/atlanta-office-demos/ServoTuner/AutoTune_PLC/POUs/MAIN.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/6Tile/XPlanarApplicationDemos-main/XPlanarApplication_6Tile/PLC1/POUs/CustomStations/FB_BounceStation.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/6Tile/XPlanarApplicationDemos-main/XPlanarApplication_6Tile/PLC1/POUs/CustomStations/FB_RotateStation.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/6Tile/XPlanarApplicationDemos-main/XPlanarApplication_6Tile/PLC1/POUs/CustomStations/FB_TiltStation.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/6Tile/XPlanarApplicationDemos-main/XPlanarApplication_6Tile/PLC1/POUs/FB_XPlanarModule.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/6Tile/XPlanarApplicationDemos-main/XPlanarApplication_6Tile/PLC1/POUs/MAIN.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/6Tile/XPlanarApplicationDemos-main/XPlanarApplication_6Tile/PLC1/POUs/Utilities/ErrorStep.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/6Tile/XPlanarApplicationDemos-main/XPlanarApplication_6Tile/PLC1/POUs/Utilities/NextMinorStep.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/6Tile/XPlanarApplicationDemos-main/XPlanarApplication_6Tile/PLC1/POUs/Utilities/NextStep.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/DUTs/Test_Enum.TcDUT
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/POUs/CustomStations/FB_BounceStation.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/POUs/CustomStations/FB_RotateStation.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/POUs/CustomStations/FB_TiltStation.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/POUs/FB_XPlanarModule.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/POUs/MAIN.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/POUs/Utilities/ErrorStep.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/POUs/Utilities/NextMinorStep.TcPOU
+testdata/public/atlanta-office-demos/XPlanar/old/XPlanarApplication_6Tile/PLC1/POUs/Utilities/NextStep.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/DUTs/HMI_XTSMoverInfo_typ.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/DUTs/MachineState_enum.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/DUTs/MoverPayload_typ.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/GVLs/GVL.TcGVL
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/GVLs/MainCommands.TcGVL
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/GVLs/Param.TcGVL
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/ApplicationMover.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/DiagnosticPRG.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/FB_XTSDiagnostic.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/GVL_XTSDiag.TcGVL
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/XTSDiag_InfeedSectionInfo.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/XTSDiag_ModuleInfeedMapping_typ.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/XTSDiag_ModuleInfo.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/XTSDiag_ModuleInfo_ByObj.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/XTSDiag_MoverInfo.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/XTSDiag_MoverInfo_ByObj.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/Diagnostics/XTSDiag/XTSDiag_SystemInfo.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/HMIHelper.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/MAIN.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/POUs/MoverOffsets.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Administrative/ErrorMover.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Administrative/Mediator.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Administrative/Objective.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/InternalMoverVars_typ.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/MediatorGroupStatus.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/MotionParameters_typ.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/MotorModuleStatus_typ.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/MoverCommandType_enum.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/MoverState_enum.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/PositionTriggerStats_typ.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/StationStats_typ.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/TrackCyclicState.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/TrackInfo.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/TrackState.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/DUTs/XTSStateMachine_enum.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/FB_XTS.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Objects/Mover.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Objects/MoverList.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Objects/PositionTrigger.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Objects/Station.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Objects/Track.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Objects/Zone.TcPOU
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XtsNctBaseUnit/DUTs/ST_NctProcessData.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XtsNctBaseUnit/DUTs/ST_NctProcessImage.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XtsNctBaseUnit/DUTs/ST_NctRegisters.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XtsNctBaseUnit/DUTs/ST_ReturnStructure.TcDUT
+testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XtsNctBaseUnit/POU/FB_XtsNctBaseUnit.TcPOU
+testdata/public/packml-plc-example/LICENSE
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/DUTs/Recipe/ST_AxisRecipe.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/DUTs/Recipe/ST_PullWheelsRecipe.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/DUTs/Recipe/ST_SealerRecipe.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/DUTs/Recipe/ST_UnwindRecipe.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/DUTs/ST_Descriptor2.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/DUTs/ST_PackML_Control.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/DUTs/ST_PackML_Control_Simplified.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/MAIN.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/Components/Cylinder/FB_Cylinder.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/Components/Cylinder/ST_Cylinder_Command.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/Components/Cylinder/ST_Cylinder_Config.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/Components/Cylinder/ST_Cylinder_HMI.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/Components/Cylinder/ST_Cylinder_Status.TcDUT
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/Components/FB_SealBar.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/EquipmentModules/FB_PullWheel.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/EquipmentModules/FB_Sealer.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/EquipmentModules/FB_Unwind.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/FB_Machine.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/HMI Connections/FB_ControlSource_HMI.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/HMI Connections/FB_ControlSource_HMI_Machine.TcPOU
+testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/Templates/FB_EquipmentModuleTemplate.TcPOU
+exit=0
+
+RESULT: DEF-59 is present in the register; the block's diff contains no path under backend/app/ at all (the two sweeps above printed nothing; the name-only sweep exited 1, and empty-with-nonzero is the passing shape for an absence). The full file list above is exactly: the 0093 record, the two corpora with their LICENSEs, THIRD-PARTY-NOTICES, the golden-stats test, and the register entry - each named by the brief's write_set, none forbidden.
+
+-- SECTION 12: E8 - PREFLIGHT OVER THE TREE WITH THE CORPUS IN IT --------------
+
+scripts/preflight.ps1, all ten gates, run in this session over the tree
+carrying the corpus and the new test, output to a file with the exit code
+appended by the invoking shell as PREFLIGHT-EXITCODE. The log's tail and
+the exit marker:
+
+$ tail -12 /c/Users/maddv/AppData/Local/Temp/claude/p13n-preflight.txt
+  PASS  24  empty conclusion on a FINISHED run   -> still DEF-55 Unavailable
+  PASS  25  a result with NO status field at all -> DEF-55 Unavailable, unchanged
+  PASS  26  the DEFAULTS are the bounds record 0090 decision 8 names
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 26 of 26 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT-EXITCODE=0
+exit=0
+
+$ grep -e 'PREFLIGHT-EXITCODE=' /c/Users/maddv/AppData/Local/Temp/claude/p13n-preflight.txt
+PREFLIGHT-EXITCODE=0
+exit=0
+
+RESULT: PREFLIGHT-EXITCODE=0 - preflight exited 0 with the corpus and the new test in the tree. (close-block.ps1 re-runs the full preflight before the push; that second run is recorded in its own close stanza below.)
+
+-- SECTION 13: SCOPE, DEVIATIONS, AND WHERE THE DURABLE FACTS WENT -------------
+
+Forward-append (0080 decision 1 / 0085 decision 3): the next row, P13-E, is
+spec:- - its brief does not exist at the moment this is written - so no
+Carried-in section was appended anywhere, and this block's durable facts
+were homed in tracked artifacts instead: the gate's answers, the table, the
+vendor rule, the licence fence and both gate findings in record 0093; the
+walker crash as register entry DEF-59; the runner-up pins in the board's
+candidates section (placed there at the authoring gate). This sentence is
+the evidence saying so.
+
+Hand-written observation lines: none anywhere in this file, and none are
+permitted - the brief does not confer the designation (run-block section 6),
+and every claim above sits beside the command output that produced it.
+
+Zero model calls were made (0093 decision 1.5): the block's work is ingest,
+measure, commit, test - none of which constructs an LLM.
+
+Deviations from the brief: none. The one judgment call the brief left open
+was precheck's F3 baseline artifact, recorded as the reasoned exception in
+section 2 under precheck.py's own exit-1 contract.
+
+The close stanza appended below this line, if present, was written by
+scripts/close-block.ps1 (E9's ceremony: ledger opened before the push, one
+blocking watch, verdict committed locally per RC-4).
+
+END OF ASSEMBLED EVIDENCE (13 sections; the assembler self-checked every pin)
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P13-N closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P13-N
+- Appended (UTC):      2026-08-24T21:20:05Z
+- Close mode:          PUSH
+- Cited commit:        c60d24f35d6749ab4103134c24e26bd482ed66f0
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+309e60d P13-N: evidence -- 13 sections, every pin reproduced, one assembler bug self-caught
+d416254 P13-N: pin the golden stats in CI, and file the walker crash as DEF-59
+d52b3ba P13-N: vendor the two corpora with their notices in the same commit
+d98adee P13-N: record 0093 first -- the selection precedes the corpus it authorises
+42e432d P13-N: board -- the gate's answers on the row, the runner-ups pinned as candidates
+e529003 P13-N: author the brief -- the corpus was chosen on measured evidence, not criteria
+9c05645 P13-D: record the CI verdict - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,62 @@
+================================================================================
+P6-D -- the installed backend's own record of what the page caused
+Block: P6-D | Date: 2026-08-18 | Machine: development machine, NOT the target
+================================================================================
+Two machine-written sources, neither of them a screenshot and neither of them me:
+  (1) the launcher's own log file, which captures the supervised backend's
+      exceptions as [BACKEND] lines, at
+      %LOCALAPPDATA%\AutomationAI\logs\frontend-2026-08-18.log
+  (2) the browser's network log for the page the installed backend served.
+
+The launcher log is the product's own diagnostic channel. It records backend
+LIFECYCLE and backend EXCEPTIONS; it does not record an access line per request,
+so the browser network log below is what evidences the successful calls.
+
+--- launcher log, from the first installed launch onward
+$ bash -c sed -n "/2026-08-18 07:57:45/,\$p" "/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log"
+2026-08-18 07:57:45.697 [INFO] Backend startup requested.
+2026-08-18 07:57:45.841 [INFO] Backend process started. pid=13364 frozen=True
+2026-08-18 07:57:47.917 [INFO] Backend connected. attempt=1 port=61387 pid=13364 api=1.0.0 frozen=True
+2026-08-18 07:59:27.362 [BACKEND] APIException [ERR_INGEST_PATH_REJECTED] d2c1b10e-7ecf-4103-b5a1-0faa54f3531b: AUTOMATIONAI_PROJECTS_DIR is not set; ingest is refused until a projects root is configured
+2026-08-18 08:00:48.152 [INFO] Backend startup requested.
+2026-08-18 08:00:48.195 [INFO] Backend process started. pid=32856 frozen=True
+2026-08-18 08:00:49.425 [INFO] Backend connected. attempt=1 port=61578 pid=32856 api=1.0.0 frozen=True
+2026-08-18 08:01:39.253 [BACKEND] APIException [ERR_INGEST_PATH_REJECTED] 9bafcaa5-e2ef-4f68-90a3-4e3deddc3914: project_path does not name a directory
+[exit=0]
+
+--- READING OF THE ABOVE
+  07:57:45 pid=13364 frozen=True   -- the supervised process is the PyInstaller
+                                      bundle at {app}\backend, not a source run.
+  07:57:47 port=61387 api=1.0.0    -- FIRST launch, UNMODIFIED install.
+  07:59:27 ERR_INGEST_PATH_REJECTED "AUTOMATIONAI_PROJECTS_DIR is not set"
+                                   -- DEF-45, recorded by the backend itself,
+                                      independently of what the page displayed.
+  08:00:48 pid=32856 frozen=True   -- SECOND launch, with the projects root
+           port=61578                 injected process-scoped (see the journey
+                                      transcript; a user has no equivalent).
+  08:01:39 ERR_INGEST_PATH_REJECTED "project_path does not name a directory"
+                                   -- an extra rejection whose originating
+                                      request does not appear in the browser
+                                      network log below. CAUSE NOT ESTABLISHED.
+                                      Recorded rather than omitted. It does not
+                                      bear on the succeeded job, whose payload is
+                                      read from the store in p6d-readback.txt.
+
+--- BROWSER NETWORK LOG (transcribed from the browser's own request list)
+  POST http://127.0.0.1:61387/ingest            -> 400 Bad Request   [DEF-45]
+  GET  http://127.0.0.1:61578/ui                -> 200 OK
+  GET  http://127.0.0.1:61578/ui/vendor/cytoscape.min.js -> 200 OK
+  GET  http://127.0.0.1:61578/ui/app.js         -> 200 OK
+  POST http://127.0.0.1:61578/ingest            -> 202 Accepted
+  GET  http://127.0.0.1:61578/jobs/job-a54eacf5 -> 200 OK
+  GET  http://127.0.0.1:61578/jobs/job-a54eacf5 -> 200 OK
+  POST http://127.0.0.1:61578/graph/query       -> 200 OK
+  POST http://127.0.0.1:61578/graph/subgraph    -> 200 OK
+  POST http://127.0.0.1:61578/graph/query       -> 200 OK
+  POST http://127.0.0.1:61578/graph/subgraph    -> 200 OK
+
+The /graph/query and /graph/subgraph pairs ARE the tree clicks in section 3.
+They are the machine-written substitute for a screenshot this environment
+cannot export.
+RESULT: the installed backend served the page, refused ingest while unconfigured
+(400), accepted it once configured (202), and answered every graph call 200.

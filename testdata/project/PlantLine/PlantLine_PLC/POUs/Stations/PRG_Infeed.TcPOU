@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.0">
+  <POU Name="PRG_Infeed" Id="{d0c0ffee-f00d-4b0f-8bad-000000000034}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM PRG_Infeed
+VAR
+	fbSequencer : FB_Sequencer;
+	fbConveyor : FB_Conveyor;
+	fbSensor : FB_Sensor_Discrete;
+	fbInterlock : FB_Interlock;
+	eStationState : E_StationState;
+	bRunRequest : BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation><![CDATA[fbInterlock();
+bRunRequest := GVL_Plant.bLineRunning AND NOT fbInterlock.bTripped;
+fbSequencer(bStationRunRequest := bRunRequest);
+eStationState := fbSequencer.eState;
+
+IF eStationState = Running THEN
+	fbConveyor(bRun := TRUE, rSpeed := 50.0);
+ELSE
+	fbConveyor(bRun := FALSE, rSpeed := 0.0);
+END_IF
+
+fbSensor(bRawInput := fbConveyor.bJammed);
+]]></Implementation>
+  </POU>
+</TcPlcObject>

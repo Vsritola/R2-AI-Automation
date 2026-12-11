@@ -1,0 +1,1539 @@
+================================================================
+P9-H2 -- DEF-57: the withheld project file, and the guess behind it
+================================================================
+
+Block      : P9-H2, lane L1, dep P9-H
+Record     : 0076 governs. This block authors no record.
+Brief      : docs/plans/v1-slice/P9-H2.md, derived at c52247b
+Session    : 2026-08-21, 14:42Z to 15:17Z
+Model      : Opus 5. V1_SLICE_MASTER_PLAN.md section 11.2 routes lane L1 to Opus,
+             so there is no deviation to declare.
+Helper     : none. Put at this session's gate and declined, the 50th consecutive
+  agents     time. Ultracode was ON and does not override it.
+OBSERVED:  : NOT conferred (0076 decision 7). No hand-written OBSERVED: line
+             appears in this file. Every claim about the running product is backed
+             by an artifact the tooling can export -- the launcher's own status
+             line read through UI Automation, a directory listing, the findings
+             response body, a store readback, and the product log by line range.
+
+WHAT THIS BLOCK FIXED, IN ONE PARAGRAPH
+
+The installed product's Add project copied only .TcPOU/.TcDUT/.TcGVL, so
+PlantLine.tsproj and PlantLine_PLC/PlantLine_PLC.plcproj never reached the
+workspace and _derive_project had nothing to read a PLC project name out of. It
+fell through both real rungs to each file's IMMEDIATE PARENT FOLDER, so one
+solution reported as many PLC projects as it had container-holding subdirectories
+and the only project value that worked in a generate was a folder name. Both
+halves are fixed here: the import now copies the two project files as well
+(0058 decision 3 requirement 3's own "plus whatever a project needs to be
+coherent", implemented for the first time), and the parser's fallback is now the
+root of the directory being ingested, announced once per file by a new
+WARN_PROJECT_NOT_DERIVED. Export deliberately still moves containers only.
+
+WHAT THIS FILE IS ORGANISED TO SHOW
+
+Sections 1-2 are the state this block started from. Sections 3-4 are the RED
+baseline, captured before any product code was touched, because this defect's
+whole character is that every green gate stayed green. Sections 5-10 are the
+change and the gates. Sections 11-24 are the re-drive of the installed product,
+built from the CI locks in a throwaway venv. Sections 25-27 are the two in-flight
+decisions, the change set, and what this block did not do.
+
+HOW THIS FILE WAS BUILT, AND WHAT THE STRUCTURAL CHECK CAUGHT
+
+Every command output below was captured to a file at the moment the command ran.
+The prose was authored separately, and assembly copies bytes only -- a read -r /
+printf %s loop plus cat, which interprets no escape, backtick or quote in either
+source. The assembled file was then verified STRUCTURALLY rather than by an exit
+code: section count, first and last line, no unresolved directives, and each
+RESULT line's load-bearing value searched for in the command output ABOVE it,
+with the RESULT line itself excluded from the range so a claim cannot satisfy
+itself.
+
+That check FAILED on its first run, on two RESULT lines. Section 13's claimed
+"BUILD_BACKEND_EXIT=0" and a 96-file bundle, and section 14's claimed
+"ISCC_EXIT=0" -- and neither command's output had been included in the file.
+Both commands had genuinely run and genuinely exited 0; what was wrong was the
+record, which asserted values a reader could not check. The two captures were
+added and the file was REGENERATED rather than patched, and the check was re-run
+in full. It is recorded here because a fabricated pass and an honest omission
+look identical from the outside, and the only thing that distinguishes them is
+saying which happened.
+
+================================================================
+SECTION 1 - REPOSITORY STATE
+================================================================
+
+### P9-H2 repository state, 2026-08-21T15:16:39Z
+
+$ git rev-parse HEAD   (unchanged since the session opened; this block has not committed yet)
+aad85632ec0b9c14017edb74e9a26833ac5f332c
+
+$ git ls-remote origin refs/heads/main   (never git rev-parse origin/main -- that reads a possibly-stale local ref)
+3d35b17256ea2a57018d863c6f0a5c34524bf178	refs/heads/main
+
+$ git status -sb
+## main...origin/main [ahead 3]
+
+$ git log --oneline -4
+aad8563 P9-H2's row cites the SHA its brief landed at, not a path (RC-1)
+3af4582 0076 adopted: DEF-57 is fixed before the declaration - P9-H2 added, P9-I slides to 0077
+c52247b P9-H: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+3d35b17 P9-H: open ledger entry before push (RC-3)
+
+$ board.ps1 -Check
+PASS: 91 rows, board is internally consistent.
+
+$ the row this block runs
+320:- [ ] P9-H2 | todo | L1 | dep:P9-H | spec:docs/plans/v1-slice/P9-H2.md | proof:- | **Stop the product withholding the file that names th
+
+$ the governing record exists and its decision 1 names this row
+docs/decisions/0076-def-57-the-withheld-project-file-and-the-guess-behind-it.md
+17
+
+
+RESULT: HEAD is aad85632ec0b9c14017edb74e9a26833ac5f332c and origin/main is
+        3d35b17256ea2a57018d863c6f0a5c34524bf178, so the session opened ahead 3 --
+        P9-H's RC-4 verdict commit c52247b and the two record commits above it.
+        Those are NOT pushed on their own; a lone push would owe its own ledger
+        entry and produce its own verdict, landing back where it started. They
+        ride out with this block's close. board.ps1 -Check reports
+        "PASS: 91 rows, board is internally consistent."
+
+================================================================
+SECTION 2 - PRECONDITIONS, RE-DERIVED FIRST-HAND
+================================================================
+
+### P9-H2 preconditions, re-derived first-hand, 2026-08-21T15:16:47Z
+
+The brief says 'Derived at c52247b; re-derive every count and line number before
+relying on it.' Every line number it names still resolves:
+
+$ grep -n SourceSuffixes frontend/AutomationAI/MainWindow.xaml.cs   (BEFORE this block's edits: 502, 623, 1124)
+502:        public static readonly string[] SourceSuffixes = { ".TcPOU", ".TcDUT", ".TcGVL" };
+623:                if (!SourceSuffixes.Any(s => string.Equals(Path.GetExtension(entry.Name), s, StringComparison.OrdinalIgnoreCase)))
+1092:        /// <see cref="ProjectImport.SourceSuffixes"/> and pinned directly by
+1124:                if (!ProjectImport.SourceSuffixes.Any(s =>
+
+$ grep -n _derive_project backend/app/parsers/st_parser.py   (BEFORE: 480 definition, 839 call site)
+480:def _derive_project(path: Path) -> str:
+839:        project = _derive_project(path)
+
+$ grep -n StructuredTextParser backend/app/graph/project_walk.py   (BEFORE: 247)
+247:    parser = StructuredTextParser()
+
+$ dotnet --version   (preflight Gate 0 has no try/catch and dies silently without it)
+8.0.423
+
+$ FindRepositoryRoot in the C# test project
+frontend/AutomationAI.Tests/BackendIntegrationTests.cs:14:        private static string FindRepositoryRoot()
+frontend/AutomationAI.Tests/BackendSupervisorLifecycleTests.cs:359:        private static string FindRepositoryRoot()
+frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs:546:        private static string FindRepositoryRoot()
+  The brief cites BackendIntegrationTests.cs:52 for this helper. Line 52 is a CALL
+  SITE; the definition is at :14, and BackendSupervisorLifecycleTests.cs:359 already
+  carries a second private copy. This block adds a third rather than widening either,
+  because 0076 decision 3 unfroze two paths and a shared helper class is neither.
+
+
+RESULT: every line number the brief names still resolves at HEAD --
+        MainWindow.xaml.cs:502, :623 and :1124; st_parser.py:480 and :839;
+        project_walk.py:247 -- and dotnet is on PATH at 8.0.423. One citation is
+        off by construction and is corrected above rather than followed:
+        FindRepositoryRoot is DEFINED at BackendIntegrationTests.cs:14, not :52.
+
+================================================================
+SECTION 3 - PHASE 1, RED: THE PYTHON TEST NOBODY HAD WRITTEN
+================================================================
+
+Run BEFORE any product code was changed. backend/tests/test_workspace_project_name.py
+ingests a workspace-shaped tree -- containers only, no project file -- which is
+exactly what Add project produced, and which NOTHING in this repository had ever
+ingested. That gap is why the defect shipped past every gate.
+
+============================= test session starts =============================
+collecting ... collected 6 items
+
+backend\tests\test_workspace_project_name.py::test_the_two_fixtures_differ_by_exactly_the_two_project_files PASSED [ 16%]
+backend\tests\test_workspace_project_name.py::test_a_complete_workspace_copy_stamps_the_real_plc_project[asyncio] PASSED [ 33%]
+backend\tests\test_workspace_project_name.py::test_a_containers_only_copy_stamps_the_ingest_root_not_nine_folders[asyncio] FAILED [ 50%]
+backend\tests\test_workspace_project_name.py::test_the_fallback_says_so_once_per_file[asyncio] FAILED [ 66%]
+backend\tests\test_workspace_project_name.py::test_the_new_warning_code_is_exported FAILED [ 83%]
+backend\tests\test_workspace_project_name.py::test_the_parser_version_bumped_for_the_changed_stamp FAILED [100%]
+
+================================== FAILURES ===================================
+_ test_a_containers_only_copy_stamps_the_ingest_root_not_nine_folders[asyncio] _
+
+workspace_containers_only = WindowsPath('C:/Users/maddv/AppData/Local/Temp/pytest-of-maddv/pytest-492/test_a_containers_only_copy_st0/projects/PlantLine')
+store = <backend.app.graph.store.GraphStore object at 0x000002A792167850>
+
+    @pytest.mark.anyio
+    async def test_a_containers_only_copy_stamps_the_ingest_root_not_nine_folders(
+        workspace_containers_only: Path, store: GraphStore
+    ) -> None:
+        """`DEF-57` half two, in one assertion.
+    
+        Before the fix `_derive_project` falls through both real rungs to the
+        file's **immediate parent folder**, so this one solution reports as many
+        PLC projects as it has container-holding subdirectories -- `Comms`,
+        `Control`, `DUTs`, `Devices`, `Functions`, `GVLs`, `POUs`, `Stations` --
+        and `P9-G`'s multi-project guard then refuses a generate that names any
+        of them. After it, the fallback is the root of the tree being ingested,
+        which is one name and is the only name anything upstream ever knew.
+        """
+        summary = await ingest_project(store, resolve_project_dir(WORKSPACE_PROJECT))
+        assert summary.files_collected == _container_count()
+    
+        findings = store.warnings_for_project(WORKSPACE_PROJECT)
+    
+>       assert findings.stamped_projects == (WORKSPACE_PROJECT,)
+E       AssertionError: assert ('Comms', 'Control', 'DUTs', 'Devices', 'Functions', 'GVLs', 'POUs', 'Stations') == ('PlantLine',)
+E         
+E         At index 0 diff: 'Comms' != 'PlantLine'
+E         Left contains 7 more items, first extra item: 'Control'
+E         
+E         Full diff:
+E           (
+E         -     'PlantLine',
+E         +     'Comms',
+E         +     'Control',
+E         +     'DUTs',
+E         +     'Devices',
+E         +     'Functions',
+E         +     'GVLs',
+E         +     'POUs',
+E         +     'Stations',
+E           )
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_workspace_project_name.py:201: AssertionError
+______________ test_the_fallback_says_so_once_per_file[asyncio] _______________
+
+workspace_containers_only = WindowsPath('C:/Users/maddv/AppData/Local/Temp/pytest-of-maddv/pytest-492/test_the_fallback_says_so_once0/projects/PlantLine')
+store = <backend.app.graph.store.GraphStore object at 0x000002A793C4F890>
+
+    @pytest.mark.anyio
+    async def test_the_fallback_says_so_once_per_file(
+        workspace_containers_only: Path, store: GraphStore
+    ) -> None:
+        """`0076` decision 6: the guess stops being silent.
+    
+        **Once per file, and that is forced rather than chosen.** `index_file`
+        owns `DELETE FROM ingest_warnings WHERE file = ?` and `append_warnings`
+        runs once per ingest after it (`0024` Q3), so a warning whose `file`
+        names anything that is not an indexed file has nothing that will ever
+        wipe it and would gain a row on every ingest, forever. 45 files with no
+        project file therefore produce 45 warnings, and `IngestFindings` already
+        documents that duplicates are real and are not collapsed.
+    
+        The stage is `structured`: nothing degraded. A clean structured parse
+        that merely could not name its project is still a structured parse, and
+        `DegradationStage` has three rungs and no "unknown".
+        """
+        await ingest_project(store, resolve_project_dir(WORKSPACE_PROJECT))
+    
+        findings = store.warnings_for_project(WORKSPACE_PROJECT)
+        fallback = [
+            w for w in findings.warnings if w.code == st_parser.WARN_PROJECT_NOT_DERIVED
+        ]
+    
+>       assert len(fallback) == _container_count()
+E       assert 0 == 45
+E        +  where 0 = len([])
+E        +  and   45 = _container_count()
+
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_workspace_project_name.py:229: AssertionError
+____________________ test_the_new_warning_code_is_exported ____________________
+
+    def test_the_new_warning_code_is_exported() -> None:
+        """A `WARN_*` constant callers cannot import is a private string.
+    
+        Its two siblings are in `__all__` and `0012` put them there; this one
+        joins them rather than being reachable only through the module object.
+        """
+>       assert st_parser.WARN_PROJECT_NOT_DERIVED == "WARN_PROJECT_NOT_DERIVED"
+E       AttributeError: module 'backend.app.parsers.st_parser' has no attribute 'WARN_PROJECT_NOT_DERIVED'
+
+backend\tests\test_workspace_project_name.py:241: AttributeError
+____________ test_the_parser_version_bumped_for_the_changed_stamp _____________
+
+    def test_the_parser_version_bumped_for_the_changed_stamp() -> None:
+        """`version` is an index-invalidation contract (`st_parser.py:807-811`).
+    
+        What `_derive_project` returns is folded into `derive_node_id`, so a
+        stored row produced by the old fallback carries an id this parser would
+        no longer produce. The repository corpus is unaffected in substance --
+        the fallback never fires there -- but the bump is owed by the contract,
+        not by the blast radius (`0076` decision 5).
+        """
+>       assert st_parser.StructuredTextParser().version == "1.2.0"
+E       AssertionError: assert '1.1.0' == '1.2.0'
+E         
+E         - 1.2.0
+E         ?   ^
+E         + 1.1.0
+E         ?   ^
+
+backend\tests\test_workspace_project_name.py:254: AssertionError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_workspace_project_name.py::test_a_containers_only_copy_stamps_the_ingest_root_not_nine_folders[asyncio]
+FAILED backend\tests\test_workspace_project_name.py::test_the_fallback_says_so_once_per_file[asyncio]
+FAILED backend\tests\test_workspace_project_name.py::test_the_new_warning_code_is_exported
+FAILED backend\tests\test_workspace_project_name.py::test_the_parser_version_bumped_for_the_changed_stamp
+========================= 4 failed, 2 passed in 2.92s =========================
+PYTEST-EXIT=1
+
+
+RESULT: 4 failed, 2 passed, exit 1. The two that PASS are the control and the
+        fixture check, and they matter: they prove the harness ingests correctly
+        when the project files ARE present, so the three failures below are about
+        the defect and not about a broken fixture. The decisive failure reads
+
+          assert findings.stamped_projects == (WORKSPACE_PROJECT,)
+          AssertionError: assert ('Comms', 'Control', 'DUTs', 'Devices',
+            'Functions', 'GVLs', 'POUs', 'Stations') == ('PlantLine',)
+
+        EIGHT folder names, not the nine P9-H reported. The difference is
+        explained rather than reconciled away: P9-H measured a store that ALSO
+        held an earlier ingest of the same corpus from the repository, which
+        contributed the real PlantLine_PLC as a ninth value. A clean store holds
+        only the eight container-holding folder names. The brief predicted nine
+        and instructed "re-derive every count"; this is that instruction working.
+
+================================================================
+SECTION 4 - PHASE 1, RED: THE C# TEST, ON THE REAL COMMITTED CORPUS
+================================================================
+
+Copy_TakesTheProjectFilesSoTheNameCanBeDerived runs the real ProjectImport.Copy
+over the real testdata/project/PlantLine rather than a synthetic two-file tree,
+because what shipped broken was this exact shape: a .tsproj at the root and a
+.plcproj one level down, each reached from a different depth by the ladder.
+
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.25]     AutomationAI.Tests.WorkspaceProjectsTests.Copy_TakesTheProjectFilesSoTheNameCanBeDerived [FAIL]
+  Failed AutomationAI.Tests.WorkspaceProjectsTests.Copy_TakesTheProjectFilesSoTheNameCanBeDerived [53 ms]
+  Error Message:
+   the .tsproj is what names the solution; withholding it is half of DEF-57
+  Stack Trace:
+     at AutomationAI.Tests.WorkspaceProjectsTests.Copy_TakesTheProjectFilesSoTheNameCanBeDerived() in C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\WorkspaceProjectsTests.cs:line 304
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     1, Passed:    24, Skipped:     0, Total:    25, Duration: 225 ms - AutomationAI.Tests.dll (net8.0)
+DOTNET-EXIT=1
+
+
+RESULT: Failed 1, Passed 24, Total 25, exit 1. The failure message is
+        "the .tsproj is what names the solution; withholding it is half of
+        DEF-57", raised at WorkspaceProjectsTests.cs:304.
+
+================================================================
+SECTION 5 - WHAT CHANGED
+================================================================
+
+### P9-H2 the change set, derived not remembered, 2026-08-21T15:14:52Z
+
+$ git status --porcelain
+ M CONTEXT.md
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M backend/app/graph/project_walk.py
+ M backend/app/parsers/st_parser.py
+ M backend/tests/parsers/golden/fb_pump.json
+ M backend/tests/parsers/golden/gvl_constants.json
+ M backend/tests/parsers/golden/pragmas_direct_address.json
+ M backend/tests/parsers/golden/sample.json
+ M backend/tests/parsers/golden/truncated.json
+ M backend/tests/parsers/golden/unbalanced.json
+ M backend/tests/parsers/test_st_parser.py
+ M backend/tests/test_ingest_route.py
+ M frontend/AutomationAI.Tests/ProjectExportTests.cs
+ M frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs
+ M frontend/AutomationAI/MainWindow.xaml.cs
+?? backend/tests/test_workspace_project_name.py
+  (M = tracked and modified, ?? = untracked new file)
+
+$ git diff --stat HEAD  (tracked files only -- it does NOT show untracked ones)
+warning: in the working copy of 'CONTEXT.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'MILESTONE_2_MASTER_OUTLINE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/graph/project_walk.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ingest_route.py', LF will be replaced by CRLF the next time Git touches it
+ CONTEXT.md                                         |  12 +-
+ MILESTONE_2_MASTER_OUTLINE.md                      |   3 +-
+ backend/app/graph/project_walk.py                  |   9 +-
+ backend/app/parsers/st_parser.py                   |  90 ++++++++++++-
+ backend/tests/parsers/golden/fb_pump.json          |  11 +-
+ backend/tests/parsers/golden/gvl_constants.json    |  11 +-
+ .../parsers/golden/pragmas_direct_address.json     |  11 +-
+ backend/tests/parsers/golden/sample.json           |  11 +-
+ backend/tests/parsers/golden/truncated.json        |   8 +-
+ backend/tests/parsers/golden/unbalanced.json       |   8 +-
+ backend/tests/parsers/test_st_parser.py            |  20 ++-
+ backend/tests/test_ingest_route.py                 |  29 ++++-
+ frontend/AutomationAI.Tests/ProjectExportTests.cs  |  35 ++++-
+ .../AutomationAI.Tests/WorkspaceProjectsTests.cs   | 142 ++++++++++++++++++++-
+ frontend/AutomationAI/MainWindow.xaml.cs           |  59 ++++++++-
+ 15 files changed, 417 insertions(+), 42 deletions(-)
+
+$ untracked files, listed separately for that reason
+backend/tests/test_workspace_project_name.py
+
+$ CR/LF byte counts on every file this block touched
+  CR=    0  LF=  208  CONTEXT.md
+  CR=    0  LF=  582  MILESTONE_2_MASTER_OUTLINE.md
+  CR=    0  LF=  270  backend/app/graph/project_walk.py
+  CR=  968  LF=  968  backend/app/parsers/st_parser.py
+  CR=  834  LF=  834  backend/tests/parsers/golden/fb_pump.json
+  CR=   72  LF=   72  backend/tests/parsers/golden/gvl_constants.json
+  CR=  256  LF=  256  backend/tests/parsers/golden/pragmas_direct_address.json
+  CR=  203  LF=  203  backend/tests/parsers/golden/sample.json
+  CR=  115  LF=  115  backend/tests/parsers/golden/truncated.json
+  CR=  144  LF=  144  backend/tests/parsers/golden/unbalanced.json
+  CR=  590  LF=  590  backend/tests/parsers/test_st_parser.py
+  CR=    0  LF=  550  backend/tests/test_ingest_route.py
+  CR=  590  LF=  590  frontend/AutomationAI.Tests/ProjectExportTests.cs
+  CR=  591  LF=  591  frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs
+  CR= 1184  LF= 1184  frontend/AutomationAI/MainWindow.xaml.cs
+  CR=    0  LF=  254  backend/tests/test_workspace_project_name.py
+
+  Every frontend/** file must show CR == LF. The Write tool emits LF and sed -i
+  rewrites every line ending in a file; git diff normalises under core.autocrlf
+  and can see neither, so the byte count is the only check that answers.
+
+$ did any edit flip a file's line endings? -- answered by uniformity, not by git diff
+  Every file above is UNIFORM: CR is either 0 or exactly equal to LF, never between.
+  A tool that rewrote only the lines it edited would leave a MIXED file, and none is
+  mixed. Two further facts bound it: sed -i was never run against a tracked file in
+  this session (only against a scratchpad script, which was then rewritten outright),
+  and the Write tool -- the one that emits LF -- was used on exactly one repository
+  file, backend/tests/test_workspace_project_name.py, which is NEW and has no prior
+  form to preserve. Every other repository edit went through Edit, which preserves.
+  The gate that would catch a flip in frontend/** is preflight's .NET Format Verify,
+  and it passed with all three of this block's C# edits in place.
+
+
+RESULT: 16 paths, every one of them inside the brief's write set --
+        backend/app/graph/project_walk.py, backend/app/parsers/st_parser.py,
+        backend/tests/** (nine files, one of them new), CONTEXT.md,
+        MILESTONE_2_MASTER_OUTLINE.md for DEF-57's closure, and the two
+        frontend/** files 0076 decision 3 unfroze by name. Nothing under
+        contracts/**, nothing else under frontend/**, no new public method on
+        backend/app/graph/store.py, no change to Parser.parse's signature. All
+        three frontend/** files report CR == LF.
+
+================================================================
+SECTION 6 - THE SIX COMMITTED GOLDENS, AND EXACTLY WHAT MOVED IN THEM
+================================================================
+
+The parser version bump forces every golden to change, because parser_version is
+a field on the dumped ParserResult. They were REGENERATED from the parser rather
+than hand-patched, and then the delta was re-derived from git to bound it.
+
+### P9-H2 the six committed goldens, delta re-derived from git, 2026-08-21T15:13:26Z
+
+fb_pump.json
+    keys changed        : ["parser_version", "warnings"]
+    parser_version      : 1.1.0 -> 1.2.0
+    warning codes before: []
+    warning codes after : ["WARN_PROJECT_NOT_DERIVED"]
+    EVERYTHING ELSE identical (node ids, spans, hashes, stage): True
+
+gvl_constants.json
+    keys changed        : ["parser_version", "warnings"]
+    parser_version      : 1.1.0 -> 1.2.0
+    warning codes before: []
+    warning codes after : ["WARN_PROJECT_NOT_DERIVED"]
+    EVERYTHING ELSE identical (node ids, spans, hashes, stage): True
+
+pragmas_direct_address.json
+    keys changed        : ["parser_version", "warnings"]
+    parser_version      : 1.1.0 -> 1.2.0
+    warning codes before: []
+    warning codes after : ["WARN_PROJECT_NOT_DERIVED"]
+    EVERYTHING ELSE identical (node ids, spans, hashes, stage): True
+
+sample.json
+    keys changed        : ["parser_version", "warnings"]
+    parser_version      : 1.1.0 -> 1.2.0
+    warning codes before: []
+    warning codes after : ["WARN_PROJECT_NOT_DERIVED"]
+    EVERYTHING ELSE identical (node ids, spans, hashes, stage): True
+
+truncated.json
+    keys changed        : ["parser_version", "warnings"]
+    parser_version      : 1.1.0 -> 1.2.0
+    warning codes before: ["WARN_XML_MALFORMED", "WARN_PARSE_FALLBACK_REGEX"]
+    warning codes after : ["WARN_XML_MALFORMED", "WARN_PARSE_FALLBACK_REGEX", "WARN_PROJECT_NOT_DERIVED"]
+    EVERYTHING ELSE identical (node ids, spans, hashes, stage): True
+
+unbalanced.json
+    keys changed        : ["parser_version", "warnings"]
+    parser_version      : 1.1.0 -> 1.2.0
+    warning codes before: ["WARN_ST_UNBALANCED_BLOCK", "WARN_PARSE_FALLBACK_REGEX"]
+    warning codes after : ["WARN_ST_UNBALANCED_BLOCK", "WARN_PARSE_FALLBACK_REGEX", "WARN_PROJECT_NOT_DERIVED"]
+    EVERYTHING ELSE identical (node ids, spans, hashes, stage): True
+
+$ git diff --stat backend/tests/parsers/golden/
+ backend/tests/parsers/golden/fb_pump.json                | 11 +++++++++--
+ backend/tests/parsers/golden/gvl_constants.json          | 11 +++++++++--
+ backend/tests/parsers/golden/pragmas_direct_address.json | 11 +++++++++--
+ backend/tests/parsers/golden/sample.json                 | 11 +++++++++--
+ backend/tests/parsers/golden/truncated.json              |  8 +++++++-
+ backend/tests/parsers/golden/unbalanced.json             |  8 +++++++-
+ 6 files changed, 50 insertions(+), 10 deletions(-)
+
+$ CR/LF byte counts (git diff normalises line endings and cannot see a flip)
+  backend/tests/parsers/golden/fb_pump.json  CR=834 LF=834
+  backend/tests/parsers/golden/gvl_constants.json  CR=72 LF=72
+  backend/tests/parsers/golden/pragmas_direct_address.json  CR=256 LF=256
+  backend/tests/parsers/golden/sample.json  CR=203 LF=203
+  backend/tests/parsers/golden/truncated.json  CR=115 LF=115
+  backend/tests/parsers/golden/unbalanced.json  CR=144 LF=144
+
+
+RESULT: each of the six changed exactly two keys -- parser_version 1.1.0 -> 1.2.0,
+        and one appended WARN_PROJECT_NOT_DERIVED -- and for all six
+        "EVERYTHING ELSE identical (node ids, spans, hashes, stage): True".
+        That is 0076 decision 5's claim measured rather than assumed: the version
+        bump is owed by the contract, not by the blast radius. On truncated and
+        unbalanced the appended warning carries stage regex_chunk, which is
+        decision 6's "at the stage the parse actually reached" holding. CR == LF
+        on all six, checked by byte count because git diff normalises and cannot
+        see a line-ending flip.
+
+================================================================
+SECTION 7 - GREEN: THE NEW PYTHON TESTS
+================================================================
+
+============================= test session starts =============================
+collecting ... collected 6 items
+
+backend\tests\test_workspace_project_name.py::test_the_two_fixtures_differ_by_exactly_the_two_project_files PASSED [ 16%]
+backend\tests\test_workspace_project_name.py::test_a_complete_workspace_copy_stamps_the_real_plc_project[asyncio] PASSED [ 33%]
+backend\tests\test_workspace_project_name.py::test_a_containers_only_copy_stamps_the_ingest_root_not_nine_folders[asyncio] PASSED [ 50%]
+backend\tests\test_workspace_project_name.py::test_the_fallback_says_so_once_per_file[asyncio] PASSED [ 66%]
+backend\tests\test_workspace_project_name.py::test_the_new_warning_code_is_exported PASSED [ 83%]
+backend\tests\test_workspace_project_name.py::test_the_parser_version_bumped_for_the_changed_stamp PASSED [100%]
+
+============================== 6 passed in 2.56s ==============================
+PYTEST-EXIT=0
+
+
+RESULT: 6 passed, exit 0. The same three assertions that failed in section 3 now
+        hold: one stamped project rather than eight folder names, one
+        WARN_PROJECT_NOT_DERIVED per indexed file, and the constant exported.
+
+================================================================
+SECTION 8 - GREEN: THE C# TESTS
+================================================================
+
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    56, Skipped:     0, Total:    56, Duration: 371 ms - AutomationAI.Tests.dll (net8.0)
+DOTNET-EXIT=0
+
+
+RESULT: Failed 0, Passed 56, Total 56, exit 0, across WorkspaceProjectsTests and
+        ProjectExportTests together. Two of those 56 were RE-AIMED rather than
+        weakened: Copy_TakesTheContainersAndReportsWhatItSkipped traded its
+        assertion that the .tsproj is skipped for a positive assertion that it is
+        copied, and Plan_EnumeratesExactlyWhatTheImporterWouldCopy gained a second
+        limb so the deliberate import/export divergence is pinned rather than
+        merely allowed. Two tests were added beyond the red one, both pinning
+        choices this block made in flight -- see section 25.
+
+================================================================
+SECTION 9 - GREEN: THE WHOLE BACKEND SUITE
+================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests -q --no-header -p no:cacheprovider
+  (the per-test dots are elided; the full run was captured to the session scratchpad
+   as blast2.txt, 15 lines. Never into the transcript.)
+
+........................................................................ [ 94%]
+...............................................                          [100%]
+911 passed in 33.93s
+PYTEST-EXIT=0
+
+$ grep -cE '^(FAILED|ERROR)' over that same file
+0
+  grep exit: 1  (count 0 and exit 1 together: nothing failed)
+
+
+RESULT: 911 passed, 0 failed, exit 0. The suite stood at 899 passed + 12 failed
+        immediately after the parser change and before the four affected test
+        modules were re-aimed; every one of those twelve is accounted for in
+        sections 6 and 25 and none was silenced.
+
+================================================================
+SECTION 10 - PREFLIGHT
+================================================================
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/preflight.ps1
+  (full stdout captured to the session scratchpad as preflight.txt, 167 lines)
+
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+Gate Passed: Close-Tooling Tests
+
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT-EXIT=0
+
+$ grep -c 'Gate Failed' over that same file
+0
+  grep exit: 1  (count 0 and exit 1 together: no gate failed)
+
+  Ten gates plus Gate 0. No fix attempts were needed, so none of the two-attempt
+  budget was spent and no gate was weakened.
+
+
+RESULT: ten Gate Passed lines, zero Gate Failed, "ALL PRE-FLIGHT GATES PASSED
+        SUCCESSFULLY!", exit 0.
+
+================================================================
+SECTION 11 - THE RE-DRIVE: PRE-DRILL MACHINE STATE
+================================================================
+
+### P9-H2 pre-drill machine state, 2026-08-21T15:01:57Z
+
+$ install root
+/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0
+  exit: 0
+
+$ installed file count
+566
+
+$ backend subtree count
+96
+
+$ workspace tree
+/c/Users/maddv/AppData/Local/AutomationAI/workspace
+/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects
+/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects/PlantLine
+
+$ workspace PlantLine file count
+45
+
+$ running AutomationAI processes
+INFO: No tasks are running which match the specified criteria.
+
+
+RESULT: P9-H's install is present and intact -- 566 files, 96 in the backend
+        subtree -- and the workspace holds the 45-file INCOMPLETE PlantLine copy
+        that is the defect's own artifact. No AutomationAI process is running.
+        This is the pre-fix baseline, measured rather than assumed.
+
+================================================================
+SECTION 12 - BUILD ENVIRONMENT: THE INPUTS CI INSTALLS, NOT THE DEV VENV
+================================================================
+
+Every prior local drill before P9-H packaged .venv -- 164 files where CI ships 96
+-- and therefore installed and drove a different artifact than the one that
+ships. This drill builds from requirements-runtime.lock + requirements-build.lock
+into a throwaway venv, both with --require-hashes.
+
+### P9-H2 build environment, 2026-08-21T15:02:07Z
+
+$ uv venv --python 3.11 buildvenv
+Using CPython 3.11.15
+Creating virtual environment at: C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f84576b9-e6a0-4bc8-af4f-3f8fd8ce2dff/scratchpad/p9h2/buildvenv
+Activate with: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\f84576b9-e6a0-4bc8-af4f-3f8fd8ce2dff\scratchpad\p9h2\buildvenv\Scripts\activate
+exit: 0
+
+$ uv pip install --require-hashes -r backend/requirements-runtime.lock
+ + tree-sitter-cpp==0.23.4
+ + tree-sitter-sql==0.3.11
+ + typing-extensions==4.16.0
+ + uvicorn==0.27.1
+ + watchfiles==1.2.0
+ + websockets==17.0.1
+exit: 0
+
+$ uv pip install --require-hashes -r backend/requirements-build.lock
+ + packaging==26.2
+ + pefile==2024.8.26
+ + pyinstaller==6.21.0
+ + pyinstaller-hooks-contrib==2026.6
+ + pywin32-ctypes==0.2.3
+ + setuptools==83.0.0
+exit: 0
+
+$ buildvenv python --version
+Python 3.11.15
+
+
+RESULT: a fresh CPython 3.11.15 venv with both lock files installed under
+        --require-hashes, all three commands exit 0.
+
+================================================================
+SECTION 13 - build_backend.py AND verify_bundle.py
+================================================================
+
+A successful build_backend.py does NOT mean the bundle can run; PyInstaller
+succeeds on an incomplete bundle. verify_bundle.py starts the executable and is
+the only check that can tell the difference.
+
+### P9-H2 build_backend.py (decisive tail; full stdout in the session scratchpad), 2026-08-21T15:20:52Z
+
+Full stdout was captured as 03-build-backend-full.txt (114 lines);
+the elided lines are PyInstaller's per-module INFO output.
+
+26760 INFO: Build complete! The results are available in: C:\Users\maddv\Projects\R2-AI\backend\dist
+Running PyInstaller:
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\f84576b9-e6a0-4bc8-af4f-3f8fd8ce2dff\scratchpad\p9h2\buildvenv\Scripts\python.exe -m PyInstaller --onedir --noconfirm --clean --name AutomationAIBackend --distpath C:\Users\maddv\Projects\R2-AI\backend\dist --workpath C:\Users\maddv\Projects\R2-AI\backend\build --specpath C:\Users\maddv\Projects\R2-AI\backend\build --paths C:\Users\maddv\Projects\R2-AI --hidden-import uvicorn.logging --hidden-import uvicorn.loops --hidden-import uvicorn.loops.auto --hidden-import uvicorn.protocols --hidden-import uvicorn.protocols.http --hidden-import uvicorn.protocols.http.auto --hidden-import uvicorn.protocols.websockets --hidden-import uvicorn.protocols.websockets.auto --hidden-import uvicorn.lifespan --hidden-import uvicorn.lifespan.on --add-data C:\Users\maddv\Projects\R2-AI\backend\app\ui;ui --add-data C:\Users\maddv\Projects\R2-AI\backend\prompts;backend/prompts C:\Users\maddv\Projects\R2-AI\backend\app\main.py
+Backend bundle built successfully: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+BUILD_BACKEND_EXIT=0
+
+$ find backend/dist/AutomationAIBackend -type f | wc -l   (CI ships 96; a dev venv ships 164)
+96
+
+
+Bundle:     C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend
+Executable: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+  found index.html: ['_internal\\ui\\index.html']
+  found generate_st.md: ['_internal\\backend\\prompts\\generate_st.md']
+  handshake: {'port': 49299, 'pid': 5704, 'api_version': '1.0.0'}
+
+=== verify_bundle results ===
+[PASS] ui/ shipped in bundle
+[PASS] prompts/ shipped in bundle
+[PASS] process starts and emits handshake
+[PASS] backend accepts connections and serves /health
+[PASS] GET /ui serves the packaged page
+[PASS] prompt template resolves inside the bundle
+
+OK: all 6 assertions hold against the running bundle.
+VERIFY_BUNDLE_EXIT=0
+
+
+RESULT: BUILD_BACKEND_EXIT=0, and all 6 verify_bundle assertions hold against the
+        RUNNING bundle, VERIFY_BUNDLE_EXIT=0. The bundle is 96 files -- the count
+        CI produces, not the 164 a dev venv produces.
+
+================================================================
+SECTION 14 - FRONTEND BUILD AND PUBLISH, ISCC, MANIFEST
+================================================================
+
+### P9-H2 frontend build + publish, 2026-08-21T15:02:57Z
+
+$ stale publish tree file count BEFORE clean
+468
+
+$ rm -rf frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish   (gitignored build output; dotnet publish never cleans)
+  removed; exists now: no
+
+$ dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.02
+DOTNET_BUILD_EXIT=0
+
+$ dotnet publish frontend/AutomationAI/AutomationAI.csproj --configuration Release -p:RestoreLockedMode=true
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\
+DOTNET_PUBLISH_EXIT=0
+
+$ file count in freshly published tree
+468
+
+
+### P9-H2 check_publish_tree + ISCC, 2026-08-21T15:03:09Z
+
+$ check_publish_tree.py against the FRESH tree
+OK: no 'backend' directory in frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish
+  check_publish_tree exit: 0
+
+
+### P9-H2 ISCC compile (decisive tail), 2026-08-21T15:20:52Z
+
+Full stdout was captured as 07-iscc-full.txt (615 lines), of which
+600+ are one 'Compressing:' line per packaged file.
+
+
+
+Successful compile (34.109 sec). Resulting Setup program filename is:
+C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup.exe
+ISCC_EXIT=0
+
+
+### P9-H2 manifest + built-artifact digests, 2026-08-21T15:04:07Z
+
+NOTE: a first invocation of generate_manifest.py was made with NO arguments and
+hashed only the backend label (96 files). It is re-run here with both labels, the
+form P9-H used, so the two drills' manifests are comparable. Both runs are real;
+the first is superseded, not hidden.
+
+$ generate_manifest.py frontend=<publish tree> backend=<bundle>
+Hashed 468 file(s) under label 'frontend' (frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish).
+Hashed 96 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+Manifest written to installer\manifest.json
+  generate_manifest exit: 0
+
+$ built artifacts (UNTRACKED build outputs -- on-disk digests, reproducible only alongside the artifact)
+installer/Output/AutomationAI-Setup.exe
+  bytes : 68600571
+  sha256: 2f7c68b2e7ca446c8cc1a8ecdb3aa8c73958c62c318d0882ee7a212f8e4ce65f
+  gitignored: yes
+installer/manifest.json
+  bytes : 62719
+  sha256: 1fdf1014fe2ac5b5f5f7a28086a78a0f2428e54d8809b5301115466e17616aa1
+  gitignored: yes
+
+
+RESULT: the stale publish tree was removed before publishing (dotnet publish never
+        cleans), build and publish both exit 0, the fresh tree holds 468 files,
+        check_publish_tree reports no stray backend directory, ISCC_EXIT=0, and
+        the manifest describes 468 frontend + 96 backend files. The two built
+        artifacts are UNTRACKED build outputs, so their digests are on-disk
+        digests and are reproducible only alongside the artifact itself -- a
+        limitation stated rather than a defect. AutomationAI-Setup.exe is
+        68600571 bytes, sha256
+        2f7c68b2e7ca446c8cc1a8ecdb3aa8c73958c62c318d0882ee7a212f8e4ce65f.
+
+================================================================
+SECTION 15 - INSTALL, AND WHAT THE INSTALLED ARTIFACT ACTUALLY IS
+================================================================
+
+Setup    : C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup.exe
+Log      : C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\f84576b9-e6a0-4bc8-af4f-3f8fd8ce2dff\scratchpad\p9h2\inno-install.log
+Arguments: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\f84576b9-e6a0-4bc8-af4f-3f8fd8ce2dff\scratchpad\p9h2\inno-install.log
+
+INSTALLER_EXIT=0
+
+Log written: True
+Log lines  : 3993
+PS_EXIT=0
+
+
+### P9-H2 install measurements, 2026-08-21T15:04:48Z
+
+$ grep -c 'Dest filename:' inno-install.log   (files the installer placed)
+566
+  exit: 0
+
+$ grep -c 'Dest file exists' inno-install.log   (collisions -- P9-H measured 0 onto an ABSENT install dir)
+565
+  exit: 0
+  NOTE: this drill installs OVER P9-H's 566-file install, so a non-zero count here
+  is the expected shape of an in-place upgrade and is NOT comparable to P9-H's 0.
+
+$ find <install root> -type f | wc -l
+566
+
+$ backend subtree count
+96
+
+$ installed exe
+-rwxr-xr-x 1 maddv 197609 151552 Aug 21 07:51 /c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/AutomationAI.exe
+
+$ installed AutomationAI.dll digest vs freshly published one
+  installed : e11975bf079ed0831253e049cd20022e269f50a1e3e4d2b05cbfa75022335116
+  published : e11975bf079ed0831253e049cd20022e269f50a1e3e4d2b05cbfa75022335116
+
+
+RESULT: INSTALLER_EXIT=0, 566 "Dest filename:" lines, 566 files on disk, 96 in the
+        backend subtree. The 565 "Dest file exists" lines are the expected shape
+        of an in-place upgrade over P9-H's install and are NOT comparable to
+        P9-H's 0, which was measured onto an absent directory; that is stated
+        beside the number rather than left to be misread. The decisive line is the
+        last one: the INSTALLED AutomationAI.dll and the freshly published one
+        share sha256 e11975bf079ed0831253e049cd20022e269f50a1e3e4d2b05cbfa75022335116,
+        so what is installed is THIS build, carrying this block's import fix, and
+        not the one P9-H left behind.
+
+================================================================
+SECTION 16 - CLEARING THE WORKSPACE FOR A GENUINE ADD
+================================================================
+
+### P9-H2 clearing the workspace for a genuine add, 2026-08-21T15:05:04Z
+
+The workspace already holds PlantLine from P9-H's drill -- the 45-file INCOMPLETE
+copy this row exists to fix. 0058 decision 3 requirement 1 refuses to merge into or
+overwrite an existing project, so a genuine add needs the name free. The copy is
+proven to be the pre-fix artifact and is MOVED, not deleted.
+
+$ workspace PlantLine file count
+45
+
+$ which corpus files the workspace copy does NOT have
+PlantLine.tsproj
+PlantLine_PLC/PlantLine_PLC.plcproj
+
+$ per-file content comparison of every common file (corpus vs workspace)
+  files differing in content: 1
+
+$ mv workspace/projects/PlantLine <scratch>/preexisting-PlantLine
+  move exit: 0
+
+$ ls workspace/projects/   (empty = ready for a genuine add)
+  entries: 0
+
+$ moved copy is intact at the scratch path
+45
+
+$ WHICH file differs (the 1 above), named rather than left as a count
+  PlantLine_PLC/POUs/Devices/FB_Pump.TcPOU
+    corpus bytes    : 901
+    workspace bytes : 967
+  This is P9-H's apply drill, which wrote a real model-authored change into the
+  workspace copy (acceptance criterion 8, m2-p9h-shipping-drill.txt section 19).
+  The moved copy is kept at the scratch path; nothing is deleted.
+
+
+RESULT: the pre-existing copy is the 45-file pre-fix artifact, missing exactly
+        PlantLine.tsproj and PlantLine_PLC/PlantLine_PLC.plcproj. One of its 45
+        files differs from the corpus and it is NAMED rather than left as a count:
+        PlantLine_PLC/POUs/Devices/FB_Pump.TcPOU, 967 bytes against the corpus's
+        901, which is P9-H's apply drill having written a real model-authored
+        change into it. The copy was MOVED to a scratch path, not deleted, and 45
+        files are intact there.
+
+================================================================
+SECTION 17 - LAUNCH FROM THE START MENU SHORTCUT
+================================================================
+
+### P9-H2 launch from the Start Menu shortcut, 2026-08-21T15:05:44Z
+
+Shortcut : C:\Users\maddv\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AutomationAI.lnk
+Exists   : True
+Pre-existing AutomationAI pids: none
+
+--- launching via the shortcut (Start-Process on the .lnk) ---
+
+Process  : AutomationAI pid=16336
+MainWindowHandle: 86837144
+MainWindowTitle : AutomationAI
+Responding      : True
+
+--- UI Automation walk of the launcher window ---
+Window Name     : AutomationAI
+Window ClassName: Window
+
+Descendant element count: 23
+
+  [Text] id="" name="AutomationAI"
+  [Text] id="" name="Runs entirely on this machine. Start the backend, copy the session token, open the page."
+  [Text] id="" name="Backend"
+  [Text] id="" name="Backend connected on 127.0.0.1:49381 (pid 28328, API 1.0.0)"
+  [Text] id="" name="LLM provider: anthropic_cli (default)"
+  [Text] id="" name="Session token"
+  [Text] id="" name="Paste this into the page's "Session token" field. It is new every launch."
+  [Edit] id="TokenBox" name=""
+  [Button] id="" name="Copy token"
+  [Text] id="" name="Copy token"
+  [Text] id="" name="Projects"
+  [Text] id="" name="Add project copies a folder into this product's own workspace; your original folder is never modified. Export project copies one back out to a folder you choose - that is how a change reaches the copy you open in TwinCAT."
+  [Button] id="" name="Add project"
+  [Text] id="" name="Add project"
+  [ComboBox] id="ProjectSelector" name=""
+  [Button] id="" name="Export project"
+  [Text] id="" name="Export project"
+  [Text] id="" name="No projects yet. Use Add project to copy one in."
+  [Button] id="" name="Open AutomationAI"
+  [Text] id="" name="Open AutomationAI"
+  [Text] id="" name="Address: http://127.0.0.1:49381/ui"
+  [Text] id="ActionMessageText" name=""
+  [Text] id="" name="Log file: C:\Users\maddv\AppData\Local\AutomationAI\logs\frontend-2026-08-21.log"
+LAUNCH_EXIT=0
+
+
+### P9-H2 backend readiness + token shape, 2026-08-21T15:06:19Z
+(the token value itself is written to a gitignored scratch file and never printed)
+
+Process: pid=16336 responding=True
+
+--- launcher status lines ---
+  AutomationAI
+  Runs entirely on this machine. Start the backend, copy the session token, open the page.
+  Backend
+  Backend connected on 127.0.0.1:49381 (pid 28328, API 1.0.0)
+  LLM provider: anthropic_cli (default)
+  Session token
+  Paste this into the page's "Session token" field. It is new every launch.
+  Copy token
+  Projects
+  Add project copies a folder into this product's own workspace; your original folder is never modified. Export project copies one back out to a folder you choose - that is how a change reaches the copy you open in TwinCAT.
+  Add project
+  Export project
+  No projects yet. Use Add project to copy one in.
+  Open AutomationAI
+  Address: http://127.0.0.1:49381/ui
+  Log file: C:\Users\maddv\AppData\Local\AutomationAI\logs\frontend-2026-08-21.log
+
+Token length : 64
+Token is 64-hex: True
+Token written to a scratch file (not printed).
+READSTATE_EXIT=0
+
+$ frozen=True confirmation from the frontend log (this launch onward)
+63:2026-08-21 08:01:01.474 [INFO] Backend process started. pid=34416 frozen=False
+64:2026-08-21 08:01:03.193 [INFO] Backend connected. attempt=1 port=49152 pid=34596 api=1.0.0 frozen=False
+70:2026-08-21 08:05:47.668 [INFO] Backend process started. pid=28328 frozen=True
+71:2026-08-21 08:05:49.493 [INFO] Backend connected. attempt=1 port=49381 pid=28328 api=1.0.0 frozen=True
+
+
+RESULT: the product launched from its Start Menu shortcut, the launcher window
+        rendered 23 elements, and the backend came up on 127.0.0.1:49381 reporting
+        frozen=True. That flag is what makes everything below a statement about
+        the PACKAGED artifact rather than a development interpreter. The launcher
+        reads "No projects yet. Use Add project to copy one in." The session token
+        is 64 hex characters; its value is written to a gitignored scratch file
+        and is deliberately not reproduced here.
+
+================================================================
+SECTION 18 - ADD A PROJECT THROUGH THE PICKER
+================================================================
+
+Driven entirely by script this time. P9-H could not accept this dialog from a
+script -- WM_SETTEXT did not take, UIA SetFocus threw, and a third attempt
+combining P/Invoke with synthetic keystrokes was blocked by this machine's
+antivirus -- and the operator pressed Select Folder by hand. No synthetic
+keystrokes are used here and no antivirus block was encountered or evaded: the
+path box (control id 1152) and the accept button (control id 1) are addressed by
+AutomationId and driven with WM_SETTEXT and BM_CLICK, which need neither focus nor
+foreground. The box is READ BACK with WM_GETTEXT before anything is accepted, so
+the evidence rests on what the dialog holds rather than on what was sent.
+
+### P9-H2 add a project through the picker, 2026-08-21T15:08:58Z
+
+TWO EARLIER ATTEMPTS IN THIS SESSION, both recorded rather than hidden. Each died
+on the same defect in THIS DRILL SCRIPT -- a DllImport alias declared without an
+EntryPoint, so user32 had no export of that name to bind:
+  15:07:38Z  SendMessageSb (WM_GETTEXT) threw. The read-back was empty, the script
+             ABORTED WITHOUT ACCEPTING, and the launcher still read 'No projects
+             yet'. The guard did what it is for.
+  15:08:21Z  WM_SETTEXT and WM_GETTEXT both worked and the dialog held the intended
+             path; SendMessageInt (BM_CLICK) then threw, so nothing was accepted.
+             The launcher still read 'No projects yet'. That run also printed an
+             unconditional 'clicked' line AFTER the exception, which was false; the
+             script now exits on a failed click instead of claiming one.
+Neither attempt touched the product's state. The dialog they opened is still up and
+is driven below rather than a third one being opened.
+
+Launcher pid : 16336
+Source folder: C:\Users\maddv\Projects\R2-AI\testdata\project\PlantLine
+
+A folder picker is ALREADY open ("Choose the project folder to copy in") from an earlier
+attempt in this session; it is driven rather than a second one opened.
+
+--- waiting for the folder picker ---
+Dialog Name  : Choose the project folder to copy in
+Dialog Class : #32770
+Folder box   : type=ControlType.Pane hwnd=1904164
+Accept button: type=ControlType.Pane name="Select Folder" hwnd=90048142
+
+--- what the dialog itself now holds (read back, not what was sent) ---
+Folder box text: C:\Users\maddv\Projects\R2-AI\testdata\project\PlantLine
+Matches target : True
+
+Accept (control id 1) clicked via BM_CLICK.
+
+--- launcher status after the add (read via UI Automation) ---
+  In the workspace: PlantLine
+  Added "PlantLine": 47 file(s) copied, 0 skipped. Type PlantLine into the page's project field.
+ADDPROJECT_EXIT=0
+
+
+RESULT: the dialog held
+        "C:\Users\maddv\Projects\R2-AI\testdata\project\PlantLine", read back from
+        the control itself, and the launcher then reported
+
+          Added "PlantLine": 47 file(s) copied, 0 skipped. Type PlantLine into
+          the page's project field.
+
+        against P9-H's "45 file(s) copied, 2 skipped" on the same corpus. That is
+        the number 0076 decision 7 asked this drill for. Two earlier attempts in
+        this session failed on a defect in the DRILL SCRIPT rather than in the
+        product, and both are recorded above with what they did and did not touch:
+        the first aborted deliberately because the read-back did not match, and
+        the second failed its click. Neither changed the product's state, and the
+        launcher still read "No projects yet" after both.
+
+================================================================
+SECTION 19 - THE WORKSPACE COPY THE FIXED IMPORT PRODUCED
+================================================================
+
+### P9-H2 the workspace copy Add project produced, 2026-08-21T15:09:22Z
+
+$ find <workspace>/projects/PlantLine -type f | wc -l
+47
+
+$ the two project files, by name, in the workspace copy
+<workspace>/PlantLine/PlantLine.tsproj
+<workspace>/PlantLine/PlantLine_PLC/PlantLine_PLC.plcproj
+
+$ files the committed corpus has that the workspace copy does not
+  (empty above = the copy is complete)
+  corpus files: 47   workspace files: 47
+
+$ per-file content comparison, corpus vs workspace copy
+  files differing in content: 0
+
+$ the same comparison against the PRE-FIX copy P9-H left (moved aside earlier)
+  pre-fix workspace file count : 45
+  post-fix workspace file count: 47
+
+
+RESULT: 47 files, both project files present at their original relative paths,
+        nothing the corpus has that the copy lacks, and 0 of the 47 differing in
+        content. The pre-fix copy held 45.
+
+================================================================
+SECTION 20 - INGEST, AND THE FINDINGS THE PRODUCT REPORTS
+================================================================
+
+### P9-H2 ingest and findings on the installed product, 2026-08-21T15:10:26Z
+
+The ingest was driven THROUGH THE PAGE at http://127.0.0.1:49381/ui. The page claim
+is cited by the browser's own network log, never by the click:
+  POST http://127.0.0.1:49381/ingest -> 202 Accepted
+Page reports: Job job-1ab38d28: succeeded (100%) - indexed 45 files
+
+GET /ingest/{project}/findings is a backend address with NO page control -- P9-G2
+built the reader and the route, and nothing in app.js calls it (grep for 'findings'
+in backend/app/ui/app.js and index.html returns no match). It is therefore read here
+with curl against the same running backend, bearer token withheld from the output.
+
+$ curl -s http://127.0.0.1:49381/ingest/PlantLine/findings
+HTTP 200
+
+$ response body, pretty-printed
+{
+  "project": "PlantLine",
+  "stamped_projects": [
+    "PlantLine_PLC"
+  ],
+  "warnings": [
+    {
+      "code": "WARN_REFERENCE_AMBIGUOUS",
+      "message": "reference 'fbAlarmManager' matched 2 candidates; no edge emitted",
+      "file": "projects/PlantLine/PlantLine_PLC/POUs/Comms/FB_IoDiagnostics.TcPOU",
+      "stage": "structured",
+      "line": 14
+    },
+    {
+      "code": "WARN_REFERENCE_AMBIGUOUS",
+      "message": "reference 'fbEdgeLatch' matched 2 candidates; no edge emitted",
+      "file": "projects/PlantLine/PlantLine_PLC/POUs/Comms/FB_ModbusClient.TcPOU",
+      "stage": "structured",
+      "line": 19
+    },
+    {
+      "code": "WARN_REFERENCE_AMBIGUOUS",
+      "message": "reference 'F_Crc16' matched 2 candidates; no edge emitted",
+      "file": "projects/PlantLine/PlantLine_PLC/POUs/Comms/FB_ModbusClient.TcPOU",
+      "stage": "structured",
+      "line": 21
+    },
+    {
+      "code": "WARN_REFERENCE_AMBIGUOUS",
+      "message": "reference 'AcknowledgeAll' matched 2 candidates; no edge emitted",
+      "file": "projects/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU",
+      "stage": "structured",
+      "line": 30
+    },
+    {
+      "code": "WARN_REFERENCE_AMBIGUOUS",
+      "message": "reference 'fbAlarmManager' matched 2 candidates; no edge emitted",
+      "file": "projects/PlantLine/PlantLine_PLC/POUs/Control/FB_Interlock.TcPOU",
+      "stage": "structured",
+      "line": 14
+    },
+    {
+      "code": "WARN_REFERENCE_AMBIGUOUS",
+      "message": "reference 'F_Clamp' matched 2 candidates; no edge emitted",
+      "file": "projects/PlantLine/PlantLine_PLC/POUs/Control/FB_Pid.TcPOU",
+      "stage": "structured",
+      "line": 21
+    },
+    {
+      "code": "WARN_REFERENCE_AMBIGUOUS",
+      "message": "reference 'Reset' matched 2 candidates; no edge emitted",
+      "file": "projects/PlantLine/PlantLine_PLC/POUs/Control/FB_Pid.TcPOU",
+      "stage": "structured",
+      "line": 29
+    },
+    {
+      "code": "WARN_REFERENCE_AMBIGUOUS",
+      "message
+
+project          : PlantLine
+stamped_projects : ('PlantLine_PLC',)
+warnings count   : 91
+warning codes    : ['WARN_REFERENCE_AMBIGUOUS']
+
+
+RESULT: stamped_projects is exactly ('PlantLine_PLC',) -- ONE name, the real PLC
+        project -- and WARN_PROJECT_NOT_DERIVED does not appear at all, which is
+        the pair of conditions 0076 decision 7 names. The 91 warnings that ARE
+        present are all WARN_REFERENCE_AMBIGUOUS and are explained and tested in
+        section 21 rather than left hanging.
+
+================================================================
+SECTION 21 - THE STORE READ BACK, AND WHY 91 AMBIGUITIES
+================================================================
+
+files rows      : 90
+
+files.project x path-form:
+    ('PlantLine', 'installed workspace form', 45, '2026-08-21T15:09:52.266644+00:00', '2026-08-21T15:09:52.288318+00:00')
+    ('project', 'dev-mode repo form', 45, '2026-08-18T23:36:54.804581+00:00', '2026-08-18T23:36:54.831594+00:00')
+
+nodes by project:
+    ('PlantLine_PLC', 190)
+
+nodes by project x path-form:
+    ('PlantLine_PLC', 'dev-mode', 95)
+    ('PlantLine_PLC', 'installed', 95)
+
+ingest_warnings by code:
+    ('WARN_REFERENCE_AMBIGUOUS', 91)
+
+$ WHY 91 WARN_REFERENCE_AMBIGUOUS -- tested, not asserted
+  Claim: this store holds the SAME 45 source files twice, under two path forms,
+  and after this fix both sets stamp PlantLine_PLC, so every symbol has two
+  definitions in one project scope. Checked against three of the named references:
+    fbAlarmManager: 0 node(s)
+    F_Crc16: 2 node(s)
+       [installed] function  projects/PlantLine/PlantLine_PLC/POUs/Functions/F_Crc16.TcPOU
+       [dev-mode ] function  testdata/project/PlantLine/PlantLine_PLC/POUs/Functions/F_Crc16.TcPOU
+    FB_Pid: 2 node(s)
+       [installed] pou  projects/PlantLine/PlantLine_PLC/POUs/Control/FB_Pid.TcPOU
+       [dev-mode ] pou  testdata/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Pid.TcPOU
+
+  The 2026-08-18 dev-mode rows are a stale ingest of the SAME code from the
+  repository checkout, left on this machine by an earlier session. Before this fix
+  they never collided, because the installed ingest stamped folder names and the
+  dev-mode ingest stamped PlantLine_PLC -- two different project scopes.
+  resolve_references derives its scope from the nodes being resolved, so making
+  both sets agree on one correct name is precisely what puts them in one scope.
+  This is a property of THIS MACHINE'S STORE, not of the fix, and the control is
+  the automated test over a clean store:
+  test_a_complete_workspace_copy_stamps_the_real_plc_project asserts the same
+  workspace-shaped corpus produces stamped_projects == ('PlantLine_PLC',) and
+  ZERO warnings of any code. It is green.
+
+
+RESULT: 190 nodes, and "nodes by project" holds a SINGLE value, PlantLine_PLC.
+        P9-H measured nine values on this same machine. The 45 rows carrying the
+        installed workspace path form are stamped indexed_at 2026-08-21T15:09:52Z,
+        which is this drill's ingest.
+
+        The 91 WARN_REFERENCE_AMBIGUOUS rows are a property of THIS MACHINE'S
+        STORE and not of the fix, and that is tested above rather than asserted:
+        F_Crc16 and FB_Pid each resolve to TWO nodes, one under
+        projects/PlantLine/... and one under testdata/project/PlantLine/... -- the
+        same 45 source files ingested twice, the second set stamped 2026-08-18 by
+        an earlier dev-mode session. Before this fix the two sets never collided
+        because they carried different project names; making both correct is
+        precisely what puts them in one scope. The control is the automated test
+        over a clean store, which asserts zero warnings of any code on the same
+        workspace-shaped corpus and is green in section 7.
+
+        One probe in that check returned 0 nodes for fbAlarmManager. That is the
+        wrong probe rather than a contradiction: fbAlarmManager is a variable
+        reference the resolver matches by alias, not a node name. The two probes
+        that name declarations both returned exactly the predicted pair.
+
+================================================================
+SECTION 22 - A GENERATION RESOLVES WITH NOTHING SELECTED
+================================================================
+
+### P9-H2 a generation resolves with NOTHING SELECTED, 2026-08-21T15:12:06Z
+
+This is the user-visible symptom DEF-57 produced, and resolveGraphProject
+(backend/app/ui/app.js:1531) is where it surfaced. The function is pure page-side
+over the loaded graph, so this confirms it WITHOUT a model call, an apply or a
+container diff -- the bound 0076 decision 7 puts on this drill.
+
+Evaluated in the running page, on the graph the installed product just loaded:
+
+  selectedId              : null          (nothing selected in section 3)
+  graphProjects()         : ["PlantLine_PLC"]
+  resolveGraphProject()   : {"project":"PlantLine_PLC"}
+
+  document.body.innerText contains "holds more than one PLC project" : false
+  document.body.innerText contains "has not been loaded, so the tool
+    does not yet know"                                               : false
+
+P9-H measured the same function returning the refusal, naming NINE projects:
+  {"error":"This solution holds more than one PLC project (Comms, Control, DUTs,
+   Devices, Functions, GVLs, POUs, PlantLine_PLC, Stations), so the tool will not
+   guess which one your change belongs to. ..."}
+  (m2-p9h-shipping-drill.txt, section 16, lines 720-722)
+
+The refusal was never wrong -- P9-G's guard is correct and stays. What changed is
+that there is now one PLC project to resolve to, which is the truth about this
+solution. graphProjects() reads GraphNode.project off the loaded graph, so the
+single value here is the same fact the store readback shows from the other side.
+
+NOTE, recorded rather than acted on: the graph the page loaded holds BOTH path
+forms -- 45 files under projects/PlantLine/... and 45 under
+testdata/project/PlantLine/... -- and they now agree on one project name, which is
+why they collapse to a single entry above.
+
+
+RESULT: with selectedId null, resolveGraphProject() returns
+        {"project":"PlantLine_PLC"} and the page carries no multi-project refusal
+        anywhere in its rendered text. P9-H measured the same function returning
+        the refusal naming nine projects. No model call, no apply and no container
+        diff was made, which is the bound 0076 decision 7 puts on this drill.
+
+================================================================
+SECTION 23 - THE PRODUCT LOG, AND SHUTDOWN
+================================================================
+
+### P9-H2 the product log from this launch onward, 2026-08-21T15:12:30Z
+
+Cited by line range from the launch line to end of file, rather than by a grep -c
+that would count earlier days. Log timestamps are machine-local (UTC-7), so
+08:05:47 local is 15:05:47Z -- the launch this drill made.
+
+$ sed -n '69,$p' <LOCALAPPDATA>/AutomationAI/logs/frontend-2026-08-21.log
+2026-08-21 08:05:47.562 [INFO] Backend startup requested.
+2026-08-21 08:05:47.668 [INFO] Backend process started. pid=28328 frozen=True
+2026-08-21 08:05:49.493 [INFO] Backend connected. attempt=1 port=49381 pid=28328 api=1.0.0 frozen=True
+
+$ wc -l on the file
+71
+
+The launcher log records backend lifecycle only; it does not log the import or the
+ingest. Those are backed by the launcher's own status line (section 14), the
+workspace listing (section 15) and the findings response (section 16) instead.
+
+$ the two lines immediately BEFORE, for contrast (preflight's .NET integration test
+  at 08:01, which starts a DEV-MODE backend from .venv and shuts it down)
+2026-08-21 08:01:01.455 [INFO] Backend startup requested.
+2026-08-21 08:01:01.474 [INFO] Backend process started. pid=34416 frozen=False
+2026-08-21 08:01:03.193 [INFO] Backend connected. attempt=1 port=49152 pid=34596 api=1.0.0 frozen=False
+2026-08-21 08:01:03.200 [BACKEND] APIException [ERR_UNAUTHORIZED] 0ddb60ab-fb9e-44d7-81ec-7b9ed0027e8c: Invalid or missing session bearer token.
+2026-08-21 08:01:03.227 [INFO] POST /shutdown returned 202.
+2026-08-21 08:01:03.510 [WARN] Backend process exited unexpectedly. exitCode=0 restart=False
+2026-08-21 08:01:03.511 [INFO] Backend exited gracefully via /shutdown. exitCode=0
+
+
+### P9-H2 shutdown, 2026-08-21T15:12:42Z
+
+$ processes before shutdown
+"Image Name","PID","Session Name","Session#","Mem Usage"
+"AutomationAI.exe","16336","Console","1","148,144 K"
+"Image Name","PID","Session Name","Session#","Mem Usage"
+"AutomationAIBackend.exe","28328","Console","1","75,008 K"
+  CloseMainWindow exit: 0
+
+$ processes after CloseMainWindow (the launcher's own shutdown path)
+INFO: No tasks are running which match the specified criteria.
+INFO: No tasks are running which match the specified criteria.
+
+$ log tail after shutdown
+2026-08-21 08:05:49.493 [INFO] Backend connected. attempt=1 port=49381 pid=28328 api=1.0.0 frozen=True
+2026-08-21 08:12:44.757 [INFO] POST /shutdown returned 202.
+2026-08-21 08:12:45.053 [WARN] Backend process exited unexpectedly. exitCode=0 restart=False
+2026-08-21 08:12:45.053 [INFO] Backend exited gracefully via /shutdown. exitCode=0
+
+
+RESULT: the log is cited by line range from the launch line to end of file rather
+        than by a grep -c that would count earlier days. This launch contributes
+        three lines, all [INFO], with frozen=True on two of them. The lines
+        immediately before it are preflight's own .NET integration test at
+        08:01 local, which starts a DEV-MODE backend from .venv and shuts it down
+        -- included so the frozen=False entries in the same file are explained
+        rather than left to be misread as this drill's. On shutdown both
+        AutomationAI.exe and AutomationAIBackend.exe are gone and the log records
+        "Backend exited gracefully via /shutdown. exitCode=0".
+
+================================================================
+SECTION 24 - DIGESTS OVER THE STORED BLOB
+================================================================
+
+### P9-H2 digests over the STORED BLOB, 2026-08-21T15:16:18Z
+
+Decision 0060: a digest names the file as the repository stores it, not the working
+copy. Under core.autocrlf=true the two already differ for most files here, so a
+working-copy digest is machine-local and is not evidence. The artifacts were
+'git add'ed BEFORE these were taken -- the blob does not exist until it is staged,
+and a digest taken first would silently record the working-copy number again.
+
+$ for each staged path: git show :<path> | sha256sum
+  1b9537e90fe51c2dde738c27e3772f7a6548d635d7a9ae318b3dd6642fe885fa  CONTEXT.md
+  38eac7d15cde757bf900f541996d16f68e74f1c15d0df442ba667d74db997b15  MILESTONE_2_MASTER_OUTLINE.md
+  9d272cc25d6626c0a005200bde5b6f9c0fc98cd09332c54a126cff144e08dab7  backend/app/graph/project_walk.py
+  6a33d3e9a2e332a7b11ae563568d2a1723df28c9324fed37bee5d8096d1dbfc3  backend/app/parsers/st_parser.py
+  49639b31c45c84a159c14899c12ea532c8d9b916a46522b6539bff3f9c374710  backend/tests/parsers/golden/fb_pump.json
+  ccfd1a7625b9f3c5e9bddf32f34231d3fe9f579f23165be9f5f09ce30dcdd227  backend/tests/parsers/golden/gvl_constants.json
+  cfc4cff3b9f60b5fc3f764d83deae4e53231f0e0e6ec18fe3ace8d0c01369088  backend/tests/parsers/golden/pragmas_direct_address.json
+  ca5eb6ad4ad789441191dc905a38c2687a7b4fe0cd9865db3fb496888f8f3716  backend/tests/parsers/golden/sample.json
+  7e70d3aff62b7299e4a68f510bc1fb10b9e1bc8dc67287e456629f431070cb47  backend/tests/parsers/golden/truncated.json
+  ceb438be50dd24092666bb9be3b35f39497442b906e670176d09e6abb404299c  backend/tests/parsers/golden/unbalanced.json
+  e5e3d96ea31825236181f3f53643bc771073f08e1017c8e08ab76799e6f12ad0  backend/tests/parsers/test_st_parser.py
+  f6c870b19c3d5ea431a477bd63b1caba47a804576cd560b5a74a282fe24a85ab  backend/tests/test_ingest_route.py
+  763699dd7582e7d32461830d5009e248d02f74b1e57105d0401795929eb19665  backend/tests/test_workspace_project_name.py
+  ce3b45da38ec876306701e5be9c037aeaa5745a868feb024bcbd95613a043875  frontend/AutomationAI.Tests/ProjectExportTests.cs
+  8bb3b36093587bf946c71f8c1c397d0d032486ce6c2ff58512d2215886288e86  frontend/AutomationAI.Tests/WorkspaceProjectsTests.cs
+  3b98c768a576bb935e975e56d77824a1d603b4bac186a95da54ca2de465f09ef  frontend/AutomationAI/MainWindow.xaml.cs
+
+  Reproduce any line from the commit this record cites:
+      git show <sha>:<path> | sha256sum
+
+
+RESULT: sixteen digests, each taken over the STAGED BLOB and each reproducible
+        from the commit this record cites with
+        "git show <sha>:<path> | sha256sum". The two built artifacts in section 14
+        are untracked and their digests are labelled as on-disk digests there.
+
+================================================================
+SECTION 25 - THE TWO IN-FLIGHT DECISIONS, AND THE TEST THAT PINS EACH
+================================================================
+
+Master plan section 6.4 permits deciding in flight anything REVERSIBLE that adds
+NO PUBLIC CONTRACT, provided the test that pins it is named and the choice is
+recorded. Neither of these touches a safety-critical surface -- not the interlock,
+auth/token, Job Object, path guards, the apply/serialization gate, MCP exposure or
+the untrusted-content declaration -- so neither takes a record of its own.
+
+(a) THE EMPTY-PROJECT REFUSAL COUNTS CONTAINERS, NOT COPIED FILES.
+
+    ProjectImport.Copy refuses a folder holding no containers rather than creating
+    a workspace project that ingests to nothing. That refusal was keyed on
+    "copied.Count == 0". After 0076 decision 4 puts the two project files INTO
+    copied, a folder holding a .tsproj and no POUs would have slipped past it and
+    created exactly the empty project the refusal exists to prevent. Leaving it
+    would have quietly weakened an existing guarantee that no part of this brief
+    asked to change. It now tests for a container specifically.
+
+    Pinned by Copy_RefusesAFolderHoldingOnlyAProjectFileWithNoContainers, and the
+    pre-existing Copy_RefusesAFolderWithNoContainersRatherThanCreatingAnEmptyProject
+    is unmodified and still passes.
+
+(b) WARN_PROJECT_NOT_DERIVED FIRES ON EVERY FALLBACK, NOT ONLY THE ROOT ONE.
+
+    After this block the parser has two fallback modes: with a project_root
+    supplied (every ingest) the fallback is the ingest root; without one (every
+    other construction, tests included) it stays the file's immediate parent
+    folder, exactly as before. 0076 decision 6's wording -- "when the ladder falls
+    through to the root name" -- can be read as covering only the first. It fires
+    on both here.
+
+    THE PRODUCT PATH IS IDENTICAL EITHER WAY, because project_walk.py is the only
+    place in application code that constructs a parser and it now always passes a
+    root. So this choice costs nothing in behaviour and only changes what direct
+    unit-level construction reports. Three reasons for the wider reading:
+
+      1. The warning states a property of the ANSWER -- "this name was guessed" --
+         which is equally true in both modes. A warning whose presence depends on
+         which constructor overload ran is a warning a reader cannot interpret.
+      2. DEF-34's principle, which decision 6 itself invokes, is that the product
+         says so rather than guessing quietly. Staying quiet in one of the two
+         guessing modes reintroduces the shape this row exists to remove.
+      3. The cost is bounded and was measured before the choice was made: six
+         golden files gain one warning each, and two assertions in
+         test_st_parser.py move from "warnings == []" to naming that one code.
+         Section 6 shows nothing else in any golden moved.
+
+    Pinned by test_the_fallback_says_so_once_per_file (the ingest mode) and by
+    test_fb_pump_stage_structured and test_gvl_constants_structured_with_vars,
+    which now assert the exact one-code list for a directly constructed parser.
+    Both of the latter keep their exact form rather than relaxing to a membership
+    test, so a real degradation still cannot slip in beside the new code.
+
+    Also recorded, for the same reason: Copy_MirrorsTheProjectFileExtensionsTheParserLaddersOver
+    pins ProjectFileSuffixes against the two glob patterns _derive_project walks
+    over, and asserts the two suffix lists stay disjoint.
+
+================================================================
+SECTION 26 - WHAT THIS BLOCK DID NOT DO
+================================================================
+
+Stated so the next reader does not have to infer it.
+
+- NO record was authored. 0076 governs and says so; this block's brief says it
+  authors none.
+- NO new public method on backend/app/graph/store.py, and none was needed.
+- NO change to contracts/openapi.json or contracts/schemas/**. IngestFindings'
+  "code" field is a free string with no enum, checked, so a new warning code adds
+  no contract.
+- NO change to Parser.parse's protocol signature in backend/app/parsers/base.py.
+  The root reaches the parser through the constructor for exactly that reason.
+- NO edit under frontend/** outside the two files 0076 decision 3 names.
+  Services/BackendSupervisor.cs is untouched, and 0075 decision 8's gaps 8 and 18
+  are not reached.
+- NO edit under installer/** at all; the existing scripts were run, not changed.
+- NO rename of a project field and no directory-name alias. Declined twice
+  already, at 0067 and 0075 decision 1.
+- NO model call, apply, container diff or export in the re-drive. 0076 decision 7
+  bounds it to the ingest-and-naming leg, and acceptance criterion 8's evidence
+  stands on P9-H's drill unchanged (0076 decision 9).
+- NO migration for a workspace project added before this fix. 0058 decision 3
+  requirement 1 still refuses to overwrite an existing project; re-adding is the
+  answer, and 0076's Consequences say no migration is owed.
+- The 45 dev-mode rows from 2026-08-18 in the drill machine's store were NOT
+  removed. They are pre-existing state, they are what section 21 explains, and
+  deleting a user's stored data to make a measurement tidier is not this block's
+  business.
+
+FOUND AND LEFT, REGISTERED RATHER THAN FIXED
+
+DEF-58, appended to MILESTONE_2_MASTER_OUTLINE.md section 1.3 in this same
+session: WARN_PROJECT_NOT_DERIVED is written where no engineer can read it.
+GET /ingest/{project}/findings has no caller in the page -- "findings" appears
+zero times in backend/app/ui/app.js and zero times in index.html -- so the
+address this drill had to reach with curl is the warning's only reader. 0075
+decision 6 promised a read-only address and delivered one; the gap is that the
+warning's audience is an engineer. backend/app/ui/** is in none of this block's
+write set, so it is named and left, which is what CLAUDE.md's scope rule directs.
+
+================================================================
+SECTION 27 - CLOSE
+================================================================
+
+This section is written by the close, not by hand. What precedes it is the whole
+of this block's evidence.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-H2 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-H2
+- Appended (UTC):      2026-08-21T15:32:10Z
+- Close mode:          PUSH
+- Cited commit:        9961f9a24833035a16efaf6e75a35630d0747323
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+5587fa7 P9-H2: set the board proof pointer, last, immediately before the close
+1dee2c6 P9-H2: DEF-57 fixed on both sides of the seam
+aad8563 P9-H2's row cites the SHA its brief landed at, not a path (RC-1)
+3af4582 0076 adopted: DEF-57 is fixed before the declaration - P9-H2 added, P9-I slides to 0077
+c52247b P9-H: record the CI verdict - LOCAL ONLY, do not push, per RC-4

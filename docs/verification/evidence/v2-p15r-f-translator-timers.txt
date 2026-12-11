@@ -1,0 +1,407 @@
+P15R-F evidence: translator timers -- masked reads, may-start, no mid-pulse retrigger
+Block: P15R-F   Assembled (UTC): 2026-08-30T01:33:01Z
+Base commit (block opened on): e2c837d
+Implementation commit: 9ce4994a33b711e61e9aac293bd660a6c582507b
+Record: docs/decisions/0126-p15r-f-timer-arms-masked-reads-may-start-and-no-mid-pulse-retrigger.md
+Findings discharged: P15E-05 (a/b/c), P15E-06 per 0122 decision 1; direction 0122 decision 9.
+Mode: LOCAL-ONLY close (0019 path) -- no push, no CI run.
+
+--- SECTION 1: F1-F2 rederived against the pre-block blob (the facts claim the PRE-fix state) ------------------------------------------------------
+
+F1: the three deterministic abs arms present pre-block (signature line):
+$ git show e2c837d:backend/app/verification/smv.py | grep -n 'trig & !Q : TRUE;'
+4024:        "    trig & !Q : TRUE;",
+[exit=0]
+
+F2: the unguarded TP_clk rise arm present pre-block (signature line):
+$ git show e2c837d:backend/app/verification/smv.py | grep -n 'rise    : 1;'
+4124:        "    rise    : 1;",
+[exit=0]
+
+RESULT: both rederives exit 0 with exactly one hit each against the e2c837d blob,
+matching the brief's F1/F2. The live-tree greps at session open also exited 0
+(run before any edit).
+
+--- SECTION 2: the change as stored at 9ce4994a33b711e61e9aac293bd660a6c582507b (new arms present, old arms gone) ------------------------------------------------------
+
+New arm signature lines in the stored smv.py blob:
+$ git show 9ce4994a33b711e61e9aac293bd660a6c582507b:backend/app/verification/smv.py | grep -n -e 'Q := trig & fired;' -e 'trig & fired : TRUE;' -e 'Q := trig | stretch;' -e '!trig & !stretch : FALSE;' -e 'rise & arm : {FALSE, TRUE};' -e 'Q := (rise & arm) | pulse;' -e 'rise & et >= PT : 1;'
+3998:        "    trig & fired : TRUE;",
+4002:        "  Q := trig & fired;",
+4014:        "    !trig & !stretch : FALSE;",
+4018:        "  Q := trig | stretch;",
+4037:        "    rise & arm : {FALSE, TRUE};",
+4044:        "  Q := (rise & arm) | pulse;",
+4143:        "    rise & et >= PT : 1;",
+[exit=0]
+
+Old deterministic arms ABSENT from the stored blob (grep exit 1 with empty
+stdout is the passing result for an absence check, stated explicitly):
+$ git show 9ce4994a33b711e61e9aac293bd660a6c582507b:backend/app/verification/smv.py | grep -n -F 'trig & !Q : TRUE;'
+[exit=1]
+
+$ git show 9ce4994a33b711e61e9aac293bd660a6c582507b:backend/app/verification/smv.py | grep -n -F '"    rise    : 1;",'
+[exit=1]
+
+Pin file: the new line-for-line ABS_MODULE_BODIES and the edited clock TP guard:
+$ git show 9ce4994a33b711e61e9aac293bd660a6c582507b:backend/tests/test_smv_translation.py | grep -n -e 'ABS_MODULE_BODIES = {' -e 'rise & et >= PT : 1;'
+869:ABS_MODULE_BODIES = {
+980:    assert "    rise & et >= PT : 1;" in body
+2132:        "    rise & et >= PT : 1;",
+[exit=0]
+
+RESULT: all seven new arm signature lines present in the stored smv.py blob;
+both old deterministic arm spellings absent (each absence grep exit 1, empty
+stdout); pin file carries ABS_MODULE_BODIES and the guarded TP_clk arm.
+
+--- SECTION 3: pytest -- the translation and engine test files, fresh run ------------------------------------------------------
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py backend/tests/test_engine_run.py -q --no-header 2>&1 | tail -4
+........................................................................ [ 43%]
+........................................................................ [ 86%]
+......................                                                   [100%]
+166 passed in 5.87s
+[exit=0]
+
+RESULT: the summary line above reads 166 passed (124 translation + 42
+engine), produced by this same run.
+
+--- SECTION 4: tracked-engine reachability probes, fixed tree vs pre-fix worktree ------------------------------------------------------
+
+Driver: scratchpad p15rf_probe.py. Models emitted by translate_pou (the real
+emitter), one SPEC appended per probe, run through vendor/nusmv/NuSMV.exe.
+Eight discriminators (each restored real trace posed as EF, plus the AG
+no-mid-pulse-reset) and the 0107-D5 fairness pair (X3).
+
+4a. Against the fixed tree (this working tree at 9ce4994a33b711e61e9aac293bd660a6c582507b):
+$ ./.venv/Scripts/python.exe "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/p15rf_probe.py" "C:/Users/maddv/Projects/R2-AI" "C:/Users/maddv/Projects/R2-AI/vendor/nusmv/NuSMV.exe" "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/probes-after"
+[TON-A-FELL-READS-LOW] exit=0 SPEC EF (bIn & fbT.Q & EX (!bIn & !fbT.Q))
+  -- specification EF ((bIn & fbT.Q) & EX (!bIn & !fbT.Q))  is true
+[TON-B-T0S-RISE-FIRE] exit=0 SPEC EF (!bIn & EX (bIn & fbT.Q))
+  -- specification EF (!bIn & EX (bIn & fbT.Q))  is true
+[TOF-A-COLD-RISE-READS-IN] exit=0 SPEC EF (!bIn & !fbT.Q & EX (bIn & fbT.Q))
+  -- specification EF ((!bIn & !fbT.Q) & EX (bIn & fbT.Q))  is true
+[TOF-B-T0S-FALL-DROPS] exit=0 SPEC EF (bIn & EX (!bIn & !fbT.Q))
+  -- specification EF (bIn & EX (!bIn & !fbT.Q))  is true
+[TP-A-HELD-PULSE-OVER-STAYS-LOW] exit=0 SPEC EF (bIn & !fbT.Q & EX (bIn & !fbT.Q))
+  -- specification EF ((bIn & !fbT.Q) & EX (bIn & !fbT.Q))  is true
+[TP-B-RISE-SCAN-PULSE] exit=0 SPEC EF (!bIn & !fbT.Q & EX (bIn & fbT.Q))
+  -- specification EF ((!bIn & !fbT.Q) & EX (bIn & fbT.Q))  is true
+[TPCLK-A-MIDPULSE-RISE-COUNTS-ON] exit=0 SPEC EF (fbT.et = 2 & fbT.rise & EX (fbT.et = 3))
+  -- specification EF ((fbT.et = 2 & fbT.rise) & EX fbT.et = 3)  is true
+[TPCLK-B-NO-MIDPULSE-RESET] exit=0 SPEC AG !(fbT.et = 2 & fbT.rise & EX (fbT.et = 1))
+  -- specification AG !((fbT.et = 2 & fbT.rise) & EX fbT.et = 1)  is true
+[FAIR-A-HELD-INPUT-EVENTUALLY-FIRES] exit=0 SPEC AG (bIn -> AF (fbT.Q | !bIn))
+  -- specification AG (bIn -> AF (fbT.Q | !bIn))  is true
+[FAIR-B-QUIET-RUN-STANDS] exit=0 SPEC EF (EG (!bIn & !fbT.Q))
+  -- specification EF (EG (!bIn & !fbT.Q))  is true
+PROBES-RUN=10 ENGINE-FAILURES=0
+[exit=0]
+
+4b. Against the pre-fix emitter (worktree at e2c837d):
+$ ./.venv/Scripts/python.exe "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/p15rf_probe.py" "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/prefix-tree" "C:/Users/maddv/Projects/R2-AI/vendor/nusmv/NuSMV.exe" "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/probes-before"
+[TON-A-FELL-READS-LOW] exit=0 SPEC EF (bIn & fbT.Q & EX (!bIn & !fbT.Q))
+  -- specification EF ((bIn & fbT.Q) & EX (!bIn & !fbT.Q))  is false
+[TON-B-T0S-RISE-FIRE] exit=0 SPEC EF (!bIn & EX (bIn & fbT.Q))
+  -- specification EF (!bIn & EX (bIn & fbT.Q))  is false
+[TOF-A-COLD-RISE-READS-IN] exit=0 SPEC EF (!bIn & !fbT.Q & EX (bIn & fbT.Q))
+  -- specification EF ((!bIn & !fbT.Q) & EX (bIn & fbT.Q))  is false
+[TOF-B-T0S-FALL-DROPS] exit=0 SPEC EF (bIn & EX (!bIn & !fbT.Q))
+  -- specification EF (bIn & EX (!bIn & !fbT.Q))  is false
+[TP-A-HELD-PULSE-OVER-STAYS-LOW] exit=0 SPEC EF (bIn & !fbT.Q & EX (bIn & !fbT.Q))
+  -- specification EF ((bIn & !fbT.Q) & EX (bIn & !fbT.Q))  is false
+[TP-B-RISE-SCAN-PULSE] exit=0 SPEC EF (!bIn & !fbT.Q & EX (bIn & fbT.Q))
+  -- specification EF ((!bIn & !fbT.Q) & EX (bIn & fbT.Q))  is false
+[TPCLK-A-MIDPULSE-RISE-COUNTS-ON] exit=0 SPEC EF (fbT.et = 2 & fbT.rise & EX (fbT.et = 3))
+  -- specification EF ((fbT.et = 2 & fbT.rise) & EX fbT.et = 3)  is false
+[TPCLK-B-NO-MIDPULSE-RESET] exit=0 SPEC AG !(fbT.et = 2 & fbT.rise & EX (fbT.et = 1))
+  -- specification AG !((fbT.et = 2 & fbT.rise) & EX fbT.et = 1)  is false
+[FAIR-A-HELD-INPUT-EVENTUALLY-FIRES] exit=0 SPEC AG (bIn -> AF (fbT.Q | !bIn))
+  -- specification AG (bIn -> AF (fbT.Q | !bIn))  is true
+[FAIR-B-QUIET-RUN-STANDS] exit=0 SPEC EF (EG (!bIn & !fbT.Q))
+  -- specification EF (EG (!bIn & !fbT.Q))  is true
+PROBES-RUN=10 ENGINE-FAILURES=0
+[exit=0]
+
+4c. FAIRNESS is emitted and accepted by the engine over the DEFINE'd Q
+(one constraint, guarded form, in the probe model that ran above):
+$ grep -n 'FAIRNESS' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/probes-after/TON-A-FELL-READS-LOW.smv"
+43:FAIRNESS (!fbT_trig | fbT.Q)  -- FB_Synth.fbT
+[exit=0]
+
+RESULT: 4a shows all ten specifications 'is true' with ENGINE-FAILURES=0 --
+every previously-deleted real trace is reachable in the fixed modules, the
+mid-pulse reset is unreachable, held-input liveness holds under fairness, and
+the quiet run stands. 4b shows the eight discriminators 'is false' against
+the pre-fix emitter (the traces were deleted; the mid-pulse reset existed)
+while the two fairness-pair probes are 'is true' on both trees -- 0107
+decision 5's pair survives the change, which is X3.
+
+--- SECTION 5: mutate-the-pin -- every new and edited pin, break/catch/restore ------------------------------------------------------
+
+Driver: scratchpad p15rf_mutate.py. Each mutation reverts one 0126 arm
+toward the pre-fix shape, runs the pins that guard it (expecting failure),
+restores smv.py, and compares SHA-256 to the original:
+$ ./.venv/Scripts/python.exe "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/p15rf_mutate.py" "C:/Users/maddv/Projects/R2-AI"
+smv.py sha256 before: 5a5b53ed4620ab85b65e17deea2ca998780974f69468e2dfe3629b070bf8ddd3
+[M1-TON-UNMASK] pin=test_an_abstract_modules_semantics_are_pinned_line_for_line[TON] pytest-exit=1 CAUGHT
+[M1-TON-UNMASK] pin=test_a_fallen_ton_reads_low_on_the_falling_scan pytest-exit=1 CAUGHT
+[M1-TON-UNMASK] restored sha256 match: True
+[M2-TOF-UNMASK] pin=test_an_abstract_modules_semantics_are_pinned_line_for_line[TOF] pytest-exit=1 CAUGHT
+[M2-TOF-UNMASK] pin=test_a_cold_rising_tof_reads_its_input pytest-exit=1 CAUGHT
+[M2-TOF-UNMASK] restored sha256 match: True
+[M3-TP-MUST-START] pin=test_an_abstract_modules_semantics_are_pinned_line_for_line[TP] pytest-exit=1 CAUGHT
+[M3-TP-MUST-START] pin=test_a_tp_cannot_restart_while_the_input_is_held pytest-exit=1 CAUGHT
+[M3-TP-MUST-START] restored sha256 match: True
+[M4-TPCLK-UNGUARD] pin=test_a_clock_modules_semantics_are_pinned_line_for_line[TP] pytest-exit=1 CAUGHT
+[M4-TPCLK-UNGUARD] pin=test_a_mid_pulse_fall_and_rise_does_not_retrigger_the_clock_tp pytest-exit=1 CAUGHT
+[M4-TPCLK-UNGUARD] restored sha256 match: True
+MUTATIONS=4 FAILURES=0
+[exit=0]
+
+RESULT: MUTATIONS=4 FAILURES=0 above -- eight pin runs, every one CAUGHT,
+every restore SHA-256-identical. The four mutations cover all eight new or
+edited pins: the three ABS_MODULE_BODIES params, the edited
+CLOCK_MODULE_BODIES[TP], and the four named trace pins.
+
+--- SECTION 6: X3 -- the fairness pins run green, cited by name ------------------------------------------------------
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_smv_translation.py -q --no-header -k 'fairness or constrained_to_end or clock_form' 2>&1 | tail -3
+.............                                                            [100%]
+13 passed, 111 deselected in 1.20s
+[exit=0]
+
+RESULT: the selection above is green and covers
+test_a_tof_gets_the_guarded_fairness_its_own_direction_needs,
+test_a_tp_pulse_is_constrained_to_end (abstracted timers keep their guarded
+constraints) and test_all_three_timer_types_have_a_clock_form (a clocked
+timer emits none). _fairness_section itself is untouched by this block
+(section 2's diff scope: module bodies and pins only).
+
+--- SECTION 7: preflight (pre-commit run, captured to file by the same session) ------------------------------------------------------
+
+scripts/preflight.ps1 ran over this same tree content before the
+implementation commit (evidence and board edits are docs-only and outside
+every gate's scope); close-block re-runs the full preflight at the close.
+Gate lines from the captured output, the count of passes, the absence of
+any failure line (grep exit 1, empty stdout, is the passing result), and
+the script's own closing line:
+$ grep -a -e 'Gate Passed' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/p15rf-preflight1.txt"
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+Gate Passed: Close-Tooling Tests
+[exit=0]
+
+$ grep -a -c 'Gate Passed' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/p15rf-preflight1.txt"
+10
+[exit=0]
+
+$ grep -a -e 'Gate Failed' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/p15rf-preflight1.txt"
+[exit=1]
+
+$ grep -a -e 'ALL PRE-FLIGHT GATES PASSED' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/0242e56a-4533-4c43-af1f-e0446e9a3628/scratchpad/p15rf-preflight1.txt"
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+[exit=0]
+
+RESULT: ten 'Gate Passed' lines, no 'Gate Failed' line (that grep exit 1
+with empty stdout), and 'ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!' -- from
+this session's own captured run (the runner recorded exit code 0).
+
+--- SECTION 8: diff scope census (the write_set held) ------------------------------------------------------
+
+$ git diff --name-only e2c837d 9ce4994a33b711e61e9aac293bd660a6c582507b
+backend/app/verification/smv.py
+backend/tests/test_smv_translation.py
+docs/decisions/0126-p15r-f-timer-arms-masked-reads-may-start-and-no-mid-pulse-retrigger.md
+[exit=0]
+
+RESULT: the three paths above are the implementation commit's whole
+footprint -- smv.py, its pin file, and the 0126 record -- all inside the
+brief's write_set. This evidence file is the fourth write_set entry and is
+committed separately, after assembly.
+
+--- CENSUS (computed from a snapshot taken before this census was appended)
+Section banners: 8 (expected 8)
+RESULT lines: 8 (expected 8)
+Line count at snapshot: 228
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15R-F closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15R-F
+- Appended (UTC):      2026-08-30T01:37:47Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        aefd579cb139d30eb622c5ae74c8023c50a7457d
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+aefd579 P15R-F: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+b5e11af P15R-F: evidence - rederives vs the pre-block blob, 10 engine probes both trees, 4 pin mutations, census
+9ce4994 P15R-F: translator timers - masked reads, a may-start pulse, no mid-pulse retrigger
+e2c837d P15R-E: candidate - two _word_lit wrap sites survive the block (out of its named scope)
+1f2a696 P15R-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+80c09eb P15R-E: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+22fde56 P15R-E: evidence - rederives vs the pre-block blob, 8 pin mutations, census
+a2f4651 P15R-E: translator control flow - a jump guards or poisons what runs after it
+b7b367f P15R-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+f5b4b3d P15R-D: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+5e144cb P15R-D: transport and prompt delivery - the declaration is delivered or nothing is sent
+1a7822c P15R-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+3217a7d P15R-C: the serialization gate - an ending-less block takes the container's dominant ending
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+3ceda9f P15-M: disposition gate executed - record 0122, register, board, ledger
+33b11ce P15-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+dbcde89 P15-L: evidence + proof pointer for the close
+fd5ff13 P15-L: name 0121 as the second post-scope exception in the section header
+3ae2070 P15-L: 14 records + the 3.0.0 story + the board's own claims read against the machine - 10 findings, none fixed
+0495f7d P15-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

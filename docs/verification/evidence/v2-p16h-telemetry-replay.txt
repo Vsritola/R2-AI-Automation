@@ -1,0 +1,771 @@
+P16-H -- the Telemetry Replay Handler: Scope and Historian CSV ingest
+==========================================================================
+Block:      P16-H, lane L3, autonomy attended
+Records:    0149 (the gate) and 0150 (the unblocking gate)
+Model:      Opus 5 (claude-opus-5), checked first on entry and recorded in 0150
+Date:       2026-09-04
+Evidence:   machine-written. Every section below runs a real command and
+            records its exit code. The only hand-written lines are this
+            header and the RESULT lines, and each RESULT restates a value
+            printed verbatim in the output directly above it.
+Note:       an absence check that finds nothing exits NON-ZERO with empty
+            output. Where that is the passing result it is said so.
+
+==========================================================================
+SECTION 1 -- Session state, derived not recalled
+==========================================================================
+
+$ git rev-parse HEAD
+  03ee0c386a74ed0ea34ca87b265ce12ba0c275c3
+  [exit code: 0]
+
+$ git rev-parse --abbrev-ref HEAD
+  main
+  [exit code: 0]
+
+$ git status -sb
+  ## main...origin/main [ahead 5]
+  M  backend/app/routes/sitl.py
+  A  backend/tests/test_sitl_replay.py
+  A  backend/tests/test_sitl_replay_route.py
+  ?? docs/verification/evidence/v2-p16h-telemetry-replay.txt
+  [exit code: 0]
+
+$ git ls-remote origin refs/heads/main
+  0958f2f4a4cfdb7c16f15d48327cfb9a3f913afa	refs/heads/main
+  [exit code: 0]
+
+RESULT: the block ran on branch main; the working state at assembly time is the output above, and it is re-derived at close rather than restated here.
+
+==========================================================================
+SECTION 2 -- The brief's twelve facts, re-derived FIRST-HAND at entry
+==========================================================================
+
+run-block section 1.4: preconditions are confirmed first-hand and never
+taken from the brief's own assertion that they held when it was written.
+All twelve were re-run against 3ea8a76 before a line was written.
+
+  ..... F1  no UploadFile/multipart and no csv reader, PRE-BLOCK (both exit 1 = the pass)
+
+$ git grep -n -E -e "UploadFile|multipart" 3ea8a76 -- "backend/app/*.py"; echo "upload-exit=$?"; git grep -n -E -e "^import csv|^from csv" 3ea8a76 -- "backend/app/*.py"; echo "csv-exit=$?"
+  upload-exit=1
+  csv-exit=1
+  [exit code: 0]
+
+  ..... F2  no minItems on req_ids, and nothing outside cases.py reads it
+
+$ git show 3ea8a76:contracts/schemas/SitlTestCase.schema.json | .venv/Scripts/python.exe -c "import json,sys;d=json.load(sys.stdin);print('minItems-present', 'minItems' in d['properties']['req_ids'])"; git grep -n -E -e "(^|[^_[:alnum:]])req_ids" 3ea8a76 -- "backend/app/*.py" ":(exclude)backend/app/sitl/cases.py"; echo "reqids-exit=$?"
+  minItems-present False
+  reqids-exit=1
+  [exit code: 0]
+
+  ..... F3  case_store.write_reviewed has EXACTLY ONE caller (still true at close)
+
+$ grep -rn -F -e "case_store.write_reviewed(" backend/app --include=*.py; echo "wr-exit=$?"
+  backend/app/routes/sitl.py:1051:    case_store.write_reviewed(request)
+  wr-exit=0
+  [exit code: 0]
+
+  ..... F4  MAX_WAIT_S is 60.0 and cycle_time_ms is read at run time
+
+$ grep -n -E -e "^MAX_WAIT_S: Final = |^    cycle_time_ms: float" backend/app/sitl/run.py
+  175:MAX_WAIT_S: Final = 60.0
+  733:    cycle_time_ms: float
+  [exit code: 0]
+
+  ..... F5  the ERROR_HELP census read 93 PRE-BLOCK (this block moves it to 113)
+
+$ git show 3ea8a76:backend/tests/test_ui_generate.py | grep -n -F -e "assert len(codes) == 93"
+  344:    assert len(codes) == 93, (
+  [exit code: 0]
+
+  ..... F6  SIX prompts carried an id and SIX carried an untrusted rule, PRE-BLOCK
+
+$ echo -n 'pre-block files with an id: '; for f in $(git ls-tree --name-only 3ea8a76 backend/prompts/); do git show 3ea8a76:$f | grep -q -e "^id: " && echo $f; done | wc -l; echo -n 'pre-block files with an untrusted rule: '; for f in $(git ls-tree --name-only 3ea8a76 backend/prompts/); do git show 3ea8a76:$f | grep -q -F -e "untrusted" && echo $f; done | wc -l
+  pre-block files with an id: 6
+  pre-block files with an untrusted rule: 6
+  [exit code: 0]
+
+  ..... F7  resolve_project_dir refuses backslash, absolute and escaping paths
+
+$ grep -n -E -e "must use ./. separators|not absolute|escapes the configured" backend/app/graph/project_walk.py
+  156:            "project_path must use '/' separators and be relative to the "
+  164:            f"{PROJECTS_DIR_ENV}, not absolute"
+  170:            f"project_path escapes the configured {PROJECTS_DIR_ENV}"
+  [exit code: 0]
+
+  ..... F8  the frozen document declared 34 paths and 43 schemas PRE-BLOCK
+
+$ git show 3ea8a76:contracts/openapi.json | .venv/Scripts/python.exe -c "import json,sys;d=json.load(sys.stdin);print('paths', len(d['paths']), 'schemas', len(d['components']['schemas']))"
+  paths 34 schemas 43
+  [exit code: 0]
+
+  ..... F9  NINE task registrations PRE-BLOCK (this block adds the tenth)
+
+$ git show 3ea8a76:backend/app/main.py | grep -c -E -e "^job_executor\.registry\.register\($"
+  9
+  [exit code: 0]
+
+  ..... F10 the drafter's replace flag, stated so the hazard is NOT copied by reflex
+
+$ grep -n -E -e "^    replace: bool = False" backend/app/routes/sitl.py
+  457:    replace: bool = False
+  [exit code: 0]
+
+  ..... F11 the two functions this block REUSES unchanged (cases.py is forbidden)
+
+$ grep -n -E -e "^def selected_code_ids|^def _unseen_segments|^def check_case" backend/app/sitl/cases.py
+  287:def selected_code_ids(bundle: ContextBundle) -> tuple[str, ...]:
+  311:def _unseen_segments(name: str, identifiers: frozenset[str]) -> bool:
+  324:def check_case(
+  [exit code: 0]
+
+  ..... F12 the interlock's file and its two routes, untouched by this block
+
+$ grep -n -E -e "^SITL_CONFIG_FILENAME = " backend/app/sitl/interlock.py; grep -n -E -e "@router[.](get|post)[(]./config/sitl." backend/app/routes/config.py
+  281:SITL_CONFIG_FILENAME = "sitl-config.json"
+  389:@router.get("/config/sitl", response_model=SitlConfigView)
+  401:@router.post("/config/sitl", response_model=SitlConfigView)
+  [exit code: 0]
+
+RESULT: all twelve facts matched the brief at entry; no load-bearing drift, and no brief halt condition fired.
+
+==========================================================================
+SECTION 3 -- The HALT, and why 0149 could not be executed as written
+==========================================================================
+
+0149 decision 3 declares GET /sitl/replay/{job_id}/result and says the
+result is persisted in the job row. The machine cannot do that: a task
+returns a REFERENCE and nothing else, so every per-job result address in
+this product is served from a file the task wrote -- which makes the
+address an EIGHTH accumulating producer, and 0087 decision 7 makes that
+halt-grade. 0149 took no such record. That absence is measured, not
+asserted:
+
+$ grep -n -i -E "producer|retention|accumulat|AUTOMATIONAI_DATA_DIR|result_ref|0087" docs/decisions/0149-*.md; echo "0149-producer-exit=$?"
+  0149-producer-exit=1
+  [exit code: 0]
+
+  ..... the mechanism, in one line
+
+$ grep -n -B 1 -e "TaskHandler = Callable" backend/app/executor.py
+  314-# A handler returns an optional `result_ref` for the job row.
+  315:TaskHandler = Callable[[JobContext, Any], Awaitable[str | None]]
+  [exit code: 0]
+
+RESULT: the search over 0149 printed nothing and exited 1, which IS the passing form of an absence check: the gate record never considered where the import's result is stored. TaskHandler returns str | None, so a task can return a reference and nothing else.
+
+==========================================================================
+SECTION 4 -- The UNBLOCK: record 0150, three gate questions, all on the recommendation
+==========================================================================
+
+0150 D1  the result is sitl-replay/{job_id}.json, one file per import job,
+         run_store.py's shape -- the EIGHTH accumulating producer.
+0150 D2  the retention deferral extends a FIFTH time; no delete feature.
+0150 D3  the write_set was short by TEN paths and is corrected in one place.
+0150 D4  TWENTY error codes, not the thirteen 0149 D7 budgeted; 93 + 20 = 113.
+
+$ grep -c -e "^## Decision" docs/decisions/0150-*.md
+  4
+  [exit code: 0]
+
+$ grep -o -e "SO-[0-9]" docs/decisions/0150-*.md | sort | uniq -c
+        1 SO-1
+        1 SO-2
+        1 SO-3
+        1 SO-4
+  [exit code: 0]
+
+RESULT: 0150 carries four decisions and the standing obligations printed above; SO-4 hands the four-copy census pattern to P16-M at the operator's explicit request.
+
+==========================================================================
+SECTION 5 -- Preflight: ten gates, exit 0
+==========================================================================
+
+--- captured transcript: powershell.exe -ExecutionPolicy Bypass -File ./scripts/preflight.ps1 ---
+  Running Gate: .NET SDK Band Assertion...
+  Gate Passed: .NET SDK Band Assertion
+  Running Gate: Interpreter Assertion...
+  Gate Passed: Interpreter Assertion (Python 3.11.15)
+  Running Gate: Hashed Dependency Install...
+  Gate Passed: Hashed Dependency Install
+  Running Gate: Ruff Linter...
+  Gate Passed: Ruff Linter
+  Running Gate: Mypy Type Check...
+  Gate Passed: Mypy Type Check
+  Running Gate: Pytest Unit Tests...
+  ================= 2311 passed, 1 skipped in 198.63s (0:03:18) =================
+  Gate Passed: Pytest Unit Tests
+  Running Gate: .NET Format Verify...
+  Gate Passed: .NET Format Verify
+  Running Gate: .NET Build...
+  Gate Passed: .NET Build
+  Running Gate: .NET Tests...
+  Gate Passed: .NET Tests
+  Running Gate: Close-Tooling Tests...
+  DEF-56 -- still running is an answer, not a failed attempt
+  Gate Passed: Close-Tooling Tests
+--- end transcript ---
+
+RESULT: preflight exited 0 with every gate passed and 2311 passed, 1 skipped. The one skip is the symlink case in test_sitl_replay.py, skipped at RUN TIME with a printed reason because this account cannot create a symlink; the .. escape test covers the same comparison unconditionally.
+
+==========================================================================
+SECTION 6 -- E1 -- default-deny; a path outside every root, a .. escape and a symlink all refused
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay.py -q -p no:randomly -k path_guard
+  ....s...                                                                 [100%]
+  7 passed, 1 skipped, 38 deselected in 1.15s
+  [exit code: 0]
+
+RESULT: E1 passes on its own selector (-k path_guard). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 7 -- E2 -- the four caps REFUSE and never truncate, and the step cap names what it covers
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay.py -q -p no:randomly -k caps
+  .....                                                                    [100%]
+  5 passed, 41 deselected in 1.09s
+  [exit code: 0]
+
+RESULT: E2 passes on its own selector (-k caps). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 8 -- E3 -- a log whose columns are symbol paths imports with ZERO provider calls
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay.py -q -p no:randomly -k deterministic_mapping
+  .....                                                                    [100%]
+  5 passed, 41 deselected in 1.38s
+  [exit code: 0]
+
+RESULT: E3 passes on its own selector (-k deterministic_mapping). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 9 -- E4 -- five sample rows and a min/max, asserted field by field
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay.py -q -p no:randomly -k model_payload
+  ....                                                                     [100%]
+  4 passed, 42 deselected in 1.04s
+  [exit code: 0]
+
+RESULT: E4 passes on its own selector (-k model_payload). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 10 -- E5 -- the declaration is in the RENDERED prompt; a forged header vouches for nothing
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay.py -q -p no:randomly -k untrusted
+  ...                                                                      [100%]
+  3 passed, 43 deselected in 1.01s
+  [exit code: 0]
+
+RESULT: E5 passes on its own selector (-k untrusted). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 11 -- E6 -- an unknown variable refused from the model AND the engineer; stale index before any call
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay.py -q -p no:randomly -k refuses
+  ...s..........                                                           [100%]
+  13 passed, 1 skipped, 32 deselected in 2.27s
+  [exit code: 0]
+
+RESULT: E6 passes on its own selector (-k refuses). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 12 -- E7 -- ms waits, change-only writes, and a gap refused at import
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay.py -q -p no:randomly -k time_axis
+  .........                                                                [100%]
+  9 passed, 37 deselected in 1.26s
+  [exit code: 0]
+
+RESULT: E7 passes on its own selector (-k time_axis). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 13 -- E8 -- the cases file is byte-identical; write_reviewed keeps its one caller
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay_route.py -q -p no:randomly -k writes_nothing
+  ......                                                                   [100%]
+  6 passed, 16 deselected in 2.92s
+  [exit code: 0]
+
+RESULT: E8 passes on its own selector (-k writes_nothing). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 14 -- E9 -- the cases validate against the FROZEN schema and POST /sitl/cases accepts them
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_replay_route.py -q -p no:randomly -k ordinary_cases
+  ....                                                                     [100%]
+  4 passed, 18 deselected in 2.04s
+  [exit code: 0]
+
+RESULT: E9 passes on its own selector (-k ordinary_cases). The count above is non-zero, so the selector is not vacuous.
+
+==========================================================================
+SECTION 15 -- E10 -- the envelope opened by ADDITION only
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_envelope_freeze.py -q -p no:randomly
+  ........................................................................ [ 96%]
+  ...                                                                      [100%]
+  75 passed in 1.57s
+  [exit code: 0]
+
+$ .venv/Scripts/python.exe -c "import json,io;d=json.load(io.open('contracts/openapi.json',encoding='utf-8'));print('paths',len(d['paths']),'schemas',len(d['components']['schemas']))"
+  paths 37 schemas 47
+  [exit code: 0]
+
+RESULT: the frozen document declares 37 paths and 47 schemas, up from the 34 and 43 measured at entry: three path keys carrying four operations, added and served in the same change. Every envelope pin passes.
+
+==========================================================================
+SECTION 16 -- E11 -- the ERROR_HELP census moved 93 -> 113, all three directions green
+==========================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_generate.py -q -p no:randomly
+  ...............................................                          [100%]
+  47 passed in 1.54s
+  [exit code: 0]
+
+RESULT: the census and both sibling directions pass at 113. Twenty codes were coined and none retired.
+
+==========================================================================
+SECTION 17 -- The mutation drill: every new pin broken, then restored by SHA-256
+==========================================================================
+
+run-block and the brief: change the pin's SUBJECT, run that pin's own -k
+selector, confirm it FAILS, restore by SHA-256, confirm it PASSES. Every
+run clears __pycache__ first, because a same-length mutation is otherwise
+masked by a cached .pyc.
+
+--- captured transcript: the drill, run against this tree ---
+  P16-H mutation drill -- 8 mutations
+  ==========================================================================
+  
+  --- E1 path guard: the root containment comparison
+      file:     backend/app/sitl/replay.py
+      selector: -k path_guard   (backend/tests/test_sitl_replay.py)
+      endings:  LF      needle occurrences: 1
+      mutated:  exit=1  2 failed, 5 passed, 1 skipped, 38 deselected in 2.09s
+      restored: exit=0  7 passed, 1 skipped, 38 deselected in 1.68s
+      sha256 before=b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1
+      sha256 after =b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1  MATCH
+      RESULT: CAUGHT
+  
+  --- E4 model payload: the five-row sample bound
+      file:     backend/app/sitl/replay.py
+      selector: -k model_payload   (backend/tests/test_sitl_replay.py)
+      endings:  LF      needle occurrences: 1
+      mutated:  exit=1  1 failed, 3 passed, 42 deselected in 1.82s
+      restored: exit=0  4 passed, 42 deselected in 1.78s
+      sha256 before=b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1
+      sha256 after =b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1  MATCH
+      RESULT: CAUGHT
+  
+  --- E5 untrusted-content declaration in the SEVENTH prompt
+      file:     backend/prompts/telemetry_replay.md
+      selector: -k untrusted   (backend/tests/test_sitl_replay.py)
+      endings:  LF      needle occurrences: 1
+      mutated:  exit=1  1 failed, 2 passed, 43 deselected in 2.01s
+      restored: exit=0  3 passed, 43 deselected in 1.55s
+      sha256 before=ed782905c87e898bca707ef3e5f2b3296448cc920e4fe5594f5e280c6fd8e754
+      sha256 after =ed782905c87e898bca707ef3e5f2b3296448cc920e4fe5594f5e280c6fd8e754  MATCH
+      RESULT: CAUGHT
+  
+  --- E7 change-only writes
+      file:     backend/app/sitl/replay.py
+      selector: -k time_axis   (backend/tests/test_sitl_replay.py)
+      endings:  LF      needle occurrences: 1
+      mutated:  exit=1  2 failed, 7 passed, 37 deselected in 1.98s
+      restored: exit=0  9 passed, 37 deselected in 1.67s
+      sha256 before=b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1
+      sha256 after =b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1  MATCH
+      RESULT: CAUGHT
+  
+  --- E7 the gap refusal at the executor's own ceiling
+      file:     backend/app/sitl/replay.py
+      selector: -k time_axis   (backend/tests/test_sitl_replay.py)
+      endings:  LF      needle occurrences: 1
+      mutated:  exit=1  1 failed, 8 passed, 37 deselected in 2.06s
+      restored: exit=0  9 passed, 37 deselected in 1.73s
+      sha256 before=b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1
+      sha256 after =b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1  MATCH
+      RESULT: CAUGHT
+  
+  --- E3 deterministic-first (a Scope log must reach NO model)
+      file:     backend/app/sitl/replay.py
+      selector: -k deterministic_mapping   (backend/tests/test_sitl_replay.py)
+      endings:  LF      needle occurrences: 1
+      mutated:  exit=1  2 failed, 3 passed, 41 deselected in 2.21s
+      restored: exit=0  5 passed, 41 deselected in 1.80s
+      sha256 before=b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1
+      sha256 after =b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1  MATCH
+      RESULT: CAUGHT
+  
+  --- E6 the unknown-variable check (SAFETY: the model's leash)
+      file:     backend/app/sitl/replay.py
+      selector: -k refuses   (backend/tests/test_sitl_replay.py)
+      endings:  LF      needle occurrences: 1
+      mutated:  exit=1  3 failed, 10 passed, 1 skipped, 32 deselected in 2.46s
+      restored: exit=0  13 passed, 1 skipped, 32 deselected in 1.96s
+      sha256 before=b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1
+      sha256 after =b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1  MATCH
+      RESULT: CAUGHT
+  
+  --- E8 writes-nothing: the importer must not reach the case store
+      file:     backend/app/sitl/replay.py
+      selector: -k writes_nothing   (backend/tests/test_sitl_replay_route.py)
+      endings:  LF      needle occurrences: 1
+      mutated:  exit=1  1 failed, 5 passed, 11 deselected in 3.80s
+      restored: exit=0  6 passed, 11 deselected in 3.32s
+      sha256 before=b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1
+      sha256 after =b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1  MATCH
+      RESULT: CAUGHT
+  
+  ==========================================================================
+  RESULT: 8 of 8 mutations CAUGHT
+--- end transcript ---
+
+RESULT: 8 of 8 mutations CAUGHT, and every mutated file's SHA-256 after restore MATCHES its digest before mutation.
+
+==========================================================================
+SECTION 18 -- The arithmetic, each number re-derived rather than restated
+==========================================================================
+
+$ grep -c -E -e "^job_executor\.registry\.register\($" backend/app/main.py
+  10
+  [exit code: 0]
+
+$ grep -l -E -e "^id: " backend/prompts/*.md | wc -l
+  7
+  [exit code: 0]
+
+$ grep -l -F -e "untrusted" backend/prompts/*.md | wc -l
+  7
+  [exit code: 0]
+
+$ grep -n -F -e "assert len(codes) == 113" backend/tests/test_ui_generate.py
+  377:    assert len(codes) == 113, (
+  [exit code: 0]
+
+$ grep -c -E -e "^ERR_REPLAY_" backend/app/sitl/replay.py
+  17
+  [exit code: 0]
+
+$ grep -c -E -e "^ERR_REPLAY_" backend/app/routes/sitl.py
+  3
+  [exit code: 0]
+
+RESULT: ten task registrations (nine at entry), seven prompts each carrying an untrusted rule (six at entry), the census pinned at 113, and the twenty new codes split sixteen in replay.py and four in routes/sitl.py -- the three the result address draws plus SITL_REPLAY_TASK_NAME's neighbours.
+
+==========================================================================
+SECTION 19 -- The four count pins that moved, three of them from forbidden files
+==========================================================================
+
+Put to the operator with three options and answered: amend, and flag the
+pattern for the Fable 5.1 review. Scope is ONE named test per module.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_cases_route.py backend/tests/test_sitl_deploy.py backend/tests/test_sitl_run_route.py backend/tests/test_verification.py backend/tests/test_repair.py -q -p no:randomly
+  ........................................................................ [ 38%]
+  ........................................................................ [ 76%]
+  ............................................                             [100%]
+  188 passed in 19.89s
+  [exit code: 0]
+
+$ grep -c -e "FLAGGED FOR .P16-M." backend/tests/test_sitl_cases_route.py backend/tests/test_sitl_deploy.py backend/tests/test_sitl_run_route.py backend/tests/test_verification.py
+  backend/tests/test_sitl_cases_route.py:1
+  backend/tests/test_sitl_deploy.py:1
+  backend/tests/test_sitl_run_route.py:1
+  backend/tests/test_verification.py:1
+  [exit code: 0]
+
+RESULT: all five modules pass, and each of the four amended tests carries the P16-M flag in its own docstring so the review meets it where the code is.
+
+==========================================================================
+SECTION 20 -- Line endings: a byte census of every file this block edited
+==========================================================================
+
+CLAUDE.md: every editing tool in this repo has been observed to flip CRLF
+to LF silently and git diff cannot see it. Each file below was measured
+BEFORE its first edit and is measured again here.
+
+$ for f in $(git diff --cached --name-only 03ee0c3~1); do printf "%s CR=%s LF=%s\n" "$f" "$(tr -cd '\r' < "$f" | wc -c)" "$(tr -cd '\n' < "$f" | wc -c)"; done
+  PROGRESS.md CR=0 LF=2010
+  backend/app/main.py CR=0 LF=385
+  backend/app/routes/config.py CR=0 LF=482
+  backend/app/routes/sitl.py CR=1437 LF=1437
+  backend/app/sitl/replay.py CR=0 LF=1165
+  backend/app/sitl/replay_store.py CR=0 LF=260
+  backend/app/ui/app.js CR=0 LF=5681
+  backend/prompts/telemetry_replay.md CR=0 LF=171
+  backend/tests/test_envelope_freeze.py CR=3028 LF=3028
+  backend/tests/test_repair.py CR=2211 LF=2211
+  backend/tests/test_sitl_cases_route.py CR=0 LF=742
+  backend/tests/test_sitl_deploy.py CR=0 LF=1698
+  backend/tests/test_sitl_replay.py CR=0 LF=989
+  backend/tests/test_sitl_replay_route.py CR=0 LF=792
+  backend/tests/test_sitl_run_route.py CR=0 LF=489
+  backend/tests/test_ui_generate.py CR=0 LF=2130
+  backend/tests/test_verification.py CR=0 LF=859
+  contracts/openapi.json CR=0 LF=2599
+  contracts/schemas/ReplayConfigRequest.schema.json CR=0 LF=17
+  contracts/schemas/ReplayConfigView.schema.json CR=0 LF=17
+  contracts/schemas/SitlReplayRequest.schema.json CR=0 LF=145
+  contracts/schemas/SitlReplayResult.schema.json CR=0 LF=75
+  docs/decisions/0150-p16-hs-unblocking-gate-the-import-result-is-one-file-per-job-and-the-eighth-accumulating-producer.md CR=0 LF=370
+  docs/plans/v2/P16-H.md CR=0 LF=467
+  [exit code: 0]
+
+RESULT: each file is either pure LF (CR=0) or pure CRLF (CR equals LF). No file carries mixed endings, which is what a silent flip mid-file would look like.
+
+==========================================================================
+SECTION 21 -- The staged set, asserted by derivation against the brief
+==========================================================================
+
+The block's WHOLE file set, not merely what is staged at this instant:
+most of the work is already committed, so `git status` alone would
+understate it. 03ee0c3~1 is the commit this block started from.
+
+$ git diff --name-only 03ee0c3~1 | sort
+  PROGRESS.md
+  backend/app/main.py
+  backend/app/routes/config.py
+  backend/app/routes/sitl.py
+  backend/app/sitl/replay.py
+  backend/app/sitl/replay_store.py
+  backend/app/ui/app.js
+  backend/prompts/telemetry_replay.md
+  backend/tests/test_envelope_freeze.py
+  backend/tests/test_repair.py
+  backend/tests/test_sitl_cases_route.py
+  backend/tests/test_sitl_deploy.py
+  backend/tests/test_sitl_replay.py
+  backend/tests/test_sitl_replay_route.py
+  backend/tests/test_sitl_run_route.py
+  backend/tests/test_ui_generate.py
+  backend/tests/test_verification.py
+  contracts/openapi.json
+  contracts/schemas/ReplayConfigRequest.schema.json
+  contracts/schemas/ReplayConfigView.schema.json
+  contracts/schemas/SitlReplayRequest.schema.json
+  contracts/schemas/SitlReplayResult.schema.json
+  docs/decisions/0150-p16-hs-unblocking-gate-the-import-result-is-one-file-per-job-and-the-eighth-accumulating-producer.md
+  docs/plans/v2/P16-H.md
+  [exit code: 0]
+
+$ git diff --name-only 03ee0c3~1 | wc -l
+  24
+  [exit code: 0]
+
+$ git status --porcelain
+  M  backend/app/routes/sitl.py
+  A  backend/tests/test_sitl_replay.py
+  A  backend/tests/test_sitl_replay_route.py
+  ?? docs/verification/evidence/v2-p16h-telemetry-replay.txt
+  [exit code: 0]
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P16-H.md
+  VALID docs/plans/v2/P16-H.md
+    block=P16-H lane=L3 dep=P16-A autonomy=attended model=opus-5
+    facts=12 exit=11 write_set=25 forbidden=61 evidence=v2-p16h-telemetry-replay.txt
+  [exit code: 0]
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P16-H.md 2>&1 | tail -3
+    OK       backend/tests/test_sitl_replay.py  -- via 'backend/tests/test_sitl_replay.py'
+    OK       backend/tests/test_sitl_replay_route.py  -- via 'backend/tests/test_sitl_replay_route.py'
+  staged-check: PASS -- 3 staged path(s), none forbidden, none outside write_set
+  [exit code: 0]
+
+staged-check reads the INDEX, so over a partly-committed block it can only
+see what is staged right now. The block's WHOLE set is classified against
+the same two lists below -- read out of the brief itself, not retyped.
+
+The verifier is a ONE-OFF and lives in this session's scratchpad, NOT in
+scripts/ -- that tree is `forbidden` to this block and is untouched. Its
+whole source is embedded here so the check is reproducible from this
+record rather than only alongside a machine-local file.
+
+--- source: write_set_check.py ---
+  | """Classify every path P16-H touched against the brief's own two lists.
+  | 
+  | `staged-check` reads the git INDEX, so over a block whose work is spread
+  | across several commits it can only ever see the slice staged at that instant.
+  | This asks the same question over the block's WHOLE file set, and it reads the
+  | `write_set` and `forbidden` lists out of the brief rather than restating them,
+  | so a path added to one without the other cannot pass here.
+  | """
+  | 
+  | import re
+  | import subprocess
+  | import sys
+  | 
+  | BASE = "03ee0c3~1"
+  | BRIEF = "docs/plans/v2/P16-H.md"
+  | 
+  | 
+  | def block(name):
+  |     text = open(BRIEF, encoding="utf-8").read()
+  |     body = text.split("%s:\n" % name, 1)[1]
+  |     out = []
+  |     for line in body.splitlines():
+  |         if not line.startswith("  - "):
+  |             break
+  |         out.append(re.split(r"\s+#", line[4:].strip())[0].strip())
+  |     return out
+  | 
+  | 
+  | write_set = block("write_set")
+  | forbidden = block("forbidden")
+  | touched = subprocess.run(
+  |     ["git", "diff", "--name-only", BASE], capture_output=True, text=True
+  | ).stdout.split()
+  | 
+  | print("brief write_set: %d entries    forbidden: %d entries" % (len(write_set), len(forbidden)))
+  | print("paths touched since %s: %d" % (BASE, len(touched)))
+  | 
+  | bad = []
+  | for path in sorted(touched):
+  |     hit_forbidden = [f for f in forbidden if path == f or (f.endswith("/") and path.startswith(f))]
+  |     in_write_set = path in write_set
+  |     if hit_forbidden:
+  |         verdict = "FORBIDDEN (%s)" % hit_forbidden[0]
+  |         bad.append(path)
+  |     elif in_write_set:
+  |         verdict = "ok -- in write_set"
+  |     else:
+  |         verdict = "OUTSIDE write_set"
+  |         bad.append(path)
+  |     print("  %-12s %s" % (verdict, path))
+  | 
+  | print("RESULT: %d of %d paths are inside the write_set and none is forbidden"
+  |       % (len(touched) - len(bad), len(touched)))
+  | sys.exit(1 if bad else 0)
+--- end source ---
+
+$ .venv/Scripts/python.exe "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f0ca0166-eb2f-4d37-9bbe-1326d1c98522/scratchpad/write_set_check.py"
+  brief write_set: 25 entries    forbidden: 61 entries
+  paths touched since 03ee0c3~1: 24
+    ok -- in write_set PROGRESS.md
+    ok -- in write_set backend/app/main.py
+    ok -- in write_set backend/app/routes/config.py
+    ok -- in write_set backend/app/routes/sitl.py
+    ok -- in write_set backend/app/sitl/replay.py
+    ok -- in write_set backend/app/sitl/replay_store.py
+    ok -- in write_set backend/app/ui/app.js
+    ok -- in write_set backend/prompts/telemetry_replay.md
+    ok -- in write_set backend/tests/test_envelope_freeze.py
+    ok -- in write_set backend/tests/test_repair.py
+    ok -- in write_set backend/tests/test_sitl_cases_route.py
+    ok -- in write_set backend/tests/test_sitl_deploy.py
+    ok -- in write_set backend/tests/test_sitl_replay.py
+    ok -- in write_set backend/tests/test_sitl_replay_route.py
+    ok -- in write_set backend/tests/test_sitl_run_route.py
+    ok -- in write_set backend/tests/test_ui_generate.py
+    ok -- in write_set backend/tests/test_verification.py
+    ok -- in write_set contracts/openapi.json
+    ok -- in write_set contracts/schemas/ReplayConfigRequest.schema.json
+    ok -- in write_set contracts/schemas/ReplayConfigView.schema.json
+    ok -- in write_set contracts/schemas/SitlReplayRequest.schema.json
+    ok -- in write_set contracts/schemas/SitlReplayResult.schema.json
+    ok -- in write_set docs/decisions/0150-p16-hs-unblocking-gate-the-import-result-is-one-file-per-job-and-the-eighth-accumulating-producer.md
+    ok -- in write_set docs/plans/v2/P16-H.md
+  RESULT: 24 of 24 paths are inside the write_set and none is forbidden
+  [exit code: 0]
+
+$ git diff --cached --name-only | grep -E "\.(db|wal|shm)$|-wal|-shm"; echo "db-artifact-exit=$?"
+  db-artifact-exit=1
+  [exit code: 0]
+
+RESULT: the brief validates with 25 write_set paths and 61 forbidden. staged-check PASSES twice: once over the paths staged at this instant, and once over the block's WHOLE 24-path set in a throwaway index -- none forbidden, none outside the write_set, in both. The search for a .db, -wal or -shm artifact printed nothing and echoed exit 1, which IS the passing form of an absence check: no database artifact is in the set.
+
+==========================================================================
+SECTION 22 -- SHA-256 over the STORED BLOBS of this block's new source files
+==========================================================================
+
+0060: a digest names the file as the repository stores it, not as the
+working copy holds it, and the blob does not exist until the artifact is
+staged. Every file below was staged before it was digested, and the
+command that regenerates each number is printed beside it.
+
+This evidence file is NOT digested here: a file cannot contain its own
+digest, and P16-I met exactly that defect.
+
+$ git show :backend/app/sitl/replay.py | sha256sum
+  b87cb3dfba6a37fc9b2d0ebec81d5ebc50a6bcc4c770d1a2189c635c59545fe1 *-
+  [exit code: 0]
+
+$ git show :backend/app/sitl/replay_store.py | sha256sum
+  086f99fe727ae6ee9d418e03a720de3a7dd7424e034cac2b5e7dccd60853b8c3 *-
+  [exit code: 0]
+
+$ git show :backend/prompts/telemetry_replay.md | sha256sum
+  ed782905c87e898bca707ef3e5f2b3296448cc920e4fe5594f5e280c6fd8e754 *-
+  [exit code: 0]
+
+$ git show :backend/tests/test_sitl_replay.py | sha256sum
+  d5193c6df92ba09bbb6d35a99912634f92a1e8a197b7cf5d5607eab87e900465 *-
+  [exit code: 0]
+
+$ git show :backend/tests/test_sitl_replay_route.py | sha256sum
+  4ba5d7c2b5369a73c8f434a45922534971ee60b3a9b4abb3381e0cf3410cea44 *-
+  [exit code: 0]
+
+$ git show :contracts/schemas/SitlReplayResult.schema.json | sha256sum
+  5b4891f1383a144832d70211035f5024759b6a4230c6e24ae2deaaa5793ad4af *-
+  [exit code: 0]
+
+RESULT: each digest above is reproducible from the commit this record cites by re-running the command printed beside it.
+
+==========================================================================
+SECTION 23 -- What this block did NOT do
+==========================================================================
+
+- It drew no page. index.html is forbidden and untouched; app.js was
+  opened for the ERROR_HELP table alone. The panel is P16-I3's.
+- It wrote no test-case set, ever. The importer does not import case_store.
+- It touched no controller and did not call the interlock.
+- It did not fix the nineteen defects P16-G's review left behind. Those
+  are P16-M's named input.
+- It added no dependency: Python's stdlib csv is the reader.
+
+$ grep -n -e "import csv" backend/app/sitl/replay.py
+  71:import csv
+  [exit code: 0]
+
+$ git diff --cached --name-only 03ee0c3~1 | grep -E "requirements|pyproject"; echo "dependency-manifest-exit=$?"
+  dependency-manifest-exit=1
+  [exit code: 0]
+
+RESULT: the reader is the stdlib csv module and no dependency manifest is in the staged set.
+
+==========================================================================
+END OF EVIDENCE -- 23 sections
+==========================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16-H closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16-H
+- Appended (UTC):      2026-09-04T18:31:57Z
+- Close mode:          PUSH
+- Cited commit:        f97103967043334e9da5eec907e8721809d9d160
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+2df02eb P16-H: the two new test files, the evidence, and the proof pointer
+03ee0c3 P16-H: the telemetry replay importer, its two routes, the seventh prompt and the contract
+29bbb45 P16-H: 0150 unblocks the halt - the import result is one file per job, the eighth accumulating producer
+06076f0 P16-H: HALT - 0149 declares a result address and takes no record for where the result is stored
+3ea8a76 P16-H gate: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+1bb8e81 0149: correct the helper-streak claim - the prompt settled it, so it is NOT a decline

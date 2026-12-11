@@ -1,0 +1,154 @@
+-- =====================================================================
+-- P13-K SMV spike: FB_Conveyor, hand-translated from Structured Text.
+--
+-- SOURCE OF TRUTH for the translated text:
+--   eval/defects/conveyor-trip-delay-slows-estop/fb_conveyor_decl.st
+--   eval/defects/conveyor-trip-delay-slows-estop/fb_conveyor_impl.st
+-- Callee bodies pulled in from the same project the fixture was cut from,
+-- testdata/project/PlantLine/PlantLine_PLC:
+--   POUs/Devices/FB_Sensor_Discrete.TcPOU
+--   POUs/Control/FB_Debounce.TcPOU
+--   POUs/Control/FB_Interlock.TcPOU
+--   GVLs/GVL_Io.TcGVL, GVLs/GVL_Plant.TcGVL
+--
+-- WHY THIS BLOCK: chosen AFTER the survey in SURVEY.md, on its own number.
+-- Its in-subset fraction is 75.0 percent against a set median of 73.85
+-- percent -- the fixture nearest the median. See SURVEY.md section 5.
+--
+-- THIS IS A THROWAWAY SPIKE ARTIFACT. It is documentation, not product.
+-- No module under backend/ reads it and nothing imports it.
+--
+-- Every abstraction below is LABELLED. BLUEPRINT_V2_5.md section 9.2
+-- requires that constructs outside the verifiable subset be reported as
+-- unverifiable and never silently skipped; the [OUT-OF-SUBSET] markers
+-- are that report, kept in the model itself so it cannot drift from it.
+-- =====================================================================
+
+
+-- ---------------------------------------------------------------------
+-- TON, abstracted. Section 9.2 names "timer abstractions" as part of the
+-- verifiable subset. The preset PT is NOT represented: NuSMV has no clock
+-- and encoding a 2-second preset at PLC scan resolution would need on the
+-- order of 200 counter states for this one timer alone.
+--
+-- The abstraction: Q is cleared while the input is low, latches once it
+-- has fired, and MAY fire on any scan for which the input has been held.
+-- That is an over-approximation of "fires after exactly PT" -- every real
+-- behaviour is in it, plus behaviours where the timer fires early, late,
+-- or never.
+--
+-- CONSEQUENCE, stated because it is the single most important thing this
+-- spike learned: a SAFETY property proved against this abstraction is
+-- sound, but any property whose truth depends on the preset VALUE is not
+-- expressible at all. See SUMMARY.md.
+-- ---------------------------------------------------------------------
+MODULE TON_abs(trig)
+VAR
+  Q : boolean;
+ASSIGN
+  init(Q) := FALSE;
+  next(Q) := case
+    !trig : FALSE;          -- IN low clears Q
+    Q     : TRUE;           -- latched while IN is held
+    TRUE  : {FALSE, TRUE};  -- PT elapse abstracted to nondeterminism
+  esac;
+
+
+MODULE main
+VAR
+  -- -------------------------------------------------------------------
+  -- Free inputs. Unconstrained booleans: the environment may drive them
+  -- any way on any scan.
+  -- -------------------------------------------------------------------
+  bRun              : boolean;  -- FB_Conveyor.bRun            (VAR_INPUT, BOOL)
+  xPalletizerSensor : boolean;  -- GVL_Io.xPalletizerSensor    (BOOL, %I*)
+  bEStopActive      : boolean;  -- GVL_Plant.bEStopActive      (BOOL)
+
+  -- -------------------------------------------------------------------
+  -- [OUT-OF-SUBSET] Abstracted to free inputs. Each is reported here
+  -- rather than skipped, per section 9.2.
+  --
+  -- bCriticalActive: FB_AlarmManager.bCriticalActive. Its body loops over
+  --   GVL_Alarms.aAlarms : ARRAY[1..64] OF ST_AlarmRecord, and that struct
+  --   carries sText : STRING(80) and dtTimestamp : DT. The BOOL and enum
+  --   members alone would be translatable; the whole-struct copy on the
+  --   loop's first line is not. Abstracting the output to a free BOOL is
+  --   sound for a safety property and loses every alarm-ordering property.
+  --
+  -- bVfdFault: fbVfd.stStatus.bFault, where FB_Vfd's interface is REAL
+  --   (rFreqSetpoint, rSpeedError) and ST_MotorStatus (REAL members).
+  --   FB_Vfd is 13 of 15 constructs OUT of subset -- the second-lowest
+  --   fixture in the survey. Nothing about it is modelled here beyond the
+  --   one boolean the conveyor reads back.
+  -- -------------------------------------------------------------------
+  bCriticalActive   : boolean;  -- [OUT-OF-SUBSET] FB_AlarmManager.bCriticalActive
+  bVfdFault         : boolean;  -- [OUT-OF-SUBSET] fbVfd.stStatus.bFault
+
+  -- -------------------------------------------------------------------
+  -- Timer state. Two TON instances, both reached from FB_Conveyor.
+  -- -------------------------------------------------------------------
+  -- FB_Sensor_Discrete.fbDebounce, PT := T#20MS
+  --   ST: fbDebounce(bIn := bRawInput OR GVL_Io.xPalletizerSensor, ...)
+  --   and FB_Conveyor passes bRawInput := bRun.
+  fbSensor_fbDebounce : TON_abs(bRun | xPalletizerSensor);
+
+  -- FB_Conveyor.tonTripDelay, PT := T#2S
+  --   ST: tonTripDelay(IN := fbInterlock.bTripped, PT := T#2S);
+  --   THIS IS THE SEEDED DEFECT'S SITE. The fixture id says so:
+  --   conveyor-trip-delay-slows-estop.
+  tonTripDelay        : TON_abs(fbInterlock_bTripped);
+
+DEFINE
+  -- FB_Sensor_Discrete: bDetected := fbDebounce.bOut;
+  --   and FB_Debounce: bOut := tonDebounce.Q;
+  fbSensor_bDetected   := fbSensor_fbDebounce.Q;
+
+  -- FB_Interlock:
+  --   eFilterSeverity := Critical;
+  --   fbAlarmManager(eSeverityFilter := eFilterSeverity);
+  --   bTripped := GVL_Plant.bEStopActive OR fbAlarmManager.bCriticalActive;
+  fbInterlock_bTripped := bEStopActive | bCriticalActive;
+
+  -- FB_Conveyor:
+  --   fbVfd(rFreqSetpoint := rSpeed, bEnable := bRun AND NOT tonTripDelay.Q);
+  --   The rFreqSetpoint actual is REAL and is [OUT-OF-SUBSET]; the bEnable
+  --   actual is the whole point of the model and is translated exactly.
+  fbVfd_bEnable        := bRun & !tonTripDelay.Q;
+
+  -- FB_Conveyor:
+  --   bJammed := fbVfd.stStatus.bFault AND fbSensor.bDetected;
+  --   Struct MEMBER access on a BOOL member: in subset by flattening.
+  bJammed              := bVfdFault & fbSensor_bDetected;
+
+
+-- =====================================================================
+-- PROPERTIES
+-- =====================================================================
+
+-- P1 -- THE SAFETY REQUIREMENT, and the one the seeded defect breaks.
+-- "While the interlock is tripped, the drive must not be enabled."
+-- EXPECTED: FALSE. tonTripDelay sits between the trip and the disable,
+-- so there is a window in which bTripped holds and bEnable is still TRUE.
+SPEC AG (fbInterlock_bTripped -> !fbVfd_bEnable)
+
+-- P2 -- THE NON-VACUITY CHECK. If the model were degenerate (bEnable
+-- always FALSE, say) P1 would fail for the wrong reason and P2 would be
+-- uninformative. This one is a direct reading of the assignment
+-- bEnable := bRun AND NOT tonTripDelay.Q and MUST hold.
+-- EXPECTED: TRUE.
+SPEC AG (tonTripDelay.Q -> !fbVfd_bEnable)
+
+-- P3 -- REACHABILITY, proving the model is not trivially safe: the state
+-- the defect produces is actually reachable, tripped AND enabled.
+-- EXPECTED: TRUE.
+SPEC EF (fbInterlock_bTripped & fbVfd_bEnable)
+
+-- P4 -- LIVENESS UNDER THE TIMER ABSTRACTION. "If E-Stop is held forever,
+-- the drive is eventually off." A real TON fires after 2 s and this holds.
+-- EXPECTED: FALSE -- and it fails because of the ABSTRACTION, not because
+-- of the code. The nondeterministic branch may choose FALSE forever, so
+-- the model contains a run in which the timer never elapses. This is the
+-- spike's second finding: liveness needs a fairness constraint that the
+-- translation layer would have to emit, and section 9.2 does not mention
+-- one.
+LTLSPEC (G bEStopActive) -> (F !fbVfd_bEnable)

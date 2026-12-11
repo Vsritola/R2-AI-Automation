@@ -1,0 +1,62 @@
+P6-E - the installed backend's own log
+Block:    P6-E (DEF-45 - the installed product owns a projects workspace)
+Record:   docs/decisions/0058-the-installed-product-owns-a-projects-workspace.md
+Machine:  Windows 10.0.19045, product installed from a locally compiled installer
+Source:   %LOCALAPPDATA%\AutomationAI\logs\frontend-2026-08-18.log
+Written:  machine-written; every command and its exit code appear below.
+          The only hand-written content is this header and the RESULT lines,
+          each restating a value already present verbatim above it.
+==========================================================================
+
+=== P6-E installed-backend log ===
+Artifact enumerated by the brief. This is the log the launcher window names, and it
+carries the supervisor lifecycle plus anything the backend writes to stderr.
+
+WHAT THIS FILE DOES AND DOES NOT SHOW, stated first so no claim rests on a
+misreading: it does NOT log one line per HTTP request. The evidence for which
+requests the page caused is the browser network log, transcribed in the main
+evidence file. What this log uniquely provides is the BACKEND-SIDE record of
+exceptions - and it happens to contain both P6-D failure and this block success on
+the SAME DAY in the SAME FILE, because it rolls per day.
+
+$ grep -n 'ERR_INGEST_PATH_REJECTED' '/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log'
+74:2026-08-18 07:59:27.362 [BACKEND] APIException [ERR_INGEST_PATH_REJECTED] d2c1b10e-7ecf-4103-b5a1-0faa54f3531b: AUTOMATIONAI_PROJECTS_DIR is not set; ingest is refused until a projects root is configured
+78:2026-08-18 08:01:39.253 [BACKEND] APIException [ERR_INGEST_PATH_REJECTED] 9bafcaa5-e2ef-4f68-90a3-4e3deddc3914: project_path does not name a directory
+[exit 0]
+RESULT: two ERR_INGEST_PATH_REJECTED lines, at 07:59:27 and 08:01:39. BOTH belong to
+P6-D, hours before this block built anything. The first is DEF-45 itself, verbatim:
+"AUTOMATIONAI_PROJECTS_DIR is not set; ingest is refused until a projects root is
+configured".
+
+A bare grep -c over this file returns 2 and would be read as "the defect still
+fires". It does not. The claim has to be scoped to this session launch, which is
+what the next command does.
+
+$ grep -n '2026-08-18 11:29:38.781' '/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log'
+128:2026-08-18 11:29:38.781 [INFO] Backend startup requested.
+[exit 0]
+
+$ sed -n '128,$p' '/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log'
+2026-08-18 11:29:38.781 [INFO] Backend startup requested.
+2026-08-18 11:29:38.900 [INFO] Backend process started. pid=11168 frozen=True
+2026-08-18 11:29:40.014 [INFO] Backend connected. attempt=1 port=50149 pid=11168 api=1.0.0 frozen=True
+[exit 0]
+
+$ sed -n '128,$p' '/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log' | grep -c 'ERR_INGEST_PATH_REJECTED'
+0
+[exit 1]
+
+$ sed -n '128,$p' '/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log' | grep -c 'APIException\|ERROR\|Traceback'
+0
+[exit 1]
+RESULT: this session backend starts at line 128 (11:29:38.781, pid 11168,
+frozen=True) and connects on port 50149. From that line to end of file there are
+THREE lines, all [INFO], and the count of ERR_INGEST_PATH_REJECTED is 0, as is the
+count of any APIException, ERROR or Traceback. Across that same window the page
+drove POST /ingest, two job polls, /graph/query, /graph/subgraph and two
+/source/window calls - so the backend handled the whole journey without writing a
+single error line, having refused the very first step three hours earlier.
+
+Note on grep exit codes above: a grep that finds nothing exits 1 with empty stdout,
+and where a count was wanted the count itself is printed, so the 0 lines are real
+measurements rather than an exit code being read as an answer.

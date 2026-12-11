@@ -1,0 +1,230 @@
+================================================================================
+MILESTONE 1 DEFECT D4 — FIX VERIFICATION (the installed application launches its
+own shipped frozen backend)
+================================================================================
+Task: HANDOFF_TO_ACT.md, verification-only task. This file is the deliberate
+inversion of docs/verification/evidence/m1-defect-d4-installed-launch.txt, which
+captured the same drill against the pre-fix build and recorded zero child
+processes. The code fix is commit 4861628 ("fix(frontend): launch shipped frozen
+backend when present, closing D4 root cause"); the installer under test is the
+artifact produced by CI run 30500387793 for that exact commit, so the binary
+being launched here contains the fix and nothing else.
+
+The drill is run in a non-elevated shell, with the installed application's
+working directory set to the install root (NOT the repo root), so an ambient
+PATH python cannot resolve backend.app.main and manufacture a false PASS.
+
+Commands run, each piped through Tee-Object -Append (see encoding note below):
+  Step 0  preconditions
+    1. whoami /groups (non-elevation proof, this shell)
+    2. net session (non-elevation proof, this shell)
+    3. counted AutomationAI/AutomationAIBackend process count, must be 0
+    4. pre-existing install detected and removed for a clean slate, counted
+  Step 1  artifact
+    5. gh run download 30500387793 -n AutomationAI-Setup -n manifest -D installer/Output
+    6. Get-ChildItem -Recurse installer\Output (real artifact listing)
+    7. Get-FileHash AutomationAI-Setup.exe -Algorithm SHA256
+  Step 2  silent non-elevated install
+    8. Start-Process AutomationAI-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES
+       /NORESTART /LOG=<temp> -Wait -PassThru, real ExitCode
+    9. Select-String against the real Inno Setup log
+   10. Test-Path AutomationAI.exe and backend\AutomationAIBackend.exe
+  Step 2b manifest truthfulness cross-check
+   11. every manifest entry re-hashed against the file the installer actually
+       laid down, counted by result
+  Step 3  launch, the D4 inversion itself
+   12. Start-Process AutomationAI.exe -WorkingDirectory <install root> -PassThru
+   13. Stopwatch-bounded wait (<=15 s, 250 ms) for the first child to appear
+   14. Get-CimInstance Win32_Process children of the frontend PID, counted
+   15. Get-CimInstance Win32_Process Name='AutomationAIBackend.exe', counted,
+       with ParentProcessId asserted equal to the frontend PID
+   16. Get-NetTCPConnection -OwningProcess <backend pid> -State Listen, counted
+   17. Invoke-WebRequest http://127.0.0.1:<port>/health, real status code
+
+Step 4 (criterion 6, external taskkill /F and reap timing) and Step 5 (silent
+uninstall) are the second half of this same continuous shell session and are
+recorded in docs/verification/evidence/m1-criterion-6-forcekill-reap.txt.
+
+MANIFEST SCOPE NOTE (recorded honestly, because the task asked for the setup
+exe's hash to be compared against the manifest): installer/generate_manifest.py
+is invoked by CI as `generate_manifest.py frontend=<Release output>
+backend=<PyInstaller bundle>`, so the manifest hashes the shipped *payload*, not
+the setup executable that wraps it. The manifest therefore contains no entry for
+AutomationAI-Setup.exe, and capture item 11 proves that by search rather than by
+assertion. The stronger available check was substituted: every hash in the
+manifest is re-computed against the corresponding installed file, which is what
+"the manifest is truthful" actually means for a hash-whitelisting reviewer.
+
+ENCODING NOTE: Windows PowerShell 5.1 Tee-Object writes UTF-16LE and would
+corrupt this UTF-8 file if appended to it directly (verified in-session).
+Output was therefore teed into a capture sink and concatenated into this file
+verbatim; the only transformation applied to any captured line is the UTF-16LE
+to UTF-8 transcode. No line below the BEGIN CAPTURE marker was hand-typed.
+
+================================================================================
+BEGIN CAPTURE
+================================================================================
+### STEP 0 - preconditions
+PROMPT: whoami /groups | Select-String "Mandatory Label","S-1-5-32-544"
+Mandatory Label\Medium Mandatory Level  Label  S-1-16-8192
+BUILTIN\Administrators  Alias  S-1-5-32-544  Group used for deny only
+PROMPT: net session
+net : System error 5 has occurred.
+At C:\Users\maddv\AppData\Local\Temp\m1-verify-drill.ps1:52 char:21
++ Cap 'net session' { net session 2>&1 }
++                     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (System error 5 has occurred.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Access is denied.
+PROMPT: pre-existing AutomationAI/AutomationAIBackend process count (must be 0)
+0
+PROMPT: Test-Path install root before this drill
+True
+PROMPT: pre-existing install: file count and uninstaller presence
+files under install root: 99
+unins000.exe present: True
+PROMPT: clean-slate silent uninstall of the pre-existing install, real exit code
+PRE-EXISTING UNINSTALLER EXIT CODE: 0
+PROMPT: bounded wait for clean-slate removal, then Test-Path install root
+WAITED (ms): 1
+install root still present: False
+residual file count: 0
+
+### STEP 1 - artifact from CI run 30500387793 (commit 4861628)
+PROMPT: remove stale installer\Output, then Test-Path it
+False
+PROMPT: gh run download 30500387793 -n AutomationAI-Setup -n manifest -D installer/Output
+gh exit code: 0
+PROMPT: Get-ChildItem installer\Output -Recurse -File
+
+RelPath                                     Length
+-------                                     ------
+AutomationAI-Setup\AutomationAI-Setup.exe 26709222
+manifest\manifest.json                       11106
+PROMPT: resolved artifact paths
+SETUP EXE: C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup\AutomationAI-Setup.exe
+MANIFEST : C:\Users\maddv\Projects\R2-AI\installer\Output\manifest\manifest.json
+PROMPT: Get-FileHash <setup exe> -Algorithm SHA256
+
+
+Algorithm : SHA256
+Hash      : 60B6A777D7CB29A9DAE3ACE9584D3B1B8E765A272ED83A60E5043223881AEF1B
+Path      : C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup\AutomationAI-Setup.exe
+PROMPT: manifest top-level labels and per-label entry counts
+frontend : 12 entries
+backend : 85 entries
+PROMPT: count of manifest entries whose name matches AutomationAI-Setup (scope check)
+0
+
+### STEP 2 - silent non-elevated install
+PROMPT: Start-Process <setup> /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=<temp> -Wait -PassThru
+INSTALLER EXIT CODE: 0
+INNO LOG: C:\Users\maddv\AppData\Local\Temp\AutomationAI-install-20260730-165543.log
+PROMPT: Select-String on the real Inno Setup log: admin mode and uninstall directory
+2026-07-30 16:55:43.668   Administrative install mode: No
+2026-07-30 16:55:43.836   Directory for uninstall files: C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0
+PROMPT: Test-Path on the two executables that matter
+AutomationAI.exe                 : True
+backend\AutomationAIBackend.exe  : True
+installed file count             : 99
+
+### STEP 2b - manifest truthfulness: every manifest hash re-computed against the installed file
+PROMPT: manifest label 'frontend' verified against installed directory C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0
+PROMPT: manifest label 'backend' verified against installed directory C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\backend
+PROMPT: total manifest entries verified
+97
+PROMPT: verification result counts by label and status
+
+Count Name           
+----- ----           
+   12 frontend, MATCH
+   85 backend, MATCH
+PROMPT: every non-MATCH entry (no rows means every manifest hash matched the installed file)
+non-MATCH count: 0
+PROMPT: headline files: manifest hash vs installed hash, side by side
+frontend/AutomationAI.exe
+  MANIFEST : 89c6950f73c41bcb807072e3b23d7df958f3d8b16efe097d85dba5b74eea327a
+  INSTALLED: 89C6950F73C41BCB807072E3B23D7DF958F3D8B16EFE097D85DBA5B74EEA327A
+  EQUAL    : True
+backend/AutomationAIBackend.exe
+  MANIFEST : 5a704dcdce849027d71f3ded49f5e7a30a5fe67e90209b55bc16f7dbda2c9a03
+  INSTALLED: 5A704DCDCE849027D71F3DED49F5E7A30A5FE67E90209B55BC16F7DBDA2C9A03
+  EQUAL    : True
+
+### STEP 3 - launch the installed application, capture the D4 inversion
+PROMPT: Start-Process AutomationAI.exe -WorkingDirectory <install root> -PassThru
+WORKING DIRECTORY: C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0
+FRONTEND PID: 10268
+PROMPT: Stopwatch-bounded wait for the first child of the frontend PID (<=15 s, 250 ms interval)
+ELAPSED UNTIL FIRST CHILD OBSERVED (ms): 230
+CHILD COUNT AT END OF WAIT: 1
+PROMPT: Get-CimInstance Win32_Process -Filter ParentProcessId=10268, counted
+CHILD COUNT: 1
+
+
+ProcessId       : 27504
+Name            : AutomationAIBackend.exe
+ParentProcessId : 10268
+CreationDate    : 7/30/2026 4:55:47 PM
+CommandLine     : "C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\backend\AutomationAIBackend.exe"
+PROMPT: Get-CimInstance Win32_Process -Filter Name='AutomationAIBackend.exe', counted
+BACKEND PROCESS COUNT: 1
+
+
+ProcessId       : 27504
+Name            : AutomationAIBackend.exe
+ParentProcessId : 10268
+CreationDate    : 7/30/2026 4:55:47 PM
+CommandLine     : "C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\backend\AutomationAIBackend.exe"
+
+
+
+ASSERT ParentProcessId(27504) = 10268 equals FRONTEND PID 10268 : True
+PROMPT: backend PID selected as the subject of the reap observation
+BACKEND PID: 27504
+SELECTED AS DIRECT CHILD OF FRONTEND: True
+PROMPT: children of the backend PID 27504 (descendant tree), counted
+BACKEND CHILD COUNT: 1
+
+
+ProcessId       : 23960
+Name            : conhost.exe
+ParentProcessId : 27504
+CreationDate    : 7/30/2026 4:55:47 PM
+CommandLine     : \??\C:\Windows\system32\conhost.exe 0x4
+PROMPT: Get-NetTCPConnection -OwningProcess 27504 -State Listen, counted (bounded wait <=15 s)
+ELAPSED UNTIL FIRST LISTENER OBSERVED (ms): 1480
+LISTENING SOCKET COUNT: 1
+
+LocalAddress LocalPort  State OwningProcess
+------------ ---------  ----- -------------
+127.0.0.1        51867 Listen         27504
+PROMPT: Invoke-WebRequest http://127.0.0.1:<port>/health, real status code
+GET http://127.0.0.1:51867/health
+  STATUS CODE: 200
+  BODY: {"status":"ok","service":"AutomationAI Backend"}
+
+================================================================================
+END CAPTURE (continues in m1-criterion-6-forcekill-reap.txt)
+================================================================================
+
+================================================================================
+RESULTS (each line restates a value already present verbatim above)
+================================================================================
+RESULT: Shell non-elevation re-proved for this session: Mandatory Label\Medium Mandatory Level S-1-16-8192, BUILTIN\Administrators S-1-5-32-544 present as "Group used for deny only", and net session returned "System error 5 has occurred." / "Access is denied."
+RESULT: Precondition met: the pre-existing AutomationAI/AutomationAIBackend process count was 0, so no prior instance could have been holding the named Job Object. Nothing was killed to reach that state.
+RESULT: A pre-existing install of 99 files was found and removed by its own uninstaller (PRE-EXISTING UNINSTALLER EXIT CODE: 0) before the drill, so what follows is a clean install rather than an overlay: "install root still present: False", "residual file count: 0".
+RESULT: The binary under test is the CI artifact of run 30500387793, i.e. commit 4861628, the commit carrying the D4 fix: AutomationAI-Setup.exe, 26,709,222 bytes, SHA-256 60B6A777D7CB29A9DAE3ACE9584D3B1B8E765A272ED83A60E5043223881AEF1B, downloaded together with manifest.json (11,106 bytes), gh exit code 0.
+RESULT: The manifest declares two labels, frontend with 12 entries and backend with 85 entries. The count of manifest entries matching "AutomationAI-Setup" is 0, which is the data behind the MANIFEST SCOPE NOTE above: the manifest describes the shipped payload, not the setup wrapper.
+RESULT: The silent non-elevated install returned INSTALLER EXIT CODE: 0, and the real Inno Setup log records "Administrative install mode: No" and "Directory for uninstall files: C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0", so the per-user layout proved for criterion 1 still holds for this build.
+RESULT: Both shipped executables exist after install, AutomationAI.exe True and backend\AutomationAIBackend.exe True, across 99 installed files.
+RESULT: The manifest is truthful, not merely present: all 97 manifest hashes were recomputed against the files the installer actually laid down, giving 12 frontend MATCH plus 85 backend MATCH and a non-MATCH count of 0. The headline files agree exactly, frontend/AutomationAI.exe at 89c6950f73c41bcb807072e3b23d7df958f3d8b16efe097d85dba5b74eea327a and backend/AutomationAIBackend.exe at 5a704dcdce849027d71f3ded49f5e7a30a5fe67e90209b55bc16f7dbda2c9a03, both EQUAL : True. This upgrades criterion 4 from "a manifest was emitted" to "the emitted manifest describes the bytes that were installed".
+RESULT: The installed application launched as FRONTEND PID 10268 with WORKING DIRECTORY C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0, the install root and not the repo root, so no ambient PATH python could have resolved backend.app.main.
+RESULT: D4 IS INVERTED. The bounded wait measured the first child appearing after 230 ms, and Get-CimInstance Win32_Process -Filter ParentProcessId=10268 returned CHILD COUNT: 1, that child being AutomationAIBackend.exe, ProcessId 27504, ParentProcessId 10268, CommandLine "C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\backend\AutomationAIBackend.exe". The installed application launches the frozen backend it actually ships, by absolute path, from inside its own install tree.
+RESULT: The parentage claim is asserted in the capture rather than inferred by a reader: ASSERT ParentProcessId(27504) = 10268 equals FRONTEND PID 10268 : True.
+RESULT: BACKEND PROCESS COUNT was 1 system-wide, consistent with a PyInstaller onedir bundle. The backend's own child count was 1 and that child is conhost.exe (ProcessId 23960), the console host, not a second backend process, so the observed descendant tree is frontend 10268 -> backend 27504 -> conhost 23960.
+RESULT: The backend is serving, not merely resident: LISTENING SOCKET COUNT: 1 on 127.0.0.1:51867 owned by PID 27504, first observed after a measured 1,480 ms, and GET http://127.0.0.1:51867/health returned STATUS CODE: 200 with BODY {"status":"ok","service":"AutomationAI Backend"}.
+RESULT: Read against docs/verification/evidence/m1-defect-d4-installed-launch.txt, which under the identical procedure recorded zero children, zero AutomationAIBackend.exe and zero python.exe for pre-fix PID 6680, this file is the exact inversion of that observation. D4 is closed as fixed on empirical grounds, not on a code reading.
+RESULT: One unrelated defect was discovered while cleaning up this drill, and it is recorded rather than discarded: the silent uninstall left backend\data\jobs.db behind. Forensics and the machine-recorded cleanup are in the ADDENDUM section of docs/verification/evidence/m1-criterion-6-forcekill-reap.txt; it is tracked as D5 in docs/verification/m1-tier2-checklist.md. No source file was edited in this task.

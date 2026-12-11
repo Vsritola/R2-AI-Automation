@@ -1,0 +1,826 @@
+========================================================================
+P16R-K -- the L1 lane and the unwrap: TwinCAT's own <ST> form survives the
+round trip, the persist re-read degrades per file, and a complete pairwise
+result carries no capped marker
+========================================================================
+
+Block:   P16R-K, lane L1 (strictly serial, one writer, no fan-out), autonomy ping
+Date:    2026-09-11
+Record:  0170 (amends 0158 D2; names 0125 D3 beside it; extends 0012; 0020 D6)
+Brief:   docs/plans/v2/P16R-K.md
+Entries: P16M9-01, P16M9-02, P16M9-03, P16M9-14 (0161 D1), with P16M9-13,
+         P16M11-10 and P16M12-05 (0161 D23 items 34, 37, 21) discharged beside them
+Base:    435ee03 (local HEAD at open: P16R-J's RC-4 verdict commit, ahead 1)
+Product: 588a84d (the work commit whose blobs section 12 digests)
+
+Model:   Fable 5.1 (claude-fable-5-1), checked first on entry against the
+         brief's `model: fable-5` (0161 decision 22). No deviation.
+Helpers: none, and the question was NOT PUT: the prompt read "solo no helpers"
+         and "Strictly serial, one writer, no fan-out" -- the prompt-FORBIDS form.
+         No Agent, Workflow or subagent call was made at any point. One session.
+
+Structure: 15 machine-written sections (a `$ command` line, its captured
+output, a RESULT restating values present verbatim above it) and one
+hand-written closing statement. Outputs are captured with CRLF normalised.
+The drill and preflight logs were captured before assembly (each outruns one
+tool call) and appear with their digests; every other probe is re-run here.
+
+== 1. The base, the open state, and the work commit
+
+$ git log --oneline -1 435ee03
+435ee03 P16R-J: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+
+$ git ls-tree 435ee03 -- docs/decisions/0170-p16r-k-the-unwrap-reads-twincats-own-st-form-the-persist-re-read-degrades-per-file-and-a-complete-pairwise-result-carries-no-capped-marker.md; echo ls-tree-exit=$?
+ls-tree-exit=0
+
+$ git ls-tree 435ee03 -- backend/tests/parsers/golden/clock_generator.json; echo golden-ls-tree-exit=$?
+golden-ls-tree-exit=0
+
+$ git status -sb | head -1
+## main...origin/main [ahead 2]
+
+$ git log --oneline -3
+588a84d P16R-K: the unwrap reads TwinCAT's own <ST> form, the persist re-read degrades per file, and a complete pairwise result carries no capped marker
+435ee03 P16R-J: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+51b2d35 P16R-J: open ledger entry before push (RC-3)
+
+$ git rev-parse HEAD
+588a84dcf8715766e9e7608fe86a2a26e797d309
+
+$ cat 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/precheck-open.txt'; sha256sum 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/precheck-open.txt'
+precheck docs/plans/v2/P16R-K.md
+  block=P16R-K lane=L1 autonomy=ping model=fable-5 facts=4
+  shell:    C:\Program Files\Git\usr\bin\bash.EXE
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+F1  OK  at=64e5148
+  claim: _TAG_RE admits a CDATA block only when <![CDATA[ follows <Implementation> immediately, so TwinCAT's own <ST><![CDATA[ form is captured as a plain block whose content IS the <ST> element; nothing in backend/app names the element (P16M9-01; the passing form of the absence check is zero with exit 1)
+  cmd:   grep -n -e "block_cdata_tag" backend/app/parsers/twincat_unwrap.py; grep -c -e "<ST>" backend/app/parsers/twincat_unwrap.py; grep -rl -e "<ST>" backend/app | wc -l
+  live:  exit=0, 6 line(s)  |  76:    r"|<(?P<block_cdata_tag>Declaration|Implementation)>"
+         |  77:    r"<!\[CDATA\[(?P<cdata_body>.*?)\]\]></(?P=block_cdata_tag)>"
+         |  211:        elif match.group("block_cdata_tag") is not None:
+         |  212:            tag = match.group("block_cdata_tag")
+         |  0
+         |  0
+  base:  exit=0, 6 line(s)  |  76:    r"|<(?P<block_cdata_tag>Declaration|Implementation)>"
+         |  77:    r"<!\[CDATA\[(?P<cdata_body>.*?)\]\]></(?P=block_cdata_tag)>"
+         |  211:        elif match.group("block_cdata_tag") is not None:
+         |  212:            tag = match.group("block_cdata_tag")
+         |  0
+         |  0
+
+F2  OK  at=64e5148
+  claim: _persist re-reads every file for the network scan with an unguarded read_bytes, one seam past P15A-02 (P16M9-02)
+  cmd:   grep -n -e "raw = path.read_bytes()" backend/app/graph/project_walk.py
+  live:  exit=0, 1 line(s)  |  318:    raw = path.read_bytes()
+  base:  exit=0, 1 line(s)  |  318:    raw = path.read_bytes()
+
+F3  OK  at=64e5148
+  claim: _edges_among ORs every pair request's truncated into capped, so a pool over the cap with one edge across a chunk boundary carries the marker on a complete result (P16M9-03); the two pins at test_context_pool_batches.py pin the over-report (P16M9-13)
+  cmd:   grep -n -e "capped = capped or result.truncated" backend/app/context/sources.py; grep -n -e "assert capped is True" backend/tests/test_context_pool_batches.py
+  live:  exit=0, 3 line(s)  |  309:            capped = capped or result.truncated
+         |  238:    assert capped is True
+         |  296:    assert capped is True
+  base:  exit=0, 3 line(s)  |  309:            capped = capped or result.truncated
+         |  238:    assert capped is True
+         |  296:    assert capped is True
+
+F4  OK  at=64e5148
+  claim: the unwrap golden set holds no real-format (<ST>-wrapped) fixture: FB_PUMP_BLOCKS is the hand-authored direct-CDATA shape (P16M9-14); the vendored public corpus is the other shape, 64 files
+  cmd:   grep -n -e "FB_PUMP_BLOCKS = \[" backend/tests/parsers/test_twincat_unwrap.py; grep -rl -e "<ST><!\[CDATA\[" testdata --include=*.TcPOU | wc -l
+  live:  exit=0, 2 line(s)  |  91:FB_PUMP_BLOCKS = [
+         |  64
+  base:  exit=0, 2 line(s)  |  91:FB_PUMP_BLOCKS = [
+         |  64
+
+precheck: OK -- 4 fact(s): 4 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+\8686bb5a0de2fc96cc2c037cec04e05d8ea64262dc8dd18b438070fe07dfceab *C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\C--Users-maddv-Projects-R2-AI\\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\\scratchpad/precheck-open.txt
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P16R-K.md; echo validate-exit=$?
+VALID docs/plans/v2/P16R-K.md
+  block=P16R-K lane=L1 dep=P16-M autonomy=ping model=fable-5
+  facts=4 exit=5 write_set=11 forbidden=11 evidence=v2-p16r-k-l1-unwrap-and-marker.txt
+validate-exit=0
+
+RESULT: the base is '435ee03' (the P16R-J RC-4 verdict, LOCAL ONLY); neither the record nor the golden exists there ('ls-tree-exit=0' and 'golden-ls-tree-exit=0' with no output above each); the work commit is '588a84d' and the branch reads 'ahead 2' (that verdict plus this work, nothing pushed); precheck at session open, before any edit, read 'precheck: OK -- 4 fact(s): 4 OK, 0 DRIFT' and the brief reads 'VALID docs/plans/v2/P16R-K.md', 'validate-exit=0'
+
+== 2. F1-F4 re-derived at the base with git show, then against the work tree
+
+$ git show 435ee03:backend/app/parsers/twincat_unwrap.py | grep -n -e block_cdata_tag; echo F1a-base-exit=$?
+76:    r"|<(?P<block_cdata_tag>Declaration|Implementation)>"
+77:    r"<!\[CDATA\[(?P<cdata_body>.*?)\]\]></(?P=block_cdata_tag)>"
+211:        elif match.group("block_cdata_tag") is not None:
+212:            tag = match.group("block_cdata_tag")
+F1a-base-exit=0
+
+$ git show 435ee03:backend/app/parsers/twincat_unwrap.py | grep -c -e '<ST>'; echo F1b-base-exit=$?
+0
+F1b-base-exit=1
+
+$ git show 435ee03:backend/app/graph/project_walk.py | grep -n -e 'raw = path.read_bytes()'; echo F2-base-exit=$?
+318:    raw = path.read_bytes()
+F2-base-exit=0
+
+$ git show 435ee03:backend/app/context/sources.py | grep -n -e 'capped = capped or result.truncated'; echo F3a-base-exit=$?
+309:            capped = capped or result.truncated
+F3a-base-exit=0
+
+$ git show 435ee03:backend/tests/test_context_pool_batches.py | grep -n -e 'assert capped is True'; echo F3b-base-exit=$?
+238:    assert capped is True
+296:    assert capped is True
+F3b-base-exit=0
+
+$ git show 435ee03:backend/tests/parsers/test_twincat_unwrap.py | grep -n -e 'FB_PUMP_BLOCKS = \['; echo F4a-base-exit=$?
+91:FB_PUMP_BLOCKS = [
+F4a-base-exit=0
+
+$ git grep -l -e '<ST>' 435ee03 -- backend/app | wc -l; echo F1c-base-files
+0
+F1c-base-files
+
+$ grep -rl -e '<ST><!\[CDATA\[' testdata --include=*.TcPOU | wc -l
+64
+
+$ grep -n -e block_cdata_tag backend/app/parsers/twincat_unwrap.py; echo F1a-tree-exit=$?
+86:    r"|<(?P<block_cdata_tag>Declaration|Implementation)>"
+87:    r"<!\[CDATA\[(?P<cdata_body>.*?)\]\]></(?P=block_cdata_tag)>"
+222:        elif match.group("block_cdata_tag") is not None:
+223:            tag = match.group("block_cdata_tag")
+F1a-tree-exit=0
+
+$ grep -c -e '<ST>' backend/app/parsers/twincat_unwrap.py; echo F1b-tree-exit=$?
+5
+F1b-tree-exit=0
+
+$ grep -n -e 'raw = path.read_bytes()' backend/app/graph/project_walk.py; echo F2-tree-exit=$?
+318:    raw = path.read_bytes()
+F2-tree-exit=0
+
+$ grep -n -e 'capped = capped or result.truncated' backend/app/context/sources.py; echo F3a-tree-exit=$?
+F3a-tree-exit=1
+
+$ grep -n -e 'assert capped is True' backend/tests/test_context_pool_batches.py; echo F3b-tree-exit=$?
+359:    assert capped is True
+F3b-tree-exit=0
+
+$ grep -n -e 'FB_PUMP_BLOCKS = \[' backend/tests/parsers/test_twincat_unwrap.py; echo F4a-tree-exit=$?
+118:FB_PUMP_BLOCKS = [
+F4a-tree-exit=0
+
+$ git grep -l -e '<ST>' HEAD -- backend/app; git grep -l -e '<ST>' HEAD -- backend/app | wc -l; echo F1c-tree-files
+HEAD:backend/app/parsers/twincat_unwrap.py
+1
+F1c-tree-files
+
+$ grep -rl -e '<ST>' backend/app | wc -l; grep -rl -e '<ST>' backend/app | grep -c -e __pycache__; echo F1c-tree-files-including-pycache
+2
+1
+F1c-tree-files-including-pycache
+
+RESULT-1: at the base every fact hits where the brief said: the CDATA alternative at '76:' and '77:' with its branch at '211:' and '212:' ('F1a-base-exit=0'), zero hits for the element in the module ('F1b-base-exit=1' with '0' above it, the passing absence -- a count, so the element name itself is not in this output and is not quoted), the unguarded read at '318:' ('F2-base-exit=0'), the OR at '309:' ('F3a-base-exit=0'), the two pins at '238:' and '296:' ('F3b-base-exit=0'), FB_PUMP_BLOCKS at '91:' ('F4a-base-exit=0'), and '64' vendored files in the <ST> form
+RESULT-2: against the work tree the OR this block retires is gone -- 'F3a-tree-exit=1', empty output above it, exit 1 the passing absence -- and the two capped-is-True pins the base carried at 238 and 296 are gone with it: the one line the search still finds ('F3b-tree-exit=0', a single hit above it) is the NEW single-request pin, test_pool_onecall_reports_the_cut_when_the_neighbours_exceed_the_cap, which asserts the True case on the branch that can still cut; the module now names the element ('F1b-tree-exit=0' with a count above zero) and it is the one tracked file under backend/app that does -- 'HEAD:backend/app/parsers/twincat_unwrap.py' above 'F1c-tree-files' (a recursive grep over the working tree counts one more, a compiled module under __pycache__, which is why the tracked-blob search is the one quoted); the read inside the decode helper is unchanged at '318:' ('F2-tree-exit=0') because decision 3 catches around its caller, and FB_PUMP_BLOCKS still exists ('F4a-tree-exit=0')
+
+== 3. The unwrap's block alternatives before and after, and the forbidden files untouched (0170 D1, X5)
+
+$ git show 435ee03:backend/app/parsers/twincat_unwrap.py | grep -n -e 'r"|<'
+73:    r"|<(?P<open_member>Method|Action|Property)\b[^>]*\bName=\"(?P<member_name>[^\"]*)\"[^>]*>"
+74:    r"|<(?P<open_accessor>Get|Set)\b[^>]*>"
+75:    r"|</(?P<close_tag>POU|DUT|GVL|Method|Action|Property|Get|Set)>"
+76:    r"|<(?P<block_cdata_tag>Declaration|Implementation)>"
+78:    r"|<(?P<block_plain_tag>Declaration|Implementation)>"
+
+$ grep -n -e 'r"|<' backend/app/parsers/twincat_unwrap.py
+83:    r"|<(?P<open_member>Method|Action|Property)\b[^>]*\bName=\"(?P<member_name>[^\"]*)\"[^>]*>"
+84:    r"|<(?P<open_accessor>Get|Set)\b[^>]*>"
+85:    r"|</(?P<close_tag>POU|DUT|GVL|Method|Action|Property|Get|Set)>"
+86:    r"|<(?P<block_cdata_tag>Declaration|Implementation)>"
+88:    r"|<Implementation>\s*<ST><!\[CDATA\[(?P<st_body>.*?)\]\]></ST>\s*</Implementation>"
+89:    r"|<(?P<block_plain_tag>Declaration|Implementation)>"
+
+$ grep -n -e st_body backend/app/parsers/twincat_unwrap.py
+88:    r"|<Implementation>\s*<ST><!\[CDATA\[(?P<st_body>.*?)\]\]></ST>\s*</Implementation>"
+238:        elif match.group("st_body") is not None:
+248:                    content=match.group("st_body"),
+250:                    char_start=match.start("st_body"),
+251:                    char_end=match.end("st_body"),
+
+$ git diff --name-only 435ee03 HEAD -- backend/app/
+backend/app/context/sources.py
+backend/app/graph/project_walk.py
+backend/app/parsers/twincat_unwrap.py
+
+$ git diff --name-only 435ee03 HEAD -- backend/app/graph/store.py backend/app/apply.py backend/app/parsers/st_parser.py backend/app/parsers/serializer_twincat.py backend/app/parsers/line_map.py; echo forbidden-untouched-exit=$?
+forbidden-untouched-exit=0
+
+$ git diff 435ee03 HEAD -- backend/app/graph/store.py | wc -c; echo store-diff-bytes
+0
+store-diff-bytes
+
+RESULT: the base has two block alternatives and the tree three -- the new one reads 'r"|<Implementation>\s*<ST><!\[CDATA\[(?P<st_body>.*?)\]\]></ST>\s*</Implementation>"' between the CDATA and the plain alternatives -- with the st_body group read in the new scanner branch; three product files changed under backend/app ('backend/app/context/sources.py', 'backend/app/graph/project_walk.py', 'backend/app/parsers/twincat_unwrap.py') and store.py, apply.py, st_parser.py, serializer_twincat.py and line_map.py did not ('forbidden-untouched-exit=0' with no path above it; '0' bytes of store.py diff above 'store-diff-bytes'): no GraphStore method was added
+
+== 4. The real-format fixture, referenced in place, and its golden (0170 D2)
+
+$ git ls-files --eol 'testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/ClockGenerator.TcPOU'
+i/lf    w/lf    attr/-text            	testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/ClockGenerator.TcPOU
+
+$ git show HEAD:'testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/ClockGenerator.TcPOU' | sha256sum
+47abbf20d699368c6f6695f1751f387f63190444639526c79b54fbe3fd83a067 *-
+
+$ grep -c -e '<ST><!\[CDATA\[' 'testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/ClockGenerator.TcPOU'; grep -n -e '<Implementation>' -e '</Implementation>' -e '<ST><!\[CDATA\[' -e ']]></ST>' 'testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/ClockGenerator.TcPOU'
+1
+12:    <Implementation>
+13:      <ST><![CDATA[(* Clock generator *)
+75:(* End *)]]></ST>
+76:    </Implementation>
+
+$ grep -n -e '"member_path"' -e '"block_kind"' -e '"cdata_wrapped"' -e '"container_start_line"' -e '"container_first_line_col_offset"' -e '"extracted_line_count"' backend/tests/parsers/golden/clock_generator.json
+25:        "block_kind": "declaration",
+26:        "cdata_wrapped": true,
+28:        "container_first_line_col_offset": 26,
+30:        "container_start_line": 4,
+31:        "extracted_line_count": 8,
+34:        "member_path": "ClockGenerator"
+37:        "block_kind": "implementation",
+38:        "cdata_wrapped": true,
+40:        "container_first_line_col_offset": 19,
+42:        "container_start_line": 13,
+43:        "extracted_line_count": 63,
+46:        "member_path": "ClockGenerator"
+
+$ grep -n -e '"kind": "pou"' -e '"kind": "file"' backend/tests/parsers/golden/clock_generator.json; grep -n -e '"end_line": 75' -e '"end_line": 71' -e '"start_line": 4,' backend/tests/parsers/golden/clock_generator.json
+58:      "kind": "file",
+737:      "kind": "pou",
+12:            "end_line": 75,
+63:        "end_line": 71,
+742:        "end_line": 75,
+
+$ git show HEAD:backend/tests/parsers/golden/clock_generator.json | sha256sum
+3a8e5864057d8ee7555b701e81f04a183c6a036fc147ab71f8f14984034a905b *-
+
+RESULT: the fixture is the vendored file as the repository stores it ('-text' attribute, one <ST> block, the element on lines '13:' and '75:' inside '12:' and '76:'); its golden records the implementation as '"cdata_wrapped": true' starting at '"container_start_line": 13' and '"container_first_line_col_offset": 19' (the declaration at '"container_start_line": 4'), and the POU span ends on the last line of the ST, '"end_line": 75'
+
+== 5. probes_m9.py: the digest, the HEAD baseline captured before any edit, the after-run, and their diff
+
+$ sha256sum 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\59436c08-269e-45f0-8690-6fbedac61a87\scratchpad\probes_m9.py'; wc -l 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\59436c08-269e-45f0-8690-6fbedac61a87\scratchpad\probes_m9.py'
+\4622e96604c11c334050f7e14dad9a065e8f858f97d40903455a39fe59eeab70 *C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\C--Users-maddv-Projects-R2-AI\\59436c08-269e-45f0-8690-6fbedac61a87\\scratchpad\\probes_m9.py
+497 C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\59436c08-269e-45f0-8690-6fbedac61a87\scratchpad\probes_m9.py
+
+$ cat 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/probes_m9_baseline.txt'; echo; sha256sum 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/probes_m9_baseline.txt'
+=== A. the seed cap, the node path and the batches (synthetic stores)
+A0 default SQLITE_LIMIT_VARIABLE_NUMBER: 32766 MAX_SUBGRAPH_NODES: 2000 _IN_LIST_BATCH_SIZE: 495
+A1 seeds=2000 (at the cap, no neighbour beyond): nodes=2000 truncated=False
+A1 seeds=2001 (cap plus one): nodes=2000 truncated=True kept==sorted(ids)[:2000]=True dropped=['n02000']
+A1 node path select_pool(node_ids=2001, SELECTED): pool=2000 store_capped=True last_selected_present=False
+A1 node path bundle: included=0 excluded=2001 excluded[-1]==STORE_CAPPED_MARKER=True
+A2 seeds=495 batches=1 default-limit: nodes=495 edges=1 truncated=False | limit999: nodes=495 edges=1 equal=True
+A2 seeds=990 batches=2 default-limit: nodes=990 edges=1 truncated=False | limit999: nodes=990 edges=1 equal=True
+A2 seeds=1980 batches=4 default-limit: nodes=1980 edges=1 truncated=False | limit999: nodes=1980 edges=1 equal=True
+A3 GraphQuery(files=1000) default limit: nodes=0 truncated=False
+A3 GraphQuery(files=1000) limit999: GraphOperationalError 'too many SQL variables'
+A3 GraphQuery(projects=1000) limit999: GraphOperationalError 'too many SQL variables'
+A4 one uncapped request over the 10-node pool: truncated=False in-pool edges returned=12 of 12
+A4 _edges_among at cap 4: requests=10 truncated_requests=10 capped=True keys==in_pool=True missing=0 extra=0
+A4 select_pool(project=P) at cap 4: pool=10 store_capped=True
+A4 preview bundle at cap 4: excluded[-1]==STORE_CAPPED_MARKER=True unreadable_ids=10
+A4 select_pool(project=P) at the real cap: pool=10 store_capped=False
+A5 node path with an id the store does not hold: pool=0 store_capped=False included=[] excluded=[]
+=== B. the walk: the read after the parse (real parser, copies of FB_Pump)
+B1 clean ingest: collected=2 indexed=2 warnings=2 rows=4
+B2 file gone between parse and persist: ingest raised FileNotFoundError: "[Errno 2] No such file or directory: 'projects\\\\W\\\\FB_B.TcPOU'"
+B2 after the failure: files row for FB_B indexed=True nodes for FB_B=6 warning rows=2
+B3 control, unreadable AT parse (P15A-02 fix): collected=2 indexed=1 rows=[('projects/W/FB_A.TcPOU', 'WARN_PROJECT_NOT_DERIVED'), ('projects/W/FB_B.TcPOU', 'WARN_WALK_PATH_UNREADABLE')]
+B4 re-ingest after FB_B was deleted: collected=1 indexed=1 | FB_B files row kept=True nodes kept=5 | boundary: unreadable=5 stale=0 chunks=0
+=== C. the staleness seam and the reader's decode (copies under projects/S)
+C1 fresh copy: units=5 chunks=5 stale=0 notes=0
+C1 one line inserted: chunks=0 stale=5 notes=1 note='(stale: projects/S/FB_Pump.TcPOU changed after it was indexed; its units were left out; ingest the project again)'
+C1 bytes restored: chunks=5 stale=0
+C2 cp1252 file: parse stage=structured warnings=1 | boundary stale=0 chunks=1 | parser ladder text has e-acute=True | chunk text='FUNCTION F_Ansi : INT\nVAR_INPUT\nEND_VAR\n(* caf\ufffd *)\nF_Ansi := 1;\nEND_FUNCTION'
+C3 BOM file: parse stage=structured | boundary stale=0 chunks=1 | chunk text starts='\ufeffFUNCTION F_'
+=== D. the serialization gate
+D1 ClockGenerator.TcPOU (Beckhoff atlanta demo): stage=structured warnings=0 blocks=2
+D1 block ClockGenerator/declaration cdata_wrapped=True line_ending=lf
+D1 block ClockGenerator/implementation cdata_wrapped=False line_ending=lf
+D1 implementation block bytes start=b'\n      <ST><![CDATA[(* Clock generat' end=b')]]></ST>\n    '
+D1 extracted_text handed to the ST parser carries the element: index=177 text='<ST><![CDATA[(* Clock generato'
+D1 after a text-door fill: <ST> count before=1 after=0; container reads b'<Implementation>nCycleTime := 1;\n</Implementation>\n '
+D1 the round-trip proof on the written container: stage=structured warnings=0 blocks=2
+D1 a replacement with a comparison: UnsafeReplacementError "replacement for ClockGenerator/implementation contains '<', which cann"
+D1 parsed and indexed: stage=structured nodes=[('pou', 'ClockGenerator')] chunks=1 chunk lines carrying the ST element=2
+D1 census testdata/ambiguous: files=2 direct-cdata=2 st-wrapped=0
+D1 census testdata/lossy: files=1 direct-cdata=1 st-wrapped=0
+D1 census testdata/malformed: files=1 direct-cdata=1 st-wrapped=0
+D1 census testdata/multiplc: files=4 direct-cdata=4 st-wrapped=0
+D1 census testdata/project: files=32 direct-cdata=32 st-wrapped=0
+D1 census testdata/public/atlanta-office-demos: files=60 direct-cdata=0 st-wrapped=54
+D1 census testdata/public/packml-plc-example: files=10 direct-cdata=0 st-wrapped=10
+D1 census testdata/st: files=2 direct-cdata=2 st-wrapped=0
+D1 census st-wrapped implementation blocks=494 carrying < or & in the ST=96
+D2a LF-framed container, every block ending-less: endings=['crlf', 'crlf'] CR bytes before=0 after fill=1
+D2b CRLF-framed container, one LF block, one ending-less: endings=['lf', 'lf'] CRLF before=7 after=7 lone LF before=3 after=5
+D2c BOM CRLF container: endings=['crlf', 'crlf'] identity rewrap equal=True fill keeps BOM=True unchanged segments equal=True
+D2d v3.0.0 golden not staged in the scratchpad; skipped
+=== E. the classifier on a qualified enum label (P16M8-04's other half)
+E E1 dotted label: 'CASE eState OF' in_subset=True reason=enum
+E E1 dotted label: 'bMotor := FALSE;' in_subset=True reason=bool
+E E1 dotted label: 'bMotor := TRUE;' in_subset=True reason=bool
+E E2 dotted label naming no member: 'CASE eState OF' in_subset=True reason=enum
+E E2 dotted label naming no member: 'bMotor := FALSE;' in_subset=True reason=bool
+E E3 typed-literal label: 'CASE eState OF' in_subset=True reason=enum
+E E3 typed-literal label: 'bMotor := FALSE;' in_subset=True reason=bool
+E E4 control, bare label: 'CASE eState OF' in_subset=True reason=enum
+E E4 control, bare label: 'bMotor := FALSE;' in_subset=True reason=bool
+E E5 qualified literal in an expression: 'IF eState = E_State.Run THEN' in_subset=True reason=enum
+E E5 qualified literal in an expression: 'bMotor := TRUE;' in_subset=True reason=bool
+E E6 assignment of a member the enum lacks: 'eState := E_State.Bogus;' in_subset=False reason=unresolved
+E1 statements() units: ['CASE eState OF', 'bMotor := FALSE;']
+=== F. warnings_for_project's segment arm across projects
+F1 a walk skip under projects/B/A/: reported for A=['projects/B/A/locked.TcPOU'] reported for B=['projects/B/A/locked.TcPOU']
+F1 reap for projects/A=0 reap for projects/B=1
+PROBES COMPLETE
+
+\ddeddf39e59e0e2b62d2211eaad8b8271b6ab2f5882c3a37a6f2892b68a6c8de *C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\C--Users-maddv-Projects-R2-AI\\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\\scratchpad/probes_m9_baseline.txt
+
+$ .venv/Scripts/python.exe 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\59436c08-269e-45f0-8690-6fbedac61a87\scratchpad\probes_m9.py' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad' > 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/probes_m9_after.txt' 2> 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/probes_m9_after.err'; echo probes-after-exit=$?; cat 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/probes_m9_after.err'
+probes-after-exit=0
+WARN_WALK_PATH_UNREADABLE path could not be traversed and was skipped: FileNotFoundError: No such file or directory
+
+$ diff 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/probes_m9_baseline.txt' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/probes_m9_after.txt'; echo diff-exit=$?
+14,16c14,16
+< A4 _edges_among at cap 4: requests=10 truncated_requests=10 capped=True keys==in_pool=True missing=0 extra=0
+< A4 select_pool(project=P) at cap 4: pool=10 store_capped=True
+< A4 preview bundle at cap 4: excluded[-1]==STORE_CAPPED_MARKER=True unreadable_ids=10
+---
+> A4 _edges_among at cap 4: requests=10 truncated_requests=10 capped=False keys==in_pool=True missing=0 extra=0
+> A4 select_pool(project=P) at cap 4: pool=10 store_capped=False
+> A4 preview bundle at cap 4: excluded[-1]==STORE_CAPPED_MARKER=False unreadable_ids=10
+21,22c21,22
+< B2 file gone between parse and persist: ingest raised FileNotFoundError: "[Errno 2] No such file or directory: 'projects\\\\W\\\\FB_B.TcPOU'"
+< B2 after the failure: files row for FB_B indexed=True nodes for FB_B=6 warning rows=2
+---
+> B2 ingest completed
+> B2 after the failure: files row for FB_B indexed=True nodes for FB_B=6 warning rows=5
+34,37c34,37
+< D1 block ClockGenerator/implementation cdata_wrapped=False line_ending=lf
+< D1 implementation block bytes start=b'\n      <ST><![CDATA[(* Clock generat' end=b')]]></ST>\n    '
+< D1 extracted_text handed to the ST parser carries the element: index=177 text='<ST><![CDATA[(* Clock generato'
+< D1 after a text-door fill: <ST> count before=1 after=0; container reads b'<Implementation>nCycleTime := 1;\n</Implementation>\n '
+---
+> D1 block ClockGenerator/implementation cdata_wrapped=True line_ending=lf
+> D1 implementation block bytes start=b'(* Clock generator *)\n\n\t(* PLC cycle' end=b'_IF\n\n(* End *)'
+> D1 extracted_text handed to the ST parser carries the element: index=-1 text=''
+> D1 after a text-door fill: <ST> count before=1 after=1; container reads b'<Implementation>\n      <ST><![CDATA[nCycleTime := 1;'
+39c39
+< D1 a replacement with a comparison: UnsafeReplacementError "replacement for ClockGenerator/implementation contains '<', which cann"
+---
+> D1 a replacement with a comparison: accepted
+diff-exit=1
+
+RESULT-1: the probe script is the one the M9 evidence names, '4622e96604c11c334050f7e14dad9a065e8f858f97d40903455a39fe59eeab70', 497 lines, not staged with the v3.0.0 golden ('D2d v3.0.0 golden not staged in the scratchpad; skipped' in both runs, as the brief required)
+RESULT-2: baseline then after, the whole diff: the D1 block reads 'cdata_wrapped=False' then 'cdata_wrapped=True'; its bytes begin '(* Clock generator *)' instead of the element; the extracted text carries the element at 'index=177' then 'index=-1'; the fill keeps the element, '<ST> count before=1 after=1', where it was 'after=0'; the comparison is 'a replacement with a comparison: accepted' where it was refused for '<'; B2 reads 'B2 ingest completed' where it raised FileNotFoundError, with 'warning rows=5' (the four of the clean run plus the one skip, whose log line is the stderr above: 'WARN_WALK_PATH_UNREADABLE path could not be traversed and was skipped'); A4 at a cap of 4 reads 'capped=False', 'store_capped=False' and 'excluded[-1]==STORE_CAPPED_MARKER=False' on the same complete result ('missing=0 extra=0'); the D1 line 'chunk lines carrying the ST element=2' is unchanged, which section 7 explains
+
+== 6. X4: file-node spans at the base (a worktree at the base commit) and after, and the per-file census re-derived from the bytes
+
+$ git worktree list
+C:/Users/maddv/Projects/R2-AI                                                                                                      588a84d [main]
+C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/59b8eca9-dc04-4e47-9e73-d400d907533d/scratchpad/wt-preblock 506c614 (detached HEAD)
+C:/Users/maddv/Projects/R2-AI-1.0.x                                                                                                fbbca67 [release/1.0.x]
+C:/Users/maddv/Projects/R2-AI-p16rk-base                                                                                           435ee03 (detached HEAD)
+C:/Users/maddv/Projects/R2-AI-v100-wt                                                                                              ec19e47 (detached HEAD)
+
+$ git -C 'C:\Users\maddv\Projects\R2-AI-p16rk-base' rev-parse HEAD
+435ee0309aa6bd8b16a983d52d7482ed54ba3609
+
+$ .venv/Scripts/python.exe 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/span_probe.py' 'C:\Users\maddv\Projects\R2-AI-p16rk-base' > 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_base.txt' 2>&1; echo base-exit=$?; grep -e '^SUMMARY' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_base.txt'
+base-exit=0
+SUMMARY atlanta-office-demos nodes=642 edges=528 span_max=1804
+SUMMARY packml-plc-example nodes=169 edges=148 span_max=847
+
+$ .venv/Scripts/python.exe 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/span_probe.py' 'C:\Users\maddv\Projects\R2-AI' > 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_after.txt' 2>&1; echo after-exit=$?; grep -e '^SUMMARY' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_after.txt'
+after-exit=0
+SUMMARY atlanta-office-demos nodes=642 edges=528 span_max=1711
+SUMMARY packml-plc-example nodes=169 edges=148 span_max=801
+
+$ grep -e '^atlanta' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_base.txt' | head -2; grep -e '^packml' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_base.txt' | head -1; grep -e '^atlanta' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_after.txt' | head -2; grep -e '^packml' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_after.txt' | head -1
+atlanta-office-demos len=1804 start=1 end=1804 file Mover.TcPOU testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Objects/Mover.TcPOU
+atlanta-office-demos len=1428 start=1 end=1428 file FB_XtsNctBaseUnit.TcPOU testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XtsNctBaseUnit/POU/FB_XtsNctBaseUnit.TcPOU
+packml-plc-example len=847 start=1 end=847 file FB_Machine.TcPOU testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/FB_Machine.TcPOU
+atlanta-office-demos len=1711 start=1 end=1711 file Mover.TcPOU testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XTS (Do Not Edit)/Objects/Mover.TcPOU
+atlanta-office-demos len=1326 start=1 end=1326 file FB_XtsNctBaseUnit.TcPOU testdata/public/atlanta-office-demos/XTS/StandardBaseCode/XTS_Base-master/Base Project/PLC1/XtsNctBaseUnit/POU/FB_XtsNctBaseUnit.TcPOU
+packml-plc-example len=801 start=1 end=801 file FB_Machine.TcPOU testdata/public/packml-plc-example/VFFS Demo PLC/PLC1/Machine/FB_Machine.TcPOU
+
+$ .venv/Scripts/python.exe 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_line_census.py' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_base.txt' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/spans_after.txt' > 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_line_census.txt' 2>&1; echo census-exit=$?; grep -e 'Mover.TcPOU' -e 'FB_Machine.TcPOU' -e '^CENSUS' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_line_census.txt'
+census-exit=0
+ApplicationMover.TcPOU st_blocks=4 bodies_ending_in_newline=3 empty_bodies=1 lines_base=84 lines_fixed=73 probe_delta=11 agree=True
+ErrorMover.TcPOU st_blocks=29 bodies_ending_in_newline=9 empty_bodies=1 lines_base=423 lines_fixed=355 probe_delta=68 agree=True
+Mover.TcPOU st_blocks=41 bodies_ending_in_newline=10 empty_bodies=1 lines_base=1804 lines_fixed=1711 probe_delta=93 agree=True
+FB_Machine.TcPOU st_blocks=22 bodies_ending_in_newline=0 empty_bodies=2 lines_base=847 lines_fixed=801 probe_delta=46 agree=True
+CENSUS files_with_st=64 st_blocks=494 probe_delta_total=1066 regex_delta_total=1066 mismatches=0
+
+$ grep -c -e 'agree=True' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_line_census.txt'; grep -c -e 'agree=False' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_line_census.txt'; echo agree-false-count-above
+64
+0
+agree-false-count-above
+
+RESULT: the largest node in each corpus is the FILE node of 'Mover.TcPOU' and of 'FB_Machine.TcPOU'; their spans read 'span_max=1804' and 'span_max=847' at the base and 'span_max=1711' and 'span_max=801' after, with 'nodes=642' and 'nodes=169' on both sides; the census re-derives the extracted line count of every <ST>-form file from its bytes with both regexes and agrees with the file-node spans the parser reports on every file -- 'files_with_st=64 st_blocks=494 probe_delta_total=1066 regex_delta_total=1066 mismatches=0' -- Mover 'st_blocks=41 bodies_ending_in_newline=10 empty_bodies=1' at 'probe_delta=93', FB_Machine 'st_blocks=22 bodies_ending_in_newline=0 empty_bodies=2' at 'probe_delta=46'
+
+== 7. X4: the parsed chunks and the extracted text, base and after (the brief's proof line corrected, 0170 D5)
+
+$ .venv/Scripts/python.exe 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_chunks_probe.py' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad' 'C:\Users\maddv\Projects\R2-AI-p16rk-work-base' 'C:\Users\maddv\Projects\R2-AI-p16rk-base' base > 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_chunks_base.txt' 2> 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_chunks_base.err'; echo base-probe-exit=$?; cat 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_chunks_base.txt'
+base-probe-exit=0
+base atlanta-office-demos: files_indexed=114 units=528 chunks=528 stale=0 unreadable=0 chunk_lines: st_open=375 st_close=375 impl_open=381 impl_close=381
+base atlanta-office-demos: st_form_files=54 files_whose_extracted_text_carries_ST=54
+base packml-plc-example: files_indexed=21 units=148 chunks=148 stale=0 unreadable=0 chunk_lines: st_open=114 st_close=114 impl_open=114 impl_close=114
+base packml-plc-example: st_form_files=10 files_whose_extracted_text_carries_ST=10
+PROBE COMPLETE base
+
+$ .venv/Scripts/python.exe 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_chunks_probe.py' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad' 'C:\Users\maddv\Projects\R2-AI-p16rk-work' 'C:\Users\maddv\Projects\R2-AI' live > 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_chunks_live.txt' 2> 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_chunks_live.err'; echo live-probe-exit=$?; cat 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_chunks_live.txt'
+live-probe-exit=0
+live atlanta-office-demos: files_indexed=114 units=528 chunks=528 stale=0 unreadable=0 chunk_lines: st_open=375 st_close=329 impl_open=370 impl_close=6
+live atlanta-office-demos: st_form_files=54 files_whose_extracted_text_carries_ST=0
+live packml-plc-example: files_indexed=21 units=148 chunks=148 stale=0 unreadable=0 chunk_lines: st_open=114 st_close=114 impl_open=114 impl_close=0
+live packml-plc-example: st_form_files=10 files_whose_extracted_text_carries_ST=0
+PROBE COMPLETE live
+
+$ grep -c -e '<ST>' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/extracted_live_atlanta-office-demos.txt' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/extracted_live_packml-plc-example.txt'; echo extracted-live-grep-exit=$?
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/extracted_live_atlanta-office-demos.txt:0
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/extracted_live_packml-plc-example.txt:0
+extracted-live-grep-exit=1
+
+$ grep -c -e '<ST>' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/extracted_base_atlanta-office-demos.txt' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/extracted_base_packml-plc-example.txt'; echo extracted-base-grep-exit=$?
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/extracted_base_atlanta-office-demos.txt:379
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/extracted_base_packml-plc-example.txt:115
+extracted-base-grep-exit=0
+
+$ grep -c -e '</Implementation>' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/chunks_base_atlanta-office-demos.txt' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/chunks_live_atlanta-office-demos.txt' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/chunks_base_packml-plc-example.txt' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/chunks_live_packml-plc-example.txt'
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/chunks_base_atlanta-office-demos.txt:381
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/chunks_live_atlanta-office-demos.txt:6
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/chunks_base_packml-plc-example.txt:114
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/chunks_live_packml-plc-example.txt:0
+
+$ for each atlanta .TcPOU without the <ST> form: its path and the line after <Implementation>
+-- testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/Blinker.TcPOU
+14:    <Implementation>
+15-      <NWL>
+-- testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/Components/FB_Blinker.TcPOU
+24:    <Implementation>
+25-      <NWL>
+-- testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL/PLC1/POUs/10_GeneralPlcBlocks/Components/F_Scaling.TcPOU
+15:    <Implementation>
+16-      <NWL>
+-- testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/10_GeneralPlcBlocks/Blinker.TcPOU
+14:    <Implementation>
+15-      <NWL>
+-- testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/10_GeneralPlcBlocks/Components/FB_Blinker.TcPOU
+24:    <Implementation>
+25-      <NWL>
+-- testdata/public/atlanta-office-demos/IoTDemo/20_Tc3_Sample_Demo_Rack/Tc3_Sample_Demo_Rack/PLC/POUs/10_GeneralPlcBlocks/Components/F_Scaling.TcPOU
+15:    <Implementation>
+16-      <NWL>
+
+$ grep -o -e 'bodies_ending_in_newline=[0-9]*' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/st_line_census.txt' | awk -F= '{s+=$2} END {print "bodies_ending_in_newline_total=" s}'
+bodies_ending_in_newline_total=46
+
+RESULT-1: the extracted text -- what the ST parser tokenizes -- carried the element in every <ST>-form file at the base ('files_whose_extracted_text_carries_ST=54' and 'files_whose_extracted_text_carries_ST=10') and carries it in none after ('files_whose_extracted_text_carries_ST=0' for both corpora; the grep over both after-side files counts 0 and 'extracted-live-grep-exit=1', the passing absence)
+RESULT-2: the chunks the context builder slices are whole container lines, so the opening line of the ST stays in them before and after ('st_open=375' and 'st_open=114' on both sides); the closing-marker line stays where the last text line of the body is the line of the marker and leaves where the body ends in a newline ('st_close=375' to 'st_close=329' on atlanta, 'bodies_ending_in_newline_total=46' in the census; 'st_close=114' both times on packml, which has none); the line the plain capture ran onto, the closing element tag, leaves every <ST>-form chunk -- 'impl_close=381' to 'impl_close=6' on atlanta, 'impl_close=114' to 'impl_close=0' on packml -- and the six that remain are the six atlanta containers with no <ST> form at all, listed above with the element they do carry, still captured plain exactly as before (0170 SO-2)
+
+== 8. Narrow-scope pytest: the write_set test modules, the two neighbours the fixture is proved through, and the extended module
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/parsers/test_twincat_unwrap.py backend/tests/parsers/test_serializer_twincat.py backend/tests/parsers/test_st_parser.py backend/tests/test_walk_degradation.py backend/tests/test_context_pool_batches.py backend/tests/test_public_corpus.py backend/tests/graph/test_criterion_7.py -q --no-header -p no:cacheprovider 2>&1 | tail -3
+........................................................................ [ 50%]
+.......................................................................  [100%]
+143 passed in 53.37s
+
+$ grep -c -e 'def test_st_form_\|def test_a_synthetic_st_form' backend/tests/parsers/test_twincat_unwrap.py; echo new-unwrap-pins
+7
+new-unwrap-pins
+
+$ grep -n -e 'def test_a_file_unreadable_at_the_persist_re_read_degrades_not_aborts' backend/tests/test_walk_degradation.py
+428:async def test_a_file_unreadable_at_the_persist_re_read_degrades_not_aborts(
+
+$ grep -n -e 'assert capped is False' -e 'assert store_capped is False' -e 'def test_pool_onecall_reports_the_cut' -e 'def test_pool_pairwise_previews' backend/tests/test_context_pool_batches.py
+153:    assert store_capped is False
+185:    assert store_capped is False
+243:    assert capped is False
+304:    assert capped is False
+307:def test_pool_pairwise_previews_a_complete_pool_over_the_cap_with_no_marker(
+330:    assert store_capped is False
+333:def test_pool_onecall_reports_the_cut_when_the_neighbours_exceed_the_cap(
+387:    assert capped is False
+
+$ grep -n -e 'node_span_max=' backend/tests/test_public_corpus.py
+92:        node_span_max=1711,
+103:        node_span_max=801,
+
+RESULT: the seven modules pass whole (' passed' with no failure line above it); the new unwrap pins number '7' (above 'new-unwrap-pins'); the persist pin, the moved and added pool pins and the two moved corpus numbers ('node_span_max=1711', 'node_span_max=801') are where the record says
+
+== 9. Mutation drills, captured before assembly: break each rule, watch its pin fail, restore by SHA-256 (drill.py)
+
+$ sha256sum 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/drill.py' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/drill.log'
+\1af483b4ac6884591cb04736620e98d995cb613b41d6ad69499770a044bbc3c3 *C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\C--Users-maddv-Projects-R2-AI\\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\\scratchpad/drill.py
+\a24383e2f2a5463171b592f65807bd169693e01a58a7c737c160d4a5f39aa60c *C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\C--Users-maddv-Projects-R2-AI\\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\\scratchpad/drill.log
+
+$ cat 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/drill.log'
+== DRILL D1-alternative: the <ST> alternative and its branch removed (the base regex restored)
+   file backend/app/parsers/twincat_unwrap.py sha256 f24d2962e7e00fb0fa3c4188e790f9e191bda437772a80d846e74fffcfd6414f eol=CRLF
+   pin backend/tests/parsers/test_twincat_unwrap.py
+   pin -k
+   pin st_form
+   pin backend/tests/test_public_corpus.py
+   mutant: pycache dirs cleared=16; pytest exit=1; tail: 7 failed, 36 deselected in 1.04s
+   restored: sha256 f24d2962e7e00fb0fa3c4188e790f9e191bda437772a80d846e74fffcfd6414f equal=True; pytest exit=0; tail: 7 passed, 36 deselected in 0.70s
+   RESULT CAUGHT
+== DRILL D1-flag: the <ST> block is recorded as NOT cdata-wrapped
+   file backend/app/parsers/twincat_unwrap.py sha256 f24d2962e7e00fb0fa3c4188e790f9e191bda437772a80d846e74fffcfd6414f eol=CRLF
+   pin backend/tests/parsers/test_twincat_unwrap.py
+   pin -k
+   pin st_form
+   mutant: pycache dirs cleared=8; pytest exit=1; tail: 5 failed, 2 passed, 34 deselected in 1.04s
+   restored: sha256 f24d2962e7e00fb0fa3c4188e790f9e191bda437772a80d846e74fffcfd6414f equal=True; pytest exit=0; tail: 7 passed, 34 deselected in 0.66s
+   RESULT CAUGHT
+== DRILL D3-bare-read: the persist re-read has no handler again
+   file backend/app/graph/project_walk.py sha256 9aad4cf1b19a08b2aa206a59f1e0f575a5c792ff74487280b2062f70ed8eeae9 eol=LF
+   pin backend/tests/test_walk_degradation.py::test_a_file_unreadable_at_the_persist_re_read_degrades_not_aborts
+   mutant: pycache dirs cleared=8; pytest exit=1; tail: 1 failed in 0.97s
+   restored: sha256 9aad4cf1b19a08b2aa206a59f1e0f575a5c792ff74487280b2062f70ed8eeae9 equal=True; pytest exit=0; tail: 1 passed in 0.64s
+   RESULT CAUGHT
+== DRILL D3-control: under the SAME bare-read mutant the P15A-02 parse-time pin still passes (the new pin sits one seam past it)
+   file backend/app/graph/project_walk.py sha256 9aad4cf1b19a08b2aa206a59f1e0f575a5c792ff74487280b2062f70ed8eeae9 eol=LF
+   pin backend/tests/test_walk_degradation.py::test_a_file_unreadable_at_parse_time_degrades_not_aborts
+   mutant: pycache dirs cleared=5; pytest exit=0; tail: 1 passed in 1.11s
+   restored: sha256 9aad4cf1b19a08b2aa206a59f1e0f575a5c792ff74487280b2062f70ed8eeae9 equal=True; pytest exit=0; tail: 1 passed in 1.08s
+   RESULT HELD
+== DRILL D3-silent-skip: the unreadable file is skipped with no warning row
+   file backend/app/graph/project_walk.py sha256 9aad4cf1b19a08b2aa206a59f1e0f575a5c792ff74487280b2062f70ed8eeae9 eol=LF
+   pin backend/tests/test_walk_degradation.py::test_a_file_unreadable_at_the_persist_re_read_degrades_not_aborts
+   mutant: pycache dirs cleared=5; pytest exit=1; tail: 1 failed in 0.99s
+   restored: sha256 9aad4cf1b19a08b2aa206a59f1e0f575a5c792ff74487280b2062f70ed8eeae9 equal=True; pytest exit=0; tail: 1 passed in 0.64s
+   RESULT CAUGHT
+== DRILL D4-or-restored: the pairwise branch ORs every pair's truncated into capped again
+   file backend/app/context/sources.py sha256 484bbc458f564a0e86acc44998c3c29783ba814ebbac507fcde2467798e74b69 eol=LF
+   pin backend/tests/test_context_pool_batches.py
+   pin -k
+   pin pairwise
+   mutant: pycache dirs cleared=5; pytest exit=1; tail: 3 failed, 2 passed, 4 deselected in 1.40s
+   restored: sha256 484bbc458f564a0e86acc44998c3c29783ba814ebbac507fcde2467798e74b69 equal=True; pytest exit=0; tail: 5 passed, 4 deselected in 1.26s
+   RESULT CAUGHT
+== DRILL D4-single-branch: the single-request branch reports no cut
+   file backend/app/context/sources.py sha256 484bbc458f564a0e86acc44998c3c29783ba814ebbac507fcde2467798e74b69 eol=LF
+   pin backend/tests/test_context_pool_batches.py
+   pin -k
+   pin onecall
+   mutant: pycache dirs cleared=8; pytest exit=1; tail: 1 failed, 3 passed, 5 deselected in 1.03s
+   restored: sha256 484bbc458f564a0e86acc44998c3c29783ba814ebbac507fcde2467798e74b69 equal=True; pytest exit=0; tail: 4 passed, 5 deselected in 0.71s
+   RESULT CAUGHT
+DRILLS COMPLETE: 7 run, 7 as expected, 0 not
+
+$ git status --porcelain; echo porcelain-after-drill-exit=$?
+porcelain-after-drill-exit=0
+
+RESULT: seven drills over the three product files -- the <ST> alternative and branch restored to the base regex, the block flagged not CDATA-wrapped, the persist re-read left bare, the skip made silent, the pairwise OR restored, the single branch made to report no cut -- six 'RESULT CAUGHT' and one control 'RESULT HELD' (the P15A-02 parse-time pin passes under the bare-read mutant, which is what puts the new pin one seam past it); 'DRILLS COMPLETE: 7 run, 7 as expected, 0 not'; every file restored byte-identical ('equal=True' on each) and the tree clean afterwards ('porcelain-after-drill-exit=0', no path above it)
+
+== 10. Preflight at the work commit, run before assembly and captured to a file
+
+$ head -2 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/preflight.log'
+preflight-head=588a84dcf8715766e9e7608fe86a2a26e797d309
+preflight-start=2026-09-11T15:46:31Z
+
+$ grep -n -e 'Gate' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/preflight.log' | tail -30
+3:Running Gate: .NET SDK Band Assertion...
+4:Gate Passed: .NET SDK Band Assertion
+6:Running Gate: Interpreter Assertion...
+7:Gate Passed: Interpreter Assertion (Python 3.11.15)
+9:Running Gate: Hashed Dependency Install...
+11:Gate Passed: Hashed Dependency Install
+13:Running Gate: Ruff Linter...
+14:Gate Passed: Ruff Linter
+16:Running Gate: Mypy Type Check...
+24:Gate Passed: Mypy Type Check
+26:Running Gate: Pytest Unit Tests...
+158:Gate Passed: Pytest Unit Tests
+160:Running Gate: .NET Format Verify...
+161:Gate Passed: .NET Format Verify
+163:Running Gate: .NET Build...
+175:Gate Passed: .NET Build
+177:Running Gate: .NET Tests...
+189:Gate Passed: .NET Tests
+191:Running Gate: Close-Tooling Tests...
+242:Gate Passed: Close-Tooling Tests
+
+$ tail -4 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/preflight.log'
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+preflight-exit=0
+preflight-end=2026-09-11T15:50:42Z
+
+$ grep -c -e 'Gate Failed' 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/preflight.log'; echo gate-failed-grep-exit=$?
+0
+gate-failed-grep-exit=1
+
+$ sha256sum 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/preflight.log'
+\3edcb739b70be9a7d17635e113ef040d0fb8b2ad896adc0ad6b58c121a4dc4b4 *C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\C--Users-maddv-Projects-R2-AI\\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\\scratchpad/preflight.log
+
+RESULT: preflight ran at 'preflight-head=588a84dcf8715766e9e7608fe86a2a26e797d309', the work commit, and exited 'preflight-exit=0'; the search for a failed-gate line finds none, 'gate-failed-grep-exit=1' with a count of 0 above it, which is the passing absence
+
+== 11. Line endings of the ten committed files after the edits (every editing tool is a flipper)
+
+$ git ls-files --eol 'backend/app/parsers/twincat_unwrap.py' 'backend/app/graph/project_walk.py' 'backend/app/context/sources.py' 'backend/tests/parsers/test_twincat_unwrap.py' 'backend/tests/parsers/golden/clock_generator.json' 'backend/tests/test_walk_degradation.py' 'backend/tests/test_context_pool_batches.py' 'backend/tests/test_public_corpus.py' 'backend/tests/graph/test_criterion_7.py' 'docs/decisions/0170-p16r-k-the-unwrap-reads-twincats-own-st-form-the-persist-re-read-degrades-per-file-and-a-complete-pairwise-result-carries-no-capped-marker.md'
+i/lf    w/lf    attr/                 	backend/app/context/sources.py
+i/lf    w/lf    attr/                 	backend/app/graph/project_walk.py
+i/lf    w/crlf  attr/                 	backend/app/parsers/twincat_unwrap.py
+i/lf    w/lf    attr/                 	backend/tests/graph/test_criterion_7.py
+i/lf    w/lf    attr/                 	backend/tests/parsers/golden/clock_generator.json
+i/lf    w/crlf  attr/                 	backend/tests/parsers/test_twincat_unwrap.py
+i/lf    w/lf    attr/                 	backend/tests/test_context_pool_batches.py
+i/lf    w/lf    attr/                 	backend/tests/test_public_corpus.py
+i/lf    w/lf    attr/                 	backend/tests/test_walk_degradation.py
+i/lf    w/lf    attr/                 	docs/decisions/0170-p16r-k-the-unwrap-reads-twincats-own-st-form-the-persist-re-read-degrades-per-file-and-a-complete-pairwise-result-carries-no-capped-marker.md
+
+$ .venv/Scripts/python.exe 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/eol_census.py' 'backend/app/parsers/twincat_unwrap.py' 'backend/app/graph/project_walk.py' 'backend/app/context/sources.py' 'backend/tests/parsers/test_twincat_unwrap.py' 'backend/tests/parsers/golden/clock_generator.json' 'backend/tests/test_walk_degradation.py' 'backend/tests/test_context_pool_batches.py' 'backend/tests/test_public_corpus.py' 'backend/tests/graph/test_criterion_7.py' 'docs/decisions/0170-p16r-k-the-unwrap-reads-twincats-own-st-form-the-persist-re-read-degrades-per-file-and-a-complete-pairwise-result-carries-no-capped-marker.md'
+backend/app/parsers/twincat_unwrap.py CR=386 LF=386 CRLF
+backend/app/graph/project_walk.py CR=0 LF=553 LF
+backend/app/context/sources.py CR=0 LF=657 LF
+backend/tests/parsers/test_twincat_unwrap.py CR=674 LF=674 CRLF
+backend/tests/parsers/golden/clock_generator.json CR=0 LF=760 LF
+backend/tests/test_walk_degradation.py CR=0 LF=550 LF
+backend/tests/test_context_pool_batches.py CR=0 LF=413 LF
+backend/tests/test_public_corpus.py CR=0 LF=176 LF
+backend/tests/graph/test_criterion_7.py CR=0 LF=684 LF
+docs/decisions/0170-p16r-k-the-unwrap-reads-twincats-own-st-form-the-persist-re-read-degrades-per-file-and-a-complete-pairwise-result-carries-no-capped-marker.md CR=0 LF=487 LF
+CRLF-working-copies=2 LF-working-copies=8 mixed=0
+
+RESULT: the two CRLF working copies (twincat_unwrap.py and its test module) stayed CRLF and the eight LF ones stayed LF -- 'CRLF-working-copies=2 LF-working-copies=8 mixed=0' -- and every one is stored LF ('i/lf' on each line above)
+
+== 12. Stored-blob digests at the work commit (git show <ref>:<path> | sha256sum)
+
+$ git show 588a84d:'backend/app/parsers/twincat_unwrap.py' | sha256sum
+61ad796b42afedbdffb1d00641b57b367d5300854468ac0dab197585d2d5c50c *-
+
+$ git show 588a84d:'backend/app/graph/project_walk.py' | sha256sum
+9aad4cf1b19a08b2aa206a59f1e0f575a5c792ff74487280b2062f70ed8eeae9 *-
+
+$ git show 588a84d:'backend/app/context/sources.py' | sha256sum
+484bbc458f564a0e86acc44998c3c29783ba814ebbac507fcde2467798e74b69 *-
+
+$ git show 588a84d:'backend/tests/parsers/test_twincat_unwrap.py' | sha256sum
+c796415bfcd103ae8358483b6103203565b3d84548012a46575227009ada42db *-
+
+$ git show 588a84d:'backend/tests/parsers/golden/clock_generator.json' | sha256sum
+3a8e5864057d8ee7555b701e81f04a183c6a036fc147ab71f8f14984034a905b *-
+
+$ git show 588a84d:'backend/tests/test_walk_degradation.py' | sha256sum
+969bcfabbda1b4cfa451715d1d838bd3d5021545823d5d8987c67ede633d17fa *-
+
+$ git show 588a84d:'backend/tests/test_context_pool_batches.py' | sha256sum
+aed47dfb351dff779113a976bab52473d194defd3db6bf0cc7e48fb2071b3dc5 *-
+
+$ git show 588a84d:'backend/tests/test_public_corpus.py' | sha256sum
+1050ea9d2495f04f1da5a93fefe8fe4ccba98c3fcc7a86d8c1e305a7865372e8 *-
+
+$ git show 588a84d:'backend/tests/graph/test_criterion_7.py' | sha256sum
+a56faca14db6cef104608d881a554584031795d384c9d150e291d234a28e653d *-
+
+$ git show 588a84d:'docs/decisions/0170-p16r-k-the-unwrap-reads-twincats-own-st-form-the-persist-re-read-degrades-per-file-and-a-complete-pairwise-result-carries-no-capped-marker.md' | sha256sum
+2d666c3b34675cf6af9109642a1d9537689e3b643b95f2386e7dcc3308cd81cb *-
+
+$ git show --stat --oneline 588a84d | head -14
+588a84d P16R-K: the unwrap reads TwinCAT's own <ST> form, the persist re-read degrades per file, and a complete pairwise result carries no capped marker
+ backend/app/context/sources.py                     |  36 +-
+ backend/app/graph/project_walk.py                  |  35 +-
+ backend/app/parsers/twincat_unwrap.py              |  35 +-
+ backend/tests/graph/test_criterion_7.py            |   6 +-
+ backend/tests/parsers/golden/clock_generator.json  | 760 +++++++++++++++++++++
+ backend/tests/parsers/test_twincat_unwrap.py       | 208 ++++++
+ backend/tests/test_context_pool_batches.py         |  68 +-
+ backend/tests/test_public_corpus.py                |  14 +-
+ backend/tests/test_walk_degradation.py             | 101 +++
+ ...ete-pairwise-result-carries-no-capped-marker.md | 487 +++++++++++++
+ 10 files changed, 1725 insertions(+), 25 deletions(-)
+
+RESULT: ten digests over the blobs as commit '588a84d' stores them, one per path the commit touched; a working-copy digest is not evidence and none is recorded
+
+== 13. The staged set of the work commit, asserted by derivation before the commit; staged-check's refusal of the one extended path quoted verbatim (0170 D6)
+
+$ cat 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/staged-check-work.txt'; sha256sum 'C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad/staged-check-work.txt'
+$ git diff --cached --name-only
+backend/app/context/sources.py
+backend/app/graph/project_walk.py
+backend/app/parsers/twincat_unwrap.py
+backend/tests/graph/test_criterion_7.py
+backend/tests/parsers/golden/clock_generator.json
+backend/tests/parsers/test_twincat_unwrap.py
+backend/tests/test_context_pool_batches.py
+backend/tests/test_public_corpus.py
+backend/tests/test_walk_degradation.py
+docs/decisions/0170-p16r-k-the-unwrap-reads-twincats-own-st-form-the-persist-re-read-degrades-per-file-and-a-complete-pairwise-result-carries-no-capped-marker.md
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P16R-K.md
+staged-check docs/plans/v2/P16R-K.md (block P16R-K)
+  write_set: backend/app/parsers/twincat_unwrap.py, backend/app/graph/project_walk.py, backend/app/context/sources.py, backend/tests/parsers/test_twincat_unwrap.py, backend/tests/parsers/golden/, backend/tests/test_walk_degradation.py, backend/tests/test_context_pool_batches.py, backend/tests/test_public_corpus.py, testdata/, docs/decisions/, docs/verification/evidence/v2-p16r-k-l1-unwrap-and-marker.txt
+  forbidden: backend/app/apply.py, backend/app/graph/store.py, backend/app/parsers/st_parser.py, backend/app/sitl/, backend/app/routes/, backend/app/executor.py, backend/app/ui/, contracts/, frontend/, scripts/, .github/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P16R-K.md
+  OK       backend/app/context/sources.py  -- via 'backend/app/context/sources.py'
+  OK       backend/app/graph/project_walk.py  -- via 'backend/app/graph/project_walk.py'
+  OK       backend/app/parsers/twincat_unwrap.py  -- via 'backend/app/parsers/twincat_unwrap.py'
+  REFUSED  backend/tests/graph/test_criterion_7.py  -- outside write_set and the standing allowlist
+  OK       backend/tests/parsers/golden/clock_generator.json  -- via 'backend/tests/parsers/golden/'
+  OK       backend/tests/parsers/test_twincat_unwrap.py  -- via 'backend/tests/parsers/test_twincat_unwrap.py'
+  OK       backend/tests/test_context_pool_batches.py  -- via 'backend/tests/test_context_pool_batches.py'
+  OK       backend/tests/test_public_corpus.py  -- via 'backend/tests/test_public_corpus.py'
+  OK       backend/tests/test_walk_degradation.py  -- via 'backend/tests/test_walk_degradation.py'
+  OK       docs/decisions/0170-p16r-k-the-unwrap-reads-twincats-own-st-form-the-persist-re-read-degrades-per-file-and-a-complete-pairwise-result-carries-no-capped-marker.md  -- via 'docs/decisions/'
+staged-check: FAIL -- 1 of 10 staged path(s) refused: backend/tests/graph/test_criterion_7.py
+staged-check-exit=1
+\3cc27fcbb521516063052e1019f705e077fc8cb31657e8ba651442675200d25b *C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\C--Users-maddv-Projects-R2-AI\\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\\scratchpad/staged-check-work.txt
+
+RESULT: ten staged paths: the nine write_set files, the record, and 'backend/tests/graph/test_criterion_7.py', which the tool refuses -- 'staged-check: FAIL' naming that one path as outside the write_set -- exactly as the discipline of 0125 decision 4 requires it to be shown rather than resolved by editing the brief; every other path reads 'OK'
+
+== 14. board.ps1 -Check with the row still todo and proof:- (no reverse-drift window open)
+
+$ grep -n -e '^- \[ \] P16R-K ' PROGRESS.md | cut -c1-120
+500:- [ ] P16R-K | todo | L1 | dep:P16-M | spec:docs/plans/v2/P16R-K.md | proof:- | **The L1 lane and the unwrap: TwinCA
+
+$ powershell.exe -ExecutionPolicy Bypass -File scripts/board.ps1 -Check 2>&1 | tail -3; echo board-exit=${PIPESTATUS[0]}
+    from conda.cli import main
+ModuleNotFoundError: No module named 'conda'
+PASS: 214 rows, board is internally consistent.
+board-exit=0
+
+RESULT: the row reads 'proof:-' and the board passes, 'PASS' with 'board-exit=0'
+
+== 15. The scratch worktree and the two corpus copies removed; nothing of this block's probes remains outside the scratchpad
+
+$ git worktree remove --force 'C:\Users\maddv\Projects\R2-AI-p16rk-base'; echo worktree-remove-exit=$?; git worktree prune; git worktree list
+worktree-remove-exit=0
+C:/Users/maddv/Projects/R2-AI                                                                                                      588a84d [main]
+C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/59b8eca9-dc04-4e47-9e73-d400d907533d/scratchpad/wt-preblock 506c614 (detached HEAD)
+C:/Users/maddv/Projects/R2-AI-1.0.x                                                                                                fbbca67 [release/1.0.x]
+C:/Users/maddv/Projects/R2-AI-v100-wt                                                                                              ec19e47 (detached HEAD)
+
+$ rm -rf 'C:\Users\maddv\Projects\R2-AI-p16rk-work' 'C:\Users\maddv\Projects\R2-AI-p16rk-work-base'; ls -d 'C:\Users\maddv\Projects\R2-AI-p16rk-work' 'C:\Users\maddv\Projects\R2-AI-p16rk-work-base' 2>&1; echo work-dirs-ls-exit=$?
+ls: cannot access 'C:\Users\maddv\Projects\R2-AI-p16rk-work': No such file or directory
+ls: cannot access 'C:\Users\maddv\Projects\R2-AI-p16rk-work-base': No such file or directory
+work-dirs-ls-exit=2
+
+$ git status --porcelain; echo porcelain-exit=$?
+porcelain-exit=0
+
+RESULT: the worktree is gone ('worktree-remove-exit=0', one line in the list), both corpus copies are gone ('work-dirs-ls-exit=2' with the two not-found lines above it), and the tree is clean ('porcelain-exit=0', no path above it)
+
+== 16. Closing statement (hand-written)
+
+What this block did not close, and what it left as candidates (0170 SO-1..SO-6):
+- Pre-0170 line maps for <ST>-form files are served until each project is
+  re-ingested, and an apply against one deletes the element exactly as before;
+  the release note is P16-L's (SO-1). The parser's version is not bumped
+  (st_parser.py is forbidden here; SO-3).
+- A <Declaration> holding <ST>, and the other language elements TwinCAT writes
+  inside <Implementation>, still fall to the plain alternative (SO-2).
+- The single-request and pairwise branches rank by different edge sets
+  (SO-4); _unreadable_warning's wording names no seam (SO-5); a container chunk
+  carries its CDATA markers on its first and last line by _node_text's
+  whole-line rule (SO-6) -- the reason the brief's X4 proof line could not be
+  met as written.
+- No OBSERVED: line anywhere: the brief confers none.
+
+Deviations from the brief:
+- 0170 decision 5 corrects the brief's X4 proof line: "a grep for '<ST>' over
+  the parsed chunks exits 1" cannot be met by whole-line chunks (section 7);
+  the meetable proof is over the extracted text, and it is recorded there.
+- 0170 decision 6 extends the write_set by backend/tests/graph/test_criterion_7.py
+  (two call sites unpack the tuple _network_scans now returns) on 0124 D4 /
+  0125 D4's precedent; the brief is not edited and staged-check's refusal is
+  quoted in section 13.
+- The record's decision 5 was first drafted with a predicted one-line shrink,
+  measured false at execution, and rewritten from the census before anything
+  was committed (section 6).
+- The span probe's first worktree landed under the scratchpad, a path too long
+  for the corpus's 157-character relative paths; it checked out incomplete and
+  was replaced by a short-path worktree before any number was read (the same
+  trap moved the corpus copies to short paths).
+F3's two greps no longer hit because the block retired those lines -- drift the
+block itself caused, shown in section 2.
+
+Assembled 2026-09-11T15:58:34Z (scratchpad C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\bc0098c7-a0b2-4ed9-aa40-9fb1f71c1bc3\scratchpad) against HEAD 588a84dcf8715766e9e7608fe86a2a26e797d309.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16R-K closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16R-K
+- Appended (UTC):      2026-09-11T16:16:30Z
+- Close mode:          PUSH
+- Cited commit:        f655f9e4a5ee0f2e27235a66230b6a8c1cb93cd6
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+a0bb0da P16R-K: evidence and the proof pointer ahead of the close
+588a84d P16R-K: the unwrap reads TwinCAT's own <ST> form, the persist re-read degrades per file, and a complete pairwise result carries no capped marker
+435ee03 P16R-J: record the CI verdict - LOCAL ONLY, do not push, per RC-4

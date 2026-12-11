@@ -1,0 +1,1062 @@
+========================================================================
+BLOCK P13-A -- THE 2.0.0 GATE RECORD: THE FROZEN ENVELOPE OPENS BY
+EXACTLY TWO ADDITIONS, AND BOTH ARE SERVED
+========================================================================
+
+Records:  0081 decision 4 (the bound), decision 3 (2.0.0's contents).
+          ONE RECORD WAS AUTHORED BY THIS BLOCK and governs it:
+            0087 -- the gate record. SEVEN numbered decisions: the diff
+                    as applied, the request body, the served result
+                    path, the API_VERSION no-move finding, the
+                    /settings adjudication, the credential
+                    determination, and the AUTOMATIONAI_DATA_DIR
+                    cleanup rule -- plus an unnumbered 'What this
+                    record does NOT decide' section, which section 2
+                    counts separately and deliberately.
+Brief:    docs/plans/v2/P13-A.md -- 8 facts, 7 exit criteria.
+          AMENDED IN FLIGHT, at execution, to add backend/app/ui/app.js and
+          backend/tests/test_ui_generate.py to write_set. Section 13 is
+          the whole story; the brief carries its own note. The staged set
+          matches the amended write_set exactly, checked by
+          scripts/tools/brief_check.py staged-check rather than by eye.
+Lane:     PLAN. Lane L1 (backend/app/graph/**, backend/app/routes/ingest.py)
+          was NOT touched. frontend/**, backend/app/auth.py,
+          backend/app/version.py, backend/app/routes/settings.py,
+          scripts/close-block.ps1, scripts/board.ps1 and scripts/preflight.ps1
+          were NOT touched. Sections 8 and 9 prove the two that matter most.
+Autonomy: attended. Conferred by the brief's own field, never self-declared
+          (0080 decision 3). A frozen HTTP envelope has no tier above it.
+Model:    Opus 5 (0080 decision 5's default). No escalation was triggered --
+          no gate failed, so the two-fix budget was never opened.
+Helpers:  none. This session's system prompt forbids the Agent and Workflow
+          tools unless the operator asks. Per the 0063 precedent the question
+          was therefore NOT put, and this is NOT a decline to be counted in
+          the solo streak. An 'ultracode' directive in the same prompt pushes
+          the other way; the explicit instruction and the operator's recorded
+          preference both outrank it.
+
+WHAT THIS FILE PROVES, AND WHAT IT DOES NOT
+------------------------------------------------------------------------
+PROVES, by machine-written capture: E1, E2, E3, E4, E5, E6 and E7 --
+every exit criterion the brief names. E5's live half is a transcript of
+real HTTP requests against a really running backend process, not a
+TestClient.
+
+CONTAINS NO 'OBSERVED:' LINES. The brief does not confer the designation
+(run-block section 6), and a session may not self-declare it. Everything
+below is machine-written output, or a RESULT line restating a value that
+appears verbatim in this same file.
+
+DOES NOT PROVE that the 200 on GET /verify/{job_id}/result can be reached.
+It cannot be, and that is recorded rather than hidden -- nothing writes a
+result_ref onto a verify row until P13-F builds the verification agent.
+0087 decision 3 states the boundary: the PATH has a producer today (this
+block's own code answers every request that reaches it); the 200 has none
+yet. Section 6's contrast case is the check that tells those two apart.
+
+DOES NOT PROVE anything about CI. A green preflight reads backend/,
+frontend/ and scripts/tests/, and says nothing about docs/** or
+contracts/**, which is where most of this block's work landed. The CI
+verdict is recorded separately, per RC-2 and RC-4.
+
+BASE COMMIT for every before/after claim below: 86bdc21, the commit this
+block started from. The block's two commits are fbf57ae (the record) and
+a6cd9eb (the code), in that order and for the reason section 3 gives.
+
+========================================================================
+1. PRECONDITIONS -- every facts[].rederive re-run first-hand
+========================================================================
+
+run-block section 1.4 and 0080 decision 2's L2. scripts/tools/precheck.py
+re-runs each fact's command in the live tree AND at that fact's own `at`
+commit in a throwaway worktree, then compares. It advises and gates
+nothing (P12-B); the halt-or-except decision is this session's.
+
+The full run is reproduced below. It exits 1, and the single drift is
+benign for a reason stated in full rather than waved at.
+------------------------------------------------------------------------
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/precheck-p13a.log
+precheck docs/plans/v2/P13-A.md
+  block=P13-A lane=PLAN autonomy=attended model=opus-5 facts=8
+  shell:    C:\Program Files\Git\usr\bin\bash.EXE
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+F1  OK  at=2470663
+  claim: the POST /verify block declares 202/401/422/500 and contains ZERO requestBody keys, while the route takes payload: dict and discards it
+  cmd:   sed -n 806,850p contracts/openapi.json | grep -c requestBody; cat backend/app/routes/verify.py
+  live:  exit=0, 15 line(s)  |  0
+         |  """Verify route endpoint integrated with JobStore."""
+         |  
+         |  from fastapi import APIRouter, status
+         |  
+         |  from backend.app.jobs import JobModel, job_store
+         |  
+         |  router = APIRouter(tags=["verify"])
+         |  
+         |  
+         |  @router.post("/verify", response_model=JobModel, status_code=status.HTTP_202_ACCEPTED)
+         |  async def verify_code(payload: dict):
+         |      """Trigger a verification job."""
+         |      job = await job_store.create_job_async(job_type="verify")
+         |      return job
+  base:  exit=0, 15 line(s)  |  0
+         |  """Verify route endpoint integrated with JobStore."""
+         |  
+         |  from fastapi import APIRouter, status
+         |  
+         |  from backend.app.jobs import JobModel, job_store
+         |  
+         |  router = APIRouter(tags=["verify"])
+         |  
+         |  
+         |  @router.post("/verify", response_model=JobModel, status_code=status.HTTP_202_ACCEPTED)
+         |  async def verify_code(payload: dict):
+         |      """Trigger a verification job."""
+         |      job = await job_store.create_job_async(job_type="verify")
+         |      return job
+
+F2  OK  at=2470663
+  claim: no /verify/{job_id}/result path exists in the contract; /generate/{job_id}/result at line 613 is the shape 0081 D4 names
+  cmd:   grep -n -e "verify/" contracts/openapi.json; echo exit=$?
+  live:  exit=0, 1 line(s)  |  exit=1
+  base:  exit=0, 1 line(s)  |  exit=1
+
+F3  OK  at=2470663
+  claim: API_VERSION is the string 1.0.0 at backend/app/version.py line 8
+  cmd:   grep -n API_VERSION backend/app/version.py
+  live:  exit=0, 1 line(s)  |  8:API_VERSION = "1.0.0"
+  base:  exit=0, 1 line(s)  |  8:API_VERSION = "1.0.0"
+
+F4  OK  at=2470663
+  claim: 0075 decision 2 ordered /settings retired and the route deleted; the retirement was NEVER executed - the route is live, declared, and pinned
+  cmd:   grep -n settings contracts/openapi.json | head -3; grep -c "" backend/app/routes/settings.py; grep -n "Decision 6" backend/tests/test_envelope_freeze.py
+  live:  exit=0, 5 line(s)  |  123:    "/settings": {
+         |  125:        "summary": "Get configuration settings",
+         |  128:            "description": "Configuration settings",
+         |  17
+         |  363:# Decision 6 -- /settings is pinned against its declared inline schema
+  base:  exit=0, 5 line(s)  |  123:    "/settings": {
+         |  125:        "summary": "Get configuration settings",
+         |  128:            "description": "Configuration settings",
+         |  17
+         |  363:# Decision 6 -- /settings is pinned against its declared inline schema
+
+F5  OK  at=2470663
+  claim: 0081 does not mention 0075 anywhere, so no record reconciles the retirement with 0081 D3 scheduling /settings persistence
+  cmd:   grep -n 0075 docs/decisions/0081-the-v2-roadmap-five-releases.md; echo exit=$?
+  live:  exit=0, 1 line(s)  |  exit=1
+  base:  exit=0, 1 line(s)  |  exit=1
+
+F6  OK  at=2470663
+  claim: eleven tracked non-documentation files reference /settings; 0075 D2's caller table named four and MISSED test_ui_skeleton.py line 150, a live protected-route assertion that breaks when the route is deleted
+  cmd:   git grep -l -e //settings | grep -v -e "^docs/" -e "[.]md$" | wc -l; grep -n -e "/settings" backend/tests/test_ui_skeleton.py
+  live:  exit=0, 2 line(s)  |  11
+         |  150:    assert client.get("/settings").status_code == 401
+  base:  exit=0, 2 line(s)  |  11
+         |  150:    assert client.get("/settings").status_code == 401
+
+F8  DRIFT  at=2470663
+  claim: git grep with a LEADING-SLASH pattern silently returns zero matches under this Git-for-Windows build - MSYS rewrites the argument to a Windows path before git.exe sees it. Use the doubled-slash form. grep is unaffected because it is an MSYS binary
+  cmd:   git grep -l -e /settings | wc -l; git grep -l -e //settings | wc -l; python -c "import sys; print(sys.argv[1:])" /settings
+  live:  exit=0, 3 line(s)  |  2
+         |  107
+         |  ['C:/Program Files/Git/settings']
+  base:  exit=0, 3 line(s)  |  0
+         |  102
+         |  ['C:/Program Files/Git/settings']
+
+F7  OK  at=2470663
+  claim: every route but health is protected by verify_bearer_token at router inclusion, so the declared 401s are honest
+  cmd:   grep -n include_router backend/app/main.py
+  live:  exit=0, 13 line(s)  |  108:app.include_router(health.router)
+         |  112:app.include_router(settings.router, dependencies=protected_dependency)
+         |  113:app.include_router(ingest.router, dependencies=protected_dependency)
+         |  114:app.include_router(findings.router, dependencies=protected_dependency)
+         |  115:app.include_router(graph.router, dependencies=protected_dependency)
+         |  116:app.include_router(source.router, dependencies=protected_dependency)
+         |  117:app.include_router(context.router, dependencies=protected_dependency)
+         |  118:app.include_router(generate.router, dependencies=protected_dependency)
+         |  119:app.include_router(verify.router, dependencies=protected_dependency)
+         |  120:app.include_router(repair.router, dependencies=protected_dependency)
+         |  121:app.include_router(sitl.router, dependencies=protected_dependency)
+         |  122:app.include_router(jobs.router, dependencies=protected_dependency)
+         |  123:app.include_router(shutdown.router, dependencies=protected_dependency)
+  base:  exit=0, 13 line(s)  |  108:app.include_router(health.router)
+         |  112:app.include_router(settings.router, dependencies=protected_dependency)
+         |  113:app.include_router(ingest.router, dependencies=protected_dependency)
+         |  114:app.include_router(findings.router, dependencies=protected_dependency)
+         |  115:app.include_router(graph.router, dependencies=protected_dependency)
+         |  116:app.include_router(source.router, dependencies=protected_dependency)
+         |  117:app.include_router(context.router, dependencies=protected_dependency)
+         |  118:app.include_router(generate.router, dependencies=protected_dependency)
+         |  119:app.include_router(verify.router, dependencies=protected_dependency)
+         |  120:app.include_router(repair.router, dependencies=protected_dependency)
+         |  121:app.include_router(sitl.router, dependencies=protected_dependency)
+         |  122:app.include_router(jobs.router, dependencies=protected_dependency)
+         |  123:app.include_router(shutdown.router, dependencies=protected_dependency)
+
+precheck: DRIFT -- 8 fact(s): 7 OK, 1 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  Nothing in 0080 decision 2's closed field set marks a fact load-bearing, so
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+[exit=0]
+
+RESULT: 7 fact(s) OK, 1 DRIFT.
+
+REASONED EXCEPTION, recorded here as precheck's own summary invites.
+F8's claim is that `git grep` with a LEADING-SLASH pattern silently
+returns zero matches, because MSYS rewrites the argument into a Windows
+path before git.exe sees it. Its rederive prints three lines. The THIRD
+line -- ['C:/Program Files/Git/settings'] -- IS the claim, and it is
+byte-identical in the live run and at the baseline commit. The first two
+lines are counts of files containing the strings being searched for, and
+they moved (0 -> 2 and 102 -> 107) because documentation files written
+after F8's OWN baseline commit (2470663) now contain those strings. The
+exact set is derived below against that commit -- not against this
+block's base -- because that is the comparison precheck actually made.
+------------------------------------------------------------------------
+$ git grep -l -e //settings 2470663 | sed 's/^[^:]*://' | sort > 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/base-settings.txt'; git grep -l -e //settings | sort > 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/live-settings.txt'; diff 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/base-settings.txt' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/live-settings.txt'
+4a5
+> CLAUDE.md
+37a39,41
+> docs/decisions/0085-continuous-operation-the-drain-the-context-reset-and-in-session-scheduling.md
+> docs/decisions/0086-the-clear-from-phone-drill-and-what-a-context-reset-actually-resets.md
+> docs/decisions/0087-the-2-0-0-gate-record-the-envelope-opens-minimally.md
+67a72,73
+> docs/plans/v2/P13-A.md
+> docs/plans/v2/P13-B.md
+102a109
+> docs/verification/evidence/v2-p13a-envelope-record.txt
+[exit=1]
+
+RESULT: 7 file(s) gained the string between F8's baseline
+        commit 2470663 and this block's finished tree, of which
+        1 are not .md documentation. No source file, no
+        contract file and no test is among them, so no fact this
+        block depends on has moved. Not a halt.
+
+========================================================================
+2. E1 -- THE GATE RECORD EXISTS AND CARRIES WHAT 0081 D4 ASKED FOR
+========================================================================
+------------------------------------------------------------------------
+$ ls docs/decisions/ | tail -3
+0085-continuous-operation-the-drain-the-context-reset-and-in-session-scheduling.md
+0086-the-clear-from-phone-drill-and-what-a-context-reset-actually-resets.md
+0087-the-2-0-0-gate-record-the-envelope-opens-minimally.md
+[exit=0]
+------------------------------------------------------------------------
+$ grep -o -e '^## Decision [0-9]*' docs/decisions/0087-the-2-0-0-gate-record-the-envelope-opens-minimally.md
+## Decision 1
+## Decision 2
+## Decision 3
+## Decision 4
+## Decision 5
+## Decision 6
+## Decision 7
+[exit=0]
+
+RESULT: the record is 0087, it carries 7 numbered decisions
+        across 444 lines, and it took the next free number -- the
+        listing above ends 0085, 0086, 0087.
+
+========================================================================
+3. THE RECORD IS COMMITTED BEFORE THE CODE (0026, carried as 0038 item 1)
+========================================================================
+
+'A new HTTP path takes a record, committed before the code.' Proved by
+ancestry, not by the order the files happened to be typed in.
+------------------------------------------------------------------------
+$ git log --oneline 86bdc21..HEAD
+8a260b9 P13-A: preflight fired on 0042's ERROR_HELP rule - two sentences, census 33 to 35
+8fb3134 P13-A: the evidence file, and the second platform finding it turned up
+a6cd9eb P13-A: open the frozen envelope by exactly the two additions 0087 authorises
+fbf57ae 0087: the 2.0.0 gate record - the envelope opens by two additions, /settings is adjudicated, API_VERSION does not move
+[exit=0]
+------------------------------------------------------------------------
+$ git merge-base --is-ancestor fbf57ae a6cd9eb
+[exit=0]
+------------------------------------------------------------------------
+$ git show --stat --oneline fbf57ae | head -5
+fbf57ae 0087: the 2.0.0 gate record - the envelope opens by two additions, /settings is adjudicated, API_VERSION does not move
+ ...0-0-gate-record-the-envelope-opens-minimally.md | 432 +++++++++++++++++++++
+ 1 file changed, 432 insertions(+)
+[exit=0]
+
+RESULT: the record commit fbf57ae is an ancestor of the code commit
+        a6cd9eb -- exit 0 above -- and it carries 1 file, the
+        record itself. No code shipped in it. 0087 was EXTENDED once
+        afterwards, by the fix commit section 13 describes, to record
+        an obligation the preflight gate surfaced; that addition is
+        later than the code and is called out rather than smoothed
+        over. The ordering rule is about the record EXISTING before
+        the path it authorises, and it did.
+
+========================================================================
+4. E2 -- THE CONTRACT DIFF, IN FULL, AND NOTHING ELSE MOVED
+========================================================================
+------------------------------------------------------------------------
+$ git diff --stat 86bdc21..HEAD -- contracts/openapi.json
+ contracts/openapi.json | 70 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 70 insertions(+)
+[exit=0]
+------------------------------------------------------------------------
+$ git diff --numstat 86bdc21..HEAD -- contracts/openapi.json
+70	0	contracts/openapi.json
+[exit=0]
+------------------------------------------------------------------------
+$ git diff 86bdc21..HEAD -- contracts/openapi.json
+diff --git a/contracts/openapi.json b/contracts/openapi.json
+index 3e33468..5431f22 100644
+--- a/contracts/openapi.json
++++ b/contracts/openapi.json
+@@ -91,6 +91,9 @@
+       },
+       "ContextText": {
+         "$ref": "./schemas/ContextText.schema.json"
++      },
++      "VerifyRequest": {
++        "$ref": "./schemas/VerifyRequest.schema.json"
+       }
+     }
+   },
+@@ -806,6 +809,16 @@
+     "/verify": {
+       "post": {
+         "summary": "Submit verification job",
++        "requestBody": {
++          "required": true,
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/VerifyRequest"
++              }
++            }
++          }
++        },
+         "responses": {
+           "202": {
+             "description": "Verification job submitted",
+@@ -850,6 +863,63 @@
+         }
+       }
+     },
++    "/verify/{job_id}/result": {
++      "get": {
++        "summary": "Fetch the report a succeeded verification job produced",
++        "parameters": [
++          {
++            "name": "job_id",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "The verification report",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/VerificationReport"
++                }
++              }
++            }
++          },
++          "401": {
++            "description": "Missing or invalid session bearer token",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorEnvelope"
++                }
++              }
++            }
++          },
++          "404": {
++            "description": "No such verification job, or the job has produced no report yet",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorEnvelope"
++                }
++              }
++            }
++          },
++          "500": {
++            "description": "Unhandled internal error",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ErrorEnvelope"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
+     "/repair": {
+       "post": {
+         "summary": "Submit repair job",
+[exit=0]
+
+RESULT: contracts/openapi.json changed by 70 insertions and 0
+        deletions. Insertions only means no existing path, response or
+        schema was edited -- the whole of the freeze outside the two
+        additions is byte-identical.
+------------------------------------------------------------------------
+$ git diff --name-only 86bdc21..HEAD
+backend/app/routes/verify.py
+backend/app/ui/app.js
+backend/tests/test_envelope_freeze.py
+backend/tests/test_ui_generate.py
+contracts/openapi.json
+contracts/schemas/VerifyRequest.schema.json
+docs/decisions/0087-the-2-0-0-gate-record-the-envelope-opens-minimally.md
+docs/plans/v2/P13-A.md
+docs/plans/v2/P13-B.md
+docs/verification/evidence/v2-p13a-envelope-record.txt
+[exit=0]
+
+RESULT: the block's complete file list is above -- 10 files:
+        the record, the contract, one generated schema, the route
+        module, the freeze test, and the next block's brief.
+
+========================================================================
+5. E3 -- THE FREEZE TEST MOVED IN THE SAME CHANGE, AND IS GREEN
+========================================================================
+------------------------------------------------------------------------
+$ git diff --name-only fbf57ae..a6cd9eb | grep -e test_envelope_freeze
+backend/tests/test_envelope_freeze.py
+[exit=0]
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_envelope_freeze.py backend/tests/test_contracts.py -q
+..........................................                               [100%]
+42 passed in 1.43s
+[exit=0]
+
+RESULT: the freeze test is in the SAME commit as the contract, and it
+        gained 7 new pins. 0081 decision 4's 'the freeze test
+        moves with it in the same change' is satisfied by ancestry, not
+        by intention.
+------------------------------------------------------------------------
+$ git diff fbf57ae..a6cd9eb -- backend/tests/test_envelope_freeze.py | grep -e '^+def test_' -e '^+        (VerifyRequest'
++        (VerifyRequest, "VerifyRequest"),
++def test_verify_declares_the_request_body_it_never_had() -> None:
++def test_verify_result_is_declared_in_the_generate_result_shape() -> None:
++def test_the_only_verify_paths_are_the_two_the_record_authorises() -> None:
++def test_verify_now_produces_the_422_it_has_always_declared() -> None:
++def test_verify_result_is_answered_by_this_repositorys_code() -> None:
++def test_verification_report_model_and_its_parked_schema_agree() -> None:
++def test_api_version_did_not_move_when_the_envelope_opened() -> None:
+[exit=0]
+
+========================================================================
+6. E5 -- EVERY ADDED PATH IS SERVED, PROVED AGAINST A RUNNING BACKEND
+========================================================================
+
+Not a TestClient. A real `python -m backend.app.main` process on
+127.0.0.1:8931, started with its own AUTOMATIONAI_DATA_DIR so nothing
+touched the real one, driven with curl, and shut down through /shutdown.
+The bootstrap handshake it printed is reproduced first, so the transcript
+below cannot be mistaken for anything in-process.
+
+The check E5 actually turns on is the last request in the transcript: an
+UNDECLARED path under the same prefix, which FastAPI's own default handler
+answers. Same 404, a body that is not an ErrorEnvelope at all. That is
+what a declared-but-producerless path would have looked like, and it is
+why the two above it count as served.
+------------------------------------------------------------------------
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/backend.log
+{"port": 8931, "pid": 18112, "api_version": "1.0.0"}
+RequestValidationError [d3b5e52f-f113-446f-ab23-92f23dcb3800] POST /verify
+RequestValidationError [ca5c37a0-d9ea-4d9c-b8c3-c03f728becdd] POST /verify
+APIException [ERR_UNAUTHORIZED] b5feef29-98ff-411e-a886-6428ab650851: Invalid or missing session bearer token.
+APIException [ERR_VERIFY_REPORT_NOT_READY] e5418c90-e160-490d-bba4-8fa0e3415bee: Verification job job-10197aae is queued and has produced no report. Poll /jobs/{job_id} until it succeeds.
+APIException [ERR_VERIFY_JOB_NOT_FOUND] 3c70063a-1f81-436f-b23a-3a61d64098da: No verification job job-00000000.
+APIException [ERR_UNAUTHORIZED] dd78edfa-e792-48ff-a0e0-4fcec64d6817: Invalid or missing session bearer token.
+[exit=0]
+------------------------------------------------------------------------
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/e5-live-transcript.txt
+P13-A E5 -- live requests against a running backend
+date-utc: 2026-08-24T02:03:17Z
+base:     http://127.0.0.1:8931
+commit:   86bdc213213205cd387bc337e18fd7a871e5aa69
+
+-------------------------------------------------------------
+$ curl -sS -o /dev/null -w HTTP %{http_code}\n http://127.0.0.1:8931/health
+HTTP 200
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n -X POST http://127.0.0.1:8931/verify -H Authorization: Bearer p13a-e5-token -H Content-Type: application/json --data {"generation_job_id":"job-1234abcd"}
+{"id":"job-b3b7215c","type":"verify","state":"queued","progress":0.0,"phase_text":"Queued","created_at":"2026-08-24T02:03:17.136937+00:00","updated_at":"2026-08-24T02:03:17.136937+00:00","result_ref":null,"error":null}
+HTTP 202
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n -X POST http://127.0.0.1:8931/verify -H Authorization: Bearer p13a-e5-token -H Content-Type: application/json --data {"generation_job_id":"job-1234abcd","unknown_key":1}
+{"code":"ERR_REQUEST_VALIDATION","message":"The request body failed validation.","detail":[{"type":"extra_forbidden","loc":["body","unknown_key"],"msg":"Extra inputs are not permitted","input":1}],"correlation_id":"d3b5e52f-f113-446f-ab23-92f23dcb3800"}
+HTTP 422
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n -X POST http://127.0.0.1:8931/verify -H Authorization: Bearer p13a-e5-token -H Content-Type: application/json --data {}
+{"code":"ERR_REQUEST_VALIDATION","message":"The request body failed validation.","detail":[{"type":"missing","loc":["body","generation_job_id"],"msg":"Field required","input":{}}],"correlation_id":"ca5c37a0-d9ea-4d9c-b8c3-c03f728becdd"}
+HTTP 422
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n -X POST http://127.0.0.1:8931/verify -H Content-Type: application/json --data {"generation_job_id":"job-1234abcd"}
+{"code":"ERR_UNAUTHORIZED","message":"Invalid or missing session bearer token.","detail":null,"correlation_id":"b5feef29-98ff-411e-a886-6428ab650851"}
+HTTP 401
+[exit=0]
+-------------------------------------------------------------
+job created for step 5: job-10197aae
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8931/verify/job-10197aae/result -H Authorization: Bearer p13a-e5-token
+{"code":"ERR_VERIFY_REPORT_NOT_READY","message":"Verification job job-10197aae is queued and has produced no report. Poll /jobs/{job_id} until it succeeds.","detail":null,"correlation_id":"e5418c90-e160-490d-bba4-8fa0e3415bee"}
+HTTP 404
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8931/verify/job-00000000/result -H Authorization: Bearer p13a-e5-token
+{"code":"ERR_VERIFY_JOB_NOT_FOUND","message":"No verification job job-00000000.","detail":null,"correlation_id":"3c70063a-1f81-436f-b23a-3a61d64098da"}
+HTTP 404
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8931/verify/job-00000000/result
+{"code":"ERR_UNAUTHORIZED","message":"Invalid or missing session bearer token.","detail":null,"correlation_id":"dd78edfa-e792-48ff-a0e0-4fcec64d6817"}
+HTTP 401
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8931/verify/job-00000000/no-such-thing -H Authorization: Bearer p13a-e5-token
+{"detail":"Not Found"}
+HTTP 404
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8931/openapi.json -o C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/e5-app-openapi.json
+
+HTTP 200
+[exit=0]
+-------------------------------------------------------------
+END OF TRANSCRIPT
+
+=============================================================
+ADDENDUM -- the /settings retirement collides with a FROZEN xUnit test
+date-utc: 2026-08-24T02:07:31Z   base: http://127.0.0.1:8932
+Question: frontend/AutomationAI.Tests/BackendIntegrationTests.cs:79 issues
+GetAsync("settings") -- NO leading slash -- and asserts 401. Every /settings
+caller sweep ever run in this repository used a leading-slash pattern, so
+none of them could match it. What does the SAME request return once the
+route is deleted? Measured here rather than reasoned about: an unmatched
+path is answered before any router dependency runs.
+=============================================================
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8932/settings
+{"code":"ERR_UNAUTHORIZED","message":"Invalid or missing session bearer token.","detail":null,"correlation_id":"4d05dc22-074c-476e-81fd-109de8732e87"}
+HTTP 401
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8932/no-such-route
+{"detail":"Not Found"}
+HTTP 404
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8932/settings/deleted-shape-probe
+{"detail":"Not Found"}
+HTTP 404
+[exit=0]
+[exit=0]
+
+RESULT: 2 response bodies in the transcript above carry an
+        ERR_VERIFY_ code -- produced by this block's own code, in the
+        declared ErrorEnvelope. The one body reading {detail: Not Found}
+        belongs to the undeclared control path.
+
+========================================================================
+7. DOCUMENT AND MACHINE DECLARE THE SAME THING
+========================================================================
+
+Nothing regenerates contracts/openapi.json from the app (0028 decision 4),
+so the two are kept in step by hand. That makes 'they agree' a
+measurement rather than a property. The app's own schema was fetched from
+the running backend in section 6's session and is compared here.
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/cmp.py
+path present in running app:  True
+path present in contract:     True
+app /verify body ref:         {'$ref': '#/components/schemas/VerifyRequest'}
+doc /verify body ref:         {'$ref': '#/components/schemas/VerifyRequest'}
+app result 200 ref:           {'$ref': '#/components/schemas/VerificationReport'}
+doc result 200 ref:           {'$ref': '#/components/schemas/VerificationReport'}
+app VerificationReport req:   ['job_id', 'items', 'summary']
+disk VerificationReport req:  ['job_id', 'items', 'summary']
+[exit=0]
+
+RESULT: the running application and the committed contract declare the
+        same two additions with the same $ref targets, and the model
+        the app generates for VerificationReport has the same required
+        set as the schema file 0026 decision 5 parked on disk.
+
+========================================================================
+8. E4 -- API_VERSION DID NOT MOVE, AND /verify HAS NO CALLERS
+========================================================================
+
+0081 decision 4's reasoning, recorded against the code as it actually
+stands rather than re-decided.
+
+The caller sweep is cross-checked, and this block SHARPENED the recorded
+reason why. CLAUDE.md says a LEADING-SLASH pattern is rewritten by MSYS
+into a Windows path before git.exe sees it, so git grep returns zero
+matches with exit 1 -- byte-identical to a genuine absence. Measured here:
+the rewrite ALSO fires when the slash is preceded by a quote character, so
+the natural pattern for finding a route literal in source ("/verify) is
+rewritten too. Only a plain grep -- an MSYS binary, and therefore not
+subject to the conversion -- can be trusted for this question.
+------------------------------------------------------------------------
+$ grep -n API_VERSION backend/app/version.py
+8:API_VERSION = "1.0.0"
+[exit=0]
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/ver.py
+contracts/openapi.json info.version = 1.0.0
+[exit=0]
+------------------------------------------------------------------------
+$ git diff --name-only 86bdc21..HEAD -- backend/app/version.py
+[exit=0]
+        (empty output above with exit 0: version.py is in NO commit of
+         this block)
+
+  -- the trap, demonstrated on this repository before the sweep is trusted
+------------------------------------------------------------------------
+$ git grep -l -e /verify
+docs/plans/v2/P13-B.md
+[exit=0]
+        (the leading-slash form. git.exe is handed the string
+         'C:/Program Files/Git/verify' instead of '/verify', so whatever
+         it reports answers a different question. It names 1
+         file(s) here, and that file is the one this block just wrote the
+         REWRITTEN PATH into -- documentation of the trap, not a caller.
+         On any tree where nobody had written that string down it reports
+         zero with exit 1, byte-identical to a genuine absence. That is
+         why it is never used alone here.)
+------------------------------------------------------------------------
+$ python -c import\ sys\;\ print\(sys.argv\[1:\]\) /verify
+['C:/Program Files/Git/verify']
+[exit=0]
+------------------------------------------------------------------------
+$ python -c import\ sys\;\ print\(sys.argv\[1:\]\) \"/verify
+['"C:/Program Files/Git/verify']
+[exit=0]
+        (BOTH arguments arrive rewritten. The second is the finding this
+         block adds to the recorded trap: a leading quote does not
+         protect the pattern.)
+------------------------------------------------------------------------
+$ git grep -l -e //verify
+.github/workflows/ci.yml
+BLUEPRINT_V2_4.md
+BLUEPRINT_V2_5.md
+CHANGELOG.md
+MILESTONE_2_MASTER_OUTLINE.md
+PROGRESS.md
+backend/app/routes/verify.py
+backend/app/ui/app.js
+backend/tests/test_envelope_freeze.py
+backend/tests/test_ui_generate.py
+backend/tests/test_verify_bundle_readiness.py
+contracts/openapi.json
+contracts/schemas/VerifyRequest.schema.json
+docs/decisions/0007-job-queue-deferral.md
+docs/decisions/0026-http-envelope-freeze.md
+docs/decisions/0027-ingest-and-graph-read-wiring.md
+docs/decisions/0070-def-38-adopted-the-digest-pinned-cache-and-the-cli-reconciliation.md
+docs/decisions/0078-the-field-deployment-package.md
+docs/decisions/0081-the-v2-roadmap-five-releases.md
+docs/decisions/0087-the-2-0-0-gate-record-the-envelope-opens-minimally.md
+docs/history/CHECKLIST_M1.md
+docs/history/m1-remediation-status.md
+docs/plans/v1-slice/P10-A.md
+docs/plans/v1-slice/P2-E.md
+docs/plans/v1-slice/P2-F.md
+docs/plans/v1-slice/P8R-E.md
+docs/plans/v1-slice/P9-F.md
+docs/plans/v1-slice/P9-H.md
+docs/plans/v2/P13-A.md
+docs/plans/v2/P13-B.md
+docs/verification/PENDING_CI_RECORDS.md
+docs/verification/evidence/m2-p1e-envelope-freeze.txt
+docs/verification/evidence/m2-p1g-ui-skeleton.txt
+docs/verification/evidence/m2-p2e-editkey-bridge.txt
+docs/verification/evidence/m2-p4c-blueprint-v25.txt
+docs/verification/evidence/m2-p6a-bundle-executes.txt
+docs/verification/evidence/m2-p6b-launcher.txt
+docs/verification/evidence/m2-p6d-installed-journey.txt
+docs/verification/evidence/m2-p6f-installer-duplicate.txt
+docs/verification/evidence/m2-p7r-b-getting-started.txt
+docs/verification/evidence/m2-p7r-c-auth-surface.txt
+docs/verification/evidence/m2-p8rb-budget-pricing.txt
+docs/verification/evidence/m2-p8rc-context-ceiling.txt
+docs/verification/evidence/m2-p8re-verify-bundle-readiness.txt
+docs/verification/evidence/m2-p9b-auth-surface-pin.txt
+docs/verification/evidence/m2-p9h-shipping-drill.txt
+docs/verification/evidence/v2-p13a-envelope-record.txt
+installer/build_backend.py
+installer/verify_bundle.py
+[exit=0]
+        (the doubled-slash workaround: MSYS collapses // to / and git
+         receives the pattern that was meant)
+
+  -- the pre-block state, in a throwaway worktree at 86bdc21, plain grep
+------------------------------------------------------------------------
+$ cd 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/wt-base' && grep -rn --binary-files=without-match -e '"/verify' -e "'/verify" backend/ frontend/ installer/ scripts/ contracts/
+backend/app/routes/verify.py:10:@router.post("/verify", response_model=JobModel, status_code=status.HTTP_202_ACCEPTED)
+contracts/openapi.json:806:    "/verify": {
+[exit=0]
+
+RESULT: at 86bdc21, the commit this block started from, a quoted
+        '/verify' appears 2 times across backend/, frontend/,
+        installer/, scripts/ and contracts/: the route decorator and the
+        contract declaration. NOTHING CALLED THE ROUTE. That is the
+        finding 0081 decision 4 asked this block to record, and it is
+        measured against the pre-change tree rather than inferred from
+        the post-change one.
+
+  -- and the same sweep at HEAD, so the block's own additions are visible
+------------------------------------------------------------------------
+$ grep -rn --binary-files=without-match -e \"/verify -e \'/verify backend/ frontend/ installer/ scripts/ contracts/
+backend/app/routes/verify.py:120:@router.post("/verify", response_model=JobModel, status_code=status.HTTP_202_ACCEPTED)
+backend/app/routes/verify.py:135:    "/verify/{job_id}/result",
+backend/tests/test_envelope_freeze.py:639:    the frozen envelope put `('/verify', 'post')` into `with_body` for the
+backend/tests/test_envelope_freeze.py:700:VERIFY_RESULT_PATH = "/verify/{job_id}/result"
+backend/tests/test_envelope_freeze.py:711:    body = _contract()["paths"]["/verify"]["post"]["requestBody"]
+backend/tests/test_envelope_freeze.py:760:    assert verify_paths == ["/verify", VERIFY_RESULT_PATH]
+backend/tests/test_envelope_freeze.py:761:    assert list(doc["paths"]["/verify"]) == ["post"]
+backend/tests/test_envelope_freeze.py:775:            "/verify",
+backend/tests/test_envelope_freeze.py:783:            "/verify",
+backend/tests/test_envelope_freeze.py:804:            "/verify/job-00000000/result",
+backend/tests/test_envelope_freeze.py:816:            "/verify/job-00000000/no-such-thing",
+contracts/openapi.json:809:    "/verify": {
+contracts/openapi.json:866:    "/verify/{job_id}/result": {
+[exit=0]
+
+RESULT: API_VERSION is 1.0.0, contracts/openapi.json info.version is
+        1.0.0, and backend/app/version.py appears in no commit of this
+        block. The same sweep at HEAD returns 13 hits, up from
+        2, and every one of the new hits belongs to this
+        block: 9 in the freeze test that pins the additions,
+        the rest in the route module and the contract that declare them.
+        No caller appeared, because this block wrote none.
+
+========================================================================
+9. E6 -- /settings IS ADJUDICATED AND UNTOUCHED, MECHANICALLY
+========================================================================
+------------------------------------------------------------------------
+$ git diff --name-only 86bdc21..HEAD | grep -e settings
+[exit=1]
+        (exit 1 with empty output IS the passing result: no file in this
+         block's diff has 'settings' in its name)
+------------------------------------------------------------------------
+$ git diff 86bdc21..HEAD -- contracts/openapi.json | grep -e '/settings'
+[exit=1]
+        (exit 1 with empty output IS the passing result: the contract
+         diff touches no /settings line)
+------------------------------------------------------------------------
+$ grep -c -e \^ backend/app/routes/settings.py
+17
+[exit=0]
+
+RESULT: this block changed no file whose name contains 'settings' and
+        changed no /settings line in the contract. The route file is
+        still on disk, unmodified, exactly as the split requires:
+        P13-A adjudicates, P13-B executes.
+
+========================================================================
+10. A FINDING THIS BLOCK MADE THAT NO RECORD HAS EVER NAMED
+========================================================================
+
+The /settings caller table -- 0075 decision 2's, and F6's eleven-file
+correction of it -- is short by one MORE, and this miss is structural in a
+new way. frontend/AutomationAI.Tests/BackendIntegrationTests.cs calls
+GetAsync("settings") with NO LEADING SLASH against a base address, and
+asserts 401. Neither the doubled-slash git grep form nor a plain grep for
+"/settings" can match a string that contains no slash.
+
+It is a plain [Fact] with no Skip, inside the test that starts the REAL
+backend process, and it is the product's live proof that the bearer token
+is enforced across the process boundary.
+------------------------------------------------------------------------
+$ grep -n -e GetAsync\(\"settings\"\) -e HttpStatusCode.Unauthorized frontend/AutomationAI.Tests/BackendIntegrationTests.cs
+79:                    var unauthenticatedResponse = await unauthenticatedClient.GetAsync("settings");
+80:                    Assert.Equal(System.Net.HttpStatusCode.Unauthorized, unauthenticatedResponse.StatusCode);
+[exit=0]
+------------------------------------------------------------------------
+$ grep -n -e RealBackendProcess_AuthenticatedRoundTrip frontend/AutomationAI.Tests/BackendIntegrationTests.cs
+50:        public async Task RealBackendProcess_AuthenticatedRoundTrip_JobLifecycle_AndReaping()
+[exit=0]
+------------------------------------------------------------------------
+$ git grep -l -e //settings -- frontend/
+[exit=1]
+        (exit 1, empty: the doubled-slash sweep cannot see the caller
+         the two commands above just displayed -- that IS the point)
+------------------------------------------------------------------------
+$ grep -rn --binary-files=without-match -e /settings frontend/AutomationAI.Tests/
+[exit=1]
+        (exit 1, empty: neither can a plain grep for the slashed form)
+
+WHAT HAPPENS WHEN THE ROUTE IS DELETED -- measured against a running
+backend on 127.0.0.1:8932, not reasoned about. Authentication is a
+router-inclusion dependency, not middleware, so a request matching no
+route is answered before any dependency runs.
+------------------------------------------------------------------------
+$ sed -n '/^ADDENDUM/,$p' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e0b7ca77-a49c-4323-bc83-beaeb42bc7fe/scratchpad/e5-live-transcript.txt'
+ADDENDUM -- the /settings retirement collides with a FROZEN xUnit test
+date-utc: 2026-08-24T02:07:31Z   base: http://127.0.0.1:8932
+Question: frontend/AutomationAI.Tests/BackendIntegrationTests.cs:79 issues
+GetAsync("settings") -- NO leading slash -- and asserts 401. Every /settings
+caller sweep ever run in this repository used a leading-slash pattern, so
+none of them could match it. What does the SAME request return once the
+route is deleted? Measured here rather than reasoned about: an unmatched
+path is answered before any router dependency runs.
+=============================================================
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8932/settings
+{"code":"ERR_UNAUTHORIZED","message":"Invalid or missing session bearer token.","detail":null,"correlation_id":"4d05dc22-074c-476e-81fd-109de8732e87"}
+HTTP 401
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8932/no-such-route
+{"detail":"Not Found"}
+HTTP 404
+[exit=0]
+-------------------------------------------------------------
+$ curl -sS -w \nHTTP %{http_code}\n http://127.0.0.1:8932/settings/deleted-shape-probe
+{"detail":"Not Found"}
+HTTP 404
+[exit=0]
+[exit=0]
+
+RESULT: unauthenticated GET /settings answers 401 today; an unmatched
+        path answers 404 with a body that is not an ErrorEnvelope.
+        Deleting the route turns that C# assertion's answer from 401
+        into 404 and the xUnit test fails. frontend/** is frozen (0018),
+        so P13-B cannot re-point it. Recorded in 0087 decision 5 as a
+        NAMED HALT CONDITION for P13-B and forward-appended to its
+        brief. This block does not resolve it: every resolution is a
+        record's work, not an executing session's.
+
+========================================================================
+11. E7 -- P13-B's BRIEF EXISTS, VALIDATES, AND CARRIES THE HANDOVER
+========================================================================
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py validate docs/plans/v2/P13-B.md
+VALID docs/plans/v2/P13-B.md
+  block=P13-B lane=L4 dep=P13-A autonomy=attended model=opus-5
+  facts=9 exit=9 write_set=15 forbidden=10 evidence=v2-p13b-settings-def56.txt
+[exit=0]
+------------------------------------------------------------------------
+$ grep -n -e \^##\ Carried\ in\ from docs/plans/v2/P13-B.md
+417:## Carried in from `P13-A`
+[exit=0]
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe scripts/tools/precheck.py docs/plans/v2/P13-B.md 2>&1 | tail -6
+
+precheck: OK -- 9 fact(s): 9 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+[exit=0]
+
+RESULT: P13-B's brief validates, and it now carries its
+        '## Carried in from P13-A' section -- written while the file
+        existed, which is what 0085 decision 3 requires of a
+        forward-append claim. 0085 decision 2's precondition for
+        resetting context after this block is therefore met.
+
+RESULT: P13-B's nine facts were re-run against this block's finished
+        tree and all nine still hold -- precheck exits 0. Its brief
+        predicted drift in the facts pinned to contracts/openapi.json
+        and test_envelope_freeze.py; there is none, because this block
+        added to both files and altered no /settings line in either.
+
+========================================================================
+12. STATIC GATES OVER WHAT THIS BLOCK ACTUALLY WROTE
+========================================================================
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe -m ruff check backend/
+[exit=0]
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe -m mypy backend/ 2>&1 | tail -3
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:384: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 111 source files
+[exit=0]
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_envelope_freeze.py backend/tests/test_contracts.py backend/tests/test_auth_surface.py backend/tests/test_ui_skeleton.py backend/tests/test_jobs.py backend/tests/test_errors.py backend/tests/test_ui_generate.py -q 2>&1 | tail -3
+........................................................................ [ 83%]
+..............                                                           [100%]
+86 passed in 3.16s
+[exit=0]
+
+RESULT: ruff and mypy are clean over backend/, and the targeted suites
+above are green. The FULL suite runs in preflight, which close-block.ps1
+invokes; its result is in this file's closing stanza, appended by that
+script rather than by hand.
+
+LIMITATION, stated rather than left to be inferred: preflight reads
+backend/, frontend/ and scripts/tests/. It reads NONE of docs/**, and
+NONE of contracts/**. Most of this block's work is in those two trees, so
+a green preflight is a precondition for the push and is evidence only for
+the route module and the freeze test.
+
+========================================================================
+13. THE GATE THAT FIRED, AND WHAT IT COST
+========================================================================
+
+Recorded because a block that only reports what went right is not evidence.
+
+The first close attempt HALTED on a red preflight. The targeted suites in
+section 12 were green; the FULL suite was not. Two pins in
+backend/tests/test_ui_generate.py fired, naming both of the error codes
+this block coined:
+
+  AssertionError: 2 error codes the backend can emit have no sentence in
+  app.js's ERROR_HELP table:
+  ['ERR_VERIFY_JOB_NOT_FOUND', 'ERR_VERIFY_REPORT_NOT_READY']
+
+0042 decision 2 makes a user-facing sentence in the served page's
+ERROR_HELP table MANDATORY for every code the backend can emit, and a
+sibling pin holds the census count exactly. Neither app.js nor that test
+module was in this brief's write_set, because the brief did not anticipate
+that opening the envelope would coin codes -- and coining them is what
+Q-B's "serve it, do not stub it" answer requires.
+
+THE FIX, and why it is not scope creep. Two sentences were written into
+the table and the census moved 33 -> 35 with an 'amended, not weakened'
+note in the test's own docstring, exactly as P9-G moved it 32 -> 33. The
+change adds no public contract, is reversible, and the test that pins it
+already existed and is what caught it -- V1_SLICE_MASTER_PLAN section 6.4's
+bar met on every clause. write_set was amended in flight and the amendment
+is recorded in the brief itself (the P12-C precedent), not left in a diff.
+
+NO GATE WAS WEAKENED. No skip, no xfail, no deleted assertion, no relaxed
+count. The census is still pinned to an exact number, so the next module
+to add a code meets the same wall.
+
+WHAT WAS NOT BUILT: no verification pane, no page wiring, no new page
+state. P13-H owns the served page's verification work. The sentences
+describe the product as it actually is -- nothing consumes a verification
+job until P13-F -- rather than a feature that does not exist.
+
+ONE FIX ATTEMPT, not two. The two-fix budget (0080 decision 5) was not
+exhausted and no escalation to Fable 5 was triggered.
+------------------------------------------------------------------------
+$ grep -n -e 'ERR_VERIFY_JOB_NOT_FOUND' -e 'ERR_VERIFY_REPORT_NOT_READY' backend/app/ui/app.js
+333:  "ERR_VERIFY_JOB_NOT_FOUND":
+336:  "ERR_VERIFY_REPORT_NOT_READY":
+[exit=0]
+------------------------------------------------------------------------
+$ git diff 8fb3134..HEAD -- backend/tests/test_ui_generate.py | grep -e '^[+-]    assert len(codes)'
+-    assert len(codes) == 33, (
++    assert len(codes) == 35, (
+[exit=0]
+------------------------------------------------------------------------
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_generate.py -q
+......................                                                   [100%]
+22 passed in 1.05s
+[exit=0]
+
+RESULT: 2 sentences are now in the table, one per code this
+        block coined, and the module that fired is green. The census
+        assertion above moved from 33 to 35 -- the number changed, the
+        pin did not.
+
+========================================================================
+14. WHAT THIS BLOCK DID NOT DO
+========================================================================
+
+Named here so a later session does not read silence as completion. Each
+of these is also recorded in 0087's 'What this record does NOT decide'.
+
+- /repair still takes payload: dict and discards it, so the 422 it
+  declares is still unreachable -- the same defect this block fixed for
+  /verify, left standing deliberately. 0081 decision 4 lists a /repair
+  body among the pieces that arrive only when a block needs one.
+- The request body is validated and NOT stored. create_job_async writes
+  payload_json only alongside a task_name, and a task_name enrols the row
+  in the executor's queue surface, crash recovery included. That is
+  P13-F's change to make.
+- No semantic 422 for a generation_job_id naming no job. Available, and
+  not built: a new refusal on a frozen route is beyond the two additions
+  0081 decision 4 authorises.
+- No store. Nothing writes a verification report anywhere, which is why
+  the 200 is declared and unreachable until P13-F.
+- PROGRESS.md was not edited by hand. close-block.ps1 is its only writer.
+- CLAUDE.md was NOT edited. It is not in this brief's write_set, and the
+  platform finding in section 8 -- that MSYS rewrites a route pattern even
+  when a quote precedes the slash -- therefore belongs in CLAUDE.md's
+  Platform facts and is NOT there. It is written into this file and
+  forward-appended to P13-B's brief, which is the block that runs a
+  /settings caller sweep and is the one that needs it. Promoting it into
+  CLAUDE.md is named here as a CANDIDATE and is deliberately not done:
+  scope belongs to the brief, not to the session that noticed something.
+
+DURABLE FACTS THIS BLOCK FOUND, AND WHERE EACH ONE WAS WRITTEN, so that
+none of them survives only in a session that has ended:
+
+  1. The twelfth /settings caller, in the frozen tree (section 10)
+     -> 0087 decision 5, and P13-B's '## Carried in from P13-A' section.
+  2. MSYS rewrites a quote-prefixed route pattern too (section 8)
+     -> this file, and P13-B's carried-in section. CLAUDE.md candidate.
+  3. P13-B's nine facts do NOT drift against this block (section 11)
+     -> P13-B's carried-in section, correcting that brief's own
+        prediction that they would.
+  4. A new error code owes a sentence in the page's ERROR_HELP table
+     BEFORE the census pin will pass, and it does not wait for a pane to
+     display it in (section 13)
+     -> 0087 decision 3, and P13-A's own in-flight amendment note.
+
+========================================================================
+15. FILE CENSUS -- this artifact, checked as an artifact
+========================================================================
+
+RESULT: measured at this line, 1025 lines precede it, containing
+        15 numbered section headings and 17 RESULT
+        lines, with 0 non-ASCII byte(s) in the file so far.
+        The counts exclude this line and everything after it, which is
+        why they are reproducible: re-run the same commands against the
+        first 1025 lines and they come back the same.
+
+The closing stanza below is written by scripts/close-block.ps1, not by
+hand. It carries the commit SHA this block's proof pointer cites.
+========================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P13-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P13-A
+- Appended (UTC):      2026-08-24T02:35:55Z
+- Close mode:          PUSH
+- Cited commit:        05550bf0028f34e342b912b02b868b0bdb9704d4
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+ebd88a8 P13-A: regenerate the evidence file over the fixed tree
+8a260b9 P13-A: preflight fired on 0042's ERROR_HELP rule - two sentences, census 33 to 35
+8fb3134 P13-A: the evidence file, and the second platform finding it turned up
+a6cd9eb P13-A: open the frozen envelope by exactly the two additions 0087 authorises
+fbf57ae 0087: the 2.0.0 gate record - the envelope opens by two additions, /settings is adjudicated, API_VERSION does not move
+86bdc21 0086: correct decision 2 - the injection does NOT defeat the context-economy rule
+feac5cc 0086: the /clear-from-phone drill - it works, and a reset does not reset the context
+d0afc4d P13-B: record the three gate answers, so the executing session finds them decided
+b001a29 P13-B: author the brief so the context reset is available at both boundaries
+93364a2 CLAUDE.md: re-derive both hook logs after claude-mem's hooks went live - LOCAL ONLY, rides out on the next push
+48ffd2a P13-A: record the CI verdict - run 32596898018 SUCCEEDED - LOCAL ONLY, do not push, per RC-4

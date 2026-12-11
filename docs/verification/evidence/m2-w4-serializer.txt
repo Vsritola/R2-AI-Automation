@@ -1,0 +1,442 @@
+M2 WAVE 4 — TwinCAT round-trip serializer (O3)
+==============================================
+
+Block evidence record for W4-A through W4-E. Every number below was printed by a
+command actually executed in this session and is reproduced verbatim; no
+identifier in this file was typed from memory or approximated.
+
+## Header
+
+- **Block id:** W4 (A/B/C/D/E) — Milestone 2, Wave 4, deliverable O3
+- **Date:** 2026-08-05
+- **Act model + mode:** Opus, ACT MODE (S1 — safety-critical module, single writer)
+- **Governing rules revision:**
+  Cline_Rules_Act_Mode.md
+  SHA256=3D9D39B4678EC071721D7006EAD7E2BE20C7A5BAA4CA1254523CE2C2441E2755
+  LastWriteTime=2026-08-05T06:53:45.6365910-07:00
+- **Governing handoff:** HANDOFF_TO_ACT.md Rev 2 ("Milestone 2, Wave 4: TwinCAT
+  round-trip serializer (O3)")
+- **Base commit:** 2bb0e176ba13e6b5435c2e59bd5c3cdbe491cd18
+- **Head commit:** see §4 (push 1) and §9 (derived from git, post-push)
+
+Clean-room (decision 0006, outline §7 rule 1): "the only authorized design input
+for the graph engine is blueprint §6 and nothing else; implementers do not read
+RepoWise source, in this repository's history or anywhere else."
+
+## §1 Environment
+
+Verbatim, as printed:
+
+    Python 3.11.15
+    ruff 0.2.1
+    mypy 1.8.0 (compiled: yes)
+    pytest 8.0.0
+    git version 2.53.0.windows.3
+    8.0.423                       (dotnet --version)
+    gh version 2.96.0 (2026-07-02)
+
+`Get-FileHash` over the rules directory, verbatim:
+
+    Cline_Rules_Act_Mode.md SHA256=3D9D39B4678EC071721D7006EAD7E2BE20C7A5BAA4CA1254523CE2C2441E2755 LastWriteTime=2026-08-05T06:53:45.6365910-07:00
+    Cline_Rules_Act_Mode_Architect.md SHA256=1B7E3A120A9E921A1819AA177384D18B70183B6B2F29029DEE918D4A3ACDFB69 LastWriteTime=2026-08-05T09:30:12.9107002-07:00
+    Cline_Rules_Act_Mode_Flash.md SHA256=A2694AE7190DF039004BC015E6CACFE30979469DDD917D04E5C2D153AB6CF76D LastWriteTime=2026-08-05T09:30:40.1702518-07:00
+    Cline_Rules_Plan_Mode.md SHA256=91222F95AA0468CD13E6BD2F623B1404CB98BC4DACC735F7BD9C64FE645A54A8 LastWriteTime=2026-08-05T09:31:00.8663834-07:00
+
+Only `Cline_Rules_Act_Mode.md` governed this session; the other three are hashed
+because they sit in the same loaded rules directory.
+
+## §2 Commands Executed
+
+In execution order:
+
+1. `git fetch origin` / `git rev-parse origin/main` — handoff §13.1 base-commit
+   re-verification before any edit.
+2. `.venv\Scripts\python.exe .w4_probe.py` — W4-A fixture probe (identity-splice
+   feasibility over all four pre-existing containers). Probe file deleted at
+   W4-D before staging.
+3. `.venv\Scripts\python.exe -m ruff check backend/`
+4. `.venv\Scripts\python.exe -m mypy backend/`   (W4-B close)
+5. `.venv\Scripts\python.exe -c "...write testdata/st/ST_Status.TcDUT..."` then a
+   byte/line-ending count over the new fixture.
+6. `.venv\Scripts\python.exe -c "...unwrap('testdata/st/ST_Status.TcDUT')..."` —
+   ground-truth the new fixture's block, offsets, line ending and CDATA shape.
+7. `.venv\Scripts\python.exe -m pytest backend/tests/parsers/test_serializer_twincat.py -q`
+8. `.venv\Scripts\python.exe -m ruff check backend/` + `... -m mypy backend/`
+   (W4-C close)
+9. `.venv\Scripts\python.exe "%TEMP%\w4_capture.py" "%TEMP%\FB_Pump.rewrapped.TcPOU"`
+10. `git diff --no-index --numstat -- testdata/st/FB_Pump.TcPOU "%TEMP%\FB_Pump.rewrapped.TcPOU"`
+11. `git --no-pager diff --no-index --unified=0 -- testdata/st/FB_Pump.TcPOU "%TEMP%\FB_Pump.rewrapped.TcPOU"`
+12. Tool-version and `Get-FileHash` capture (§1).
+13. `del /q .w4_probe.py` then `.venv\Scripts\python.exe -m pytest backend/tests -q`
+    (in-place count for the DEF-18 comparison).
+14. DEF-18 relocation guard, verbatim:
+    `robocopy . "%TEMP%\r2ai-relocate" /E /XD .git .venv __pycache__ .pytest_cache .mypy_cache .ruff_cache node_modules bin obj Output /NFL /NDL /NJH /NJS`
+    `pushd "%TEMP%\r2ai-relocate" && "c:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe" -m pytest backend/tests -q & popd`
+15. `powershell -ExecutionPolicy Bypass -File ./scripts/preflight.ps1`
+16. `git status --porcelain`, `git status -sb`, `git log origin/main --oneline -3`
+
+Commands 9–11 and their outputs are the subject of
+`docs/verification/evidence/m2-criterion-8-rewrap.txt`; that file carries them
+verbatim and is not duplicated here.
+
+## §3 Outputs
+
+### §3.1 — command 1 (base-commit re-verification)
+
+    2bb0e176ba13e6b5435c2e59bd5c3cdbe491cd18
+
+Identical to the handoff's recorded base commit, so handoff §13.1 permits
+proceeding and all five recorded baselines remain valid.
+
+### §3.2 — command 2 (W4-A probe, per-container)
+
+`testdata/st/FB_Pump.TcPOU` — stage=structured, 0 warnings, 9 blocks, 6 GUIDs,
+4 `<Declaration>` / 5 `<Implementation>`, identity splice == raw bytes: True.
+Blocks, in `container_start_byte` order:
+
+    FB_Pump/declaration            [214,641)   crlf  cdata=True
+    FB_Pump/implementation         [689,1140)  crlf  cdata=True
+    FB_Pump.Run/declaration        [1259,1298) crlf  cdata=True
+    FB_Pump.Run/implementation     [1348,1362) crlf  cdata=True
+    FB_Pump.Reset/implementation   [1501,1518) crlf  cdata=True
+    FB_Pump.Speed.Get/declaration  [1726,1726) len=0 lf  cdata=True
+    FB_Pump.Speed.Get/implementation [1778,1799) crlf cdata=True
+    FB_Pump.Speed.Set/declaration  [1933,1933) len=0 lf  cdata=True
+    FB_Pump.Speed.Set/implementation [1985,2006) crlf cdata=True
+
+`testdata/st/GVL_Constants.TcGVL` — structured, 1 block
+`GVL_Constants/declaration [189,274) lf cdata=False`, 1 GUID, identity True.
+This is the plain-text (non-CDATA), LF-ending case.
+
+`testdata/st/Pragmas_DirectAddress.TcPOU` — structured, 2 blocks
+`FB_Station/declaration [217,505)`, `FB_Station/implementation [553,752)`,
+identity True.
+
+`testdata/malformed/Truncated.TcPOU` — stage=**regex_chunk**, warnings
+`['WARN_XML_MALFORMED', 'WARN_PARSE_FALLBACK_REGEX']`, 1 block, identity True.
+This is the container that drives `DegradedContainerError`.
+
+Line-ending census: FB_Pump 87 CRLF; GVL_Constants 0 CRLF / 10 LF; Pragmas 29
+CRLF; Truncated 11 CRLF. No BOM on any fixture.
+
+The identity result (`True` for all four) is the necessary condition for the
+§5.1 determination: a pure byte splice can reproduce every container exactly,
+so no decode/encode of unchanged bytes is ever needed.
+
+### §3.3 — commands 3–4 (W4-B close), verbatim
+
+    backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+    Success: no issues found in 61 source files
+
+Ruff printed nothing and exited 0. 61 = the recorded 60-file baseline plus
+`backend/app/parsers/serializer_twincat.py`, exactly as handoff §7 predicted.
+
+### §3.4 — commands 5–6 (the new .TcDUT fixture), verbatim
+
+    339 13 13
+
+(`len(bytes) count(b"\r\n") count(b"\n")` — 339 bytes, 13 CRLF, 13 LF, i.e.
+every LF is part of a CRLF: uniformly CRLF, no BOM.)
+
+    structured []
+    [('ST_Status', 'declaration', 197, 294, 'CRLF', True, 7)]
+
+One declaration block, `[197,294)`, CRLF, `cdata_wrapped=True`,
+`extracted_line_count=7`, stage structured with zero warnings — the
+`.TcDUT`-shaped instance the container set was missing.
+
+### §3.5 — command 7 (W4-C test module), verbatim
+
+    ..................................                                       [100%]
+
+    34 passed in 0.32s
+
+### §3.6 — command 8 (W4-C close), verbatim
+
+    backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+    Success: no issues found in 62 source files
+
+Ruff printed nothing and exited 0. 62 = 61 plus
+`backend/tests/parsers/test_serializer_twincat.py`.
+
+### §3.7 — commands 9–11
+
+Reproduced verbatim in `docs/verification/evidence/m2-criterion-8-rewrap.txt`
+§3.1–§3.3. Headline results: `byte_delta=+1`; six GUIDs before and after,
+ordered lists equal; unchanged-segment tuples equal (10 == 10); re-parse
+structured/0 warnings/9 blocks with every offset shifted exactly as predicted;
+`git diff --no-index --numstat` = `1  1`.
+
+### §3.8 — command 13 (in-place suite), verbatim tail
+
+    ........................................................................ [ 25%]
+    ........................................................................ [ 50%]
+    ........................................................................ [ 75%]
+    ........................................................................ [100%]
+    288 passed in 5.07s
+
+288 = the recorded 254-test baseline plus the 34 tests of §3.5.
+
+### §3.9 — command 14 (DEF-18 relocation guard), verbatim
+
+    ROBOCOPY_EXIT=0
+    ........................................................................ [ 25%]
+    ........................................................................ [ 50%]
+    ........................................................................ [ 75%]
+    ........................................................................ [100%]
+    288 passed in 5.84s
+
+Relocated count 288 == in-place count 288 (§3.8). Path independence holds for
+the new test module and the new fixture. (Robocopy exit 0 = nothing needed
+copying beyond an already-current mirror; the run is still authoritative because
+the suite executed from `%TEMP%\r2ai-relocate`, outside the repository.)
+
+### §3.10 — command 15 (preflight), verbatim gate lines
+
+    Running Gate: .NET SDK Band Assertion...
+    Gate Passed: .NET SDK Band Assertion
+    Running Gate: Interpreter Assertion...
+    Gate Passed: Interpreter Assertion (Python 3.11.15)
+    Running Gate: Hashed Dependency Install...
+    Gate Passed: Hashed Dependency Install
+    Running Gate: Ruff Linter...
+    Gate Passed: Ruff Linter
+    Running Gate: Mypy Type Check...
+    Success: no issues found in 62 source files
+    Gate Passed: Mypy Type Check
+    Running Gate: Pytest Unit Tests...
+    ============================= 288 passed in 4.90s =============================
+    Gate Passed: Pytest Unit Tests
+    Running Gate: .NET Format Verify...
+    Gate Passed: .NET Format Verify
+    Running Gate: .NET Build...
+        0 Warning(s)
+        0 Error(s)
+    Gate Passed: .NET Build
+    Running Gate: .NET Tests...
+    Gate Passed: .NET Tests
+    ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+.NET test detail line, verbatim:
+
+    Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 11 s - AutomationAI.Tests.dll (net8.0)
+
+One preflight invocation; no retry was needed, so the §3 fail-fast loop was not
+entered.
+
+### §3.11 — command 16, pre-push
+
+    git status --porcelain
+     M HANDOFF_TO_ACT.md
+     M HANDOFF_TO_PLAN.md
+     M MILESTONE_2_MASTER_OUTLINE.md
+    ?? .cline_preflight.txt
+    ?? backend/app/parsers/serializer_twincat.py
+    ?? backend/tests/parsers/test_serializer_twincat.py
+    ?? docs/decisions/0014-twincat-rewrap-serializer.md
+    ?? testdata/st/ST_Status.TcDUT
+
+    git status -sb
+    ## main...origin/main            (ahead 0)
+
+    git log origin/main --oneline -3
+    2bb0e17 M2-CLEAN: record corrections and sequencing - roster amendment, Plan_Mode rule fixes, W4 brief correction, W6 sequencing
+    90f1afa GOV-1 Step 9: record post-push CI (run 31012945903, success) and close evidence file - local only, rides next push
+    cae9731 GOV-1: record-hygiene amendment - handoff/closure structure now derived from git, not session intent
+
+`.cline_preflight.txt` is a heavy-log redirection artifact (rules §2) and is
+**not** staged. `.w4_probe.py` was deleted before this capture and therefore
+does not appear.
+
+## §4 CI
+
+Observed for push 1 by a single blocking `gh run watch 31028945172 --exit-status`
+(no polling loop), then read back with `gh run view 31028945172`:
+
+- Run id: 31028945172
+- Conclusion: success   (status=completed)
+- headSha: 0c7dd14f5b483f9270366349280213bc9c8e094c
+- Job conclusions (every job, by name):
+
+    Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest) => success
+    Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest) => success
+    Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests) => success
+    Release Installer & SHA-256 Manifest Generation => success
+
+Job set matches the recorded baseline exactly: Backend (windows), Backend
+(ubuntu), Frontend C#, Release Installer — 4/4 success, 0 failed, 0 skipped.
+
+The headSha above is the commit this file's §9 transcription shows at the tip of
+`origin/main`, so the CI record and the pushed tree are the same object.
+
+Push 2 (this block, W4-E) carries the record above. Under the two-push ceiling
+push 2's own CI record cannot be written back into this file — doing so would
+require a third push. Push 2 changes documentation only (`CHANGELOG.md`, the
+outline, this file); it touches no source, test, or fixture, so it cannot alter
+any gate outcome proven above.
+
+### Push 2 (transcribed at W5-A, per the two-push ceiling)
+
+W4's two-push ceiling forbade a third push inside W4 to transcribe push 2's
+own CI record; per the 90f1afa precedent this transcription is deferred to
+the next wave's first block rather than left to memory, and is made here, in
+W5-A.
+
+Observed by a single `gh run view 31029640298 --json databaseId,headSha,status,conclusion,workflowName,jobs`
+(no polling loop):
+
+- Run id: 31029640298
+- Conclusion: success   (status=completed)
+- headSha: 807a9df0dc4d26aecfd8dbf5a399f3e85d320c93
+- Job conclusions (every job, by name):
+
+    Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest) => success
+    Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest) => success
+    Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests) => success
+    Release Installer & SHA-256 Manifest Generation => success
+
+Job set matches the recorded baseline exactly: Backend (windows), Backend
+(ubuntu), Frontend C#, Release Installer — 4/4 success, 0 failed, 0 skipped.
+
+Push 2 changed documentation only (`CHANGELOG.md`, `MILESTONE_2_MASTER_OUTLINE.md`,
+and this file); it touched no source, test, or fixture, so this record is
+consistent with — and does not alter — the gate outcomes already proven above
+for push 1's headSha `0c7dd14f5b483f9270366349280213bc9c8e094c`. The headSha
+recorded above (`807a9df0dc4d26aecfd8dbf5a399f3e85d320c93`) is `origin/main`'s
+tip, independently confirmed by `git ls-remote origin refs/heads/main` at
+W5-A step 1 of this session.
+
+## §5 Gate / Exit-Criterion Proofs
+
+
+**Handoff §5.1 — the codec-dependency determination.** Answer: **NO**, recorded
+in `docs/decisions/0014-twincat-rewrap-serializer.md` under the mandated named
+section with three named mechanisms (unchanged bytes never decoded; replacement
+content enters as `bytes`; the single text door restricted to ASCII, which is
+byte-identical under every rung of the unwrap ladder). Machine-backed by §3.2:
+the identity splice reproduces all four pre-existing containers exactly without
+any decode. Because the answer is NO, the handoff's halt-and-escalate branch was
+not entered and no frozen contract required amendment.
+
+**Outline §5 criterion 8** — "Unwrap→edit→rewrap fixture: GUIDs preserved,
+byte-identical outside the edit, lossless re-parse, minimal diff —
+machine-captured." All four clauses are proven clause-by-clause, each against a
+distinct machine-captured output, in
+`docs/verification/evidence/m2-criterion-8-rewrap.txt` §5, cross-referenced to
+that file's §3.1–§3.3. Summary of the four proofs:
+
+    clause 1  GUIDs preserved         -> 6 == 6, ordered lists equal, all spans
+                                         disjoint from every block range
+    clause 2  byte-identical outside  -> unchanged_segments equal (10 == 10),
+                                         prefix and suffix identical, all eight
+                                         unedited blocks byte-for-byte equal
+    clause 3  lossless re-parse       -> structured / 0 warnings / 9 blocks /
+                                         matches_container True / every offset
+                                         shifted exactly +0 or +1 as predicted
+    clause 4  minimal diff            -> numstat exactly `1  1`, one hunk
+
+Each clause additionally has a named regression test
+(`test_gate_guids_preserved`, `test_gate_byte_identical_outside_edit`,
+`test_gate_lossless_reparse`, `test_gate_minimal_diff`), so CI re-proves the
+criterion on every push.
+
+**Refusal taxonomy (decision 0014 Q9), all seven exercised.** `test_degraded_
+container_is_refused` (DegradedContainerError, via the regex_chunk fixture of
+§3.2), `test_container_without_blocks_is_refused` (NoBlocksError),
+`test_stale_line_map_is_refused` (StaleLineMapError),
+`test_unknown_block_is_refused` (UnknownBlockError),
+`test_ambiguous_edit_keys_are_refused` (AmbiguousEditError),
+`test_cdata_terminator_in_replacement_is_refused` /
+`test_markup_in_a_plain_text_block_is_refused` / `test_nul_byte_in_replacement_
+is_refused` (UnsafeReplacementError, all three shapes),
+`test_encode_block_text_refuses_non_ascii` (NonAsciiTextError). Counterpart
+`test_cdata_terminator_is_allowed_in_a_plain_text_block` proves the check is
+per-block rather than global.
+
+**Zero-length blocks (Q6).** `test_filling_a_zero_length_block` and
+`test_emptying_a_non_empty_block` — both directions, both green in §3.5, and
+§3.7 clause 3 shows both zero-length declarations surviving the rewrap as
+zero-length.
+
+**Pre-flight gate.** §3.10: one invocation, every gate passed, final line
+`ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!`.
+
+**DEF-18 path independence (decision 0013 forward obligation).** §3.9:
+relocated 288 == in-place 288, exact match.
+
+## §6 Invariants Held
+
+Files the handoff froze as read-only, and their state — `git status --porcelain`
+(§3.11) lists **none** of them, which is the diff-absence proof required:
+
+- `backend/app/parsers/twincat_unwrap.py` — unchanged
+- `backend/app/parsers/line_map.py` — unchanged
+- `backend/app/parsers/st_parser.py` — unchanged
+- `backend/app/parsers/degradation.py` — unchanged
+- `backend/app/parsers/base.py` — unchanged
+- `backend/app/parsers/__init__.py` — unchanged (no export needed; every module
+  in this repository is imported by full dotted path)
+- `backend/app/graph/__init__.py` — unchanged
+- `.gitattributes` — unchanged (`*.TcDUT` already carried `-text`, so the new
+  fixture needed no attribute change; a need to edit it would have been the
+  handoff §3.3 red flag)
+- `HANDOFF_TO_OPUS_W4_BRIEF.md` — unchanged
+- `docs/verification/EVIDENCE_TEMPLATE.md` — unchanged
+- `M1_VERIFICATION_REPORT_From_Fable.md` — unchanged
+- the six goldens under `backend/tests/parsers/golden/` — unchanged
+- `testdata/st/FB_Pump.TcPOU` and the other three pre-existing fixtures —
+  unchanged; the rewrapped output went to `%TEMP%`, outside the repository
+
+`MILESTONE_2_MASTER_OUTLINE.md` is modified, in the two places the handoff
+authorizes and nowhere else: §6 at W4-A (the Q11 relocation of the
+`serializer_twincat.py` line from the `graph/` listing to the `parsers/`
+listing, tag `[O]   ← safety-critical, S1 only` preserved verbatim) and §4/§5 at
+W4-E (the W4 row and the criterion-8 row).
+
+No history rewrite, no force push, no amend of a pushed commit.
+
+## §7 Deviations
+
+Two, both recorded rather than silently absorbed:
+
+1. **Brief §1 state correction.** `HANDOFF_TO_OPUS_W4_BRIEF.md` §1 describes
+   `serializer_twincat.py` as an existing docstring-only stub. It did not exist
+   at any path. The module was created from nothing. The handoff's own §1
+   already carried this correction, so this is a deviation from the brief, not
+   from the handoff.
+2. **Module placement (Q11).** The module lands at
+   `backend/app/parsers/serializer_twincat.py`, not `backend/app/graph/` as
+   outline §6 originally listed. Rationale in decision 0014 Q11; outline §6
+   amended under the explicit grant in handoff §9.1. The §9.1 escalation path
+   was not entered because no `__init__.py` export is required.
+
+Deviations from the handoff itself: **None.**
+
+## §9 Record Hygiene
+
+Pre-push state is at §3.11. Post-push state, derived from git at W4-E, after
+push 1 landed and before push 2 is made:
+
+    git status --porcelain
+     M CHANGELOG.md
+     M MILESTONE_2_MASTER_OUTLINE.md
+
+    git log origin/main --oneline -4
+    0c7dd14 M2 W4: TwinCAT round-trip rewrap serializer (O3) - byte-faithful splice, seven refusals, criterion 8 machine-captured
+    2bb0e17 M2-CLEAN: record corrections and sequencing - roster amendment, Plan_Mode rule fixes, W4 brief correction, W6 sequencing
+    90f1afa GOV-1 Step 9: record post-push CI (run 31012945903, success) and close evidence file - local only, rides next push
+    cae9731 GOV-1: record-hygiene amendment - handoff/closure structure now derived from git, not session intent
+
+    git status -sb
+    ## main...origin/main
+     M CHANGELOG.md
+     M MILESTONE_2_MASTER_OUTLINE.md
+
+Ahead-count: `ahead 0` — push 1 is fully on `origin/main`; nothing local is
+unpushed. The two modified files are the W4-E documentation edits, plus this
+file itself once saved; all three ride push 2. No untracked entry appears:
+`.cline_preflight.txt` and the `gh` log redirection artifacts were deleted
+before this capture, so nothing unexplained is present.
+
+No commit is named anywhere in this file except by transcription of
+`git log origin/main --oneline -N` output.

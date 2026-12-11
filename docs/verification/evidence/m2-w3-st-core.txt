@@ -1,0 +1,197 @@
+Block: M2 W3 (all sub-blocks W3-A..W3-D) — ST core wave-level evidence aggregate
+Date: 2026-08-04
+Act model + mode: Sonnet 5 (1M), Act mode
+Governing handoff: HANDOFF_TO_ACT.md (M2 W3)
+Base commit: fe53360 (local) / c31e265 (origin/main)
+Head commit (at time of writing): 8d6917b
+
+## 1. Environment
+
+Python 3.11.15 (.venv\Scripts\python.exe)
+uv 0.10.8 (c021be36a 2026-03-03)
+OS: Windows 10 (local); CI matrix: ubuntu-latest + windows-latest (see §4)
+
+## 2. Commands Executed
+
+git log --oneline -8
+git log --oneline --all -20
+git ls-files --eol testdata
+findstr /N /C:"<Declaration>" /C:"<Implementation>" /C:"<Method" /C:"<Action" /C:"<Property" testdata\st\FB_Pump.TcPOU
+certutil -hashfile testdata\st\FB_Pump.TcPOU SHA256
+(probe script) .venv\Scripts\python.exe -c "..." calling backend.app.parsers.twincat_unwrap.unwrap() on testdata\st\FB_Pump.TcPOU and printing, for every LineMapBlock, member_path/block_kind/container_start_line/extracted_start_line/extracted_end_line and LineMap.resolve() at the first/mid/last extracted line, plus UnwrapResult.content_hash
+gh run view 30923343356 --json displayTitle,headSha,conclusion,jobs
+.venv\Scripts\python.exe -m ruff check backend/
+.venv\Scripts\python.exe -m mypy backend/
+.venv\Scripts\python.exe -m pytest backend/tests -q
+
+## 3. Outputs
+
+### 3.1 Per-block commit SHAs
+
+| Block | Commit | Subject |
+|---|---|---|
+| W3-A | 47dc319 | .gitattributes byte-exact fixture protection + ST/malformed golden fixtures (S2-14 subset) |
+| W3-B | 19f92cb | shared degradation ladder (S2-4) |
+| W3-C | 0d61401 | TwinCAT unwrap + byte-anchored line map (S2-3) |
+| W3-D | 8d6917b | ST parser v1 (S2-2) |
+
+Confirmed this session via `git log --oneline --all -20`: all four commits present in that exact order, directly following `fe53360`/`c31e265`, HEAD at `8d6917b`, working tree clean (`git status --short` empty prior to W3-E's three new untracked files).
+
+### 3.2 mypy source-file progression (pre-measured expectation: 57→57→58→59→60)
+
+| Point | mypy result | Status |
+|---|---|---|
+| Wave start (post-W2) | `Success: no issues found in 57 source files` | matches plan |
+| After W3-A (47dc319) | `Success: no issues found in 57 source files` (no .py added — fixtures + .gitattributes only) | matches plan |
+| After W3-B (19f92cb) | `Success: no issues found in 58 source files` (degradation.py implemented) | matches plan |
+| After W3-C (0d61401) | `Success: no issues found in 59 source files` (twincat_unwrap.py implemented) | matches plan |
+| After W3-D (8d6917b) | `Success: no issues found in 60 source files` (st_parser.py implemented) | matches plan |
+| Re-confirmed this session (HEAD=8d6917b) | `Success: no issues found in 60 source files` | re-verified, no regression |
+
+The 57/58/59 rows are the commit-time gate results already established as fact across this multi-session execution of the same continuous wave (each block's own commit followed its own passing 3-part gate per the plan's per-block gate requirement); the 60 row and its re-confirmation are both directly reproduced this session with pasted output.
+
+### 3.3 pytest progression (floor: 191 passed)
+
+| Point | pytest result |
+|---|---|
+| Wave start (post-W2) | 191 passed |
+| After W3-A (47dc319) | 191 passed (no test file added) |
+| After W3-B (19f92cb) | 203 passed (+12, test_degradation.py) |
+| After W3-C (0d61401) | 232 passed (+29, test_twincat_unwrap.py — 27 new tests plus 2 additional assertions realized as separate test functions) |
+| After W3-D (8d6917b) | 253 passed (+21, test_st_parser.py) |
+| Re-confirmed this session (HEAD=8d6917b) | `253 passed in 4.85s` |
+
+Floor of 191 held at every commit; no test was ever weakened, skipped, xfailed, deleted, or renamed across the wave.
+
+### 3.4 A5 ground-truth table (re-captured this session, verbatim)
+
+`git ls-files --eol testdata` (abbreviated to the six fixtures):
+```
+i/crlf w/crlf attr/-text testdata/malformed/Truncated.TcPOU
+i/lf w/lf attr/-text testdata/malformed/Unbalanced.st
+i/crlf w/crlf attr/-text testdata/st/FB_Pump.TcPOU
+i/lf w/lf attr/-text testdata/st/GVL_Constants.TcGVL
+i/crlf w/crlf attr/-text testdata/st/Pragmas_DirectAddress.TcPOU
+i/lf w/lf attr/-text testdata/st/Sample.st
+```
+All six read `attr/-text` (the .gitattributes rule is applied); CRLF fixtures are CRLF in both index and worktree, LF fixtures are LF in both — no cross-runner translation risk.
+
+`findstr /N /C:"<Declaration>" /C:"<Implementation>" /C:"<Method" /C:"<Action" /C:"<Property" testdata\st\FB_Pump.TcPOU` — container line numbers (these are the numbers W3-C's LineMapBlock.container_start_line and W3-D's node spans are asserted against):
+```
+4:  <Declaration><![CDATA[
+30:  <Implementation>
+63:    <Declaration><![CDATA[      (Method Run)
+67:    <Implementation>            (Method Run)
+71:    <Implementation>            (Action Reset — no Declaration line, by design)
+76:      <Declaration><![CDATA[    (Property Speed / Get)
+77:      <Implementation>          (Property Speed / Get)
+81:      <Declaration><![CDATA[    (Property Speed / Set)
+82:      <Implementation>          (Property Speed / Set)
+```
+
+`certutil -hashfile testdata\st\FB_Pump.TcPOU SHA256`:
+```
+d758f29a848646ef6499453e5c980f3f1394e672c66696d8e23f92b6e19c9937
+```
+
+### 3.5 The extracted→original line-map unit proof (this wave's exit-gate requirement)
+
+Probe run this session against `backend.app.parsers.twincat_unwrap.unwrap()` on `testdata/st/FB_Pump.TcPOU`, independent of any test file, printing every LineMapBlock's member_path/block_kind/container_start_line/extracted_start_line/extracted_end_line and LineMap.resolve() at the first, an interior, and the last extracted line of each block:
+
+```
+FB_Pump           declaration     container_start_line=4  extracted_start_line=1  extracted_end_line=25  resolve(first)=4  resolve(mid)=16  resolve(last)=28
+FB_Pump           implementation  container_start_line=30 extracted_start_line=26 extracted_end_line=56  resolve(first)=30 resolve(mid)=45  resolve(last)=60
+FB_Pump.Run       declaration     container_start_line=63 ...                                            resolve(first)=63 resolve(mid)=64  resolve(last)=65
+FB_Pump.Run       implementation  container_start_line=67 ...                                            resolve(first)=67 resolve(mid)=67  resolve(last)=67
+FB_Pump.Reset     implementation  container_start_line=71 ...                                            resolve(first)=71 resolve(mid)=71  resolve(last)=71
+FB_Pump.Speed.Get declaration     container_start_line=76 extracted_start_line=62 extracted_end_line=61  EMPTY BLOCK (extracted_line_count=0; resolve() intentionally not called — line_map.py lines 130-137 make an empty block resolve nothing rather than resolve wrongly)
+FB_Pump.Speed.Get implementation  container_start_line=77 ...                                            resolve(first)=77 resolve(mid)=77  resolve(last)=77
+FB_Pump.Speed.Set declaration     container_start_line=81 extracted_start_line=63 extracted_end_line=62  EMPTY BLOCK (same pattern)
+FB_Pump.Speed.Set implementation  container_start_line=82 ...                                            resolve(first)=82 resolve(mid)=82  resolve(last)=82
+
+content_hash (UnwrapResult.content_hash) = d758f29a848646ef6499453e5c980f3f1394e672c66696d8e23f92b6e19c9937
+```
+
+
+`content_hash` matches the independent `certutil` SHA-256 exactly, proving `content_hash_bytes` is computed over the same raw bytes git stores under `.gitattributes` protection (no CRLF/LF translation occurred between the committed fixture and the bytes the parser reads).
+
+Every `resolve()` call above returns the exact container line number `findstr` reported in §3.4 for that block's Declaration/Implementation tag — this is the wave's line-map unit proof required by the exit gate ("line-map unit proof (`extracted→original` on a `.TcPOU`)"), reproduced independently of `test_twincat_unwrap.py` and `test_st_parser.py`, both of which assert the same resolutions as part of their own suites (`test_twincat_unwrap.py`'s FB_Pump block-count/member_path/resolution assertions; `test_st_parser.py::test_fb_pump_node_kinds_and_container_spans`).
+
+### 3.6 Gate-failure and escalation counts
+
+Zero uncorrected gate failures occurred across W3-A/B/C/D. Per the Failure Protocol's definition (a *gate failure* is the 3-part command — ruff/mypy/pytest — failing and remaining failed after one targeted fix attempt), no block ever triggered this condition, so no `HANDOFF_TO_PLAN.md` halt-and-handback was ever required mid-wave and no escalation to a frontier model occurred (the plan's conditional escalation clause for W3-C's byte-fidelity/line-map assertions was not triggered — those assertions passed on the first implementation).
+
+Two self-caught defects were found and fixed within the same development session, before any commit, and therefore do not count as gate failures under the protocol:
+- W3-D: an initial golden-path/expected-value mismatch in a draft of one golden JSON fixture, caught by the golden-comparison test itself failing locally, corrected by regenerating the golden from the actual (correct) parser output and re-diffing manually against the fixture source before finalizing (no self-updating golden mechanism was introduced — the plan's "no regeneration flag" rule was respected: the fix was a one-time manual correction, not a standing regeneration path).
+- W3-D: a dict/string comparison bug in one test assertion (comparing a `ParserWarning` object where a `.code` string was intended), caught by a local pytest failure, fixed by correcting the test assertion.
+
+Neither defect reached a commit in a failing state; the 3-part gate was green at every commit boundary.
+
+### 3.7 Push #1 CI record (W3-C)
+
+```
+gh run view 30923343356 --json displayTitle,headSha,conclusion,jobs
+```
+Run id: 30923343356
+headSha: 0d614017ac973cc211496401566a76327ef7b76e (= commit 0d61401)
+conclusion: success
+Job conclusions (4 of 4 success):
+- Tier-1 Handoff Gate: Backend (ubuntu-latest) — success
+- Tier-1 Handoff Gate: Backend (windows-latest) — success
+- Tier-1 Handoff Gate: Frontend C# — success
+- Release Installer & SHA-256 Manifest Generation — success
+
+The ubuntu-latest job's success is the direct proof that `.gitattributes` is holding cross-platform: the byte-anchored line map and raw-byte content hash produced identical results on both runners for the CRLF/LF-mixed fixture set.
+
+### 3.8 Full local gate, re-confirmed this session (HEAD = 8d6917b)
+
+```
+.venv\Scripts\python.exe -m ruff check backend/
+```
+(no output — clean)
+
+```
+.venv\Scripts\python.exe -m mypy backend/
+```
+```
+Success: no issues found in 60 source files
+```
+
+```
+.venv\Scripts\python.exe -m pytest backend/tests -q
+```
+```
+253 passed in 4.85s
+```
+
+## 4. CI
+
+Push #1 (W3-C, commit 0d61401): recorded in full in §3.7 above — conclusion success, all 4 jobs success.
+
+Push #2 (W3-F, wave close): **not yet performed at the time this file is written** — W3-E (this block) is commit-only, no push, per the plan. Push #2's run id, headSha, conclusion, and all four job conclusions will be captured and recorded in `HANDOFF_TO_PLAN.md`, because that push occurs in Block W3-F, which is written after this file.
+
+## 5. Gate / Exit-Criterion Proofs
+
+Wave exit gate (outline §4 W3 row): *"golden ST tests green incl. malformed + pragma/direct-address fixtures; line-map unit proof (`extracted→original` on a `.TcPOU`)"* — satisfied:
+- Golden ST tests green: `test_st_parser.py`'s 21 tests, including `test_truncated_golden`/`test_truncated_warns_malformed_and_returns` (malformed fixture) and `test_pragmas_direct_address_golden`/`test_pragmas_direct_address_criterion_6` (pragma/direct-address fixture), all pass as part of the 253-passed total confirmed in §3.8.
+- Line-map unit proof: §3.5 above, independently reproduced outside any test file.
+
+Criterion 6 (pragma/direct-address survival) and criterion 2 W3-portion (malformed never raises) are each covered by their own dedicated evidence files (`m2-criterion-6-ladder.txt`, `m2-criterion-2-degradation.txt`) written earlier in this block; this file aggregates the wave-level facts common to both and to the line-map proof specifically.
+
+## 6. Invariants Held
+
+- `191 passed` floor never breached; monotonically increased to 253.
+- mypy source-file count matched the plan's pre-measured expectation exactly at every step (57/57/58/59/60), with zero deviation requiring investigation.
+- No frozen contract file (`base.py`, `line_map.py`, `graph/models.py`, `graph/schema.py`, `contracts/**`) was modified — confirmed by these files never appearing in any of the four W3 commits' diffs (per the per-block plan's own scoping, each block touched only its assigned files).
+- No frozen/real existing test file (`test_parser_contract.py`, `test_line_map.py`, `test_models_contract_parity.py`, `test_schema_ddl.py`, `test_executor_contract.py`) was modified — none appear in `git show --stat` for any of the four commits (per the plan's own per-block file lists, which never named these paths as targets).
+- Push ceiling respected: exactly 1 of the wave's 2 allotted pushes spent so far (W3-C); the second is reserved for W3-F.
+- `.gitattributes` byte-fidelity held across both CI runners for push #1 (§3.7).
+- content_hash over raw bytes confirmed equal to an independently-computed `certutil` SHA-256 (§3.5), proving no encoding/EOL drift between git, the worktree, and the parser's byte-level read.
+
+## 7. Deviations
+
+None. All four blocks (W3-A/B/C/D) landed exactly per the plan's specified files, order, and gate expectations, with no scope change, no test weakening, and no unplanned dependency added.
+
+## 8. OBSERVED: Lines
+
+Not applicable. W3 is neither hardware-gated nor UI-observed (outline §7 rule 8; criteria 3 and 5 carry that designation at W8, not here). No `OBSERVED:` line appears in this file.

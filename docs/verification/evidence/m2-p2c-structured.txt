@@ -1,0 +1,529 @@
+EVIDENCE - P2-C - prompt template, structured-output validation, bounded retry
+==============================================================================
+Block      : P2-C (lane L3)
+Date       : 2026-08-14
+Model      : Opus 5
+Brief      : docs/plans/v1-slice/P2-C.md @ ced22b4
+Record     : docs/decisions/0031-generated-code-shape-and-structured-output-retry.md
+Mode       : LOCAL-ONLY (decision 0019). Nothing pushes; no ledger entry; no CI watch.
+Row proof  : PROGRESS.md:86 - 'backend/prompts/generate_st.md versioned template;
+             structured-output validation + 2 bounded retries; invalid-JSON path
+             exercised'
+
+Commits in this block, in order (git log --oneline --reverse ced22b4..HEAD):
+  b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+  3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+  (this evidence file is committed next, ahead of close-block.ps1, which halts
+   on a dirty tree and appends its own close stanza)
+
+A. WHAT THIS BLOCK CHANGED
+------------------------------------------------------------------------------
+Before: backend/prompts/ held exactly one file, README.md, saying on its face
+it was 'intentionally empty as of Milestone 1'. A quote-free grep for prompts
+over backend/app/**/*.py returned no matches - no loader, no path constant, no
+template reader existed anywhere in the application. No shape for a generated
+answer was defined in the repository, by any record or contract.
+
+After: the product's first agent prompt is a versioned file on disk, loaded
+from disk by code that carries no prompt text; a model reply is validated into
+a typed object whose two key fields are exactly the serializer's EditKey
+components; and a bounded retry feeds the validation error back at most twice.
+
+Created : backend/prompts/generate_st.md (the versioned template)
+          backend/app/llm/structured.py
+          backend/tests/test_structured_output.py (84 tests)
+          docs/decisions/0031-*.md
+Modified: backend/app/llm/provider.py  (build_payload only - decision 3)
+          backend/app/llm/__init__.py  (docstring only - names the third module)
+
+NOT touched, and each was checked rather than assumed:
+  contracts/**                      - no schema, no status code, no route
+  backend/app/routes/**             - /generate wiring is P2-D
+  backend/app/context/**            - P2-B, closed
+  backend/app/parsers/**            - read for EditKey/BlockKind, never edited
+  backend/app/graph/**, routes/ingest.py - lane L1, strictly serial
+  backend/app/mock_llm.py           - Milestone 1 stub, belongs to the harness
+  frontend/**                       - frozen (0018)
+  requirements*.txt, pyproject.toml, both lock files - decision 4 adds nothing
+
+B. THE OPERATOR GATE - ANSWERS VERBATIM
+------------------------------------------------------------------------------
+Three rounds. Round 1's Q1 and Q3 came back as requests for more than any
+option offered rather than as selections, and are recorded here verbatim
+before the re-put questions, not replaced by them. 0030 set that precedent.
+
+ROUND 1
+  Q  'When the AI writes code for the engineer, what should it hand back?'
+  A  'This is a core function, so let's give as many quality options are
+      possible, with flexibility and fine tuning, and a mainstreamed option
+      like a list of pinpointed edits for less skilled engineers.'
+
+  Q  'The step that writes changes back into the customer's files refuses text
+      containing accented characters or certain symbols. Where should that be
+      caught?'
+  A  'Catch it here, as the answer arrives (Recommended)'
+
+  Q  'Some AI services can be told "reply only in machine-readable form".
+      Should we use that switch where it exists?'
+  A  'Use it where available, ask politely elsewhere (Recommended)'
+
+  Q  'What should do the checking that the AI's answer is the right shape?'
+  A  'The library already shipped with the product, with the ability to add new
+      libraries, have the AI create and edit the libraries and select different
+      libraries. It should also support the updating of libraries for when new
+      updates are created for a programming language.'
+
+     ^ This answer read 'library' as a library of LANGUAGE RULES, not as a
+       software component. The question was re-put in round 2 with that
+       ambiguity removed. The feature the answer describes is real, is not in
+       this block's brief, and is carried out under section I as a candidate -
+       neither built nor silently dropped.
+
+ROUND 2
+  Q  'Should the AI be allowed to hand back more than one competing solution
+      for the engineer to choose between?'
+  A  'One answer now, format built to grow (Recommended)'
+
+  Q  'Which off-the-shelf shape-checker should verify the AI's reply is
+      correctly formed? (Software component only - not a library of language
+      rules.)'
+  A  'The one already inside the product (Recommended)'
+
+  Q  'The engineer's own plant code gets pasted into the AI's instructions. The
+      spec says the AI must be told to treat that code as data and never obey
+      instructions hidden inside it. How firmly should that be locked down?'
+  A  'Lock it with a formal decision record (Recommended)'
+
+  Q  'The spec says any change to the AI's standard instructions must first
+      pass an automated quality test suite. That suite does not exist and is
+      not planned for this release. What now?'
+  A  'Ship with a version stamp, record the gap (Recommended)'
+
+ROUND 3 - the two standing per-session questions
+  Q  'Should I use background helper agents for the optional read-only review
+      passes at the end of this block?'
+  A  'No helpers, as before (Recommended)'
+
+  Q  'The project plan routes this particular job to a cheaper model than the
+      one I am currently running on. Switch?'
+  A  'Stay on the current model (Recommended)'
+
+Each answer maps to a numbered decision in 0031: Q1 + the round-2 follow-up to
+decision 1, round-1 Q1b to decision 2, Q2 to decision 3, Q3 to decision 4,
+Q4 to decision 5 (SAFETY-CRITICAL), Q5 to decision 6.
+
+C. THE THREE RETRY MECHANISMS, AND WHICH LAYER OWNS WHICH
+------------------------------------------------------------------------------
+Required by the brief and by 0031 decision 7. Getting this wrong is the most
+expensive mistake available to this block.
+
+  1. Transport retry             OWNER: P2-A, already built
+     Connect failures, timeouts and 5xx, DEFAULT_MAX_ATTEMPTS = 3 with
+     exponential backoff; refuses to retry a 4xx.
+     provider.py:253-284. NOT touched and NOT duplicated by this block.
+
+  2. Structured-output retry     OWNER: P2-C, this block
+     STRUCTURED_MAX_ATTEMPTS = 3 - one initial call plus the two bounded
+     retries of BLUEPRINT_V2_4.md:112, with the validation error fed back.
+     The loop counts calls to LLMProvider.complete. It does not know about,
+     configure or interact with mechanism 1.
+
+  3. Context-length shrink-and-retry   OWNER: NOBODY
+     BLUEPRINT_V2_4.md:106 and :115 route OOM and context-length errors to a
+     section 7 fallback halving the lowest-priority allocations, <=2 attempts,
+     degraded runs flagged. P2-B did not build it and no board row names it.
+     Out of scope here; named under section I as an unowned obligation.
+
+The failure mode this separation exists to prevent: nesting mechanism 2's
+budget inside mechanism 1's sends SIX requests to a paid endpoint for one
+engineer prompt. Pinned by call counts against a fake provider - exactly 3 on
+persistent invalidity, exactly 1 on first-try success. Both pins are in the
+run at section E.
+
+D. THE NON-ASCII AND XML-SAFETY DISPOSITION
+------------------------------------------------------------------------------
+Required by the brief (fact 9) and by 0031 decision 2. The gate answered
+'Catch it here, as the answer arrives', so this block checks - it does not
+hand the whole problem to P2-E. The check is PARTIAL and is stated as partial.
+
+CHECKED HERE, on arrival, as a validation failure that feeds the bounded retry:
+  non-ASCII   encode_block_text (serializer_twincat.py:353-374) refuses it
+              unconditionally - the container's decode codec is not carried by
+              UnwrapResult, so encoding non-ASCII there would be a guess.
+  NUL         _check_replacement (:193-199) refuses it unconditionally - not
+              legal XML character data.
+  ]]>         _check_replacement (:200-207) refuses it inside a CDATA-wrapped
+              block, the ordinary TwinCAT case. Refused here unconditionally
+              because the sequence cannot occur in legitimate Structured Text.
+
+LEFT TO THE SERIALIZER, deliberately:
+  bare < and &  _check_replacement (:209-215) refuses these ONLY in a
+              plain-text, non-CDATA block. Both are legitimate Structured
+              Text - '<' is a comparison operator and '&' is IEC 61131-3's
+              alternative spelling of AND. Safety depends on
+              block.cdata_wrapped, a property of the specific container that
+              is not knowable from a model reply. Refusing them here would
+              REJECT VALID ST. rewrap remains the authority on that rule and
+              P2-E inherits it.
+
+Both halves are pinned by tests in section E: unsafe text is refused on
+arrival, and '<' / '&' / '<=' in real ST is accepted.
+
+E. GATES RUN
+------------------------------------------------------------------------------
+All four commands below were run from the repository root against
+.\.venv\Scripts\python.exe. A bare python on PATH has no pytest.
+
+E1. ruff check backend/        (the preflight gate's own scope - tests included)
+  (no output)
+  RESULT: exit 0, no output. Ruff prints nothing on a clean run, so the
+  ABSENCE of output is the evidence here and the exit code is recorded for
+  exactly that reason.
+
+E2. mypy backend/              (backend/, NOT backend/app - the gate covers tests)
+  backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+  Success: no issues found in 83 source files
+  RESULT: exit 0. 'Success: no issues found in 83 source files' appears
+  verbatim above.
+
+E3. pytest backend/tests/test_structured_output.py -q --tb=short
+  ........................................................................ [ 85%]
+  ............                                                             [100%]
+  84 passed in 0.48s
+  RESULT: exit 0. '84 passed' appears verbatim above.
+
+E4. pytest backend/tests/test_llm_provider.py -q
+    (P2-A's own suite, because this block edited build_payload)
+  .............................                                            [100%]
+  29 passed in 0.37s
+  RESULT: exit 0. '29 passed' appears verbatim above, unchanged by this block.
+
+Full-suite collection moved 520 -> 604. The delta is 84, which is exactly the
+count in E3: this block added tests and removed none.
+
+F. THE FROZEN CONTRACT TESTS, BEFORE AND AFTER
+------------------------------------------------------------------------------
+Exit criterion 9 requires test_envelope_freeze.py and test_contracts.py to pass
+UNCHANGED, before and after. The brief says prove it by running rather than by
+reasoning, so 'before' was produced from a throwaway git worktree checked out
+at b2746e2 - the commit holding decision 0031 and NO implementation - and
+removed afterwards. It is a real run, not an inference from a prior block's
+evidence.
+
+F1. BEFORE, in a worktree at b2746e2 (record only, no implementation present)
+  ..................................                                       [100%]
+  34 passed in 1.55s
+  RESULT: exit 0, 34 passed.
+
+F2. AFTER, in the working tree with the full implementation present
+  ..................................                                       [100%]
+  34 passed in 1.03s
+  RESULT: exit 0, 34 passed.
+
+F3. git diff --name-only -- backend/tests/test_envelope_freeze.py
+                             backend/tests/test_contracts.py contracts/
+  (no output; exit 0)
+  RESULT: empty. Neither test file and nothing under contracts/ was modified
+  by this block, so 34 -> 34 is the same 34 tests, not a coincidence of count.
+
+G. SWEEPS RE-DERIVED THIS SESSION
+------------------------------------------------------------------------------
+G1. Preconditions the gated questions rested on, re-derived first-hand at
+    ced22b4 BEFORE any question was put (run-block section 1.4). All three held:
+
+    - response_format had ZERO occurrences anywhere in backend/;
+      ModelProfile.supports_json_mode was declared at provider.py:127 and read
+      nowhere; build_payload emitted model, messages and sampling only.
+      Q2 rested on this.
+    - jsonschema==4.21.1 appeared once, at backend/requirements.txt:21, and was
+      absent from requirements-runtime.txt and from [project] dependencies in
+      backend/pyproject.toml. Q3 rested on this.
+    - EditKey was still tuple[str, BlockKind] (serializer_twincat.py:78) and
+      BlockKind still the two-member StrEnum declaration|implementation
+      (line_map.py:52-56). Q1 rested on this.
+
+G2. git grep -n -e shrink -- backend
+    exit code 1, ZERO lines of stdout.
+    RESULT: no matches. A search that finds nothing exits non-zero with empty
+    stdout, and that IS the finding here: context-length shrink-and-retry is
+    still built by nobody and owned by no row. Unchanged by this block.
+
+G3. git grep -n -e response_format -- backend    (exit 0, after the change)
+  backend/app/llm/provider.py:236:        `response_format` is emitted only when the profile declares
+  backend/app/llm/provider.py:256:            payload["response_format"] = {"type": "json_object"}
+  RESULT: exactly two hits, both in provider.py, one of them the docstring
+  explaining the other. There is exactly ONE place in the product that emits
+  response_format, which is what 0031 decision 3 claims.
+
+G4. Encoding of the shipped template, asserted rather than assumed:
+    backend/prompts/generate_st.md - 5621 bytes, non-ASCII count 0, CR count 0,
+    first three bytes 45,45,45 ('---', so no BOM).
+    The template instructs the model to emit ASCII only; it is itself ASCII.
+
+H. EXIT CRITERIA
+------------------------------------------------------------------------------
+ 1 template exists, versioned, loaded from disk, no prompt text in any .py
+   MET - backend/prompts/generate_st.md, front matter id/version.
+   test_the_shipped_template_is_a_file_under_backend_prompts,
+   test_the_shipped_template_carries_a_version_stamp,
+   test_no_prompt_text_is_inlined_in_the_module (asserts the declaration is in
+   the rendered prompt AND absent from structured.py's source).
+ 2 rendered prompt carries the untrusted-content declaration
+   MET - five phrase pins in
+   test_the_rendered_prompt_declares_repository_content_untrusted.
+ 3 a valid reply validates into a typed object
+   MET - test_a_valid_reply_becomes_a_typed_object,
+   test_an_edit_maps_one_to_one_onto_the_serializer_edit_key.
+ 4 the invalid-JSON path is exercised literally
+   MET - test_an_unusable_reply_is_refused covers malformed JSON, truncated
+   JSON, well-formed JSON of the wrong shape, JSON that is not an object,
+   prose with no JSON, an empty reply and a whitespace-only reply.
+   test_a_wrapped_reply_is_still_accepted covers a bare object, a ```json
+   fence, a bare fence, a fence surrounded by prose, and unfenced JSON
+   surrounded by prose.
+ 5 exactly 2 bounded retries (3 calls) on persistent invalidity, 1 on success
+   MET - test_exactly_three_calls_on_persistent_invalidity,
+   test_exactly_one_call_when_the_first_reply_is_valid,
+   test_a_second_attempt_recovers_and_stops_there. The fake provider raises
+   AssertionError - which the loop does not catch - if asked for more replies
+   than were scripted, so an over-calling loop fails loudly.
+ 6 the retry prompt carries the previous validation error verbatim
+   MET - test_the_retry_prompt_carries_the_previous_error_verbatim computes the
+   expected message independently and asserts it is a substring of the second
+   prompt. test_the_third_prompt_does_not_nest_the_second_failure_report pins
+   that attempt 3 is built from the original prompt, not from attempt 2's.
+ 7 final failure raises a typed error and returns no object
+   MET - test_final_failure_raises_a_typed_error_and_returns_no_object also
+   asserts the raw reply is NOT carried out on the exception,
+   test_a_structured_output_failure_is_not_a_provider_failure,
+   test_a_provider_failure_is_not_swallowed_by_the_retry_loop.
+ 8 two renders with identical inputs are byte-identical
+   MET - test_two_renders_with_identical_inputs_are_byte_identical compares
+   encoded bytes. The template carries no placeholder and no volatile content.
+ 9 test_envelope_freeze.py and test_contracts.py pass unchanged
+   MET - section F, with a real before-run from a worktree.
+10 decision record 0031 committed, covering Q1 and every narrowing answer
+   MET - committed at b2746e2 ahead of the implementation. Seven decisions.
+11 preflight exits 0; close-block reports LOCAL-ONLY, ticks, commits once
+   PENDING at the time this file was written - see the close stanza that
+   close-block.ps1 appends below. This file is committed first because that
+   script halts on a dirty tree.
+12 this evidence file records the five answers, the retry separation, the
+   unowned shrink obligation, the missing harness gate, the ASCII disposition
+   MET - sections B, C, D, I.
+
+I. UNOWNED, OUT OF SCOPE, AND CARRIED OUT OF THIS BLOCK
+------------------------------------------------------------------------------
+Named and left, per CLAUDE.md's Scope section. None of these is this block's
+work and none was quietly built.
+
+I1. Context-length shrink-and-retry is owned by nobody.
+    BLUEPRINT_V2_4.md:106 and :115 specify it; G2's grep proves nothing
+    implements it; no PROGRESS.md row names it. A standing obligation.
+
+I2. BLUEPRINT_V2_4.md:116's evaluation-harness release gate cannot run.
+    It requires any change to a default prompt or default model to pass the
+    harness before release. /eval holds only a README.md and the harness is
+    Milestone 3 work (BLUEPRINT_V2_4.md:247), outside the v1.0 slice. This
+    block ships generate_st.md version 1 with the gap recorded (0031 decision
+    6) rather than unrecorded. When the harness lands, version 1 is its first
+    subject and the :116 gate becomes enforceable from version 2 onward.
+    backend/app/mock_llm.py, the 21-line Milestone 1 echo stub, belongs to the
+    same harness and was left untouched.
+
+I3. A maintainable library of language and vendor rules the agent can create,
+    edit, select between and update as Structured Text evolves. Described by
+    the operator at this gate (section B, round-1 Q3, verbatim). A real product
+    idea, not in this block's brief, and CLAUDE.md forbids adding it in flight.
+    A candidate row.
+
+I4. Whether competing alternative solutions ever ship. 0031 decision 1 reserves
+    the top-level key 'alternatives' and the schema_version bump path; it
+    decides nothing about the feature. The gate chose one answer per request.
+
+I5. Still true and still unowned, carried forward unchanged: no default model
+    profile ships; nothing produces node_scores while top_scored_nodes is
+    public and frozen; three context sections ship permanently empty; the
+    symlink-escape branch of P2-B's read boundary is not pinned by a test;
+    AUTOMATIONAI_CONTEXT_BUDGET is not forwarded by the frozen
+    BackendSupervisor.cs; backend/app/llm/** is packaged by nothing and no
+    PyInstaller spec exists (W6-B / DEF-17b); pyproject.toml's [project]
+    dependencies omits anyio, which requirements-runtime.txt carries.
+
+I6. Documentation drift, cheap to fix in whichever block next edits the file:
+    CLAUDE.md:37 says decision records run 0001-0020; 0031 now exists.
+    '356 tests' is stale in six places (CLAUDE.md lines 240, 242, 258;
+    START_HERE.md:27; V1_SLICE_MASTER_PLAN.md lines 35 and 915) - the real
+    count after this block is 604.
+
+J. DEVIATIONS AND DISCLOSURES
+------------------------------------------------------------------------------
+J1. /security-review and /code-review were NOT run. The operator declined
+    helper agents at this session's gate (section B, round 3), for the fourth
+    consecutive block. Disclosed here rather than left silent. This block
+    authors the product's only agent system prompt, so its prompt-injection
+    surface is the one most worth a future review pass; 0031 decision 5 puts
+    that surface on run-block section 5's safety-critical list, which is the
+    durable protection that does not depend on a review having happened.
+
+J2. Validation is by Pydantic model rather than by a JSON-Schema engine
+    (0031 decision 4). BLUEPRINT_V2_4.md:112 says 'JSON-schema-validated'.
+    The deviation is nominal - the repository's own established route to a JSON
+    schema is a Pydantic model with the schema generated from it (0027
+    decision 3, pinned by test_envelope_freeze.py:503) - and it is named here
+    rather than glossed. No dependency and no lock file was changed.
+
+J3. AnthropicCliProvider does not honour supports_json_mode (0031 decision 3),
+    which is a partial reading of BLUEPRINT_V2_4.md:112. It has nothing to
+    honour it with: --output-format json asks the installed CLI for its own
+    result envelope, and _extract_cli_text pulls body['result'], the model's
+    ordinary text (provider.py:418-448). Honouring it there would require
+    widening LLMProvider.complete, which the brief forbids.
+
+J4. No gate was weakened. No pytest.mark.skip, no xfail, no # noqa, no
+    # type: ignore, and no deleted assertion was added anywhere. ruff and mypy
+    both passed on the first run with no fix attempts spent.
+
+J5. No result in this file was recorded from a command that was not run.
+    Every block under section E and F is the redirected stdout of a real
+    invocation, read back from the file it was redirected into.
+
+K. STATE AND FILE INTEGRITY
+------------------------------------------------------------------------------
+At the moment this file was assembled, before it was committed:
+
+  git rev-parse HEAD           3a35f4045509e815ca3f2be4fd0de3efa83c59d9
+  git status -sb               ## main...origin/main [ahead 95]
+  git ls-remote origin refs/heads/main
+                               6481bf6fa1dca4b313ac4d1a8ff5b6683ccced8b	refs/heads/main
+  git status --porcelain
+                               ?? docs/verification/evidence/m2-p2c-structured.txt
+                               (this file only, untracked at this instant by
+                               construction - it is committed next)
+
+Nothing has been pushed since decision 0019; origin/main is unchanged and the
+unpushed count only grows. Re-derive all of the above rather than trusting it.
+
+SHA-256 of every file this block created or modified:
+
+  e76075bf2442d4c61fc7bab2c0644b25e9b36bc18c25fbf5731e185ab80b26a0  backend/prompts/generate_st.md
+  d82cd0dd44e28b67c9da3167bf09dcdc3b17032c5938391dbef1dc06fdc783b6  backend/app/llm/structured.py
+  c8d7bcb81c843dcf739a9c70ae3e39659b6049077752eea9c3e1d642d099e323  backend/app/llm/provider.py
+  382602d7ddba76584e815ecef19296ff9a3795aacecf16dfa2007ce1642891c9  backend/app/llm/__init__.py
+  aaf38a932e69d071db7e4215ac30a94b4d32be6a0e49c054bfab265ff47c23ad  backend/tests/test_structured_output.py
+  b08af05d5a229bf57953f69d66e385f3b5bff1f52cf75044cb0aebbed7b744ea  docs/decisions/0031-generated-code-shape-and-structured-output-retry.md
+
+The close stanza below is written by scripts/close-block.ps1. This session
+authored no '## CLOSE STANZA' header (DEF-25).
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P2-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P2-C
+- Appended (UTC):      2026-08-14T17:56:04Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        1f053a4ff75019fc6901e63868cc7dabbdd81f04
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+1f053a4 P2-C: the evidence file, committed ahead of close-block.ps1
+3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+ced22b4 P2-C: author the block brief (row was spec:-); execution owed to a fresh session
+a1b26a9 P2-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

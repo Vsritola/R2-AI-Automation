@@ -1,0 +1,604 @@
+P7R-C -- say correctly which routes are served without a token
+==============================================================
+
+## Header
+
+- **Block id:** P7R-C
+- **Written (UTC):** see the CLOSE STANZA appended below by close-block.ps1
+- **Model:** claude-opus-5
+- **Governing authority:** `.claude/skills/run-block/SKILL.md` at
+  a50508581425ba2cd68c661bde9abf26baac350e (RC-1: SHA, not path alone)
+- **Governing brief:** `docs/plans/v1-slice/P7R-C.md` at
+  7aa2aa4c4da605d91f09bafcb3f59c7699091b5f
+- **Base commit:** 7aa2aa4c4da605d91f09bafcb3f59c7699091b5f
+- **Head commit:** written by the close stanza below; it is not knowable while
+  this file is being assembled, and a placeholder here would be a fabrication.
+- **Verification mode:** PUSH
+
+## What happened, stated before the transcript rather than after it
+
+This block was briefed to execute a prescribed correction, not to decide one.
+Record 0062 decision 6 named the defect -- README.md said the page and its
+assets were the entire unauthenticated surface, while GET /health is served
+without a token too -- and prescribed the replacement wording: "the page, its
+assets and /health are the unauthenticated surface." Record 0063 decision 2
+existed specifically so the executing session would not halt hunting for an
+authority that had already been written.
+
+The brief carried a halt condition alongside that prescription: enumerate the
+routers BEFORE writing the sentence, and if a further unauthenticated route
+exists beyond the page, its assets and /health, then the prescription is itself
+incomplete -- halt and take a record rather than extending the sentence in
+flight.
+
+That halt condition fired, before any edit was written. Reading the route
+registrations found GET / registered directly on the app with no dependency;
+running the product found three more that appear in no decision record at all --
+GET /docs, GET /redoc and GET /openapi.json. Three separate documents state this
+surface and each states a different, smaller set. Section 8 below measures each
+of them against section 3.
+
+Two questions were put to the operator in plain, non-technical language with
+cost and risk per option. The first asked whether to measure the running product
+before deciding anything, or to halt on the source reading alone; the operator
+chose to measure, and sections 2 through 5 are that measurement. The second put
+three routes: describe the surface as measured and change no behaviour; disable
+the three generated documentation URLs first and then describe the smaller
+surface; or stop cold with the row set to blocked. The operator chose the first.
+
+What shipped: decision record 0064, defect DEF-49, a corrected README.md section,
+and two candidate rows in PROGRESS.md carrying the two halves that stay open.
+NO AUTH BEHAVIOUR CHANGED. No Depends was added or removed, verify_bearer_token
+was not touched, and no file under backend/, frontend/, contracts/ or installer/
+was edited.
+
+## A note on what is and is not in this file
+
+The session bearer token minted for the probe appears nowhere. Commands that
+supplied it print the literal string "<redacted>" where the value went; the
+value itself was written to a scratchpad file outside the repository and dies
+with this session.
+
+No exportable external artifact is cited by this transcript -- no screenshot, no
+ProcMon capture, no separate log file -- so no artifact digest stanza appears
+below. Everything this block asserts is a command and its output, inline. There
+are no OBSERVED: lines: the governing brief does not confer that designation,
+and run-block section 6 forbids a session from conferring it on itself.
+
+## Environment
+
+$ ./.venv/Scripts/python.exe --version
+Python 3.11.15
+[exit code: 0]
+
+$ git --version
+git version 2.53.0.windows.3
+[exit code: 0]
+
+$ curl.exe --version
+curl 8.18.0 (x86_64-w64-mingw32) libcurl/8.18.0 Schannel zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.5 libssh2/1.11.1 WinLDAP
+[exit code: 0]
+
+$ git rev-parse HEAD
+7aa2aa4c4da605d91f09bafcb3f59c7699091b5f
+[exit code: 0]
+
+$ git status -sb
+## main...origin/main [ahead 2]
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M README.md
+?? docs/decisions/0064-the-unauthenticated-surface-as-measured.md
+[exit code: 0]
+
+$ git ls-remote origin refs/heads/main
+364afa5715da3133ebabb9cdccf749575b4ef4e1	refs/heads/main
+[exit code: 0]
+
+RESULT: the block opened at HEAD 7aa2aa4c4da605d91f09bafcb3f59c7699091b5f,
+        two commits ahead of origin/main at 364afa5715da3133ebabb9cdccf749575b4ef4e1.
+        The remote SHA is read with git ls-remote, never git rev-parse origin/main,
+        which reads a possibly-stale local ref.
+
+================================================================================
+SECTION 1 -- what this transcript measures
+================================================================================
+The live HTTP surface of the AutomationAI backend, run from source per
+docs/getting-started.md section 2, probed for which URLs answer without an
+Authorization header.
+
+The session bearer token is NOT reproduced anywhere in this file. Commands that
+supplied it show the literal string "<redacted>" in place of the value; the
+value itself was minted into a scratchpad file outside the repository and dies
+with this session.
+
+AUTOMATIONAI_DATA_DIR was pointed at a scratchpad directory rather than the
+default, deliberately: block P7R-D holds a dated inventory of the real data
+directory and a probe run must not move any mtime inside it. This changes no
+routing and no auth behaviour.
+
+================================================================================
+SECTION 2 -- how the backend under test was started
+================================================================================
+
+$ $env:AUTOMATIONAI_IPC_TOKEN = <redacted>
+$ $env:AUTOMATIONAI_PROJECTS_DIR = 'testdata'
+$ $env:AUTOMATIONAI_DATA_DIR = <scratchpad>/probedata
+$ & ./.venv/Scripts/python.exe -m backend.app.main
+
+Everything the backend process wrote to stdout and stderr, read at assembly
+time -- so it contains both the startup handshake and any log line the
+probes below provoked:
+{"port": 52866, "pid": 17544, "api_version": "1.0.0"}
+APIException [ERR_UNAUTHORIZED] 912d2676-eed4-45ae-baf5-e3c9bc649a34: Invalid or missing session bearer token.
+APIException [ERR_UNAUTHORIZED] 5c7d1fe1-66de-4004-a16d-1654c9608356: Invalid or missing session bearer token.
+
+RESULT: the first line is the startup handshake, so the backend bound an
+        ephemeral port and served for the duration of this transcript. The
+        port appears below as $PORT. Any ERR_UNAUTHORIZED line after it is
+        the backend's own record of the 401 measured in section 4.
+
+================================================================================
+SECTION 3 -- routes that answer WITHOUT an Authorization header
+================================================================================
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/health
+200
+[exit code: 0]
+RESULT: /health answers HTTP 200 with NO Authorization header (curl exit 0).
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/
+200
+[exit code: 0]
+RESULT: / answers HTTP 200 with NO Authorization header (curl exit 0).
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/ui
+200
+[exit code: 0]
+RESULT: /ui answers HTTP 200 with NO Authorization header (curl exit 0).
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/ui/index.html
+200
+[exit code: 0]
+RESULT: /ui/index.html answers HTTP 200 with NO Authorization header (curl exit 0).
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/ui/app.js
+200
+[exit code: 0]
+RESULT: /ui/app.js answers HTTP 200 with NO Authorization header (curl exit 0).
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/docs
+200
+[exit code: 0]
+RESULT: /docs answers HTTP 200 with NO Authorization header (curl exit 0).
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/redoc
+200
+[exit code: 0]
+RESULT: /redoc answers HTTP 200 with NO Authorization header (curl exit 0).
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/openapi.json
+200
+[exit code: 0]
+RESULT: /openapi.json answers HTTP 200 with NO Authorization header (curl exit 0).
+
+================================================================================
+SECTION 4 -- a protected route, with and without a token
+================================================================================
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$PORT/settings
+401
+[exit code: 0]
+RESULT: /settings answers HTTP 401 with NO Authorization header (curl exit 0).
+
+$ curl.exe -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer <redacted>' http://127.0.0.1:$PORT/settings
+200
+[exit code: 0]
+RESULT: /settings answers HTTP 200 WITH a valid bearer token (curl exit 0).
+
+================================================================================
+SECTION 5 -- what the unauthenticated /openapi.json discloses
+================================================================================
+
+$ curl.exe -s http://127.0.0.1:$PORT/openapi.json | python -c '<count and list paths>'
+path count: 20
+  /
+  /context/preview
+  /generate
+  /generate/{job_id}/apply
+  /generate/{job_id}/diff
+  /generate/{job_id}/result
+  /graph/query
+  /graph/subgraph
+  /health
+  /ingest
+  /jobs/dummy
+  /jobs/{job_id}
+  /jobs/{job_id}/cancel
+  /repair
+  /settings
+  /shutdown
+  /sitl/deploy
+  /sitl/run
+  /source/window
+  /verify
+[exit code: 0]
+RESULT: the API schema, including every path above, is retrievable by anyone
+        who can reach the port, with no token.
+
+================================================================================
+SECTION 6 -- the source of the three undocumented routes
+================================================================================
+
+$ sed -n '77,82p' backend/app/main.py
+app = FastAPI(
+    title="AutomationAI Backend API",
+    version=API_VERSION,
+    description="IPC REST API for AutomationAI C# Shell and Python Backend",
+    lifespan=lifespan,
+)
+[exit code: 0]
+RESULT: the FastAPI() constructor passes title, version, description and
+        lifespan only. It does NOT pass docs_url, redoc_url or openapi_url,
+        so FastAPI's defaults (/docs, /redoc, /openapi.json) stand.
+
+$ grep -rn -e docs_url -e redoc_url -e openapi_url backend/app/
+[exit code: 1]
+RESULT: exit code 1 with empty output above is the finding -- no override of
+        those three defaults exists anywhere under backend/app/.
+
+================================================================================
+SECTION 7 -- every route registration in main.py
+================================================================================
+
+$ grep -n -E '@app[.](get|post|put|delete|patch|websocket)|app[.]include_router|app[.]mount|add_middleware' backend/app/main.py
+93:app.include_router(health.router)
+97:app.include_router(settings.router, dependencies=protected_dependency)
+98:app.include_router(ingest.router, dependencies=protected_dependency)
+99:app.include_router(graph.router, dependencies=protected_dependency)
+100:app.include_router(source.router, dependencies=protected_dependency)
+101:app.include_router(context.router, dependencies=protected_dependency)
+102:app.include_router(generate.router, dependencies=protected_dependency)
+103:app.include_router(verify.router, dependencies=protected_dependency)
+104:app.include_router(repair.router, dependencies=protected_dependency)
+105:app.include_router(sitl.router, dependencies=protected_dependency)
+106:app.include_router(jobs.router, dependencies=protected_dependency)
+107:app.include_router(shutdown.router, dependencies=protected_dependency)
+110:@app.get("/")
+129:@app.get("/ui", include_in_schema=False)
+165:app.mount("/ui", _DeterministicStaticFiles(directory=UI_DIR), name="ui")
+[exit code: 0]
+RESULT: health.router carries no dependencies argument; the eleven routers
+        below it each carry protected_dependency; GET / and GET /ui are
+        registered directly on the app with no dependency; /ui is mounted
+        as static files. There is no auth middleware.
+
+================================================================================
+SECTION 8 -- what the records say the unauthenticated surface is
+================================================================================
+
+$ sed -n '75,78p' docs/decisions/0039-page-authentication-and-the-credential-pin.md
+1. **Reachable without a token:** exactly what `0028` decision 1 enumerated — `GET /ui`
+   and the committed static files beneath `/ui/` — plus the pre-existing `GET /health` and
+   `GET /`. **This block adds no file to that directory and no route to that set.** The
+   unauthenticated surface is byte-for-byte the same set of URLs it was before this block.
+[exit code: 0]
+RESULT: 0039 enumerates GET /ui, the static files beneath /ui/, GET /health
+        and GET /. Measured against section 3 it omits three: /docs, /redoc
+        and /openapi.json. It nevertheless asserts the set is 'byte-for-byte
+        the same set of URLs it was before this block', which is the
+        strongest claim any record makes about this surface.
+
+$ sed -n '133,137p' README.md
+The backend **refuses to start** without `AUTOMATIONAI_IPC_TOKEN`, before it binds a
+socket, so a misconfigured launch never opens an unauthenticated listener at all. Every
+API route requires it as a bearer token; only the page itself and its assets are served
+without one, because a browser opening a URL cannot send an `Authorization` header
+(decision [`0028`](docs/decisions/0028-ui-serving-and-observation.md) decision 1).
+[exit code: 0]
+RESULT: README names the page and its assets only. Measured against section 3
+        it omits five URLs: /, /health, /docs, /redoc and /openapi.json.
+
+$ sed -n '110,126p' docs/decisions/0062-the-installed-package-predated-its-own-export-feature.md
+**Decision 6 — `README.md`'s statement about which routes need the bearer token is named
+here and left alone.** It reads *"Every API route requires it as a bearer token; only the
+page itself and its assets are served without one."* `GET /health` is also served without
+one, deliberately: `backend/app/main.py:92` carries the comment *"Health endpoint
+(unprotected for ping/readiness checks)"* and includes that router with no
+`Depends(verify_bearer_token)`, while every other router carries it. Verified live this
+session — `/health` answered `200` with no header; `POST /graph/query` answered `401`.
+
+It is not corrected, for two reasons that agree: it is a fourth `README.md` correction the
+brief did not authorise, and **auth is a `run-block` §5 safety-critical surface**, where the
+rule is a decision record rather than an in-flight edit however small. `docs/getting-started.md`
+sidesteps it entirely — the guide publishes no `/health` check and says only that the page is
+served without a token while *"every route that does real work requires one"*, which is true
+as written. **This is a candidate row, not this block's work**, and a later block correcting
+the sentence should say precisely that the page, its assets and `/health` are the
+unauthenticated surface.
+
+[exit code: 0]
+RESULT: 0062 decision 6 prescribes wording naming the page, its assets and
+        /health. Measured against section 3 that prescription omits four:
+        /, /docs, /redoc and /openapi.json. Executing it verbatim would
+        replace one incomplete sentence with another, which is why block
+        P7R-C's own halt condition fires here rather than the edit landing.
+
+================================================================================
+SECTION 9 -- why no test caught this
+================================================================================
+
+$ grep -n -e 'def test' backend/tests/test_ipc_auth.py
+14:def test_unauthenticated_request_rejected():
+26:def test_authenticated_request_accepted():
+39:def test_unset_token_rejects_with_error_code():
+54:def test_empty_string_token_rejects_with_error_code():
+68:def test_dev_no_auth_opt_in_allows_unset_token():
+81:def test_wrong_bearer_token_rejects_with_error_code():
+99:def test_get_bound_socket_and_port():
+[exit code: 0]
+RESULT: the pin 0028 decision 1 specified -- one protected route returns 401,
+        GET /ui returns 200 -- is a SAMPLE, not an enumeration. It passes
+        unchanged however many further routes are open, so it cannot detect
+        growth of the unauthenticated surface. That is the mechanism by which
+        /docs, /redoc and /openapi.json went unrecorded.
+
+================================================================================
+SECTION 10 -- what this block changed, derived rather than recalled
+================================================================================
+
+$ git status --porcelain
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M README.md
+?? docs/decisions/0064-the-unauthenticated-surface-as-measured.md
+?? docs/verification/evidence/m2-p7r-c-auth-surface.txt
+[exit code: 0]
+RESULT: five paths. README.md and the new record 0064 are the correction
+        itself; MILESTONE_2_MASTER_OUTLINE.md carries DEF-49; PROGRESS.md
+        carries the two candidate rows and this row's proof pointer, set by
+        hand because close-block.ps1 derives the wrong filename from
+        proof:- ; and this evidence file. NOTHING under backend/, frontend/,
+        contracts/ or installer/ appears, which is exit criterion 4.
+
+$ git diff --stat
+warning: in the working copy of 'MILESTONE_2_MASTER_OUTLINE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+ MILESTONE_2_MASTER_OUTLINE.md |  1 +
+ PROGRESS.md                   | 33 ++++++++++++++++++++++++++++++++-
+ README.md                     | 21 ++++++++++++++++++---
+ 3 files changed, 51 insertions(+), 4 deletions(-)
+[exit code: 0]
+RESULT: the tracked-file diff, confirming README.md is the only file
+        outside docs/ and PROGRESS.md and MILESTONE_2_MASTER_OUTLINE.md
+        that this block touched.
+
+$ git diff -- README.md
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+diff --git a/README.md b/README.md
+index 84d12a0..c6172e6 100644
+--- a/README.md
++++ b/README.md
+@@ -132,9 +132,24 @@ your own code.
+ 
+ The backend **refuses to start** without `AUTOMATIONAI_IPC_TOKEN`, before it binds a
+ socket, so a misconfigured launch never opens an unauthenticated listener at all. Every
+-API route requires it as a bearer token; only the page itself and its assets are served
+-without one, because a browser opening a URL cannot send an `Authorization` header
+-(decision [`0028`](docs/decisions/0028-ui-serving-and-observation.md) decision 1).
++route that does real work requires it as a bearer token. What is served **without** one is
++the following, in full, and for three different reasons.
++
++- **The page itself and its assets** (`GET /ui`, `GET /ui/**`) — because a browser opening
++  a URL cannot send an `Authorization` header
++  (decision [`0028`](docs/decisions/0028-ui-serving-and-observation.md) decision 1).
++- **`GET /` and `GET /health`** — because something outside the product has to be able to
++  ask whether the backend is alive before it holds a token at all. Both return
++  `{"status": "ok", "service": "AutomationAI Backend"}` and nothing else.
++- **`GET /docs`, `GET /redoc` and `GET /openapi.json`** — because FastAPI generates these
++  from the route definitions by default and this project has never disabled them. They
++  describe the API's *shape*; they carry no project source, no customer data and no token,
++  and the same document is committed here as `contracts/openapi.json`.
++
++That list is measured, not asserted — see decision
++[`0064`](docs/decisions/0064-the-unauthenticated-surface-as-measured.md), which also
++registers the two open questions it raised: whether the three generated documentation URLs
++should stay reachable, and the fact that no test yet enumerates this surface.
+ 
+ `AUTOMATIONAI_DEV_NO_AUTH=1` exists as an explicit opt-out and is, in the code's own
+ words, *"for local development only."* It is not how you run this product.
+[exit code: 0]
+RESULT: the correction in full. The replaced sentence claimed the page and
+        its assets were the whole unauthenticated surface; the replacement
+        names the page and its assets, GET / and GET /health, and the three
+        generated documentation URLs, grouped by three distinct reasons,
+        with the 0028 decision 1 citation left attached to the page clause
+        alone -- exit criteria 1 and 2.
+
+$ git diff --stat -- backend/ frontend/ contracts/ installer/
+[exit code: 0]
+RESULT: empty output with exit code 0 is the passing result for exit
+        criterion 4 -- no tracked file under any of those four trees was
+        modified by this block.
+
+$ git status --porcelain -- backend/ frontend/ contracts/ installer/
+[exit code: 0]
+RESULT: empty again, this time including untracked paths, which git diff
+        alone would not have shown. The two checks together are the claim.
+
+$ git status --porcelain -- docs/getting-started.md
+[exit code: 0]
+RESULT: empty output is the passing result for exit criterion 5 --
+        docs/getting-started.md is unchanged.
+
+$ grep -c -i health docs/getting-started.md
+0
+[exit code: 1]
+RESULT: the count above is the number of lines in docs/getting-started.md
+        matching health, case-insensitively. Its line 84 claim that every
+        route that does real work requires a token is true as written and
+        needs no change, which is why exit criterion 5 holds.
+
+$ sed -n '84,85p' docs/getting-started.md
+without a token so your browser can open it at all — every route that does real work
+requires one.
+[exit code: 0]
+RESULT: the sentence quoted above wraps across a line break, so a
+        line-bounded grep for the whole phrase returns nothing; that is a
+        grep artifact, not an absence. It remains true after this block,
+        because none of the six unauthenticated URLs does real work.
+
+================================================================================
+SECTION 11 -- byte-level integrity of the three prose files edited
+================================================================================
+
+$ python census of control bytes below 0x20 other than LF
+README.md                                                              CR=0 LF=178 control=[]
+PROGRESS.md                                                            CR=0 LF=706 control=[]
+MILESTONE_2_MASTER_OUTLINE.md                                          CR=0 LF=562 control=[]
+docs/decisions/0064-the-unauthenticated-surface-as-measured.md         CR=0 LF=184 control=[]
+[exit code: 0]
+RESULT: every file reports control=[] -- no control byte below 0x20 other
+        than LF. This is the check that would have caught the U+0008 that
+        sat in PROGRESS.md from P6-B until P7R-A removed it: a Windows path
+        in a normal Python string literal turns backslash-b into a
+        backspace and fires NO SyntaxWarning. Both insertions this block
+        made into PROGRESS.md and MILESTONE_2_MASTER_OUTLINE.md were
+        authored with the Write tool and inserted by Python reading them as
+        BYTES, never as string literals, and each was censused before
+        insertion as well as after.
+
+$ board rows at HEAD vs in the working copy
+HEAD:          68
+working copy:  68
+[exit code: 0]
+RESULT: the two counts above are equal, so this block added NO board row.
+        The two candidate entries it appended are deliberately not '- [ ]'
+        lines -- board.ps1 parses any checkbox line as a board row and would
+        demand the full seven fields -- and the insertion asserted that
+        before writing as well as here. The one checkbox line this block did
+        modify is row P7R-C itself, whose proof pointer was set by hand; a
+        naive count of added '+- [' diff lines returns 1 for that reason and
+        would be the wrong question asked.
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+FAIL: 1 issue(s) found:
+  - Line 179 [P7R-C]: evidence file 'm2-p7r-c-auth-surface.txt' exists on disk but the row's status is 'todo', not done -- reverse drift. Either close the block for real, or add '- partial: m2-p7r-c-auth-surface.txt | owner:P7R-C | reason:<why>' under PROGRESS.md's Known-partial evidence section.
+[exit code: 1]
+RESULT: the board reports FAIL, exit code 1, with one issue: reverse drift
+        on line 179 -- this evidence file exists on disk while row P7R-C is
+        still 'todo'. That is CORRECT and it is the designed transient state
+        of this exact moment. The evidence file must exist before
+        close-block.ps1 can append its stanza to it, and close-block.ps1 is
+        the only thing permitted to write the done tick that clears the
+        drift. The window between the two is why this session holds its turn
+        rather than ending it: the Stop hook runs board.ps1 -Check, and
+        ending the turn here would spend the once-per-session block on a
+        state that is about to resolve itself. Recorded as it read at its
+        own moment. The post-close board state is not knowable from here
+        and is not asserted; re-derive it after the close stanza below.
+
+END OF TRANSCRIPT
+
+================================================================================
+SECTION 12 -- exit criteria, each against the section that proves it
+================================================================================
+
+The brief at docs/plans/v1-slice/P7R-C.md named six exit criteria. Every line
+below restates a value already present verbatim above it in this same file; no
+check was re-run at assembly time to answer a question about an earlier moment.
+
+1. "The sentence names the page, its assets and GET /health as the
+   unauthenticated surface."
+   MET, AND DELIBERATELY EXCEEDED, under decision 0064 decision 2. Section 3
+   measures three further URLs answering 200 with no Authorization header --
+   /docs, /redoc and /openapi.json -- plus GET /, which 0039 had already
+   enumerated and 0062 decision 6's prescription had not. Writing only what
+   criterion 1 asks would have shipped a sentence that is still false. Section 10
+   carries the diff of what shipped instead. The deviation is recorded, gated and
+   authorised: it is the brief's own halt condition firing, and the operator
+   chose the outcome from three options put in plain language.
+
+2. "The two distinct reasons are still distinct, and 0028 decision 1 is cited
+   only for the page/assets clause."
+   MET, and there are now three reasons rather than two. The README diff in
+   section 10 shows the 0028 decision 1 citation on the page-and-assets bullet
+   and on no other; GET / and GET /health carry the liveness-probe reason; and
+   the three generated URLs are named as a FastAPI default this project never
+   disabled, which is a CAUSE and is labelled as one rather than dressed up as an
+   intent nobody expressed. Section 6 is the proof of that cause: the
+   FastAPI(...) constructor sets no docs_url, redoc_url or openapi_url, and no
+   override exists under backend/app/ (grep exit code 1, empty output).
+
+3. "Live behaviour is re-verified this session and captured in evidence with
+   exit codes: /health answers 200 with no Authorization header, and a protected
+   route answers 401 without one."
+   MET. Section 3 records /health answering 200 with no header, curl exit 0.
+   Section 4 records /settings answering 401 with no header and 200 with a valid
+   bearer token, both curl exit 0. Section 2 shows the backend that answered them
+   was started from source per docs/getting-started.md section 2 and printed its
+   own startup handshake.
+
+4. "No file under backend/, frontend/, contracts/ or installer/ changes; auth
+   behaviour is untouched."
+   MET. Section 10 runs both git diff --stat and git status --porcelain scoped to
+   those four trees; both return empty. The porcelain check is there because the
+   diff alone would not have shown an untracked file. No Depends was added or
+   removed and verify_bearer_token was not edited -- the same two empty results
+   are the proof, since either change would have modified backend/app/main.py.
+
+5. "docs/getting-started.md is unchanged, unless step 3 contradicts it."
+   MET, and step 3 did not contradict it. Section 10 shows git status --porcelain
+   scoped to that file returning empty. Its line 84 claim that every route that
+   does real work requires a token survives the measurement: none of the six
+   unauthenticated URLs does real work -- two return a fixed status body, three
+   describe the API's shape, and one is the page.
+
+6. "Preflight exits 0; the row is ticked by close-block.ps1, not by hand."
+   Recorded by the CLOSE STANZA appended below. close-block.ps1 runs preflight as
+   its first step and is the only writer of a done tick; this session set only the
+   proof pointer by hand, which the brief requires because close-block.ps1
+   derives the wrong filename from proof:- .
+
+================================================================================
+SECTION 13 -- what this block did NOT do
+================================================================================
+
+- It changed no auth behaviour. GET /docs, GET /redoc and GET /openapi.json are
+  as reachable after this block as section 3 measured them before it.
+- It added no test. The enumerating test that would make this class of drift
+  impossible is registered as a candidate row and as the durable half of DEF-49,
+  not built here: it lands under backend/tests/, outside this documentation-lane
+  row, and a test pinning a safety-critical surface owes its own brief.
+- It rewrote no accepted record and no evidence file. Records 0028, 0039 and 0062
+  each state this surface and each states it incompletely; every correction lives
+  in 0064, because a finding against a frozen surface is reported, never applied.
+- It did not discharge DEF-48's residual gap, DEF-47, the data-directory
+  retention policy (0038 decision 4), or working in place (0059 decision 6), and
+  did not renumber around any of them.
+- It did not touch the P7R-D environment cleanup, whose lane is USER.
+- One thing was noticed and left, as run-block section 2 requires rather than
+  folded in: CLAUDE.md's context-economy line cites MILESTONE_2_MASTER_OUTLINE.md
+  as 546 lines. Section 11's census shows it longer than that, and it was already
+  longer before this block's single inserted line. Naming it here rather than
+  fixing it, because it is not this row's work.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P7R-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P7R-C
+- Appended (UTC):      2026-08-19T01:21:44Z
+- Close mode:          PUSH
+- Cited commit:        36234132e10c15167864b8fb654128692b40cbf6
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+f72cd5a P7R-C: say correctly which routes are served without a token (record 0064, DEF-49)
+7aa2aa4 P7R: adopt two candidates at the exhausted-board gate and brief them (record 0063)
+055a090 P7R-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

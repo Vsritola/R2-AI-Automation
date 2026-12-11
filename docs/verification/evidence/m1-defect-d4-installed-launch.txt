@@ -1,0 +1,45 @@
+================================================================================
+MILESTONE 1 DEFECT D4 — EMPIRICAL CONFIRMATION (installed app cannot launch its
+own shipped backend)
+================================================================================
+Task: Task A (HANDOFF_TO_ACT.md). BackendSupervisor.Start() defaults to
+pythonExecutable="python", moduleName="backend.app.main". The installer ships a
+frozen AutomationAIBackend.exe to {app}\backend but no C# code path references
+it. This file captures the real installed application launched with its
+working directory set to the install root (NOT the repo root), so ambient PATH
+python cannot accidentally resolve backend.app.main and produce a false
+negative for this defect.
+
+Commands to be run, each piped via Tee-Object -Append into this file:
+  1. Start-Process AutomationAI.exe -WorkingDirectory <install dir> -PassThru
+  2. Real frontend PID
+  3. Get-CimInstance Win32_Process -Filter ParentProcessId=<frontend pid>
+  4. Get-CimInstance Win32_Process -Filter Name='AutomationAIBackend.exe'
+  5. Get-CimInstance Win32_Process -Filter Name='python.exe'
+  6. Stop-Process -Id <frontend pid> -Force
+  7. Post-kill process count for that PID
+
+Everything below "BEGIN CAPTURE" is raw, unedited command output appended by
+Tee-Object. No line below that marker was hand-typed.
+
+================================================================================
+BEGIN CAPTURE
+================================================================================
+PROMPT: Start-Process C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0\AutomationAI.exe -WorkingDirectory (install dir) -PassThru
+FRONTEND PID: 6680
+PROMPT: children of frontend PID
+PROMPT: any AutomationAIBackend.exe process
+PROMPT: any python.exe process
+PROMPT: Stop-Process frontend
+PROMPT: post-kill process count for frontend pid
+0
+
+================================================================================
+RESULTS (each line restates a value already present verbatim above)
+================================================================================
+RESULT: Frontend PID 6680 launched from the install root with WorkingDirectory set to the install directory (not the repo root).
+RESULT: Get-CimInstance Win32_Process -Filter ParentProcessId=6680 returned zero rows -- the installed frontend spawned no child process at all.
+RESULT: Get-CimInstance Win32_Process -Filter Name=AutomationAIBackend.exe returned zero rows -- the shipped frozen backend was never launched.
+RESULT: Get-CimInstance Win32_Process -Filter Name=python.exe returned zero rows -- no fallback to ambient python occurred either.
+RESULT: Post-kill process count for PID 6680 was 0, confirming the frontend process itself exited cleanly on Stop-Process.
+RESULT: D4 is empirically confirmed: BackendSupervisor.Start() defaulting to python -m backend.app.main means the installed application never starts any backend process, shipped or otherwise, matching the code-level defect description exactly.

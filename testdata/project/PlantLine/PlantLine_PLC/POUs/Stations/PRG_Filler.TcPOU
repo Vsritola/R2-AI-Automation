@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.0">
+  <POU Name="PRG_Filler" Id="{d0c0ffee-f00d-4b0f-8bad-000000000035}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM PRG_Filler
+VAR
+	fbSequencer : FB_Sequencer;
+	fbPump : FB_Pump;
+	fbValve : FB_Valve;
+	fbSensor : FB_Sensor_Analog;
+	fbRecipeManager : FB_RecipeManager;
+	eStationState : E_StationState;
+	stPidParams : ST_PidParams;
+END_VAR
+]]></Declaration>
+    <Implementation><![CDATA[fbSequencer(bStationRunRequest := GVL_Plant.bLineRunning);
+eStationState := fbSequencer.eState;
+
+fbRecipeManager(nRequestedIndex := GVL_Recipe.nSelectedRecipeIndex, bLoad := (eStationState = Starting));
+
+IF eStationState = Running THEN
+	fbValve(bCommandOpen := TRUE);
+	fbPump(bStart := TRUE, rSetpoint := fbRecipeManager.stActive.rFillVolume, stPidParams := stPidParams);
+ELSE
+	fbValve(bCommandOpen := FALSE);
+	fbPump(bStart := FALSE, rSetpoint := 0.0, stPidParams := stPidParams);
+END_IF
+
+fbSensor(nUnitCode := 2);
+]]></Implementation>
+  </POU>
+</TcPlcObject>

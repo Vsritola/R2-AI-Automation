@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.0">
+  <POU Name="FB_Motor" Id="{d0c0ffee-f00d-4b0f-8bad-000000000014}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Motor
+VAR_INPUT
+	stCmd : ST_MotorCmd;
+END_VAR
+VAR_OUTPUT
+	stStatus : ST_MotorStatus;
+END_VAR
+VAR
+	tonRunDelay : TON;
+	rSpeedInternal : REAL;
+END_VAR
+]]></Declaration>
+    <Implementation><![CDATA[tonRunDelay(IN := stCmd.bRun, PT := T#200MS);
+IF GVL_Io.xEStopButton THEN
+	stStatus.bRunning := FALSE;
+	stStatus.bFault := TRUE;
+ELSIF tonRunDelay.Q THEN
+	rSpeedInternal := F_Clamp(rValue := stCmd.rSpeedSetpoint, rMin := 0.0, rMax := 100.0);
+	stStatus.rActualSpeed := rSpeedInternal;
+	stStatus.bRunning := TRUE;
+	stStatus.bFault := FALSE;
+ELSE
+	stStatus.bRunning := FALSE;
+END_IF
+]]></Implementation>
+    <Method Name="ReadRuntime" Id="{d0c0ffee-f00d-4b0f-8bad-000000000015}">
+      <Declaration><![CDATA[METHOD ReadRuntime : UDINT
+VAR_INPUT
+END_VAR
+]]></Declaration>
+      <Implementation><![CDATA[ReadRuntime := stStatus.udiRuntimeHours;
+]]></Implementation>
+    </Method>
+    <Property Name="Speed" Id="{d0c0ffee-f00d-4b0f-8bad-000000000016}">
+      <Get Name="Get" Id="{d0c0ffee-f00d-4b0f-8bad-000000000017}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation><![CDATA[Speed := rSpeedInternal;
+]]></Implementation>
+      </Get>
+      <Set Name="Set" Id="{d0c0ffee-f00d-4b0f-8bad-000000000018}">
+        <Declaration><![CDATA[]]></Declaration>
+        <Implementation><![CDATA[rSpeedInternal := Speed;
+]]></Implementation>
+      </Set>
+    </Property>
+  </POU>
+</TcPlcObject>

@@ -1,0 +1,687 @@
+================================================================================
+P8-A - measure the graph against a real TwinCAT project
+================================================================================
+
+Block:      P8-A (PROGRESS.md, Phase 8; adopted by decision 0065)
+Brief:      docs/plans/v1-slice/P8-A.md
+Lane:       USER - the operator runs the measurement on a machine this agent
+            never touches.
+Session:    2026-08-19
+
+WHAT THIS FILE IS
+
+  Sections 1 to 5 are captured output from commands run in this session on the
+  development machine. Section 6 is a TRANSCRIBED REPORT, not captured output:
+  the operator ran the measurement on the target machine and pasted its result
+  back, and it is reproduced verbatim. That distinction follows P7R-D section 3,
+  which is the working precedent for a USER-lane block.
+
+  The agent never received, requested or stored any of the real project's
+  source, names or paths. It never learned the project's name, contents,
+  location or customer.
+
+--------------------------------------------------------------------------------
+SECTION 1 - PRECONDITIONS, RE-DERIVED THIS SESSION
+--------------------------------------------------------------------------------
+
+Exit criterion 3 requires the no-egress claim to be re-derived here rather than
+carried from the brief. The grep is run UNPIPED because its EMPTY OUTPUT is the
+finding, and an exit code read through a pipe is the last stage's, not grep's.
+
+$ grep -rEn 'llm|anthropic|openai|http[sx]?[.]|requests[.]|urlopen' backend/app/graph/ backend/app/routes/ingest.py
+[exit 1]
+
+RESULT: exit 1 with no output. That absence is the passing result: the graph
+path performs no network I/O and calls no LLM.
+
+The four tuned numbers the brief names, each re-derived at its cited location:
+
+$ grep -n 'GRAPH_WHOLE_DEPTH = \|GRAPH_WHOLE_MAX_NODES = ' backend/app/ui/app.js
+120:var GRAPH_WHOLE_DEPTH = 6;
+121:var GRAPH_WHOLE_MAX_NODES = 2000;
+[exit 0]
+
+$ grep -n 'DEFAULT_TOTAL_BUDGET = \|RESERVED_OUTPUT_FRACTION = ' backend/app/context/budget.py
+41:DEFAULT_TOTAL_BUDGET = 8000
+48:RESERVED_OUTPUT_FRACTION = 0.10
+[exit 0]
+
+RESULT: GRAPH_WHOLE_DEPTH = 6 and GRAPH_WHOLE_MAX_NODES = 2000 at app.js lines
+120 and 121; DEFAULT_TOTAL_BUDGET = 8000 at budget.py line 41. DEF-33's 94-token
+graph_selected_code figure is in MILESTONE_2_MASTER_OUTLINE.md and predates the
+P4-D span fix, which unioned each member's declaration and implementation blocks
+and therefore can only have raised it.
+
+v1.0 parses Structured Text only - the corpus requirement in the brief is not
+over-specified:
+
+$ wc -l backend/app/parsers/st_parser.py backend/app/parsers/sql_parser.py backend/app/parsers/quickscript_parser.py
+  882 backend/app/parsers/st_parser.py
+   42 backend/app/parsers/sql_parser.py
+   42 backend/app/parsers/quickscript_parser.py
+  966 total
+[exit 0]
+
+$ grep -c NotImplementedError backend/app/parsers/st_parser.py
+0
+[exit 1]
+
+$ grep -c NotImplementedError backend/app/parsers/sql_parser.py
+5
+[exit 0]
+
+RESULT: st_parser.py is 882 lines with 0 NotImplementedError; sql_parser.py is
+42 lines with 5. The Structured Text parser is the only real one.
+
+--------------------------------------------------------------------------------
+SECTION 2 - THE MEASUREMENT SCRIPT
+--------------------------------------------------------------------------------
+
+Ship item 1 of the brief: the script is committed so the measurement is
+reproducible by anyone with a project, rather than anecdotal.
+
+  backend/tools/measure_project.py
+
+It lives under backend/ deliberately. preflight.ps1 runs ruff and mypy over
+backend/ and nothing else, so that placement is what pins it; a script under
+scripts/ would be checked by no gate at all. It is not reachable from
+backend/app/main.py, so PyInstaller's import graph does not pull it into the
+shipped product.
+
+What it emits, and what it refuses to emit, is a design constraint rather than a
+courtesy, because its output is the only thing that crosses the machine
+boundary. It prints node and edge counts by kind, container counts, the decode
+ladder census, ingest wall time, whether the whole-project view trips its node
+ceiling and reports truncated, a real graph_selected_code token figure, and a
+degree distribution. It prints no file name, no symbol name, no comment, no
+source text and no path. The project folder's name appears only as a salted hash
+prefix whose salt is random per run and is never printed.
+
+Both preflight gates that cover it, run against it directly:
+
+$ .venv/Scripts/python.exe -m ruff check backend/tools/measure_project.py
+[exit 0]
+
+$ .venv/Scripts/python.exe -m mypy backend/tools/measure_project.py
+Success: no issues found in 1 source file
+[exit 0]
+
+RESULT: ruff exit 0; mypy "Success: no issues found in 1 source file".
+
+The script's digest is taken over the STORED BLOB, not the working copy
+(decision 0060), which is why it is staged before being digested:
+
+$ git add backend/tools/measure_project.py
+[exit 0]
+
+$ bash -c 'git show :backend/tools/measure_project.py | sha256sum'
+fda13dfc092c17348449f9d147e0e94fafafbee9006ef83929d7564f98eb5242 *-
+[exit 0]
+
+The script prints its own digest into every report it produces, computed over
+its own bytes with line endings normalised to LF - which is the form git stores.
+The two numbers are therefore the same number, and that is what ties a pasted
+report to an exact commit. The value appears again in section 3's captured run,
+on the SCRIPT_SHA256 line.
+
+--------------------------------------------------------------------------------
+SECTION 3 - BASELINE: THE SAME MEASUREMENT ON THE BUNDLED FIXTURE
+--------------------------------------------------------------------------------
+
+testdata/project/PlantLine is the 47-file synthetic fixture every tuned number
+in the product descends from. Measuring it here gives the real project's numbers
+something to be compared against, and demonstrates the script end to end on a
+corpus that is in the repository.
+
+This IS captured output.
+
+$ .venv/Scripts/python.exe backend/tools/measure_project.py testdata/project/PlantLine
+==============================================================================
+AutomationAI - real project measurement (block P8-A)
+==============================================================================
+This block is the ONLY thing that leaves this machine. Read every
+line before pasting it. It carries no file names, no symbol names,
+no source text and no paths.
+
+SCRIPT_SHA256                 : fda13dfc092c17348449f9d147e0e94fafafbee9006ef83929d7564f98eb5242
+  reproduce with: git show <ref>:backend/tools/measure_project.py | sha256sum
+PYTHON                        : 3.11.15
+OS                            : Windows 10
+RUN_MODE                      : in-process ingest (no HTTP server, no install)
+NETWORK_POLICY                : any non-loopback connection aborts the run
+LLM                           : never constructed, never called
+PROJECT_FOLDER_WRITES         : none (read-only; db in a temp dir)
+
+-- CORPUS --------------------------------------------------------------------
+PROJECT_ID                    : 37fc256e
+FILES_UNDER_ROOT              : 47
+CONTAINERS_FOUND              : 45
+  .TcPOU                      : 32
+  .TcDUT                      : 8
+  .TcGVL                      : 5
+FILES_NOT_CONTAINERS          : 2
+CONTAINER_BYTES_TOTAL         : 31960
+CONTAINER_BYTES               : min 328 / median 700 / mean 710 / p90 1053 / p99 1677 / max 1677
+DECODE_UTF8_SIG_OK            : 45
+DECODE_FELL_BACK_CP1252       : 0
+DECODE_LOSSY                  : 0
+  (ladder census taken by this script, mirroring st_parser._decode_text;
+   ingest's own count appears under WARNINGS below)
+
+-- INGEST --------------------------------------------------------------------
+FILES_COLLECTED               : 45
+FILES_INDEXED                 : 45
+RESOLVER_WARNINGS             : 0
+WALL_SECONDS                  : 0.63
+SECONDS_PER_CONTAINER         : 0.0140
+DB_BYTES                      : 339968
+
+-- GRAPH ---------------------------------------------------------------------
+INDEXED_CONTAINERS            : 45
+DISTINCT_FILES_IN_NODES       : 45
+DISTINCT_PROJECT_STAMPS       : 1
+NODES_TOTAL                   : 95
+  node.file                   : 45
+  node.pou                    : 27
+  node.method                 : 10
+  node.class                  : 8
+  node.function               : 5
+  domain.plc                  : 95
+EDGES_TOTAL                   : 112
+  edge.calls                  : 56
+  edge.declares               : 50
+  edge.writes                 : 6
+NODE_SPAN_LINES               : min 1 / median 16 / mean 16 / p90 25 / p99 30 / max 31
+NODES_WITH_NO_EDGE            : 5
+NODE_DEGREE                   : min 0 / median 1 / mean 2 / p90 6 / p99 8 / max 11
+
+-- WARNINGS (ingest's own record) --------------------------------------------
+WARNINGS_TOTAL                : 0
+FILES_WITH_A_WARNING          : 0
+  (none)
+
+-- WHAT THE PAGE ACTUALLY SEES -----------------------------------------------
+QUERY_DEFAULT_LIMIT           : 200
+FILE_NODES_RETURNED           : 45
+FILE_QUERY_TRUNCATED          : False
+TREE_NODES                    : 95
+TREE_EDGES                    : 50
+TREE_TRUNCATED                : False
+DIAGRAM_MAX_NODES_ASKED       : 2000
+DIAGRAM_STORE_CEILING         : 2000
+DIAGRAM_NODES                 : 95
+DIAGRAM_EDGES                 : 112
+DIAGRAM_TRUNCATED             : False
+DIAGRAM_DEGREE                : min 0 / median 1 / mean 2 / p90 6 / p99 8 / max 11
+
+-- PROJECT IDENTITY ----------------------------------------------------------
+FOLDER_NAME_ID                : 37fc256e
+PARSER_STAMPS                 : 1
+  stamp_id                    : d5cd750f
+FOLDER_NAME_IS_A_STAMP        : False
+POOL_NODES_BY_FOLDER_NAME     : 0
+POOL_NODES_BY_PARSER_STAMP    : 50
+
+-- CONTEXT / graph_selected_code ---------------------------------------------
+TOTAL_BUDGET                  : 8000
+DEFAULT_TOTAL_BUDGET          : 8000
+RESERVED_FOR_OUTPUT           : 800
+FILLABLE                      : 7200
+POOL_NODES                    : 50
+POOL_CAPPED_AT_QUERY_LIMIT    : False
+CHUNKS_BUILT                  : 50
+CHUNKS_UNREADABLE             : 0
+CHUNK_TOKENS_TOTAL            : 6017
+CHUNK_TOKENS                  : min 16 / median 121 / mean 120 / p90 203 / p99 280 / max 280
+BUNDLE_TOTAL_TOKENS           : 7179
+BUNDLE_BUDGET                 : 8000
+CODE_SECTION_ALLOWANCE        : 5354
+CODE_SECTION_TOKENS           : 5333
+CODE_NODES_INCLUDED           : 34
+CODE_NODES_EXCLUDED           : 16
+TOKENS_PER_INCLUDED_NODE      : 156.9
+
+-- NETWORK -------------------------------------------------------------------
+NON_LOOPBACK_CONNECTIONS      : 0
+LOOPBACK_CONNECTIONS          : 1
+  A non-zero non-loopback count is impossible: the run aborts on the
+  first such attempt and prints no report at all. The loopback count
+  is asyncio's own wake-up pipe.
+
+==============================================================================
+END OF REPORT - nothing above this line names anything.
+==============================================================================
+[exit 0]
+
+RESULT: exit 0. Baseline established on the fixture: 45 containers, 95 nodes,
+112 edges, DIAGRAM_TRUNCATED False, and NON_LOOPBACK_CONNECTIONS 0.
+
+Three things fall out of the baseline alone, before any real project is seen.
+
+  (a) POOL_NODES_BY_FOLDER_NAME is 0 while POOL_NODES_BY_PARSER_STAMP is 50.
+      This is candidate [22] and row P8-B, reproduced as a NUMBER rather than
+      argued: IngestSummary.project is the folder the engineer pointed at, every
+      filtered read matches GraphNode.project instead, and on this fixture those
+      two strings differ. A caller passing back the value the product just
+      handed it gets an empty answer and no error. It is not registered as a new
+      defect, because it already has a candidate and an adopted row; what this
+      block adds is the measurement that turns the argument into a count. The
+      script hit it by accident, which is the strongest evidence there is that a
+      tester would too.
+
+  (b) CODE_NODES_INCLUDED is 34 of 50 candidate nodes. Even on the 47-file
+      fixture, a third of the code the selector offers does not fit the
+      8000-token budget. That is the budget working as designed and reporting
+      honestly through `excluded`; it is recorded here as a baseline to compare
+      the real project against, NOT as a defect.
+
+  (c) QUERY_DEFAULT_LIMIT is 200 and FILE_NODES_RETURNED is 45. On this fixture
+      those are the same view. On a project with more than 200 containers they
+      are not: backend/app/ui/app.js sends no `limit` on either /graph/query
+      call, so both the file tree and the whole-project diagram are seeded from
+      at most DEFAULT_QUERY_LIMIT file nodes - and the 2000-node diagram ceiling
+      everyone has been reasoning about cannot be the binding constraint,
+      because the 200-file seed cap binds first. The page does raise its
+      truncation banner, so this is capped-and-said-so rather than silent. This
+      is the one genuinely new defect this block found and it is registered as
+      DEF-50 in MILESTONE_2_MASTER_OUTLINE.md section 1.3.
+
+Nothing here is fixed. This block measures; the brief puts fixing out of scope.
+
+DEF-50's basis, captured rather than asserted - every occurrence of the string
+"limit" in the page, and the request bodies that seed the tree and the diagram:
+
+$ grep -n limit backend/app/ui/app.js
+1046:      ". That upper limit is the backend's, and it refuses anything larger " +
+1839:  // a limit on READING the file for display; the produced bytes were proven to
+1847:        "they appear below as placeholder symbols. That is a limit on " +
+[exit 0]
+
+$ grep -n -e 'kinds: \["file"\]' backend/app/ui/app.js
+1122:  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"] })
+1373:  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"] })
+[exit 0]
+
+RESULT: the three "limit" hits are all prose inside user-facing message strings
+(lines 1046, 1839 and 1847); no request body in the page sets a `limit` field.
+Both /graph/query calls send exactly { kinds: ["file"] }, so both take
+GraphQuery's DEFAULT_QUERY_LIMIT of 200.
+
+--------------------------------------------------------------------------------
+SECTION 4 - PACKAGING FOR A MACHINE WITH NOTHING INSTALLED
+--------------------------------------------------------------------------------
+
+Put to the operator at the gate: what can the machine holding the real project
+actually run? Answer, verbatim - "Let's do option 2 but since im not sure if
+python is on the machine add that too the package". So the deliverable is an
+offline package that needs no internet and no Python on the target machine.
+
+Built with PyInstaller 6.21.0, which is already this repository's pinned build
+dependency (backend/requirements-build.txt) - no dependency was added. onedir
+rather than onefile: onefile extracts itself into %TEMP% at every start, which
+is exactly what a locked-down engineering workstation tends to refuse.
+
+The exact command, so the package is reproducible:
+
+  python -m PyInstaller --noconfirm --clean --onedir
+      --name measure-project
+      --add-data "<REPO>/backend/prompts;backend/prompts"
+      --add-data "<REPO>/backend/tools/measure_project.py;."
+      --paths "<REPO>"
+      backend/tools/measure_project.py
+
+The second --add-data serves two purposes. It puts the readable source at the
+exact path the frozen __file__ resolves to, so the script can still digest
+itself; and it means the package carries its own auditable source, which is what
+lets the operator or their IT read what they are about to run.
+
+The build artifact is NOT committed. It is a binary, it is machine-local, and
+the command above regenerates it.
+
+DEF-43's lesson was that a packaging check which does not EXECUTE the artifact
+proves nothing. So the artifact was executed, from outside the repository, and
+its output compared against the source run line by line:
+
+$ bash -c 'cd "$SCRATCH" && "$SCRATCH/dist/measure-project/measure-project.exe" "$REPO/testdata/project/PlantLine" > "$SCRATCH/exe-run.txt" 2>&1; echo "packaged run exit=$?"'
+packaged run exit=0
+[exit 0]
+
+$ bash -c '.venv/Scripts/python.exe backend/tools/measure_project.py testdata/project/PlantLine > "$SCRATCH/src-run.txt" 2>&1; echo "source run exit=$?"'
+source run exit=0
+[exit 0]
+
+$ bash -c 'norm() { sed -E "s/^(PROJECT_ID|FOLDER_NAME_ID|  stamp_id) .*/\1 <salted>/; s/^(WALL_SECONDS|SECONDS_PER_CONTAINER) .*/\1 <timing>/" "$1"; }; diff <(norm "$SCRATCH/src-run.txt") <(norm "$SCRATCH/exe-run.txt") && echo "IDENTICAL apart from the per-run salt and the timings"'
+IDENTICAL apart from the per-run salt and the timings
+[exit 0]
+
+RESULT: the packaged artifact runs from outside the repository and produces a
+report identical to the source run once the per-run salt and the timings are
+normalised. The packaging did not change the measurement.
+
+The package also carries README.txt and RUN-ME.bat. RUN-ME.bat prompts for the
+project folder, refuses a path that does not exist, saves the report to a file
+beside itself and opens it, so the operator reads every character before
+deciding whether to send it. Both files are CRLF and pure ASCII - verified by
+byte census rather than by git diff, which cannot see a line-ending change under
+core.autocrlf=true.
+
+--------------------------------------------------------------------------------
+SECTION 5 - WHAT THE MEASUREMENT DOES ABOUT EGRESS
+--------------------------------------------------------------------------------
+
+The brief's safety argument is that the graph path has no network call, and
+section 1 re-derives that. The script turns that audited fact into an enforced
+one: before any product module is imported it replaces socket.connect,
+socket.connect_ex, socket.sendto and socket.create_connection with wrappers that
+refuse any destination which is not this machine's own loopback, and abort the
+run rather than allow a send.
+
+Loopback is permitted rather than blocked outright. That was not a preference;
+it was measured. The first version blocked every connection and the run died
+before it began, because asyncio on Windows builds its event-loop wake-up pipe
+out of a loopback socket pair. Loopback cannot leave the machine, which is the
+property that matters, and every permitted call is counted and printed, so the
+claim is checkable instead of merely asserted. Section 3's captured run reports
+NON_LOOPBACK_CONNECTIONS 0 and LOOPBACK_CONNECTIONS 1.
+
+--------------------------------------------------------------------------------
+SECTION 6 - THE REAL PROJECT: TRANSCRIBED OPERATOR REPORT
+--------------------------------------------------------------------------------
+
+TRANSCRIBED REPORT, NOT CAPTURED OUTPUT. The operator ran the packaged
+measurement on the target machine and pasted the result back. It is reproduced
+here verbatim and unedited. No command in this section was run by the agent, and
+the agent has no access to the machine it describes.
+
+--- BEGIN OPERATOR REPORT ------------------------------------------------------
+==============================================================================
+AutomationAI - real project measurement (block P8-A)
+==============================================================================
+This block is the ONLY thing that leaves this machine. Read every
+line before pasting it. It carries no file names, no symbol names,
+no source text and no paths.
+
+SCRIPT_SHA256                 : fda13dfc092c17348449f9d147e0e94fafafbee9006ef83929d7564f98eb5242
+  reproduce with: git show <ref>:backend/tools/measure_project.py | sha256sum
+PYTHON                        : 3.11.15
+OS                            : Windows 10
+RUN_MODE                      : in-process ingest (no HTTP server, no install)
+NETWORK_POLICY                : any non-loopback connection aborts the run
+LLM                           : never constructed, never called
+PROJECT_FOLDER_WRITES         : none (read-only; db in a temp dir)
+
+-- CORPUS --------------------------------------------------------------------
+PROJECT_ID                    : b0b354d7
+FILES_UNDER_ROOT              : 273
+CONTAINERS_FOUND              : 121
+  .TcPOU                      : 73
+  .TcDUT                      : 47
+  .TcGVL                      : 1
+FILES_NOT_CONTAINERS          : 152
+CONTAINER_BYTES_TOTAL         : 728583
+CONTAINER_BYTES               : min 333 / median 2600 / mean 6021 / p90 16839 / p99 37261 / max 64126
+DECODE_UTF8_SIG_OK            : 121
+DECODE_FELL_BACK_CP1252       : 0
+DECODE_LOSSY                  : 0
+  (ladder census taken by this script, mirroring st_parser._decode_text;
+   ingest's own count appears under WARNINGS below)
+
+-- INGEST --------------------------------------------------------------------
+FILES_COLLECTED               : 121
+FILES_INDEXED                 : 121
+RESOLVER_WARNINGS             : 299
+WALL_SECONDS                  : 43.61
+SECONDS_PER_CONTAINER         : 0.3604
+DB_BYTES                      : 2932736
+
+-- GRAPH ---------------------------------------------------------------------
+INDEXED_CONTAINERS            : 121
+DISTINCT_FILES_IN_NODES       : 121
+DISTINCT_PROJECT_STAMPS       : 1
+NODES_TOTAL                   : 554
+  node.method                 : 324
+  node.file                   : 121
+  node.pou                    : 62
+  node.class                  : 45
+  node.function               : 2
+  domain.plc                  : 554
+EDGES_TOTAL                   : 735
+  edge.declares               : 433
+  edge.calls                  : 290
+  edge.writes                 : 9
+  edge.reads                  : 3
+NODE_SPAN_LINES               : min 1 / median 28 / mean 74 / p90 167 / p99 706 / max 1716
+NODES_WITH_NO_EDGE            : 4
+NODE_DEGREE                   : min 0 / median 1 / mean 3 / p90 5 / p99 20 / max 33
+
+-- WARNINGS (ingest's own record) --------------------------------------------
+WARNINGS_TOTAL                : 0
+FILES_WITH_A_WARNING          : 0
+  (none)
+
+-- WHAT THE PAGE ACTUALLY SEES -----------------------------------------------
+QUERY_DEFAULT_LIMIT           : 200
+FILE_NODES_RETURNED           : 121
+FILE_QUERY_TRUNCATED          : False
+TREE_NODES                    : 554
+TREE_EDGES                    : 433
+TREE_TRUNCATED                : False
+DIAGRAM_MAX_NODES_ASKED       : 2000
+DIAGRAM_STORE_CEILING         : 2000
+DIAGRAM_NODES                 : 554
+DIAGRAM_EDGES                 : 735
+DIAGRAM_TRUNCATED             : False
+DIAGRAM_DEGREE                : min 0 / median 1 / mean 3 / p90 5 / p99 20 / max 33
+
+-- PROJECT IDENTITY ----------------------------------------------------------
+FOLDER_NAME_ID                : b0b354d7
+PARSER_STAMPS                 : 1
+  stamp_id                    : a0404a85
+FOLDER_NAME_IS_A_STAMP        : False
+POOL_NODES_BY_FOLDER_NAME     : 0
+POOL_NODES_BY_PARSER_STAMP    : 79
+
+-- CONTEXT / graph_selected_code ---------------------------------------------
+TOTAL_BUDGET                  : 8000
+DEFAULT_TOTAL_BUDGET          : 8000
+RESERVED_FOR_OUTPUT           : 800
+FILLABLE                      : 7200
+POOL_NODES                    : 79
+POOL_CAPPED_AT_QUERY_LIMIT    : False
+CHUNKS_BUILT                  : 79
+CHUNKS_UNREADABLE             : 0
+CHUNK_TOKENS_TOTAL            : 14916
+CHUNK_TOKENS                  : min 36 / median 93 / mean 189 / p90 548 / p99 910 / max 1864
+BUNDLE_TOTAL_TOKENS           : 7115
+BUNDLE_BUDGET                 : 8000
+CODE_SECTION_ALLOWANCE        : 5354
+CODE_SECTION_TOKENS           : 5269
+CODE_NODES_INCLUDED           : 11
+CODE_NODES_EXCLUDED           : 68
+TOKENS_PER_INCLUDED_NODE      : 479.0
+
+-- NETWORK -------------------------------------------------------------------
+NON_LOOPBACK_CONNECTIONS      : 0
+LOOPBACK_CONNECTIONS          : 1
+  A non-zero non-loopback count is impossible: the run aborts on the
+  first such attempt and prints no report at all. The loopback count
+  is asyncio's own wake-up pipe.
+
+==============================================================================
+END OF REPORT - nothing above this line names anything.
+==============================================================================
+--- END OPERATOR REPORT --------------------------------------------------------
+
+--------------------------------------------------------------------------------
+SECTION 7 - WHAT THE REAL PROJECT SAYS
+--------------------------------------------------------------------------------
+
+Exit criterion 1: every tuned number either confirmed against the real project
+or recorded as falsified, with the measured value. Every figure below is read
+off section 3 (fixture, captured) and section 6 (real project, transcribed).
+
+  tuned number                fixture            real project        verdict
+  --------------------------  -----------------  ------------------  ---------
+  GRAPH_WHOLE_MAX_NODES 2000  95 nodes,          554 nodes,          CONFIRMED
+                              not truncated      not truncated
+  GRAPH_WHOLE_DEPTH 6         reaches all 95     reaches all 554     CONFIRMED
+  DEFAULT_QUERY_LIMIT 200     45 file nodes      121 file nodes,     LATENT
+   (DEF-50)                                      not truncated
+  8000-token budget           34 of 50 nodes     11 of 79 nodes      FALSIFIED
+                              included (68%)     included (14%)
+  DEF-33's 94 tokens for      median 121         median 93           median
+   graph_selected_code                           mean 189            CONFIRMED
+                                                 p90 548             tail
+                                                 max 1864            FALSIFIED
+
+And the corpus itself, which is what explains the rest:
+
+  measure                     fixture            real project        ratio
+  --------------------------  -----------------  ------------------  ---------
+  containers                  45                 121                 2.7x
+  container bytes, median     700                2600                3.7x
+  container bytes, max        1677               64126               38x
+  node span lines, max        31                 1716                55x
+  seconds per container       0.0138             0.3604              26x
+  ingest wall seconds         0.62               43.61               70x
+  resolver warnings           0                  299                 -
+
+READING OF THE TABLE
+
+  The two diagram ceilings are FINE. 554 nodes against a 2000 ceiling, reached
+  at depth 6 with nothing truncated - the numbers everyone has been worrying
+  about are the numbers that turned out not to matter. DEF-50's 200-container
+  seed cap did not fire either: 121 containers is inside it. That is a latent
+  defect on this project, not an active one, and the record says so rather than
+  claiming a hit it did not get.
+
+  The BUDGET is where the fixture lied. A real container's median is 3.7x the
+  fixture's and its largest is 38x, so a real node costs far more to send: the
+  candidate pool prices at 14916 tokens against a 5354-token allowance, and 11
+  of 79 nodes fit where the fixture fit 34 of 50. A generation request on this
+  project sees about a seventh of the code the selector thought was relevant.
+
+  DEF-33's 94-token figure is the most interesting single result. The real
+  MEDIAN is 93 - within one token - so the figure was never wrong about a
+  typical node. It is the tail that the fixture had no way to show: mean 189,
+  p90 548, max 1864. A fixture whose largest node is 31 lines cannot predict a
+  1716-line one, and tuning against the median of a distribution that has no
+  tail is how a budget ends up admitting 14%.
+
+  INGEST TIME is 26x per container and 70x in total, and it is worth saying
+  plainly that 43.61 seconds is FINE - it is a one-off walk with a progress
+  bar. Recorded because the per-container figure is what extrapolates: a
+  1000-container project is about six minutes on this evidence.
+
+THE FINDING THE FIXTURE COULD NOT HAVE PRODUCED
+
+  RESOLVER_WARNINGS is 299 while WARNINGS_TOTAL - the ingest_warnings table -
+  is 0. Those are not the same list, and the gap is a defect.
+
+  `index_file` persists the PARSER's warnings (store.py:773). The RESOLVER's
+  warnings are a different list, returned by `resolve_references`, and
+  `builder.py:299` states in terms where they are meant to go: "Warnings are
+  returned, not persisted: the ingest caller appends them exactly once, after
+  this function returns (0024 Q3 - the sink is P1-F's `append_warnings`
+  call)."
+
+  That call does not exist. `_persist` takes the list and returns its LENGTH
+  (project_walk.py:185-191), so the warnings are counted and dropped on the
+  floor. `GraphStore.append_warnings` is defined at store.py:956 and is called
+  from `backend/tests/graph/test_builder.py` and nowhere else - a method whose
+  behaviour is pinned by four tests and which no product path ever invokes.
+
+  Each of those 299 is an ambiguous reference, and per `resolve_references`'s
+  own contract an ambiguous reference produces NO EDGE - there is no
+  fall-through past an ambiguous rung. So the real graph is missing edges for
+  299 references, and the record of which ones was discarded. On the 47-file
+  fixture the count is 0, which is exactly why nothing caught it.
+
+  Registered as DEF-51. The captured proof:
+
+$ grep -n 'warnings = resolve_references' backend/app/graph/project_walk.py
+185:        warnings = resolve_references(
+[exit 0]
+
+$ grep -n 'return len(warnings)' backend/app/graph/project_walk.py
+191:        return len(warnings)
+[exit 0]
+
+$ grep -rn '\.append_warnings(' '--include=*.py' backend/app/
+[exit 1]
+
+RESULT: the grep for `\.append_warnings(` over `backend/app/` exits 1 with no
+output. That absence is the finding: the sink `builder.py:299` names has no
+product call site. `project_walk.py:185` calls `resolve_references` and `:191`
+returns `len(warnings)`.
+
+The dot is escaped on purpose, and the first assembly of this file got it wrong
+in a way worth recording: `'.append_warnings('` treats the dot as a wildcard, so
+it matches the `f ` of `def append_warnings(` in `store.py:956`, exits 0 with one
+hit, and turns an absence claim into a false one. The unescaped run is in this
+session's transcript; it was caught by reading the RESULT line against the output
+above it, which is the only reason it is not in this file.
+
+WHAT IS REGISTERED, AND WHAT IS DELIBERATELY NOT
+
+  DEF-51 - resolver warnings counted and discarded. New here.
+  DEF-52 - the shipped 8000-token default admits 14% of the candidate pool on
+           a real project. New here.
+  DEF-50 - the 200-container seed cap. Found from the fixture and the page
+           source in this same block; the real project did NOT trip it.
+
+  NOT registered as new: FOLDER_NAME_IS_A_STAMP is False on the real project
+  and POOL_NODES_BY_FOLDER_NAME is 0 against 79 by stamp. That is candidate
+  [22] and row `P8-B`, which already exist; what this block adds is the
+  confirmation that the defect is real on real code and not an artifact of a
+  synthetic fixture's naming. A second register entry for an owned defect would
+  be duplication, not diligence.
+
+  NOTHING HERE IS FIXED. The brief puts fixing out of scope and re-tuning any
+  constant out of scope, and a number that contradicts a frozen surface is a
+  record rather than an edit.
+
+--------------------------------------------------------------------------------
+SECTION 8 - FILE INVENTORY AND TREE STATE
+--------------------------------------------------------------------------------
+
+$ git status --porcelain
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+A  backend/tools/measure_project.py
+?? docs/verification/evidence/m2-p8a-real-project-measurement.txt
+[exit 0]
+
+$ git status --porcelain --untracked-files=no
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+A  backend/tools/measure_project.py
+[exit 0]
+
+The two are captured separately on purpose: only the second answers "is any
+TRACKED file dirty", and a RESULT line that claimed an empty --porcelain while
+this very evidence file sat untracked would be a claim its own command had not
+produced. That mistake was made and corrected during P7R-D.
+
+================================================================================
+END OF EVIDENCE
+================================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P8-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P8-A
+- Appended (UTC):      2026-08-19T17:03:44Z
+- Close mode:          PUSH
+- Cited commit:        09f5a8bb41bd295ccf2fd4418d7e87222978fc78
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+c02eea8 P8-A: measure the graph against a real TwinCAT project
+d86dea0 P8: adopt graph testability as five rows at the exhausted board (record 0065)
+b1cd4e5 P7R-D: record the CI verdict - LOCAL ONLY, do not push, per RC-4

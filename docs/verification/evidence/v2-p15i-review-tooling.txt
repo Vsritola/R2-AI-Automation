@@ -1,0 +1,551 @@
+P15-I - REVIEW: THE GUARD TOOLING - SCRIPTS, HOOKS, CI, CHECKERS
+Block: P15-I | brief: docs/plans/v2/P15-I.md | baseline: 56147ff
+Review-only block: no product surface written, no fix applied, no hook config
+edited, no CI edited, no subagents, no push. Findings live in
+docs/verification/review-p15/FINDINGS.md section "P15-I - tooling, hooks, CI".
+Sections: 1 facts F1-F3, 2 surface identity vs baseline, 3 LASTEXITCODE probe,
+4 board -Check timing, 5 P15I-01 marker census, 6 guard trap censuses,
+7 brief_check runs, 8 precheck runs, 9 P15I-07 header-order measurement,
+10 ledger section (X1), 11 status row (X2), 12 staged set (X3).
+
+=== SECTION 1: brief facts F1-F3 re-derived ===
+
+$ wc -l scripts/board.ps1 scripts/close-block.ps1 scripts/close-block.lib.ps1 scripts/preflight.ps1 scripts/stop-check.ps1 scripts/write-evidence.ps1 scripts/local-backup.ps1
+  533 scripts/board.ps1
+  528 scripts/close-block.ps1
+  428 scripts/close-block.lib.ps1
+  103 scripts/preflight.ps1
+  167 scripts/stop-check.ps1
+   83 scripts/write-evidence.ps1
+   27 scripts/local-backup.ps1
+ 1869 total
+[exit 0]
+RESULT F1: the seven scripts total 1869 total lines (claim: 1869), exit 0.
+$ wc -l scripts/tools/brief_check.py scripts/tools/precheck.py
+  755 scripts/tools/brief_check.py
+  473 scripts/tools/precheck.py
+ 1228 total
+[exit 0]
+RESULT F2: the two tools total 1228 total lines (claim: 1228), exit 0.
+$ git ls-files .claude/hooks .github/workflows scripts/tests
+.claude/hooks/smoke.ps1
+.github/workflows/ci.yml
+scripts/tests/close-block.tests.ps1
+[exit 0]
+RESULT F3: exactly 3 tracked files in those trees (claim: 3), exit 0.
+
+=== SECTION 2: review surfaces byte-identical to the 56147ff baseline ===
+
+$ git diff --stat 56147ff..HEAD -- scripts/ .claude/ .github/ backend/tests/test_close_block_push_numbering.py
+[exit 0]
+RESULT: empty output with exit 0 - no review surface changed between the
+baseline and this block's HEAD, so every line number cited in the ledger holds at both.
+
+=== SECTION 3: the suspected LASTEXITCODE shadow in preflight.ps1:3, probed outside the product ===
+
+Suspicion: 'LASTEXITCODE = 0' at script scope might shadow the engine's exit-code
+updates, blinding Run-Gate's check. Probe script (mirror shape, scratchpad):
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e50cbf68-4ce2-4553-980d-d7243141cc75/scratchpad/lastexit-probe.ps1'
+# Probe: does preflight.ps1's script-scope `$LASTEXITCODE = 0` (line 3)
+# shadow the engine's exit-code updates, making Run-Gate's check read 0?
+# Mirrors preflight.ps1's exact shape: EAP=Stop, script-scope assignment,
+# function reading $LASTEXITCODE after invoking a scriptblock.
+$ErrorActionPreference = "Stop"
+$LASTEXITCODE = 0
+
+function Run-Gate ($Name, $ScriptBlock) {
+    try {
+        & $ScriptBlock
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "DETECTED: $Name (Exit Code: $LASTEXITCODE)"
+            exit 1
+        }
+        Write-Host "MISSED: $Name passed the check with LASTEXITCODE=$LASTEXITCODE"
+    } catch {
+        Write-Host "CAUGHT: $Name (Execution Error: $($_.Exception.Message))"
+        exit 1
+    }
+}
+
+Run-Gate "failing-native" { cmd /c exit 7 }
+Write-Host "END: reached the end - the failing gate did NOT stop the script"
+exit 0
+[exit 0]
+$ powershell.exe -ExecutionPolicy Bypass -File 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/e50cbf68-4ce2-4553-980d-d7243141cc75/scratchpad/lastexit-probe.ps1'
+DETECTED: failing-native (Exit Code: 7)
+[exit 1]
+RESULT: the probe printed DETECTED with exit code 7 and exited 1 - the
+engine's update reaches the function's read; the suspicion is FALSE and no finding
+is filed. (A MISSED line with probe exit 0 would have been the catastrophic case.)
+
+=== SECTION 4: board.ps1 -Check wall time vs the Stop hook's 30s timeout (finding P15I-06) ===
+
+$ { time powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/board.ps1 -Check > /dev/null ; } 2>&1
+
+real	0m10.560s
+user	0m0.000s
+sys	0m0.046s
+[exit 0]
+RESULT: 'real	0m10.560s' for the exact child invocation stop-check.ps1:111 issues,
+against timeout: 30 at .claude/settings.json:48. Board row count at this run:
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/board.ps1 -Check | tail -1
+PASS: 143 rows, board is internally consistent.
+[exit 0]
+RESULT: the line above is board.ps1's own verdict at assembly time.
+
+=== SECTION 5: finding P15I-01 - the LOCAL-ONLY marker exists twice in the pause file ===
+
+$ grep -n 'Mode: LOCAL-ONLY' docs/verification/GITHUB_PAUSED.md
+3:**Mode: LOCAL-ONLY.** Do not `git push`. This is a durable, decided state — not a
+29:1. `close-block.ps1` reads the `Mode: LOCAL-ONLY` marker above and closes blocks
+[exit 0]
+RESULT: 2 occurrences, exit 0. Line 3 is the intended marker; the
+second sits in prose, so the file's own documented resume edit (change line 3 to
+'Mode: RESUMED') leaves close-block.ps1:103's substring match still true.
+
+=== SECTION 6: PS 5.1 trap censuses inside the guards ===
+
+$ grep -n 'Measure-Object' scripts/*.ps1 scripts/tests/*.ps1 .claude/hooks/*.ps1
+scripts/close-block.ps1:296:if ($existingPushes.Count -gt 0) { $pushNumber = ($existingPushes | Measure-Object -Maximum).Maximum + 1 }
+[exit 0]
+RESULT: the only hit is close-block.ps1's -Maximum; the -Line trap (CLAUDE.md,
+Platform facts) appears in no guard. Exit 0.
+$ grep -n 'Get-Content -Path' scripts/board.ps1 scripts/close-block.ps1 scripts/close-block.lib.ps1 scripts/stop-check.ps1 | grep -v 'Encoding utf8'
+[exit 1]
+RESULT: exit 1 with empty stdout - that is grep's found-nothing exit and
+here it is the PASSING shape: every Get-Content -Path invocation in the four
+guard scripts carries -Encoding utf8, so none is exposed to the ANSI-codepage
+mangle. (The pipe's exit is the second grep's, stated so this cannot be misread.)
+
+=== SECTION 7: brief_check.py - 13 P15 briefs validated; the ungated self-test run by hand ===
+
+$ for b in docs/plans/v2/P15-*.md; do .venv/Scripts/python.exe scripts/tools/brief_check.py validate "$b" | head -1; done
+VALID docs/plans/v2/P15-A.md
+VALID docs/plans/v2/P15-B.md
+VALID docs/plans/v2/P15-C.md
+VALID docs/plans/v2/P15-D.md
+VALID docs/plans/v2/P15-E.md
+VALID docs/plans/v2/P15-F.md
+VALID docs/plans/v2/P15-G.md
+VALID docs/plans/v2/P15-H.md
+VALID docs/plans/v2/P15-I.md
+VALID docs/plans/v2/P15-J.md
+VALID docs/plans/v2/P15-K.md
+VALID docs/plans/v2/P15-L.md
+VALID docs/plans/v2/P15-M.md
+[exit 0]
+RESULT: 13 of 13 briefs print VALID (an INVALID line would name the first violation).
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py self-test | tail -1
+self-test: PASS -- 33 checks, 0 failed
+[exit 0]
+RESULT: the line above is the self-test's own tally at assembly time; exit 0.
+
+=== SECTION 8: precheck.py - the ungated self-test, and the live L2 run for this brief ===
+
+$ .venv/Scripts/python.exe scripts/tools/precheck.py self-test | tail -1
+self-test: PASS -- 22 checks, 0 failed
+[exit 0]
+RESULT: the line above is the self-test's own tally; exit 0.
+$ .venv/Scripts/python.exe scripts/tools/precheck.py docs/plans/v2/P15-I.md | grep '^precheck:'
+precheck: OK -- 3 fact(s): 3 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+[exit 0]
+RESULT: the line above is precheck's own verdict on this brief's three facts;
+exit 0 (0 = every fact checked and unchanged).
+
+=== SECTION 9: finding P15I-07 - [ordered] header order dropped by write-evidence.ps1 ===
+
+The caller's order, from the closer's source:
+$ sed -n '215,219p' scripts/close-block.ps1
+    $header = [ordered]@{
+        "Governing brief"    = "PROGRESS.md row $BlockId"
+        "Base commit"        = $localSha
+        "Verification mode"  = "LOCAL-ONLY -- no CI run (decision 0019)"
+    }
+[exit 0]
+The order a genuine write-evidence.ps1 output renders:
+$ grep -n 'Governing brief\|Base commit\|Verification mode' docs/verification/evidence/m2-p0f-close.txt | head -3
+8:- Governing brief:       PROGRESS.md row P0-F
+9:- Verification mode:     LOCAL-ONLY -- no CI run (decision 0019)
+10:- Base commit:           cecb545fd5d673005cc7d9d47ecb9c28f90f0b06
+[exit 0]
+RESULT: the caller writes Governing brief / Base commit / Verification mode; the
+file renders Base commit last - the [hashtable] parameter re-bucketed the
+[ordered] dictionary. Order only; no value differs.
+
+=== SECTION 10: exit X1 - the ledger's P15-I section, verbatim from the committed blob ===
+
+$ git show HEAD:docs/verification/review-p15/FINDINGS.md | awk '/^## P15-I /{f=1} /^## P15-J /{f=0} f'
+## P15-I — tooling, hooks, CI
+
+- [P15I-01] S1 bug | scripts/close-block.ps1:103@56147ff | safety-critical: no
+  Claim: The close-mode gate substring-matches `Mode: LOCAL-ONLY` over the whole pause
+  file, and the file's own prose carries a second copy of that literal — so the resume
+  procedure the file itself documents leaves the gate silently in LOCAL-ONLY instead of
+  the HALT the design promises.
+  Seen: `$pauseContent -like "*Mode: LOCAL-ONLY*"` (close-block.ps1:103) against
+  `docs/verification/GITHUB_PAUSED.md`, which carries the literal twice — line 3 (the
+  intended marker) and line 29, inside explanatory prose: "`close-block.ps1` reads the
+  `Mode: LOCAL-ONLY` marker above". The file's "What resuming cloud pushes requires"
+  section offers "edits it to record `Mode: RESUMED` and a date" as a sufficient
+  signal; that edit changes line 3 and leaves line 29, so the `-like` still matches and
+  every subsequent close proceeds LOCAL-ONLY — ticks and evidence written under a mode
+  the operator just revoked. The design intent (stated in the same file) is that a
+  present file *without* the marker halts.
+  Expected: the marker read should be anchored — first line, or a `^Mode:` line match —
+  so prose that *mentions* the marker cannot *be* the marker. Same family as the
+  `success` token search `0023` deleted: a substring over a document that talks about
+  its own vocabulary.
+  How found: read of the gate, then `grep -n "Mode: LOCAL-ONLY"
+  docs/verification/GITHUB_PAUSED.md` → 2 hits (lines 3, 29), exit 0. Not fired today:
+  the current file intends LOCAL-ONLY, so this block's own close is unaffected.
+  Suggested disposition: fix-now at the fix wave (anchor the match AND reword line 29 to
+  break the literal; either alone suffices, both are cheap).
+
+- [P15I-02] S3 record-drift | .claude/settings.json:16-23@56147ff | safety-critical: no
+  Claim: The hook wiring file — the exact artifact DEF-24 lives in — still describes
+  stop-check as warn-only and unable to block, which has been false since P0-J.
+  Seen: the `$comment` block says stop-check "forwards its exit code (0 pass / 1 fail)",
+  "stays WARN-ONLY: it never emits 2", "cannot block a session from ending", "Flipping
+  to blocking stays deferred", "per DEF-24 it has never once run as a hook", and "still
+  owes a loop-safety valve".
+  Expected: scripts/stop-check.ps1:1-35 and CLAUDE.md both record the guard BLOCKING
+  since P0-J — fail ⇒ exit 2 with stderr routed to the model, two loop valves pinned by
+  the DEF-30 matrix — and `.stop-check.log` records hundreds of firings. A session
+  editing hook wiring reads this comment first and is told the guard cannot do the one
+  thing it does.
+  How found: read of settings.json against stop-check.ps1's header and the P0-J/DEF-30
+  record trail. The wiring *shape* itself is correct (event → matcher group → hooks
+  array; matcher key rightly omitted on Stop; timeout 30) — only the prose is wrong.
+  Suggested disposition: fix-now at the fix wave (comment-only edit; this block may not
+  touch hook config).
+
+- [P15I-03] S3 record-drift | scripts/board.ps1:517@56147ff | safety-critical: no
+  Claim: CLAUDE.md describes reverse-drift as firing on "an evidence file existing on
+  disk for a row that isn't `done` yet"; the implementation fires only when the row's
+  proof field already names that file — a stray evidence file beside a `proof:-` row
+  (the normal todo state) is invisible to `-Check`.
+  Seen: the rule regexes `^ev:([^@\s]+)` out of the row's own proof field (:517) and
+  skips rows where it does not match; a v2 brief's `evidence:` filename is never
+  consulted, so a file written early for a row still at `proof:-` raises nothing.
+  PROGRESS.md:438-441's own description is accurate ("the row naming it in its `proof:`
+  field"); CLAUDE.md's is the overstatement.
+  Expected: prose and implementation agree. The harm class is `0023`'s: a session
+  believing a control exists. (The session-memory rule "set the pointer last, hold the
+  turn to the tick" exists precisely because operators already know the pointer is the
+  trigger.)
+  How found: read of :514-524 against CLAUDE.md's hooks section and PROGRESS.md:438.
+  Suggested disposition: record-only (amend CLAUDE.md's wording at the fix wave).
+
+- [P15I-04] S5 smell | scripts/board.ps1:509-513@56147ff | safety-critical: no
+  Claim: The `- partial:` allowlist parse is fence-blind and section-blind: a line
+  matching `^\s*-\s*partial:\s*(\S+)` anywhere in PROGRESS.md — including inside a
+  code fence or outside the "Known-partial evidence" section — creates a real
+  reverse-drift exemption, and owner/reason are never required.
+  Seen: the row-collection loop tracks ``` fences (:240-247); the allowlist loop
+  (:509-513) iterates raw `$lines` with no fence state and no section anchor.
+  Expected: the documented contract places the line "under PROGRESS.md's Known-partial
+  evidence section" with `owner:`/`reason:` fields; none of that is enforced.
+  How found: read; reachability checked — PROGRESS.md's only fence (lines 20-22) holds
+  the row-format example and no `- partial:` line, so the hazard is unreachable today.
+  A documented *example* of the partial-line format would arm it silently.
+  Suggested disposition: candidate (start the allowlist scan at the section header, or
+  track fences as the row loop already does).
+
+- [P15I-05] S5 smell | scripts/close-block.ps1:109-111@56147ff | safety-critical: no
+  Claim: `-WhatIf` in the HALT state (pause file present, no LOCAL-ONLY marker)
+  previews the PUSH branch — "would append… would then: git push origin main" — that a
+  real run refuses at :110 before preflight.
+  Seen: the halt is gated `-and -not $WhatIf`, `$mode` stays "HALT", the LOCAL-ONLY
+  branch test at :188 is false, and execution falls through to the PUSH path's preview
+  (:316-322). Mitigation: "Close mode: HALT" is printed first (:112).
+  Expected: the script's own stated philosophy at :194-199 (DEF-25): "A preview that
+  cannot show you the broken branch cannot warn you about it." The preview should say a
+  real run would halt here.
+  How found: read of the mode gate against both WhatIf blocks.
+  Suggested disposition: candidate.
+
+- [P15I-06] S5 smell | scripts/stop-check.ps1:111@56147ff | safety-critical: no
+  Claim: `board.ps1 -Check` already consumes 11.2 of the Stop hook's 30-second timeout,
+  the cost grows with every `done` row, and a timeout kills the hook *non-blockingly* —
+  the guard's failure mode at the cap is a silent pass.
+  Seen: measured this session, 2026-08-29: 11.199s wall for the exact child invocation
+  stop-check issues, on 143 rows (child powershell.exe startup + per-done-row evidence
+  read + up to two `git merge-base` calls each). `.claude/settings.json:48` sets
+  `timeout: 30`.
+  Expected: headroom stated rather than discovered — at Phase 15's rate (~13 done rows
+  per phase, each adding reads and git calls) the guard crosses 30s within a few more
+  phases, and nothing will announce it: a timed-out Stop hook is indistinguishable from
+  a passing one.
+  How found: `time powershell.exe -NoProfile -ExecutionPolicy Bypass -File
+  scripts/board.ps1 -Check` → PASS, real 0m11.199s.
+  Suggested disposition: candidate (raise the timeout, or bound `-Check`'s per-row work;
+  a watch item for `P15-M` either way).
+
+- [P15I-07] S5 smell | scripts/write-evidence.ps1:31@56147ff | safety-critical: no
+  Claim: The `[hashtable]$Header` parameter silently converts close-block's
+  `[ordered]` dictionary and drops the caller's key order in the written evidence
+  header.
+  Seen: close-block.ps1:215-219 writes "Governing brief / Base commit / Verification
+  mode" in an `[ordered]@{}`; the cast to `[hashtable]` re-buckets it, and the real
+  output `m2-p0f-close.txt` renders "Governing brief / Verification mode / Base
+  commit". No value is corrupted — order only.
+  Expected: `[System.Collections.IDictionary]` (or `$Header.Keys` preserved) keeps the
+  caller's intent; `[ordered]` at the call site is currently a no-op.
+  How found: read of both signatures, then inspection of a genuine write-evidence
+  output (m2-p0f-close.txt header).
+  Suggested disposition: candidate.
+
+- [P15I-08] S5 smell | scripts/preflight.ps1:48@56147ff | safety-critical: no
+  Claim: The silent-death class documented for Gate 0 ("dies with no `Gate Failed:`
+  line") extends to two more sites: the venv-creation call and the interpreter probe.
+  Seen: `uv venv` at :48 is a bare native call outside any try/catch — `uv` absent from
+  PATH raises CommandNotFoundException under EAP=Stop and the script dies with no
+  `Gate Failed:` line (reachable only when `.venv` is also missing); `& $venvPython
+  --version 2>&1` at :62 merges stderr under EAP=Stop, so an interpreter that starts
+  but writes to stderr dies the same way. Gates 3-10 all route through `Run-Gate`,
+  which prints `Gate Failed:` on both the exit-code and exception paths.
+  Expected: every gate failure prints `Gate Failed: <name>`. The hunt's census: gates
+  0, 1(creation) and 2 carry silent or label-less death paths; 3-10 do not.
+  How found: read of every gate's error path. The suspected worse bug here — that
+  `$LASTEXITCODE = 0` at :3 creates a script-scope shadow blinding Run-Gate's check —
+  was probed OUTSIDE the product first and is FALSE: a mirror script (same EAP, same
+  shape) detected a child `exit 7` correctly (probe output "DETECTED: failing-native
+  (Exit Code: 7)", probe exit 1).
+  Suggested disposition: candidate (wrap :48 and :62 in the same labelled shape).
+
+- [P15I-09] S5 smell | .github/workflows/ci.yml:100@56147ff | safety-critical: no
+  Claim: CI has no counterpart to preflight gate 10 — `close-block.tests.ps1` runs in
+  no CI job, so a green CI run proves nothing about the close tooling.
+  Seen: ci.yml's jobs run backend lint/type/tests (both OSes), frontend
+  build/format/test (path-gated by detect-changes), and the installer chain; no step
+  invokes scripts/tests/. The full local-vs-CI census, both directions: CI's frontend
+  gates are conditional (detect-changes:35) where preflight's 7-9 are unconditional;
+  CI adds the ubuntu backend leg and the installer job that preflight lacks (recorded
+  in P5-A's row: "no local gate covers a ci.yml change"). And the hunt's `0095`
+  question: nothing in ci.yml assumes pushes — it triggers on push and is simply inert
+  while `0095` holds.
+  Expected: at minimum a recorded statement that gate 10 is local-only by design; the
+  suite is PS 5.1-specific but windows-latest carries 5.1, so a CI step is possible if
+  wanted.
+  How found: read of ci.yml against preflight.ps1's ten gates.
+  Suggested disposition: record-only.
+
+- [P15I-10] S5 smell | scripts/close-block.ps1:509-513@56147ff | safety-critical: no
+  Claim: All three ledger splices (Unavailable :411-413, Failure :442-444, CLEARED
+  :509-513) truncate everything after the OPEN header's index on a stated-but-unasserted
+  assumption that the OPEN entry is the last thing in the file — anything appended
+  after it between push and verdict would be silently deleted.
+  Seen: `$ledgerText.Substring(0, $openIdx)` + replacement; the :485-489 comment states
+  the assumption. Single-writer discipline makes it hold today.
+  Expected: a one-line assert — the match at `$openIdx` is the last `^###` header —
+  turns the assumption into a check, in the repository whose whole method is exactly
+  that conversion.
+  How found: read of the three splice sites.
+  Suggested disposition: candidate.
+
+- [P15I-11] S5 smell | scripts/close-block.ps1:127@56147ff | safety-critical: no
+  Claim: Four wording drifts in the closer, none behavioral: (a) a diverged tree
+  (`[ahead N, behind M]`) fails the `\[ahead (\d+)\]` match at :127 and halts — correct
+  direction — but the message misdiagnoses it as "not ahead… nothing to close";
+  (b) the red-run ledger header at :423 says "(push failed, left OPEN)" when the push
+  succeeded and the *run* failed, so a later grep for push failures finds entries where
+  the push worked; (c)/(d) the comments at :451 and :515 say "see Get-EvidenceFileName
+  above" / "see Set-ProgressRowDone above" for helpers that have lived in
+  close-block.lib.ps1 since `0073` decision 5.
+  Seen/Expected: as stated per item; each is one line.
+  How found: read; (a) traced against `git status -sb` output shapes.
+  Suggested disposition: candidate (batch with any fix-wave touch of the closer).
+
+Hunt items answered clean, so the absence is recorded rather than left to be
+re-derived: board.ps1's documented behaviors are implemented as described — ancestry
+check with HEAD fallback (:455-472, EAP save/restore correct), block-scoped OPEN rule
+(:496-500, `\b`-bounded id match), checkbox-iff-done (:415-418), duplicate ids
+(:402-404), malformed rows (:398-400), missing-ledger-fails (:380-384, `0023` D7); the
+`0023`-deleted success-conclusion check is confirmed still absent by design. stop-check's
+two valves fire in the documented order with the degraded forms never blocking
+(:133-156) and crash routed to exit 1 (:116-125) — matches DEF-30's pinned matrix.
+Invoke-NativeGuarded partitions stderr and preserves exit codes (pinned by tests 01-04);
+Resolve-CiVerdict's three states and the DEF-56 600s/15s bounds are pinned behaviorally
+(tests 05-11, 20-26, including the defaults at test 26); Add-CloseStanza's read-back and
+write-evidence's overwrite refusal hold. PS 5.1 trap census inside the guards: every
+docs/** read passes `-Encoding utf8`; `Measure-Object -Line` appears nowhere (only
+`-Maximum`, close-block:296); every live `2>&1` sits under a dropped-EAP guard; no
+native call passes an embedded-quote pattern; the backtick uses in commit messages are
+the correct variable-terminator idiom. brief_check.py: all 13 P15 briefs validate, the
+33-check self-test passes, the E4 escape guard and forbidden-beats-write_set ordering
+(:573-584) verified. precheck.py: 22-check self-test passes, live run on this brief's
+three facts all OK, worktree cleanup asserted against the before-list. The Python
+numbering pin extracts `$pushPattern` from the script rather than restating it, with a
+Windows-only .NET cross-check correctly labelled a platform skip.
+generate_synthetic_corpus.py, local-backup.ps1 and smoke.ps1: no findings.
+
+Coverage: full read_set — the seven guard scripts whole (1,869 lines re-derived at F1),
+both brief tools whole (1,228, F2), close-block.tests.ps1 whole (564 lines, 26 cases —
+the brief's "seven cases" is the `0073`-era count, stale by 19), ci.yml, settings.json,
+smoke.ps1, test_close_block_push_numbering.py whole, generate_synthetic_corpus.py
+whole. Probes executed, all read-only: the LASTEXITCODE shadow probe (scratchpad,
+mirror-shape script), `board.ps1 -Check` timing, both tools' self-tests, 13 brief
+validations, one live precheck, marker/Measure-Object/encoding greps. No fix applied,
+no hook config edited, no CI edited, no subagents, no push, no engine or eval touched.
+[exit 0]
+RESULT: the section above is quoted from commit HEAD's stored blob, not the working copy.
+
+=== SECTION 11: exit X2 - the ledger status row, verbatim from the committed blob ===
+
+$ git show HEAD:docs/verification/review-p15/FINDINGS.md | grep -F '| P15-I |'
+| P15-I | tooling, hooks, CI | DONE | full read_set; 11 findings (1×S1, 2×S3, 8×S5); LASTEXITCODE-shadow suspicion probed and cleared; board -Check timed at 11.2s of the Stop hook's 30s; both tool self-tests and 13 brief validations run (ungated otherwise); hunt census answered in section |
+[exit 0]
+RESULT: the row above reads DONE with the coverage summary.
+
+=== SECTION 12: exit X3 - the staged set for the pre-close commit ===
+
+$ git diff --cached --name-only
+PROGRESS.md
+docs/verification/evidence/v2-p15i-review-tooling.txt
+[exit 0]
+RESULT: the staged set is the board and this evidence file - the ledger section
+landed in the prior commit 2a12889, and no product surface, script, hook, or CI
+file is staged. (This section was appended after staging; the evidence file is
+re-staged after this append, which cannot change the name list above.)
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15-I closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15-I
+- Appended (UTC):      2026-08-29T17:34:30Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        60c225f2424120df9093937b3357090bda2b8a4d
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

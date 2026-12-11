@@ -1,0 +1,263 @@
+m2-w2a-toolchain-residue.txt
+Block: W2-A (DEF-16, DEF-17) — Sonnet act (S2)
+Date: 2026-08-04
+Governing handoff: HANDOFF_TO_ACT.md (Milestone 2, Wave 2)
+Base commit: b8bbb67
+
+=== SECTION 1 — Environment ===
+
+$ .venv\Scripts\python.exe --version
+Python 3.11.15
+
+$ uv --version
+uv 0.10.8 (c021be36a 2026-03-03)
+
+=== SECTION 2 — DEF-16: one authoritative mypy config ===
+
+Config file discovery, after consolidation (mypy.ini root, backend/pyproject.toml's
+[tool.mypy]/[[tool.mypy.overrides]] tables deleted):
+
+$ .venv\Scripts\python.exe -m mypy backend/ -v 2>&1 | findstr /C:"Config File"
+LOG:  Config File:            mypy.ini
+
+Full run against the consolidated config:
+
+$ .venv\Scripts\python.exe -m mypy backend/
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped
+functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 45 source files
+
+Reason the naive activation (setting mypy_path = backend) was rejected — reproduced
+in-session against a temporary copy of mypy.ini with mypy_path = backend added,
+then reverted immediately after capture:
+
+$ .venv\Scripts\python.exe -m mypy backend/
+backend\tests\test_shutdown.py: error: Source file found twice under different
+module names: "app.jobs" and "backend.app.jobs"
+backend\tests\test_shutdown.py: note: See https://mypy.readthedocs.io/en/stable/running_mypy.html#mapping-file-paths-to-modules for more info
+backend\tests\test_shutdown.py: note: Common resolutions include: a) adding
+`__init__.py` somewhere, b) using `--explicit-package-bases` or adjusting MYPYPATH
+Found 1 error in 1 file (errors prevented further checking)
+
+Post-revert re-verification (config restored to python_version/explicit_package_bases/
+namespace_packages only, no mypy_path):
+
+$ .venv\Scripts\python.exe -m mypy backend/
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped
+functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 45 source files
+
+$ .venv\Scripts\python.exe -m ruff check backend/
+(no output — clean, exit code 0)
+
+$ .venv\Scripts\python.exe -m pytest backend/tests -q
+........................................................................ [ 37%]
+........................................................................ [ 75%]
+...............................................                          [100%]
+191 passed in 4.79s
+
+Source-file count: 45 (unchanged from pre-block baseline) — expected, matches plan.
+
+=== SECTION 3 — DEF-17: shipping lane gets the grammars ===
+
+Diff of backend/requirements-runtime.txt:
+
+diff --git a/backend/requirements-runtime.txt b/backend/requirements-runtime.txt
+index 81a3108..6931701 100644
+--- a/backend/requirements-runtime.txt
++++ b/backend/requirements-runtime.txt
+@@ -3,5 +3,10 @@ uvicorn[standard]==0.27.1
+ pydantic==2.6.1
+ pydantic-settings==2.1.0
+ sqlite-vec==0.1.1
+-tree-sitter==0.20.4
++tree-sitter==0.26.0
++tree-sitter-cpp==0.23.4
++tree-sitter-c-sharp==0.23.5
++tree-sitter-sql==0.3.11
+ anyio==4.13.0
+
+Regeneration command:
+
+$ uv pip compile backend/requirements-runtime.txt --generate-hashes --universal --python-version 3.11 --output-file backend/requirements-runtime.lock
+Resolved 24 packages in 227ms
+
+sdist grep (expect zero matches):
+
+$ findstr /C:".tar.gz" backend\requirements-runtime.lock
+(no output — exit code 1, zero matches)
+
+Pin grep (expect all four present):
+
+$ findstr /R /C:"^tree-sitter" backend\requirements-runtime.lock
+tree-sitter==0.26.0 \
+tree-sitter-c-sharp==0.23.5 \
+tree-sitter-cpp==0.23.4 \
+tree-sitter-sql==0.3.11 \
+
+=== SECTION 4 — Throwaway-venv import proof (shipping lane, not dev lane) ===
+
+$ uv venv "%TEMP%\r2ai-runtime-proof" --python 3.11
+Using CPython 3.11.15
+Creating virtual environment at: C:\Users\maddv\AppData\Local\Temp\r2ai-runtime-proof
+Activate with: C:\Users\maddv\AppData\Local\Temp\r2ai-runtime-proof\Scripts\activate
+
+$ uv pip install --python "%TEMP%\r2ai-runtime-proof\Scripts\python.exe" --require-hashes -r backend/requirements-runtime.lock
+Using Python 3.11.15 environment at: C:\Users\maddv\AppData\Local\Temp\r2ai-runtime-proof
+Resolved 23 packages in 25ms
+Installed 23 packages in 157ms
+ + annotated-types==0.8.0
+ + anyio==4.13.0
+ + click==8.4.2
+ + colorama==0.4.6
+ + fastapi==0.109.2
+ + h11==0.16.0
+ + httptools==0.8.0
+ + idna==3.18
+ + pydantic==2.6.1
+ + pydantic-core==2.16.2
+ + pydantic-settings==2.1.0
+ + python-dotenv==1.2.2
+ + pyyaml==6.0.3
+ + sqlite-vec==0.1.1
+ + starlette==0.36.3
+ + tree-sitter==0.26.0
+ + tree-sitter-c-sharp==0.23.5
+ + tree-sitter-cpp==0.23.4
+ + tree-sitter-sql==0.3.11
+ + typing-extensions==4.16.0
+ + uvicorn==0.27.1
+ + watchfiles==1.2.0
+ + websockets==17.0.1
+
+Import/parse proof script executed inside that interpreter
+(from tree_sitter import Language, Parser; construct each grammar; parse a
+trivial snippet; print root_node.has_error; import sqlite_vec):
+
+$ "%TEMP%\r2ai-runtime-proof\Scripts\python.exe" <script>
+cpp has_error: False
+csharp has_error: False
+sql has_error: False
+sqlite_vec imported: sqlite_vec
+
+All three has_error values are False. sqlite_vec imports cleanly. DEF-17 closed
+by this import proof, not by resolver success alone.
+
+=== SECTION 5 — Pre-flight output ===
+
+$ powershell -ExecutionPolicy Bypass -File ./scripts/preflight.ps1
+
+Running Gate: .NET SDK Band Assertion...
+Gate Passed: .NET SDK Band Assertion
+
+Running Gate: Interpreter Assertion...
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+
+Running Gate: Hashed Dependency Install...
+Audited 40 packages in 25ms
+Gate Passed: Hashed Dependency Install
+
+Running Gate: Ruff Linter...
+Gate Passed: Ruff Linter
+
+Running Gate: Mypy Type Check...
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 45 source files
+Gate Passed: Mypy Type Check
+
+Running Gate: Pytest Unit Tests...
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0
+rootdir: C:\Users\maddv\Projects\R2-AI\backend
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collected 191 items
+
+backend\tests\graph\test_models_contract_parity.py ..................... [ 10%]
+...............                                                          [ 18%]
+backend\tests\graph\test_schema_ddl.py .................                 [ 27%]
+backend\tests\parsers\test_line_map.py ........................          [ 40%]
+backend\tests\parsers\test_parser_contract.py ...........                [ 46%]
+backend\tests\test_bootstrap_port.py .....                               [ 48%]
+backend\tests\test_contracts.py ........                                 [ 52%]
+backend\tests\test_errors.py .                                           [ 53%]
+backend\tests\test_executor_contract.py ................................ [ 70%]
+...................                                                      [ 80%]
+backend\tests\test_executor_lifespan.py .                                [ 80%]
+backend\tests\test_executor_queue.py ......                              [ 83%]
+backend\tests\test_executor_recovery.py ..........                       [ 89%]
+backend\tests\test_health.py ..                                          [ 90%]
+backend\tests\test_ipc_auth.py .......                                   [ 93%]
+backend\tests\test_jobs.py ........                                      [ 97%]
+backend\tests\test_shutdown.py ....                                      [100%]
+
+============================= 191 passed in 4.73s =============================
+Gate Passed: Pytest Unit Tests
+
+Running Gate: .NET Format Verify...
+Gate Passed: .NET Format Verify
+
+Running Gate: .NET Build...
+  Determining projects to restore...
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 727 ms).
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\AutomationAI.Tests.csproj (in 727 ms).
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.62
+Gate Passed: .NET Build
+
+Running Gate: .NET Tests...
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 11 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+EXIT=0
+
+=== SECTION 6 — CI run ===
+
+$ git push origin main
+To https://github.com/Vsritola/R2-AI.git
+   b8bbb67..6ccc843  main -> main
+
+$ gh run list --branch main --limit 1 --json databaseId,headSha,status,conclusion
+[{"conclusion":"","databaseId":30915544746,"headSha":"6ccc84351b5ee5aaa9385d9d85e4c20ba3b2c05f","status":"in_progress"}]
+
+$ gh run watch 30915544746 --exit-status
+(refreshed to completion; all four jobs reached ✓ Complete job)
+
+$ gh run view 30915544746 --json status,conclusion,headSha,jobs
+status: completed
+conclusion: success
+headSha: 6ccc84351b5ee5aaa9385d9d85e4c20ba3b2c05f
+
+Job conclusions (all four):
+- Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest) — success
+- Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests) — success
+- Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest) — success
+- Release Installer & SHA-256 Manifest Generation — success
+
+
+
+=== SECTION 7 — Deviations ===
+
+None. All steps executed as specified in HANDOFF_TO_ACT.md Step A1–A4. The
+DEF-16 "before" reproduction (Section 2) was performed by temporarily editing
+mypy.ini to add mypy_path = backend, capturing the resulting error, then
+reverting to the exact previously-written consolidated config and
+re-verifying Success: no issues found in 45 source files before proceeding.
+No test file, frozen contract, or forbidden file was read or modified.

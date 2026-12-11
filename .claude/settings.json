@@ -1,0 +1,67 @@
+{
+  "$comment": [
+    "SessionStart: smoke.ps1, matcher-group shape. It fired under this shape for 12",
+    "SMOKE-OK lines with distinct PIDs spanning 2026-08-12T00:04Z-11:19Z, then went",
+    "silent for 4h51m - that silence WAS DEF-24 (see the Stop note below), P0-C fixed",
+    "it in the same row that caused it, and the log has gained a line in every session",
+    "since. Do not change this shape.",
+    "Stop: stop-check.ps1, the SAME matcher-group shape. Hook config has three levels of",
+    "nesting for EVERY event: event -> matcher group -> hooks array. Stop supports no",
+    "matcher PATTERN, which is why the matcher key is omitted; that is not a different",
+    "SHAPE. P0-C originally wired Stop flat (command object directly in the event array)",
+    "and that was wrong (DEF-24): from that commit, 474f75a, whose settings.json write",
+    "timestamps 2026-08-12T11:45:04Z, .smoke.log stopped gaining lines entirely across",
+    "three later sessions - the previously-proven SessionStart hook went silent with it,",
+    "consistent with the whole hooks object being rejected. P0-A's own earlier comment in",
+    "this file had named the flat form only as a FALLBACK to try if the matcher-group",
+    "shape did not fire; it was firing, so the fallback should never have been reached.",
+    "stop-check.ps1 runs board.ps1 -Check and is BLOCKING, since P0-J: pass => exit 0;",
+    "board failure => exit 2, which the documented Stop contract (0=proceed, 2=block and",
+    "feed stderr back to the model, other non-zero=non-blocking error shown to the user",
+    "only) routes back to the model as the reason the session must continue - verified",
+    "at DEF-30 against a complete raw fetch of hooks.md. A crash exits 1 = non-blocking",
+    "by contract, the safe direction for a guard. Two loop-safety valves, in order,",
+    "pinned by DEF-30's seven-case sandbox matrix: valve 1 honors stdin's",
+    "stop_hook_active (never block again the continuation a block itself caused);",
+    "valve 2 blocks at most once per session via the gitignored marker",
+    ".claude/hooks/.stop-blocked-<session_id>.log. Degraded input - empty or malformed",
+    "stdin, or no session_id - never blocks. Above both valves the platform itself",
+    "overrides a Stop hook after 8 consecutive blocks without progress. Until P15R-L",
+    "(P15I-02) this text called the guard warn-only and never-fired; both claims had",
+    "been false since P0-J, and .stop-check.log records hundreds of firings.",
+    "The Stop timeout is 60s, raised from 30s at P15R-L (P15I-06): board.ps1 -Check",
+    "measured 11.2s wall on 143 done rows (2026-08-29) and its cost grows with every",
+    "done row, while a timed-out Stop hook dies NON-blockingly - indistinguishable",
+    "from a pass - so timeout headroom is the guard's real failure margin. Revisit",
+    "before the check crosses ~40s.",
+    "The interpreter is powershell.exe, NOT pwsh, on both hooks: P0-A step 0.1 recorded",
+    "that pwsh is not installed on this machine, and a hook with a missing interpreter",
+    "fails non-blockingly - protection in appearance only.",
+    "No permissions block, no PreToolUse. Guards are added one at a time, each proven",
+    "against a legitimate command before the next is added -- a guard that blocks real",
+    "work teaches the operator to disable the whole suite."
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/smoke.ps1"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/stop-check.ps1",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

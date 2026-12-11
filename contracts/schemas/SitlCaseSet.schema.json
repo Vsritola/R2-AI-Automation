@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SitlCaseSet",
+  "description": "The stored simulation test-case document: the response of GET /sitl/cases, the request body and the response of POST /sitl/cases, and what a drafting job leaves at the fixed key for the page to read. Declared by decision 0142 decision 5, a growth of the declared surface under 0081 decision 4's clause. Mirrors backend.app.sitl.cases.SitlCaseSet field for field, and is the FIRST consumer of SitlTestCase.schema.json, which had sat on disk with no producer anywhere in the machine since decision 0026 section 5 parked it - which is what makes this a growth of the declared surface rather than an addition beside it. Hand-written rather than generated, on 0101 decision 3's rule, so that `cases` can $ref the parked file as a sibling FILE: a generated schema inlines the definition under $defs and leaves the parked file unconsumed. `approval` is a two-valued string and not a boolean, deliberately and for RequirementSet's reason: Pydantic coerces both \"yes\" and 1 to true, so a hand-edited file carrying either would approve itself by accident in the one direction that matters. Nothing the model produces ever carries `approved` - promote() builds a draft unconditionally and write_draft refuses an approved set, and it is the only writer the drafting task may call; the approved state reaches this store only through POST /sitl/cases, which a person on the served page is the only thing that reaches. load_approved() refuses anything that is not `approved`, and that refusal is what stands between a model's reply and a controller write.",
+  "type": "object",
+  "required": [
+    "source"
+  ],
+  "properties": {
+    "approval": {
+      "type": "string",
+      "enum": ["draft", "approved"],
+      "default": "draft",
+      "description": "Whether a human has read this set and accepted it. `draft` until a person approves it; load_approved() refuses anything that is not `approved`, and that refusal is the human review step BLUEPRINT_V2_5.md section 9.2 requires - here in front of the cases that will drive writes into a controller"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where these cases were drafted from. Stamped by the tool and never by the model (0094 decision 5), so a case set cannot claim an origin the tool did not give it. A drafting job stamps a locator built from its own job id: GET /jobs/{job_id} resolves the row, and the selection it was submitted with is held in that row's stored payload"
+    },
+    "requirements_digest": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "A SHA-256 over the approved requirement tuple these cases were drafted from, as load_approved() returned it. Order-sensitive: reordering the set changes the requirements a positional review was written against. Stored so that a later run can tell whether the requirements have moved since a person approved these cases; nothing compares it in this version, and P16-G is what will"
+    },
+    "cases": {
+      "type": "array",
+      "items": { "$ref": "./SitlTestCase.schema.json" },
+      "default": [],
+      "description": "The test cases themselves. Empty is a real and reachable state - a model that can draft nothing against the code it was shown is answering correctly, and an empty list is that answer. Every `id` is assigned by the tool, positionally, and never by the model"
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [],
+      "description": "What the test-case agent reported, including any instruction addressed to the assistant that it was told to record rather than obey - the prompt-injection reporting channel the untrusted-content declaration in backend/prompts/sitl_cases.md writes into - together with the tool's OWN sentence for every approved requirement no case traces to. The second kind is not the model's report and is not trusted to it: a requirement that silently loses its case is one the reviewing engineer would read as covered"
+    }
+  },
+  "additionalProperties": false
+}

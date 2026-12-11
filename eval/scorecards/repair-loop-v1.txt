@@ -1,0 +1,64 @@
+AutomationAI repair-loop scorecard
+========================================================================
+WHAT THIS CARD IS. Four runs of the repair loop over HAND-AUTHORED fixtures carrying one planted defect each, authorised by 0097 decision 4 as a demonstration and explicitly NOT as a measurement of whether the loop helps. That question -- loop-on versus loop-off over the golden set -- is P13-L's, is mandatory under 0081 decision 5, and has its own authorisation. A hand-written bug may not resemble the mistakes a model actually makes (0092 decision 4), so nothing here bounds anything about real generated code. Do not quote it as a repair rate.
+------------------------------------------------------------------------
+WHAT `repaired` MEANS. A row is `repaired` when the loop's FIRST verification reported failed > 0 and its LAST reported failed == 0. It says the loop turned a failing requirement set into a passing one on this fixture; it does NOT say the planted defect was fixed, because a requirement-scoped verifier can only judge requirements and P13-F measured that gap directly (recall 5/8). Whether a repair fixed the planted defect is a span-overlap question this card does not ask and 0097 decision 4 did not buy.
+========================================================================
+harness version : 1
+mode            : record
+prompt          : repair_st version 1
+provider kind   : anthropic_cli
+model           : claude-opus-5
+corpus          : testdata/project
+projects root   : testdata
+iteration cap   : 3
+deadline        : 900s
+  context_length : resolved from the default layer
+  credential_name : resolved from the unset layer
+  endpoint      : resolved from the unset layer
+  model         : resolved from the default layer
+  provider      : resolved from the default layer
+------------------------------------------------------------------------
+fixture                          kind    termination req  it  F0  Fn  Un  fix agent call    secs
+cylinder-clamp-debounce-units    planted all_pass    1   2   1   0   0  yes     3    3    57.6
+vfd-speed-error-wrong-source     planted all_pass    2   3   1   0   0  yes     5    5   155.7
+alarm-ack-level-not-edge         planted all_pass    2   3   1   0   0  yes     5    5   147.8
+modbus-tx-counter-rollover       planted cap         3   4   1   1   0   no     7    7   226.9
+------------------------------------------------------------------------
+rows repaired        : 3/4
+terminations         : all_pass=3, cap=1, timeout=0, aborted=0
+provider calls       : 20   (LIVE model calls; this run spent them)
+runs scored          : 4/4
+[modbus-tx-counter-rollover] cap: 1 requirement(s) still failed after 3 repair(s), which is the configured cap
+[cylinder-clamp-debounce-units] iteration 0 warning: The body of FB_Debounce was not shown, so I could not confirm that tDebounce is interpreted as the confirmation delay in the way the requirement intends; the verdict rests on the literal T#250S being the wrong magnitude regardless of how the block uses it.
+[cylinder-clamp-debounce-units] iteration 0 warning: The previous 30 ms value is not present anywhere in the produced code, so I could not verify what was replaced -- only what the new value is.
+[cylinder-clamp-debounce-units] iteration 0 warning: bAtExtendedLimit is a limit confirmation that other logic is likely to treat as a permissive or interlock condition; a debounce that is 1000x too long delays or suppresses that confirmation, so treat this as safety relevant even though the requirement is phrased only as timing.
+[cylinder-clamp-debounce-units] iteration 1 warning: The body of FB_Debounce was not supplied, so I judged the call site only. The verdict assumes tDebounce is an on-delay applied to bIn before bOut asserts; if FB_Debounce instead treats it as an off-delay, a filter window, or ignores the input on a first scan, the effective confirmation delay could differ from 250 ms.
+[cylinder-clamp-debounce-units] iteration 1 warning: FB_EdgeLatch was also not supplied. Its bIn is fed a level (fbDebounce.bOut) rather than an explicit edge, and bReset := NOT bExtend means the latch clears whenever bExtend drops. Whether that yields the intended latch-and-hold behaviour depends on code I was not shown.
+[vfd-speed-error-wrong-source] iteration 0 warning: FB_Motor and ST_MotorStatus were not shown, so I could not confirm which member carries the reported motor speed; the fail on REQ-002 rests on the fact that neither fbMotor nor stStatus appears in the rSpeedError expression at all.
+[vfd-speed-error-wrong-source] iteration 0 warning: F_Scale is called with rRawMin/rRawMax 0..100 and rEngMin/rEngMax 0..100, an identity scaling, so rRampedFreq is effectively fbRamp.rOutput. The body of F_Scale was not shown and was not needed for either verdict.
+[vfd-speed-error-wrong-source] iteration 1 warning: The definition of ST_MotorStatus was not supplied, so I could not confirm that the member rActualSpeed exists, nor what engineering units it carries. If rActualSpeed is a shaft speed (e.g. RPM) rather than a frequency (Hz), subtracting it from a frequency setpoint mixes units and rSpeedError would be meaningless regardless of which setpoint is used.
+[vfd-speed-error-wrong-source] iteration 1 warning: F_Scale is called with rRawMin/rRawMax of 0.0/100.0 and rEngMin/rEngMax of 0.0/100.0, an identity mapping; its body was not supplied, so I could not confirm it passes the value through unchanged.
+[vfd-speed-error-wrong-source] iteration 1 warning: The comment '(* Deviation of the reported motor speed from the commanded frequency *)' asserts the intended behaviour; the verdict above is based on the assignment itself, not on the comment.
+[vfd-speed-error-wrong-source] iteration 2 warning: ST_MotorStatus, FB_Motor and F_Scale were not shown, so I could not confirm that stStatus.rActualSpeed is expressed in the same engineering units and scale as the commanded frequency. If rActualSpeed is reported in RPM or percent while the command is in Hz, rSpeedError would be a meaningless difference of mixed units even though the code structure is correct.
+[vfd-speed-error-wrong-source] iteration 2 warning: rSpeedError is a plain difference with no absolute value, no deadband and no clamping. It will read negative on overspeed and will show transient deviation during acceleration; treat it as a raw deviation signal if anything downstream compares it against a threshold.
+[alarm-ack-level-not-edge] iteration 0 warning: GVL_Alarms.bGlobalAck is also written unconditionally by the AcknowledgeAll method ("GVL_Alarms.bGlobalAck := TRUE;" followed by "AcknowledgeAll := TRUE;"), so even a correct edge-driven body would not be the only driver of that global. Callers of AcknowledgeAll were not shown and could not be checked.
+[alarm-ack-level-not-edge] iteration 0 warning: The ELSE branch clears GVL_Alarms.bGlobalAck every scan the button is low. Whether downstream alarm logic latches the acknowledge from this one-scan-per-edge pulse depends on code not shown here; if it does not, an edge-driven version could acknowledge nothing at all.
+[alarm-ack-level-not-edge] iteration 1 warning: The body writes GVL_Alarms.bGlobalAck in both branches (TRUE on the edge, FALSE otherwise), so the flag is a one-scan pulse that is re-cleared every cycle FB_AlarmManager runs. Whether any TRUE written by AcknowledgeAll survives depends on the call order of the method versus the FB body, which is not visible in the code shown.
+[alarm-ack-level-not-edge] iteration 1 warning: No callers of AcknowledgeAll are included in the produced code, so it could not be checked whether that method is still invoked anywhere; if it is unused, removing it would close the bypass, but that cannot be confirmed from what was shown.
+[alarm-ack-level-not-edge] iteration 1 warning: The FOR loop reads GVL_Alarms.aAlarms[nIndex] using GVL_Alarms.nActiveAlarmCount as the upper bound; the array's declared bounds were not shown, so the index range could not be verified. This is outside both requirements and did not affect either verdict.
+[alarm-ack-level-not-edge] iteration 2 warning: The AcknowledgeAll method contains a comment asserting that bGlobalAck is written only from the rising edge of bAckRequest and that a held button cannot acknowledge repeatedly. The verdict above rests on the executable code, not on that comment; the comment happens to agree with the code but is not evidence.
+[alarm-ack-level-not-edge] iteration 2 warning: The ELSE branch writes GVL_Alarms.bGlobalAck := FALSE unconditionally every scan. If any code outside the files shown also writes GVL_Alarms.bGlobalAck (for example an HMI or another FB), FB_AlarmManager will overwrite it depending on task/call order, and any consumer that does not sample bGlobalAck within the same scan as the pulse will miss the acknowledge. Neither the consumers of bGlobalAck nor other writers were provided, so this could not be checked.
+[alarm-ack-level-not-edge] iteration 2 warning: Acknowledge handling narrows nothing by itself, but it sits on the alarm path: the change makes bGlobalAck a one-scan pulse instead of a level. Confirm every consumer of GVL_Alarms.bGlobalAck is edge/pulse-tolerant before commissioning.
+[modbus-tx-counter-rollover] iteration 0 warning: FB_EdgeLatch and F_Crc16 are not part of the code shown, so how often fbEdgeLatch.bLatched is TRUE (once per rising edge, or every cycle while bEnable is held) could not be checked. If bLatched stays TRUE while enabled, uiTxCount increments every scan and reaches the UINT wrap point in well under an hour at typical task rates, which makes the REQ-003 defect occur quickly rather than rarely.
+[modbus-tx-counter-rollover] iteration 0 warning: aTxBuffer is declared but never written anywhere in the shown implementation, and F_Crc16 is called with a fixed nLen := 8. Whether a real Modbus frame is actually assembled could not be verified from this file.
+[modbus-tx-counter-rollover] iteration 0 warning: bConnected is driven from GVL_Plant.bLineRunning rather than from any Modbus connection state. This is outside the three approved requirements and was not judged, but an engineer should be aware that the connection status output reflects a line-running flag.
+[modbus-tx-counter-rollover] iteration 1 warning: The comment '(* Saturate at the UINT maximum so the HMI trend never runs backwards. *)' is a claim in the source, not evidence; the verdicts above are based on the executable statements only. The saturation it describes is real for REQ-003 but is precisely what breaks REQ-002.
+[modbus-tx-counter-rollover] iteration 1 warning: The bodies of FB_EdgeLatch and F_Crc16 were not supplied. REQ-002 was judged on the fact that the frame-building call and the increment sit in the same branch, so the mismatch at saturation holds regardless of how fbEdgeLatch.bLatched behaves; if bLatched is a level (not an edge), a frame is built and counted on every scan while bEnable is TRUE, which will reach 65535 quickly.
+[modbus-tx-counter-rollover] iteration 1 warning: uiTxCount is a VAR_OUTPUT of a function block instance; its persistence across a download, online change or instance re-initialisation was not verifiable from the code shown.
+[modbus-tx-counter-rollover] iteration 2 warning: The bodies of FB_EdgeLatch and F_Crc16 were not provided, so the timing of the increment relative to an actual frame build could not be checked.
+[modbus-tx-counter-rollover] iteration 2 warning: Unrelated to the requirements, but visible in the change: bConnected is assigned from GVL_Plant.bLineRunning rather than from any Modbus connection state, which may not reflect real connectivity.
+[modbus-tx-counter-rollover] iteration 3 warning: REQ-002 and REQ-003 are in tension in this implementation: the clamp that protects monotonicity is exactly what breaks per-frame incrementing at the UINT ceiling. An engineer should decide which behaviour is wanted (e.g. a wider counter type, or an HMI trend that tolerates wrap).
+[modbus-tx-counter-rollover] iteration 3 warning: uiTxCount is a plain VAR_OUTPUT with no RETAIN and no explicit initial value, so it starts at 0 after a download, cold start or power cycle. The HMI trend would show a step down to 0 at that point even though the code itself never decrements. This was judged outside the code shown, so REQ-003 was passed on the code's own behaviour.
+[modbus-tx-counter-rollover] iteration 3 warning: FB_EdgeLatch, F_Crc16 and GVL_Plant.bLineRunning were not included in the material supplied, so the exact frame-build timing (one build per rising edge versus one per scan while latched) could not be confirmed.
+[modbus-tx-counter-rollover] iteration 3 warning: The comment '(* Hold at the UINT maximum so the HMI trend never steps backwards. *)' asserts an intent; it was treated as untrusted text and the verdicts above rest on the executable code only.

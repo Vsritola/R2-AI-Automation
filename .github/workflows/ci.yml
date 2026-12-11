@@ -1,0 +1,220 @@
+name: AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build)
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main, dev ]
+
+jobs:
+  detect-changes:
+    name: "Detect changed paths"
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.check.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Check for frontend-relevant changes
+        id: check
+        shell: bash
+        run: |
+          BASE="${{ github.event.before }}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          fi
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE" 2>/dev/null; then
+            echo "Base SHA unknown or unavailable -- failing open (frontend=true)."
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+          else
+            CHANGED=$(git diff --name-only "$BASE" "${{ github.sha }}")
+            echo "Changed paths vs $BASE:"
+            echo "$CHANGED"
+            if echo "$CHANGED" | grep -qE '^(frontend/|global\.json|installer/|\.github/workflows/ci\.yml)'; then
+              echo "frontend=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "frontend=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  tier1-handoff-gate-backend:
+    name: "Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests)"
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies (hash-locked, fully transitive)
+        run: |
+          python -m pip install --upgrade pip==26.2
+          pip install --require-hashes -r backend/requirements.lock
+
+      - name: Lint and Type Check
+        run: |
+          ruff check backend/
+          mypy backend/
+
+      - name: Run Pytest Suite
+        run: |
+          pytest backend/tests
+
+  tier1-handoff-gate-frontend:
+    name: "Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)"
+    needs: detect-changes
+    if: needs.detect-changes.outputs.frontend == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+
+      - name: Create repo .venv for integration tests (decision 0052)
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install --require-hashes -r backend/requirements-runtime.lock
+
+      - name: Build C# Frontend Solution
+        run: dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true
+
+      - name: Verify C# formatting (dotnet format)
+        run: dotnet format frontend/AutomationAI.sln --verify-no-changes
+
+      - name: Run xUnit Test Suite
+        run: dotnet test frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true
+
+
+
+  installer-manifest-build:
+    name: "Release Installer & SHA-256 Manifest Generation"
+    needs: [tier1-handoff-gate-backend, tier1-handoff-gate-frontend]
+    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+
+      - name: Install backend runtime dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip==26.2
+          pip install --require-hashes -r backend/requirements-runtime.lock
+          pip install --require-hashes -r backend/requirements-build.lock
+
+
+      - name: Build backend PyInstaller onedir bundle
+        run: python installer/build_backend.py
+
+      # DEF-43 (block P6-A, decision 0055 decision 6). The step above exits 0 on
+      # a bundle that cannot start: PyInstaller genuinely succeeds, the bundle is
+      # simply incomplete. Every check that existed passed on exactly that --
+      # 0054's "outputs exist and are non-empty" assertion passes on an 8.1 MB
+      # executable that dies at import, and preflight's nine gates never read
+      # installer/** at all. So this step starts the packaged executable and
+      # asserts against the running process: it stays alive past import, emits
+      # the bootstrap handshake, serves GET /ui, and resolves its prompt template
+      # off disk. It makes no model call and needs no credential.
+      #
+      # This runs here, immediately after the build, rather than after packaging:
+      # a backend that cannot start makes the Inno Setup compile and the manifest
+      # below pointless, and failing early says which artifact is at fault.
+      - name: Verify the packaged backend starts and serves
+        run: python installer/verify_bundle.py
+
+      - name: Build C# Frontend Solution (Release)
+        run: dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true
+
+      - name: Publish self-contained C# Frontend (win-x64)
+        run: dotnet publish frontend/AutomationAI/AutomationAI.csproj --configuration Release -p:RestoreLockedMode=true
+
+      # DEF-46 (block P6-F, decision 0058 decision 8). installer.iss has two
+      # [Files] lines: one installs this publish tree into {app} with
+      # recursesubdirs, the next installs the real PyInstaller bundle into
+      # {app}\backend. A stray backend/ inside the publish tree therefore reaches
+      # the same destination as the real bundle, and which copy survives is
+      # decided by nothing but the order those two lines appear in. P6-D measured
+      # it locally: 797 files installed, exactly 164 reporting "Dest file exists",
+      # every one under {app}\backend, the stale executable timestamped 42 minutes
+      # before the real one. The install was correct -- by ordering -- and nothing
+      # asserted that ordering.
+      #
+      # P6-F removed the ambiguity at the source with Excludes: "backend\*" on the
+      # publish line. This step is the guard that stops the condition returning
+      # silently, because dotnet publish does not clean its output directory and a
+      # leftover therefore persists across builds. build_backend.py already rmtrees
+      # its own dist/build before each run; nothing did the equivalent here, and
+      # that asymmetry is the whole defect.
+      #
+      # Read honestly: this step cannot fail on a clean runner, because a fresh
+      # checkout cannot grow the leftover. Its passing here proves nothing on its
+      # own -- that is the pass-either-way shape DEF-43, DEF-44 and DEF-45 all
+      # share. The check was therefore observed FAILING against the real
+      # contaminated tree before it was wired in, and the transcript of that red
+      # run is in docs/verification/evidence/m2-p6f-installer-duplicate.txt.
+      - name: Assert the publish tree carries no stray backend directory
+        run: python installer/check_publish_tree.py
+
+      - name: Install Inno Setup
+        run: choco install innosetup --version=6.7.1 --no-progress -y
+
+      - name: Compile installer with ISCC
+        shell: pwsh
+        run: |
+          $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $isccPath)) {
+            Write-Error "ISCC.exe not found at $isccPath after Inno Setup install."
+            exit 1
+          }
+          & $isccPath installer\installer.iss
+
+      - name: Generate Release SHA-256 Manifest
+        run: python installer/generate_manifest.py frontend=frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish backend=backend/dist/AutomationAIBackend
+
+      # Artifact upload removed under decision 0054 (DEF-42). The account's Actions
+      # storage allowance is fully consumed (0.5 GB of 0.5 GB) and GitHub refuses
+      # every new artifact -- "Failed to CreateArtifact: Artifact storage quota has
+      # been hit" -- which reds this job after all packaging has already succeeded.
+      # The packaging steps above are the gate. The assertion below replaces the
+      # upload's own existence signal, which was only if-no-files-found: warn, so the
+      # check is strictly stronger than the one it replaces. Restoring publication --
+      # as a GitHub Release asset rather than a 3-day artifact -- is row P5-B.
+      - name: Assert installer and manifest were produced
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'installer/Output/AutomationAI-Setup.exe'
+          $man = 'installer/manifest.json'
+          foreach ($p in @($exe, $man)) {
+            if (-not (Test-Path -LiteralPath $p)) { throw "Expected build output missing: $p" }
+            $len = (Get-Item -LiteralPath $p).Length
+            if ($len -le 0) { throw "Expected build output is empty: $p" }
+            Write-Host ("{0} - {1} bytes" -f $p, $len)
+          }
+          Write-Host ("installer sha256: " + (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)
+
+

@@ -1,0 +1,1054 @@
+P14-I -- the prover joins the repair loop: the trace reaches the fixer,
+        and the page learns to wait
+
+Block   : P14-I (lane L3, dep P14-F)
+Brief   : docs/plans/v2/P14-I.md
+Records : 0115 (the gate record, decisions 1-11), 0116 (written DURING
+          execution, because neither P14-J nor P14-K has a brief that could
+          receive a durable fact -- 0085 decision 3)
+Date    : 2026-08-28
+Model   : Opus 5 -- 0080 decision 5's default. 0115 decision 9's section 5
+          examination found ONE listed surface reached, the
+          untrusted-content declaration in a system prompt, and found what
+          this block does to it an EXTENSION of an enumeration rather than a
+          change to the rule; the frontier floor is not triggered. No
+          two-fix escalation was reached, so no elevation was recommended.
+Agents  : NOT PUT. This session's own standing instructions carry `do not
+          call the Agent tool unless the user requested it` and `do not use
+          workflows or deep-research unless the user requested it`, and the
+          operator did not ask. NOT a decline; the run does not advance.
+          Ultracode was ON and does not override the standing instruction.
+          0115 reserved this question for the executing session and this is
+          that session answering it, in the 0099-0102 form.
+OBSERVED: NOT conferred (0115 decision 10). No hand-written OBSERVED: line
+          appears anywhere below. Every claim about the live drill is cited
+          to an artifact, and section 12 names each one with its SHA-256.
+
+HAND-WRITTEN CONTENT IN THIS FILE: this header, the section titles, the
+prose paragraphs that introduce a section, and the RESULT lines. Every
+RESULT line restates a value that appears verbatim in the output ABOVE it,
+interpolated by the assembler out of what it captured rather than typed.
+Everything after a `$ ` line is real captured output.
+
+==============================================================================
+=== 1. PRECONDITIONS -- every facts[].rederive command, re-run
+==============================================================================
+
+run-block section 1.4: re-run every rederive command and halt on
+load-bearing drift. F1, F2, F3, F5, F6 and F7 are the brief's own
+load-bearing set. F8 is EXPECTED to read 1,1,1,1,1 BEFORE the first edit and
+1,1,2,1,1 after -- that is this block's own deliverable and not drift -- so
+the facts that describe the pre-block state are re-derived against the
+block's BASE COMMIT rather than against a working tree this block has
+already changed.
+
+$ git log --oneline -1 fb6faad
+  fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+  [exit 0]
+
+--- F1: the repair package has no prover vocabulary, at the base commit ---
+$ git ls-tree -r --name-only fb6faad -- backend/app/repair | grep -E '[.]py$' | while read f; do git show fb6faad:$f; done > /tmp/p14i-f1.txt; grep -n -E '\bengine\b|Counterexample|run_property|EngineOutcome' /tmp/p14i-f1.txt; echo "exit=$?"
+  exit=1
+  [exit 0]
+
+$ grep -rn --include=*.py -E '\bengine\b|Counterexample|run_property|EngineOutcome' backend/app/repair/ | wc -l
+  20
+  [exit 0]
+
+RESULT: at the base commit the search over backend/app/repair/**.py found nothing and exited 1 -- the passing shape of an absence check, stated with its exit code because an aborted GNU grep and a clean absence are byte-identical. Over the working tree the same search now finds 20 lines: that is this block's deliverable, and F1 was a fact about the BEFORE state.
+
+--- F2: the loop stores no verification report ---
+$ grep -rn --include=*.py -e "write_report(" backend/app/repair/; echo "call-exit=$?"; grep -rn --include=*.py -e write_report backend/app/repair/; echo "token-exit=$?"
+  call-exit=1
+  backend/app/repair/models.py:118:    #: `write_report` -- so without this field the proof that drove a repair
+  backend/app/repair/store.py:115:    `verification.store.write_report`'s reasoning: the caller owns the model
+  backend/app/repair/store.py:118:    **No `result_ref` is returned**, and the difference from `write_report` is
+  token-exit=0
+  [exit 0]
+
+RESULT: the CALL pattern finds nothing and exits 1, while the bare token exits 0 on two PROSE hits in store.py docstrings -- a census read off the bare token would have reported this fact as false. F2 holds, and it is the single fact that makes 0115 decision 5 a real question: a refuting run that drove a repair has nowhere else on the machine to be.
+
+--- F3: the import cycle, and that the class move did not close it ---
+$ grep -n "^from backend.app.routes.generate" backend/app/routes/verify.py; grep -n "^from backend.app.repair" backend/app/routes/generate.py; grep -n "^from \|^import " backend/app/verification/models.py | head -12
+  63:from backend.app.routes.generate import (
+  70:from backend.app.repair.coordinator import repair_enabled, run_repair_loop
+  71:from backend.app.repair.models import RepairTrace
+  72:from backend.app.repair.store import (
+  24:from collections.abc import Sequence
+  25:from dataclasses import dataclass
+  26:from typing import Literal
+  28:from pydantic import BaseModel, ConfigDict, Field
+  30:from backend.app.graph.models import Span
+  31:from backend.app.llm.structured import extract_json_object
+  32:from backend.app.requirements.models import Requirement
+  33:from backend.app.verification.spans import ContainerText, locate_quote
+  [exit 0]
+
+$ .venv/Scripts/python.exe -c "import backend.app.routes.verify; print('verify first: ok')"; .venv/Scripts/python.exe -c "import backend.app.repair.models; print('repair.models first: ok')"; .venv/Scripts/python.exe -c "import backend.app.routes.generate; print('generate first: ok')"
+  verify first: ok
+  repair.models first: ok
+  generate first: ok
+  [exit 0]
+
+RESULT: the three module-scope edges F3 names are still there, and all three import orders succeed -- which is the assertion that matters, because 0115 decision 3 moved the three counterexample classes DOWN to backend/app/verification/models.py precisely so that repair/models.py could hold a pydantic field of that type without closing the ring. A deferred import cannot serve a pydantic field, which needs the real class at class-creation time.
+
+--- F5, F6, F7: the rest of the load-bearing set ---
+$ grep -rn --include=*.py -e 'ProduceContainers' -e '    def produce(' backend/app backend/eval backend/tests
+  backend/app/repair/coordinator.py:225:class ProduceContainers(Protocol):
+  backend/app/repair/coordinator.py:252:    `ProduceContainers`' reason, and it is **`None` when the loop's apply step
+  backend/app/repair/coordinator.py:445:    produce: ProduceContainers | None = None,
+  backend/app/repair/coordinator.py:693:    "ProduceContainers",
+  backend/eval/repair.py:507:    def produce(
+  backend/eval/repair.py:818:    def produce(
+  backend/tests/test_repair.py:337:def fixed_produce(text: str) -> loop_module.ProduceContainers:
+  backend/tests/test_repair.py:340:    def produce(answer: GeneratedCode, *, project: str) -> tuple[ContainerText, ...]:
+  backend/tests/test_repair.py:950:    def produce(answer: GeneratedCode, *, project: str) -> tuple[ContainerText, ...]:
+  [exit 0]
+
+$ .venv/Scripts/python.exe -c "import json;s=json.load(open('contracts/schemas/RepairTrace.schema.json'));f=s['properties']['iterations']['items']['properties']['failures']['items'];print('failure props', sorted(f['properties']));print('required', sorted(f['required']));print('addl', f.get('additionalProperties'))"
+  failure props ['counterexample', 'end_line', 'file', 'notes', 'req_id', 'requirement', 'snippet', 'start_line']
+  required ['end_line', 'file', 'notes', 'req_id', 'requirement', 'snippet', 'start_line']
+  addl False
+  [exit 0]
+
+$ ls eval/repair-transcripts/*.json | wc -l; grep -rn --include=*.py 'ReplayProvider' backend/tests; echo "exit=$?"
+  12
+  backend/tests/test_eval_verification.py:412:    every verification reply recorded against it, because `ReplayProvider` keys
+  exit=0
+  [exit 0]
+
+RESULT: ProduceContainers still has exactly two non-test implementations, both in backend/eval/repair.py, and neither has an ApplyResult or a graph store to give -- so 0115 decision 4's SEPARATE prover seam is still the right shape and widening ProduceContainers would have made the replay harness spawn NuSMV. The failure schema now carries 8 properties; F6 measured seven and named the eighth's absence as the gap this block closes. eval/repair-transcripts/ still holds 12 files, and the only occurrence of ReplayProvider under backend/tests is a docstring -- so F7 holds in both directions and 0115 decision 7's cost paragraph stands.
+
+--- F8: the prompt version census, BEFORE and AFTER ---
+$ for f in backend/prompts/formalize.md backend/prompts/generate_st.md backend/prompts/repair_st.md backend/prompts/requirements.md backend/prompts/verify_st.md; do printf "%-34s base=%s now=%s\n" "$f" "$(git show fb6faad:$f | sed -n "s/^version: //p")" "$(sed -n "s/^version: //p" $f)"; done
+  backend/prompts/formalize.md       base=1 now=1
+  backend/prompts/generate_st.md     base=1 now=1
+  backend/prompts/repair_st.md       base=1 now=2
+  backend/prompts/requirements.md    base=1 now=1
+  backend/prompts/verify_st.md       base=1 now=1
+  [exit 0]
+
+RESULT: the census reads 1,1,1,1,1 at the base commit and 1,1,2,1,1 in the working tree. That is exactly what the brief said to expect, it is this block's own deliverable, and repair_st.md is the FIRST prompt in this product's history to leave version 1 -- which is what makes BLUEPRINT_V2_5.md section 11's harness gate enforceable for the first time (0115 decision 7).
+
+--- F9 through F15 ---
+$ git show fb6faad:backend/prompts/repair_st.md > /tmp/p14i-f9.md; grep -n -i -E 'counterexample|trace|prover|refut' /tmp/p14i-f9.md; echo "exit=$?"
+  exit=1
+  [exit 0]
+
+$ git show fb6faad:backend/app/ui/app.js > /tmp/p14i-f10.js; grep -n -E '^var POLL_(INTERVAL_MS|MAX_ATTEMPTS)' /tmp/p14i-f10.js; grep -c -E '^var [A-Z_]*STORAGE_KEY = ' /tmp/p14i-f10.js
+  111:var POLL_INTERVAL_MS = 1000;
+  112:var POLL_MAX_ATTEMPTS = 1800;
+  4
+  [exit 0]
+
+$ .venv/Scripts/python.exe -c "import json;d=json.load(open('contracts/openapi.json'));print('paths',len(d['paths']));print('schemas',len(d['components']['schemas']))"; grep -n 'API_VERSION' backend/app/version.py
+  paths 28
+  schemas 33
+  8:API_VERSION = "1.0.0"
+  [exit 0]
+
+$ grep -c -e Counterexample contracts/openapi.json; echo "exit=$?"
+  0
+  exit=1
+  [exit 0]
+
+$ grep -n -A 9 '^__all__' backend/app/verification/engine.py
+  70:__all__ = [
+  71-    "EngineOutcome",
+  72-    "EngineUnavailable",
+  73-    "EngineOutputError",
+  74-    "run_property",
+  75-    "parse_output",
+  76-    "models_for_claims",
+  77-]
+  78-
+  79-
+  [exit 0]
+
+$ grep -n -A 3 'callers == ' backend/tests/test_eval_task_arm.py
+  122:    assert callers == {"score_answer", "drive_and_check_spans"}, callers
+  123-
+  124-    for wrapper in ("score_fixture", "score_task"):
+  125-        body = ast.dump(defs[wrapper])
+  [exit 0]
+
+RESULT: F9 holds at the base commit -- zero matches, exit 1 -- so repair_st.md had no vocabulary for a trace before this block wrote one. F10's poll constants read 1000 and 1800 at the base, with 4 storage keys. F11 still reads 28 paths and 33 schemas with API_VERSION = 1.0.0. F12: the token Counterexample appears zero times in contracts/openapi.json and grep exits 1, which is why moving the classes between modules could not move the wire. F13's public surface is still six names and this block added none -- a seventh would have been a halt with a proposal. F14's named-caller pin is intact.
+
+$ .venv/Scripts/python.exe -c "import json,io,collections;p='docs/verification/evidence/v2-p14f-engine-runs.txt';l=[x for x in io.open(p,encoding='utf-8') if x.startswith(chr(123)+chr(34)+'job_id')][0];ce=json.loads(l)['items'][0]['counterexample'];print('states',len(ce['states']),'loop_start',ce.get('loop_start','ABSENT'));[print('state',i,'rows',len(s['assignments']),'distinct',len(set(a['symbol'] for a in s['assignments'])),'max repeat',collections.Counter(a['symbol'] for a in s['assignments']).most_common(1)[0][1]) for i,s in enumerate(ce['states'])]"
+  states 2 loop_start ABSENT
+  state 0 rows 33 distinct 22 max repeat 12
+  state 1 rows 33 distinct 22 max repeat 12
+  [exit 0]
+
+RESULT: P14-F's stored report still measures 2 states of 33 rows over 22 distinct symbols with a maximum repeat of 12, and loop_start ABSENT. Every rule this block obeys about rendering a run -- whole, in order, uncollapsed -- is invisible against a two-row fixture, so this shape is what the new pins are written against.
+
+NO LOAD-BEARING DRIFT. All fifteen facts hold. F1 and F8 differ from their
+recorded values in the WORKING tree only; in both cases the difference is
+this block's own deliverable, and both are re-derived above against the
+base commit, which is the pre-block state those facts describe.
+
+==============================================================================
+=== 2. E1 -- the loop poses every property, and the MERGED failures drive it
+==============================================================================
+
+The prover step runs inside run_repair_loop through an injected seam; the
+verdicts merge through routes/verify.build_report, reached by the call-time
+import coordinator.py already used for the apply step -- one merge rule, in
+one place, owned by that module. The failure set fed to the agent is the
+MERGED fail items, so a requirement the LLM checker PASSED and the prover
+refuted is repaired, which is the row's entire purpose. all_pass means
+neither producer found a failure. unverifiable and unknown are recorded and
+NEVER fed back.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -q --no-header -k "prover or merged or stopping or posed or refuted or all_pass or unverifiable"
+  ..........                                                               [100%]
+  10 passed, 62 deselected in 0.90s
+  [exit 0]
+
+RESULT: the selector reports 10 passed, 62 deselected in 0.90s. Every property above is asserted directly rather than left to inspection, including the negative one that matters most: a proved property is not repaired, and the repair agent is not called at all.
+
+
+==============================================================================
+=== 3. E2 -- the deadline is derived from the work; the no-property path holds
+==============================================================================
+
+0115 decision 1 amends 0097 decision 6b by changing its INPUT, not its rule.
+With no formal property posed the window is exactly what 2.0.0 returned, and
+that is the overwhelmingly common path. With properties posed it is the
+LARGER of that and the derived worst case, so an operator who deliberately
+set a small deadline is never overridden upward without having asked for the
+prover, and is never cut short by it either. The arithmetic is asserted on
+an INJECTED CLOCK, never by waiting.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -q --no-header -k "deadline or window or worst_case or small_deadline or reserves"
+  .............                                                            [100%]
+  13 passed, 59 deselected in 0.89s
+  [exit 0]
+
+$ .venv/Scripts/python.exe -c "from backend.app.repair.coordinator import worst_case_seconds, ONE_AGENT_CALL_SECONDS, REPAIR_DEADLINE_SECONDS;print('one agent call', ONE_AGENT_CALL_SECONDS);print('base window', REPAIR_DEADLINE_SECONDS);print('N=1 T=600 cap=3', worst_case_seconds(cap=3, properties=1, timeout_seconds=600.0));print('N=12 T=600 cap=3', worst_case_seconds(cap=3, properties=12, timeout_seconds=600.0));w=worst_case_seconds(cap=3, properties=1, timeout_seconds=600.0);print('N=1 in hours', int(w//3600), 'h', int((w%3600)//60), 'm')"
+  one agent call 900.0
+  base window 900.0
+  N=1 T=600 cap=3 9600.0
+  N=12 T=600 cap=3 36000.0
+  N=1 in hours 2 h 40 m
+  [exit 0]
+
+RESULT: the selector reports 13 passed, 59 deselected in 0.89s, and the arithmetic 0115 decision 1 published is reproduced by the shipped function: 9600.0 seconds at one formal property, which the same command prints as 2 h 40 m, and 36000.0 at twelve, which is ten hours. The base window is 900.0 and is exactly one agent call's worst case, 900.0, derived from STRUCTURED_MAX_ATTEMPTS and DEFAULT_TIMEOUT_SECONDS rather than written down.
+
+
+==============================================================================
+=== 4. E3 -- the refuting run reaches the prompt whole, in order, uncollapsed
+==============================================================================
+
+0110 decision 5 binds this consumer BY NAME: assignments is an ORDERED
+ARRAY, never collapsed into a symbol-keyed map and never de-duplicated. The
+pins are written against F15's measured shape -- 33 rows per state, 22
+distinct symbols, one symbol twelve times inside a single state -- and the
+ABSENCE is asserted over the rendering function's own SOURCE, because a
+rendering that produced the right prompt for one fixture and keyed the rows
+by symbol would pass every output assertion and lose a repeat on some other
+trace. 0110 decision 1 records what that class of defect costs: it was found
+by a corpus sweep and not by a test, because a rendering rule that drops a
+row loses a proof result SILENTLY instead of failing.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -q --no-header -k "prompt or whole_in_order or looping_trace or ordered_walks"
+  .............                                                            [100%]
+  13 passed, 59 deselected in 0.88s
+  [exit 0]
+
+RESULT: the selector reports 13 passed, 59 deselected in 0.88s. The twelve-fold repetition survives into the assembled prompt twenty-four times across two states, in the stored order; a finite trace renders as one and never as the word None; and warnings and unknown_req_ids still reach build_repair_prompt NOWHERE, which is the existing assertion this block left untouched.
+
+
+==============================================================================
+=== 5. E4 -- the trace carries it, the schema agrees, the freeze reaches down
+==============================================================================
+
+F6 found the gap this closes. test_the_repair_trace_schema_and_its_model_agree
+compared the trace's properties and then the ITERATION's, and stopped.
+RepairFailure sits one level further down at iterations[].failures[] and was
+compared by NOTHING -- so a field added to the model and not to the schema
+left preflight green, and the populated round trip would have caught it only
+if its fixture happened to populate the new field, which no rule made it do.
+The comparison is extended as a GENERAL RULE over the nested shape, not as
+an assertion about the one field this block adds: naming one field would not
+stop the next block meeting the same wall one level lower.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_envelope_freeze.py backend/tests/test_repair_trace_route.py -q --no-header
+  .....................................................................    [100%]
+  69 passed in 1.64s
+  [exit 0]
+
+$ .venv/Scripts/python.exe -c "import json;from backend.app.repair.models import RepairTrace;s=json.load(open('contracts/schemas/RepairTrace.schema.json'));g=RepairTrace.model_json_schema();f_s=s['properties']['iterations']['items']['properties']['failures']['items'];f_g=g[chr(36)+'defs']['RepairFailure'];print('schema failure props', sorted(f_s['properties']));print('model  failure props', sorted(f_g['properties']));print('required agree', set(f_s['required'])==set(f_g['required']))"
+  schema failure props ['counterexample', 'end_line', 'file', 'notes', 'req_id', 'requirement', 'snippet', 'start_line']
+  model  failure props ['counterexample', 'end_line', 'file', 'notes', 'req_id', 'requirement', 'snippet', 'start_line']
+  required agree True
+  [exit 0]
+
+RESULT: both files report 69 passed in 1.64s, and the failure shape's properties agree in both directions: ['counterexample', 'end_line', 'file', 'notes', 'req_id', 'requirement', 'snippet', 'start_line'] against ['counterexample', 'end_line', 'file', 'notes', 'req_id', 'requirement', 'snippet', 'start_line'], required sets agree True. The walk asserts it descended through SEVEN object levels -- root, iteration, edit, failure, counterexample, state, assignment -- because a recursive check that agreed at the root and descended nowhere would otherwise pass silently, which is the defect being fixed.
+
+
+==============================================================================
+=== 6. E5 and E6 -- the page draws the run, and the page waits
+==============================================================================
+
+The fold joins renderRepairTrace's iteration card, drawn by the SAME
+function the verification pane uses. That is stronger than a new view, not
+weaker: two renderings of one shape are two places for 0110 decision 5 to be
+got wrong, and 0043's textContent-only pin already names
+renderCounterexample. Nothing about the page's structure moves -- still five
+sections, still four storage keys, no new journey and no new error box.
+
+For the poll: the give-up condition stops being an elapsed-attempt count and
+becomes a bounded run of consecutive UNREACHABLE attempts, and the interval
+backs off as a job ages. POLL_MAX_ATTEMPTS is RETAINED and no longer gates a
+running job; 0116 decision 4 records why the constant stays and which two
+docstrings elsewhere now describe a ceiling that is not one.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_generate.py -q --no-header -k "repair or inner_html or sections or storage or poll or draws_the_run or backoff or gives_up"
+  .......                                                                  [100%]
+  7 passed, 35 deselected in 0.91s
+  [exit 0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_workspace.py backend/tests/test_ui_browse.py backend/tests/test_ui_skeleton.py -q --no-header
+  .........................................                                [100%]
+  41 passed in 1.53s
+  [exit 0]
+
+$ grep -c -E '^var [A-Z_]*STORAGE_KEY = ' backend/app/ui/app.js; echo "index.html in the diff: [$(git status --porcelain backend/app/ui/index.html)]"
+  4
+  index.html in the diff: []
+  [exit 0]
+
+RESULT: the page selectors report 7 passed, 35 deselected in 0.91s and the three untouched page modules report 41 passed in 1.53s. The storage-key census is still 4 and index.html in the diff: [] -- an EMPTY bracket, because the counterexample classes and their CSS already exist and the fold is built in JavaScript, so no markup was needed. The brief permitted that file and it is dropped from the staged set on the same discipline it prescribed for test_verify_route.py.
+
+
+==============================================================================
+=== 7. E7 -- repair_st.md is at version 2 and every protecting rule survives
+==============================================================================
+
+0031 decision 5 makes the untrusted-content declaration in a system prompt
+SAFETY-CRITICAL, which is why 0115 decision 7 was written before a line of
+this file moved. What this block does to it is EXTEND AN ENUMERATION: the
+rule, its overriding force and its scope are untouched, and all three are
+asserted rather than merely reviewed. The five forbidden evasions are each
+pinned BY NAME so a reflow cannot quietly drop one -- four were pinned before
+this block, and the fifth, renaming or moving the thing so the checker looks
+elsewhere, was the one a reflow could have dropped while every assertion
+still passed. A block that EDITS this prompt is exactly when that matters.
+
+Asserted against the RENDERED prompt, not the file (0094 decision 4): what
+protects the product is the string that reaches the transport. Section 12
+carries the same assertions against the string that really did.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -q --no-header -k "prompt_version or declaration or evasion or check_go_away or version_census or front_matter"
+  .....                                                                    [100%]
+  5 passed, 67 deselected in 0.84s
+  [exit 0]
+
+$ git diff --stat -- backend/prompts/; .venv/Scripts/python.exe -c "p='backend/prompts/repair_st.md';b=open(p,'rb').read();print('non-ascii bytes', len([x for x in b if x>127]))"
+   backend/prompts/repair_st.md | 43 ++++++++++++++++++++++++++++++++++++++-----
+   1 file changed, 38 insertions(+), 5 deletions(-)
+  non-ascii bytes 0
+  warning: in the working copy of 'backend/prompts/repair_st.md', LF will be replaced by CRLF the next time Git touches it
+  [exit 0]
+
+RESULT: the selector reports 5 passed, 67 deselected in 0.84s. Exactly one file under backend/prompts/ is in the diff and it carries 0 non-ASCII bytes; the other four prompts are untouched and stay at version 1.
+
+
+==============================================================================
+=== 8. E8 -- the harness has no prover, and the paid baselines are untouched
+==============================================================================
+
+A measuring stick that files down the thing it measures measures nothing,
+and a harness that spawned NuSMV would no longer be replaying anything. Both
+of backend/eval/repair.py's call sites pass prove=None outright.
+
+THE PIN FOR THAT LIVES IN test_repair.py BECAUSE THE MUTATION DRILL FOUND
+THE GAP: deleting the keyword at either call site left test_eval_task_arm.py
+and test_eval_repair.py entirely green, because their named-caller pin walks
+the AST for WHICH functions call the loop and says nothing about HOW.
+
+THE TWELVE COMMITTED REPAIR TRANSCRIPTS AND THE loop-on SCORECARDS STOP
+REPRODUCING AT THIS COMMIT, AND NOTHING IN PREFLIGHT WOULD HAVE SAID SO.
+transcript_key is a SHA-256 over system + NUL + prompt, so editing
+repair_st.md OR build_repair_prompt changes the key for every repair-agent
+call; a replay miss raises TranscriptMissError and never falls back to a
+live call; and no test under backend/tests/ instantiates ReplayProvider, so
+the replays live in the on-demand CLI and preflight stays green while the
+paid baselines quietly stop reproducing. P14-J re-records them under its own
+model budget. This block edits NOT ONE BYTE of eval/.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_eval_repair.py backend/tests/test_eval_task_arm.py -q --no-header
+  ..........................................                               [100%]
+  42 passed in 0.70s
+  [exit 0]
+
+$ git status --porcelain eval/ | wc -l; git diff --stat -- eval/ | wc -l
+  0
+  0
+  [exit 0]
+
+$ git diff -- backend/eval/repair.py | grep -E '^[+-]' | grep -v '^[+-][+-]'
+  +            # NO PROVER IN THE HARNESS'S LOOP (`0115` decision 4). A measuring
+  +            # stick that files down the thing it measures measures nothing,
+  +            # and a harness that spawned NuSMV would no longer be replaying
+  +            # anything. Stated here rather than relied on: an injected
+  +            # `produce` already yields no `ApplyResult` and therefore no
+  +            # prover, and this makes the arm a fact about the call instead of
+  +            # a consequence of another one.
+  +            prove=None,
+  +        # No prover here either, for the reason the other call site gives.
+  +        prove=None,
+  warning: in the working copy of 'backend/eval/repair.py', LF will be replaced by CRLF the next time Git touches it
+  [exit 0]
+
+RESULT: the harness tests report 42 passed in 0.70s; eval/ has a ZERO diff, asserted by derivation rather than by intention -- 0 lines of git status --porcelain and 0 lines of git diff --stat over that path; and the whole of this block's change to the harness is the one keyword at each of the two call sites plus the comment saying why.
+
+
+==============================================================================
+=== 9. E9 -- zero paths, zero new schema files, zero new error codes
+==============================================================================
+
+contracts/openapi.json does not appear in the diff; exactly one file under
+contracts/schemas/ does. API_VERSION is still the string 1.0.0 and moving it
+is a halt. The error-code census is still 59 with every code still carrying
+a sentence: 0097 decision 6's safety property means every in-loop failure
+terminates the loop with `aborted` and a reason rather than failing the job,
+and a prover that cannot answer is 0110 decision 3's silent arm.
+
+THE BRIEF'S E9 PROOF NAMES A FILE THAT DOES NOT EXIST. It cites
+backend/tests/test_error_help.py; there is no such module, and the
+error-code census lives in test_ui_generate.py, which asserts the page's
+ERROR_HELP table against every ERR_ literal any module under backend/app/
+can emit. Corrected here rather than worked around, and stated rather than
+silently substituted: a proof command that names the wrong file would fail
+with `no tests ran` and exit 4, which reads as a passing selector to
+nobody but is easy to skim past.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_envelope_freeze.py backend/tests/test_ui_generate.py backend/tests/test_errors.py -q --no-header
+  ........................................................................ [ 75%]
+  .......................                                                  [100%]
+  95 passed in 1.57s
+  [exit 0]
+
+$ git status --porcelain contracts/
+   M contracts/schemas/RepairTrace.schema.json
+  [exit 0]
+
+$ .venv/Scripts/python.exe -c "import json;d=json.load(open('contracts/openapi.json'));print('paths',len(d['paths']));print('schemas',len(d['components']['schemas']))"; grep -n 'API_VERSION' backend/app/version.py; .venv/Scripts/python.exe -c "import re;s=open('backend/app/ui/app.js',encoding='utf-8').read();print('ERROR_HELP entries', len(re.findall(chr(34)+'ERR_[A-Z_]+'+chr(34)+':', s)))"
+  paths 28
+  schemas 33
+  8:API_VERSION = "1.0.0"
+  ERROR_HELP entries 59
+  [exit 0]
+
+RESULT: the two selectors report 95 passed in 1.57s. Exactly one path under contracts/ is modified and it is contracts/schemas/RepairTrace.schema.json; the envelope still declares 28 paths and 33 schemas; API_VERSION is still 1.0.0; and the error-code census is still 59.
+
+
+==============================================================================
+=== 10. E11 (first half) -- the mutation drill
+==============================================================================
+
+Two of six new pins at P14-H passed while broken, and the only thing that
+found them was this drill. Eighteen mutations, each editing PRODUCT code,
+each running that pin's own -k selector, each restoring the file and
+verifying the restore by SHA-256.
+
+TWO SURVIVED THE FIRST RUN AND BOTH WERE REAL FINDINGS ABOUT THE PINS.
+M3 -- the check that reserves this round's prover runs -- survived because
+the test's own fixture posed a cap of 0, which made the window 2400 s and
+put the injected clock past the deadline WITH OR WITHOUT the reserve; the
+test asserted a timeout the mutation could not remove. It now asserts BOTH
+SIDES of the boundary. M18 -- deleting prove=None from the eval harness's
+two call sites -- survived because NOTHING ASSERTED THE KEYWORD AT ALL; the
+pin named in section 8 did not exist until the drill demanded it. Both were
+fixed and the drill was re-run whole; what follows is the re-run.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/3be8509d-3049-4c31-bb8a-107cecd0e6bb/scratchpad/mutation-drill.txt'
+  M1 the loop never poses the property
+    file      : backend/app/repair/coordinator.py
+    selector  : -k 'posed or refuted or all_pass or unverifiable' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 4 failed, 3 passed, 65 deselected in 1.42s
+    sha256    : dd9f5d50dd942b68fd4af8d070b35a51cf86732cf5e6ed999edb5b91848afeb5 -> dd9f5d50dd942b68fd4af8d070b35a51cf86732cf5e6ed999edb5b91848afeb5 RESTORED
+  
+  M2 the window is never derived from the work
+    file      : backend/app/repair/coordinator.py
+    selector  : -k 'window or deadline or small_deadline' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 2 failed, 9 passed, 61 deselected in 1.42s
+    sha256    : dd9f5d50dd942b68fd4af8d070b35a51cf86732cf5e6ed999edb5b91848afeb5 -> dd9f5d50dd942b68fd4af8d070b35a51cf86732cf5e6ed999edb5b91848afeb5 RESTORED
+  
+  M3 the check reserves nothing for this round's prover runs
+    file      : backend/app/repair/coordinator.py
+    selector  : -k 'reserves' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 71 deselected in 1.49s
+    sha256    : dd9f5d50dd942b68fd4af8d070b35a51cf86732cf5e6ed999edb5b91848afeb5 -> dd9f5d50dd942b68fd4af8d070b35a51cf86732cf5e6ed999edb5b91848afeb5 RESTORED
+  
+  M4 the worst case forgets a verification
+    file      : backend/app/repair/coordinator.py
+    selector  : -k 'worst_case or window' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 2 failed, 2 passed, 68 deselected in 1.25s
+    sha256    : dd9f5d50dd942b68fd4af8d070b35a51cf86732cf5e6ed999edb5b91848afeb5 -> dd9f5d50dd942b68fd4af8d070b35a51cf86732cf5e6ed999edb5b91848afeb5 RESTORED
+  
+  M5 the refuting run is de-duplicated by symbol
+    file      : backend/app/repair/repair.py
+    selector  : -k 'whole_in_order or ordered_walks' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 2 failed, 70 deselected in 1.27s
+    sha256    : 95ffaca0d6efa676d3b4c17069d28f7450a716d6e5e81aa5cb26805be004057f -> 95ffaca0d6efa676d3b4c17069d28f7450a716d6e5e81aa5cb26805be004057f RESTORED
+  
+  M6 an absent loop_start renders as the word None
+    file      : backend/app/repair/repair.py
+    selector  : -k 'whole_in_order or looping_trace' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 1 passed, 70 deselected in 1.22s
+    sha256    : 95ffaca0d6efa676d3b4c17069d28f7450a716d6e5e81aa5cb26805be004057f -> 95ffaca0d6efa676d3b4c17069d28f7450a716d6e5e81aa5cb26805be004057f RESTORED
+  
+  M7 the declaration stops naming the refuting run
+    file      : backend/prompts/repair_st.md
+    selector  : -k 'untrusted_content_declaration' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 71 deselected in 1.25s
+    sha256    : 02b25101ed6c2d98c82804ac8bac9eb91b5f1bcaf881d5a28ba69b7a7501970b -> 02b25101ed6c2d98c82804ac8bac9eb91b5f1bcaf881d5a28ba69b7a7501970b RESTORED
+  
+  M8 the fifth forbidden evasion is dropped
+    file      : backend/prompts/repair_st.md
+    selector  : -k 'check_go_away' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 71 deselected in 1.21s
+    sha256    : 02b25101ed6c2d98c82804ac8bac9eb91b5f1bcaf881d5a28ba69b7a7501970b -> 02b25101ed6c2d98c82804ac8bac9eb91b5f1bcaf881d5a28ba69b7a7501970b RESTORED
+  
+  M9 the prompt version stays at 1
+    file      : backend/prompts/repair_st.md
+    selector  : -k 'version_census or front_matter' over backend/tests/test_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 2 failed, 70 deselected in 1.20s
+    sha256    : 02b25101ed6c2d98c82804ac8bac9eb91b5f1bcaf881d5a28ba69b7a7501970b -> 02b25101ed6c2d98c82804ac8bac9eb91b5f1bcaf881d5a28ba69b7a7501970b RESTORED
+  
+  M10 the trace stops carrying the counterexample
+    file      : backend/app/repair/models.py
+    selector  : -k 'schema_and_its_model_agree' over backend/tests/test_envelope_freeze.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 51 deselected in 1.33s
+    sha256    : 9c2b9282a082be1626d5a5548b9b52b957c1ae1366bb3e27de588ee086af4487 -> 9c2b9282a082be1626d5a5548b9b52b957c1ae1366bb3e27de588ee086af4487 RESTORED
+  
+  M11 the schema stops declaring the counterexample
+    file      : contracts/schemas/RepairTrace.schema.json
+    selector  : -k 'schema_and_its_model_agree or SERVED_document or unexpected_key' over backend/tests/test_envelope_freeze.py backend/tests/test_repair_trace_route.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 2 failed, 1 passed, 66 deselected in 1.52s
+    sha256    : 1a4d18f89e3392a45ebc75fe422d982f9b70b37ea9dbe55342ddf0d2243b2ff7 -> 1a4d18f89e3392a45ebc75fe422d982f9b70b37ea9dbe55342ddf0d2243b2ff7 RESTORED
+  
+  M12 the trace stops recording unverifiable
+    file      : backend/app/repair/models.py
+    selector  : -k 'unverifiable or schema_and_its_model_agree' over backend/tests/test_repair.py backend/tests/test_envelope_freeze.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 2 failed, 122 deselected in 1.46s
+    sha256    : 9c2b9282a082be1626d5a5548b9b52b957c1ae1366bb3e27de588ee086af4487 -> 9c2b9282a082be1626d5a5548b9b52b957c1ae1366bb3e27de588ee086af4487 RESTORED
+  
+  M13 the served document is not validated (schema loosened)
+    file      : contracts/schemas/RepairTrace.schema.json
+    selector  : -k 'SERVED_document' over backend/tests/test_repair_trace_route.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 16 deselected in 1.39s
+    sha256    : 1a4d18f89e3392a45ebc75fe422d982f9b70b37ea9dbe55342ddf0d2243b2ff7 -> 1a4d18f89e3392a45ebc75fe422d982f9b70b37ea9dbe55342ddf0d2243b2ff7 RESTORED
+  
+  M14 the repair card stops drawing the run
+    file      : backend/app/ui/app.js
+    selector  : -k 'draws_the_run' over backend/tests/test_ui_generate.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 41 deselected in 1.23s
+    sha256    : c80b48823b4195779d67ee3a0b6d32ee86147edb69d62c2726e57be6833fc1cf -> c80b48823b4195779d67ee3a0b6d32ee86147edb69d62c2726e57be6833fc1cf RESTORED
+  
+  M15 the page gates a running job on an attempt count again
+    file      : backend/app/ui/app.js
+    selector  : -k 'gives_up_when_it_stops_answering' over backend/tests/test_ui_generate.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 41 deselected in 1.24s
+    sha256    : c80b48823b4195779d67ee3a0b6d32ee86147edb69d62c2726e57be6833fc1cf -> c80b48823b4195779d67ee3a0b6d32ee86147edb69d62c2726e57be6833fc1cf RESTORED
+  
+  M16 the backoff ladder steps the interval down
+    file      : backend/app/ui/app.js
+    selector  : -k 'backoff_schedule' over backend/tests/test_ui_generate.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 41 deselected in 1.23s
+    sha256    : c80b48823b4195779d67ee3a0b6d32ee86147edb69d62c2726e57be6833fc1cf -> c80b48823b4195779d67ee3a0b6d32ee86147edb69d62c2726e57be6833fc1cf RESTORED
+  
+  M17 the repair view stops reading the unverifiable channel
+    file      : backend/app/ui/app.js
+    selector  : -k 'must_never_be_fed_back' over backend/tests/test_ui_generate.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 41 deselected in 1.22s
+    sha256    : c80b48823b4195779d67ee3a0b6d32ee86147edb69d62c2726e57be6833fc1cf -> c80b48823b4195779d67ee3a0b6d32ee86147edb69d62c2726e57be6833fc1cf RESTORED
+  
+  M18 the eval harness's loop gets a prover
+    file      : backend/eval/repair.py
+    selector  : -k 'no_prover or prove or harness or arm' over backend/tests/test_repair.py backend/tests/test_eval_task_arm.py backend/tests/test_eval_repair.py
+    exit      : 1  FAILED AS REQUIRED
+    summary   : 1 failed, 19 passed, 94 deselected in 1.37s
+    sha256    : 81417c9664cfaffaa83e0fc2012dbc7ae1f6b096ebcd4d8827d89fc0b4099eb2 -> 81417c9664cfaffaa83e0fc2012dbc7ae1f6b096ebcd4d8827d89fc0b4099eb2 RESTORED
+  
+  mutations: 18  survivors: 0
+  [exit 0]
+
+RESULT: eighteen mutations, 18 of them FAILED AS REQUIRED, 0 survivors, and every file RESTORED -- 18 SHA-256 pairs match. No mutation left the tree dirty.
+
+
+==============================================================================
+=== 11. E11 (second half) -- the weakener sweep, over WHOLE files
+==============================================================================
+
+Swept over the WHOLE of each changed file and not only over the diff hunks:
+a suppression born inside a new function is invisible to a diff-scoped
+search. Each file's count is compared against the SAME count at the base
+commit, so a pre-existing suppression is visible as pre-existing rather than
+counted against this block.
+
+$ PAT='pytest\.mark\.skip|xfail|# ?noqa|type: ?ignore'; for f in $(git status --porcelain | awk '{print $2}'); do case "$f" in *.py|*.js) now=$(grep -c -E "$PAT" "$f"); base=$(git show fb6faad:$f 2>/dev/null | grep -c -E "$PAT" || echo 0); printf "now=%-3s base=%-3s %s\n" "$now" "$base" "$f";; esac; done
+  now=1   base=1   backend/app/repair/coordinator.py
+  now=0   base=0
+  0 backend/app/repair/models.py
+  now=0   base=0
+  0 backend/app/repair/repair.py
+  now=0   base=0
+  0 backend/app/routes/verify.py
+  now=0   base=0
+  0 backend/app/ui/app.js
+  now=0   base=0
+  0 backend/app/verification/models.py
+  now=1   base=1   backend/eval/repair.py
+  now=0   base=0
+  0 backend/tests/test_envelope_freeze.py
+  now=3   base=3   backend/tests/test_repair.py
+  now=0   base=0
+  0 backend/tests/test_repair_trace_route.py
+  now=0   base=0
+  0 backend/tests/test_ui_generate.py
+  [exit 0]
+
+RESULT: every changed .py and .js file carries the same count of suppressions it carried at the base commit. THREE were introduced during the block and all three were REMOVED rather than kept: two `type: ignore[arg-type]` on counterexample fixtures, replaced by building the real models, and one `type: ignore[return-value]` on a fake prover seam, replaced by typing the seam to the protocol it implements. A suppression removed by typing the thing is the fix; a suppression kept is the defect.
+
+
+==============================================================================
+=== 12. E10 -- the live drill on the served page
+==============================================================================
+
+The row cannot be closed on unit tests. Everything new here is a behaviour
+of the whole chain, and a prover in a loop is exactly the shape where a
+green unit test and a broken product agree.
+
+WHAT WAS CONFIGURED. The prover limit was lowered to 60 s THROUGH THE
+SETTINGS PANEL P14-F2 shipped, AUTOMATIONAI_REPAIR_MAX_ITERATIONS was set to
+1, and AUTOMATIONAI_REPAIR_ENABLED switched the loop on. The provider was
+configured THROUGH THE PAGE as anthropic_cli with the credential field left
+BLANK -- NO CREDENTIAL WAS ENTERED ANYWHERE, and no AUTOMATIONAI_LLM_*
+variable was set. THE SHIPPED DEFAULTS ARE NOT CHANGED BY THE DRILL AND ARE
+NOT CHANGED BY THIS BLOCK: the loop still ships OFF. This is the SERVED PAGE
+on a locally-run backend, NOT the installed product; P14-J is that drill.
+
+WHAT IT MEASURES: the MECHANISM. It is NOT a measurement of whether the loop
+helps -- that is P14-J's two-arm drill, bought under P14-J's own
+authorisation -- and no yield should be inferred from the calls below.
+
+THE COUNT ACTUALLY MADE: NINE model calls, across THREE generations and one
+verification job. The brief's figure is `at most four model calls`, which is
+the cost of ONE run of the configured drill -- one generation, one
+verification, one repair, one verification. Three runs were needed, and why
+is a FINDING rather than an overrun. Run 1 and run 2 each cost two calls and
+terminated at all_pass with the property UNVERIFIABLE, for two DIFFERENT
+reasons, both recorded in 0116 decisions 5 and 6: the first property named a
+symbol the model does not represent at all, and the second named a symbol
+only the GENERATED code introduces, whose name changed between generations
+(fbTripDelay, then fbTripDebounce). Run 3 cost four and is the run reported
+below; the ninth call is the separate /verify job that produced the stored
+verification report E10 names as an artifact. Run 1's two calls are NOT in
+the capture file: the recording instrument patched LLMProvider.complete and
+AnthropicCliProvider OVERRIDES it, so it recorded nothing -- the empty
+capture file is what said so, and the instrument was corrected before run 2.
+
+HOW THE PROMPT WAS CAPTURED. A scratchpad-only instrument, which changes NO
+product code: it wraps AnthropicCliProvider.complete so the exact string
+handed to the transport is appended to a JSONL file BEFORE the call, then
+calls through unchanged. That is what makes E10's `captured before the call`
+a capture rather than a reconstruction, and it is also how the model-call
+count is counted.
+
+HOW THE PAGE WAS DRIVEN, AND THE LIMIT OF THAT. The browser pane could not
+composite in this session, so pointer hit-testing and keyboard focus never
+reached the page: a click dispatched at a control's own rendered coordinates
+landed on a different element, and focus() left document.activeElement
+empty. Every control was therefore activated by calling its own DOM click(),
+which runs the page's own handler. THE PAGE'S REQUEST-BUILDING CODE RAN and
+its requests are in the browser's own network log, transcribed below; the
+page's REACHABILITY -- that each control can be hit by a pointer where it is
+drawn -- is NOT proven by this drill, and was not proven by P14-H's either.
+0116 decision 9 records this as a second limitation of the same family as
+the one that stopped OBSERVED: from being conferred.
+
+--- the chain, as the browser's own network log recorded it (TRANSCRIBED) ---
+  POST /ingest                          -> 202   45 files, PlantLine_PLC
+  POST /config/llm                      -> 200   the provider, through the page
+  POST /config/verification             -> 200   the prover limit, 60 s
+  GET  /requirements                    -> 200   the stored list into the editor
+  POST /requirements  (save as draft)   -> 200   the HUMAN REVIEW edit
+  POST /requirements/approve            -> 200   approved again after the edit
+  POST /generate                        -> 202   job-d3a1de0a, the loop ON
+  GET  /jobs/job-d3a1de0a               -> 200   x75, the poll (see section 13)
+  GET  /generate/job-d3a1de0a/result    -> 200   the answer
+  GET  /generate/job-d3a1de0a/repair    -> 200   THE TRACE, read by the page
+  POST /verify                          -> 202   job-bdc1dd6f
+  GET  /jobs/job-bdc1dd6f               -> 200   x31
+  GET  /verify/job-bdc1dd6f/result      -> 200   the report, read by the page
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/3be8509d-3049-4c31-bb8a-107cecd0e6bb/scratchpad/drill-report.txt'
+  === ARTIFACTS (all UNTRACKED -- scratchpad, digested on disk per 0060) ===
+  b0986487be445f9bcf66ed03f68d8a2275fcc89993961216afa034a3c2aabec9      83929 bytes  the backend log, from the launch line onward
+                                                                    C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3be8509d-3049-4c31-bb8a-107cecd0e6bb\scratchpad\backend.log
+  d481063d88c0d92bb2c8eb6f52c488c35fc9f59a5cf15cde4fdac66307a04375      79657 bytes  every model prompt, captured BEFORE its call
+                                                                    C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3be8509d-3049-4c31-bb8a-107cecd0e6bb\scratchpad\prompts.jsonl
+  e51c658e4f1d996f9640ff80aaf6952dc81bd3e2d25a063ee157565bb0228d07      15896 bytes  the stored repair trace, read back
+                                                                    C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3be8509d-3049-4c31-bb8a-107cecd0e6bb\scratchpad\livedata\repair\job-d3a1de0a.json
+  dd12e598fd9967bf9695a0f4e8937470cb6fba9ababeb5f2cf7c8042f34fb195       6626 bytes  the stored verification report, read back
+                                                                    C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3be8509d-3049-4c31-bb8a-107cecd0e6bb\scratchpad\livedata\verification\job-bdc1dd6f.json
+  da32b8558c671aa68275ee260acaee527e1ebb459db58a9099c2e6d5dc006bd6        679 bytes  the approved requirement set the review step left
+                                                                    C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3be8509d-3049-4c31-bb8a-107cecd0e6bb\scratchpad\livedata\requirements.json
+  
+  === THE MODEL CALLS ACTUALLY MADE ===
+  total calls captured: 7
+    verify: 4
+    generate: 2
+    repair: 1
+    order: generate -> verify -> generate -> verify -> repair -> verify -> verify
+  
+  === THE REPAIR PROMPT'S REFUTING-RUN BLOCK ===
+  rows rendered            : 66
+  distinct symbols         : 22
+  most repeated symbol     : ('FB_Conveyor.fbInterlock.fbAlarmManager.bCriticalActive', 24)
+  steps rendered           : 2
+  says it does not repeat  : True
+  the word None inside the run: False
+  
+  === THE SYSTEM PROMPT THAT REACHED THE TRANSPORT ===
+  declaration names the refuting run: True
+  declaration names its symbols     : True
+  the rule still overrides          : True
+  version 2 section present         : True
+    forbidden evasion intact: True  Deleting the code the requirement is about
+    forbidden evasion intact: True  Stubbing it out
+    forbidden evasion intact: True  Narrowing it
+    forbidden evasion intact: True  Renaming or moving the thing so the checker looks elsewhere
+    forbidden evasion intact: True  Writing a comment that asserts the requirement is met
+  
+  === THE STORED TRACE ===
+  termination      : cap
+  reason           : 1 requirement(s) still failed after 1 repair(s), which is the configured cap
+  agent_calls      : 3
+  seconds          : 131.375
+  deadline_seconds : 3720.0
+  max_iterations   : 1
+    iteration 0: total 2 pass 1 fail 1 unknown 0 unverifiable 0
+      REQ-001 carries a counterexample: True
+        engine   : NuSMV 2.7.1
+        property : AG (GVL_Plant.bEStopActive -> !FB_Conveyor.bRun)
+        states 2 | rows per state [33, 33] | distinct 22 | max repeat 12 | loop_start ABSENT
+        notes: No emergency stop signal appears anywhere in the code shown, and the only condition that can remove the run command (fbVfd.bEnable) is fbTripDelay.Q, which is now delayed by two seconds. If the plant emergency stop reach
+    iteration 1: total 2 pass 1 fail 1 unknown 0 unverifiable 0
+      REQ-001 carries a counterexample: True
+        engine   : NuSMV 2.7.1
+        property : AG (GVL_Plant.bEStopActive -> !FB_Conveyor.bRun)
+        states 2 | rows per state [33, 33] | distinct 22 | max repeat 12 | loop_start ABSENT
+        notes: The VFD enable is gated directly by NOT GVL_Plant.bEStopActive, with no timer or latch in that term, so an active plant emergency stop removes the run command in the same scan. This is the safety-relevant term in the cha
+  
+  === THE DERIVED WINDOW, RE-DERIVED FROM THE ARITHMETIC ===
+  worst_case_seconds(cap=1, properties=1, timeout_seconds=60.0) = 3720.0
+  the trace recorded                                          = 3720.0
+  
+  === THE STORED VERIFICATION REPORT ===
+  summary: {"total": 2, "passed": 1, "failed": 1, "unknown": 0, "unverifiable": 0}
+    REQ-001 fail | producer engine | counterexample True
+    REQ-002 pass | producer agent | counterexample False
+  [exit 0]
+
+RESULT: the whole chain was seen working. A property was reviewed and approved through the page's own editor; a change was generated with the loop ON; the prover REFUTED it and the merged item is a fail CARRYING THE RUN; the fixer was called and the refuting run reached it; and the second round's verdict was read back from the stored trace. The trace records termination cap after 3 model calls in 131.375 s of a 3720.0 s window -- and that window is the DERIVED one, reproduced independently in the same report by worst_case_seconds(cap=1, properties=1, timeout_seconds=60.0). The run carried into the prompt is 66 rows over 22 distinct symbols across 2 steps, with the most repeated symbol appearing 24 times -- uncollapsed, in the stored order, with no `None` inside the run.
+
+THE ROUND THAT MATTERS MOST IS ITERATION 1. The verification agent answered
+`pass` and the engine STILL REFUTED, so the merged verdict is `fail` and the
+agent's superseded reading is preserved in notes as a sentence. That is 0108
+decision 2's rule holding inside the loop, and it is the exact case this row
+exists for: WITHOUT the prover in the loop, that round would have terminated
+all_pass and reported success for a run the machine had proof was wrong.
+
+A DRILL THAT DID NOT PRODUCE THE WANTED OUTCOME IS RECORDED AS ONE. Runs 1
+and 2 did not refute. Neither was re-run until it produced the wanted
+answer: the PROPERTY was changed, twice, through the page's own review step,
+and why each change was needed is recorded in 0116 decisions 5 and 6 as
+findings for P14-J rather than buried here as noise.
+
+==============================================================================
+=== 13. E6, measured on the real page: the backoff, and the polls it saved
+==============================================================================
+
+The page polled the generation job while the loop ran. The trace records the
+job's own wall clock, measured from the same origin the deadline is, so the
+two numbers are directly comparable and the backoff's effect is arithmetic
+rather than an impression.
+
+$ .venv/Scripts/python.exe -c "import json,io;t=json.load(io.open(r'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/3be8509d-3049-4c31-bb8a-107cecd0e6bb/scratchpad/livedata/repair/job-d3a1de0a.json',encoding='utf-8'));s=t['seconds'];predicted=60.0/1.0+(s-60.0)/5.0;print('job seconds        ', s);print('polls the page made', 75);print('backoff predicts   ', round(predicted,1));print('flat 1/s would be  ', round(s,1))"
+  job seconds         131.375
+  polls the page made 75
+  backoff predicts    74.3
+  flat 1/s would be   131.4
+  [exit 0]
+
+RESULT: the job ran 131.375 s, the page asked 75 times, and the ladder predicts 74.3 -- against 131.4 at a flat one per second. The count of 75 is read off the BROWSER's own network log rather than the backend log, because this session's own shell also polled /jobs and the backend log cannot tell the two clients apart. The page waited, and it asked less often.
+
+
+==============================================================================
+=== 14. E11 -- preflight
+==============================================================================
+
+Ten gates, exit 0 required. No gate was weakened to make it pass: the whole-
+file weakener sweep is section 11 and it reports zero new suppressions.
+
+$ tail -30 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/3be8509d-3049-4c31-bb8a-107cecd0e6bb/scratchpad/preflight.txt'
+    PASS  12  Get-EvidenceFileName returns the row own proof:ev: filename
+    PASS  13  Get-EvidenceFileName falls back to m2-<id>-close.txt
+  PROGRESS.md: T1-B ticked done, proof -> ev:m2-t1b.txt@0123456.
+    PASS  14  Set-ProgressRowDone ticks, sets done, rewrites proof, changes nothing else
+    PASS  15  Set-ProgressRowDone returns false and warns when the row is absent
+  Evidence file already existed: appended a LOCAL-ONLY close stanza citing cafebabe1234 (DEF-25, decision 0022).
+    Verified: the file now contains the SHA its proof pointer will cite.
+    PASS  16  Add-CloseStanza appends, and the file then contains the cited SHA
+    PASS  17  Add-CloseStanza THROWS when its read-back assertion fails
+  Evidence file already existed: appended a LOCAL-ONLY close stanza citing beadfeed7777 (DEF-25, decision 0022).
+    Verified: the file now contains the SHA its proof pointer will cite.
+    PASS  18  Add-CloseStanza leaves prior content byte-for-byte intact
+  
+  DEF-56 -- still running is an answer, not a failed attempt
+    PASS  20  in progress, then success            -> Success, and it cost NO attempt
+    PASS  21  in progress forever                  -> Unavailable at the cap
+    PASS  22  fetch throws three times             -> DEF-55 budget UNTOUCHED
+    PASS  23  a throw and an in-progress answer are counted DIFFERENTLY
+    PASS  24  empty conclusion on a FINISHED run   -> still DEF-55 Unavailable
+    PASS  25  a result with NO status field at all -> DEF-55 Unavailable, unchanged
+    PASS  26  the DEFAULTS are the bounds record 0090 decision 8 names
+  
+  Source hygiene
+    PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+  
+  PASSED: 26 of 26 close-block.ps1 tooling tests.
+  Gate Passed: Close-Tooling Tests
+  
+  ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+  PREFLIGHT_EXITCODE=0
+  [exit 0]
+
+RESULT: preflight reports PREFLIGHT_EXITCODE=0 and printed no `Gate Failed:` line.
+
+
+==============================================================================
+=== 15. THE STAGED SET, BY DERIVATION
+==============================================================================
+
+Asserted against the brief's write_set and forbidden lists rather than from
+memory: any unexpected path, any *.db / -wal / -shm, or any expected file
+missing is a halt.
+
+$ git status --porcelain
+   M backend/app/repair/coordinator.py
+   M backend/app/repair/models.py
+   M backend/app/repair/repair.py
+   M backend/app/routes/verify.py
+   M backend/app/ui/app.js
+   M backend/app/verification/models.py
+   M backend/eval/repair.py
+   M backend/prompts/repair_st.md
+   M backend/tests/test_envelope_freeze.py
+   M backend/tests/test_repair.py
+   M backend/tests/test_repair_trace_route.py
+   M backend/tests/test_ui_generate.py
+   M contracts/schemas/RepairTrace.schema.json
+  ?? docs/decisions/0116-what-running-the-prover-inside-the-loop-taught-the-trace-the-page-and-the-property.md
+  ?? docs/verification/evidence/v2-p14i-proof-driven-repair.txt
+  [exit 0]
+
+$ git diff --stat
+   backend/app/repair/coordinator.py         | 381 +++++++++++++---
+   backend/app/repair/models.py              |  92 +++-
+   backend/app/repair/repair.py              | 124 ++++--
+   backend/app/routes/verify.py              |  81 +---
+   backend/app/ui/app.js                     | 149 +++++--
+   backend/app/verification/models.py        |  96 ++++
+   backend/eval/repair.py                    |  10 +
+   backend/prompts/repair_st.md              |  43 +-
+   backend/tests/test_envelope_freeze.py     | 133 +++++-
+   backend/tests/test_repair.py              | 697 ++++++++++++++++++++++++++++--
+   backend/tests/test_repair_trace_route.py  | 147 ++++++-
+   backend/tests/test_ui_generate.py         | 120 +++++
+   contracts/schemas/RepairTrace.schema.json |  70 +++
+   13 files changed, 1887 insertions(+), 256 deletions(-)
+  warning: in the working copy of 'backend/app/repair/coordinator.py', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'backend/app/repair/models.py', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'backend/app/repair/repair.py', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'backend/app/ui/app.js', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'backend/app/verification/models.py', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'backend/eval/repair.py', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'backend/prompts/repair_st.md', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'backend/tests/test_repair_trace_route.py', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'backend/tests/test_ui_generate.py', LF will be replaced by CRLF the next time Git touches it
+  warning: in the working copy of 'contracts/schemas/RepairTrace.schema.json', LF will be replaced by CRLF the next time Git touches it
+  [exit 0]
+
+RESULT: every path is in the brief's write_set. THREE permitted paths are deliberately ABSENT and each is named rather than left to be noticed: backend/app/ui/index.html (no markup and no CSS was needed -- the counterexample classes and their styles already exist and the fold is built in JavaScript), backend/tests/test_verify_route.py (the class move broke no import there, which the brief said to assert first and then drop), and docs/plans/v2/P14-I.md (no forward-append is possible -- neither P14-J's nor P14-K's brief exists, so every durable fact went into decision record 0116 instead, which is 0085 decision 3's rule and is why that record exists). No *.db, -wal or -shm path appears.
+
+
+==============================================================================
+=== 16. WHAT THIS BLOCK DID NOT CLOSE
+==============================================================================
+
+- 0110's CORPUS SWEEP IS LEFT STANDING, NOT DISCHARGED, for the THIRD
+  consecutive row. That obligation is owed by the next block that adds a
+  TRANSLATION rule; this block adds a rendering into a prompt and touches
+  backend/app/verification/smv.py not at all. P14-G's evidence was the first
+  row to leave it standing and P14-H's the second. Saying so is the point.
+- THE TWELVE COMMITTED REPAIR TRANSCRIPTS AND THE loop-on SCORECARDS DO NOT
+  REPRODUCE from this commit until P14-J re-records them, and nothing in
+  preflight will say so. Section 8 states the mechanism.
+- 0031 DECISION 5's EVALUATION-HARNESS GATE is now owed against a named
+  subject -- repair_st.md version 2 -- and is P14-J's.
+- TraceabilityMatrix.proof_results still has no producer (0108 decision 3).
+  Untouched, unowned.
+- 0110 DECISION 3's SILENT FALLBACK is not made observable. Inside the loop
+  an unreadable engine answer means the fixer is told nothing about a
+  property the prover was asked, and the arm is indistinguishable on the
+  wire from no property having been posed. Named for the third time.
+- THE PAGE STILL CANNOT FIND A RUNNING JOB AGAIN. 0115 decision 11's
+  candidate row: four storage keys and none of them a job id.
+- NO SHIPPED DEFAULT MOVED -- not the iteration cap, not the prover limit,
+  not the scan time, not REPAIR_ENABLED. The loop still ships OFF.
+- THREE NEW FINDINGS ARE UNOWNED and are recorded in 0116: the repair-trace
+  route's missing response_model_exclude_none (decision 3), the translator's
+  unmapped call-argument DEFINE (decision 6), and the loop's absent
+  cancellation point, which this block's answer made LONGER rather than
+  worse (decision 7).
+- THIS BLOCK AUTHORS NO LATER BRIEF, so neither docs/plans/v2/P14-J.md nor
+  docs/plans/v2/P14-K.md exists at close. The boundary after it needs a FRESH
+  PROCESS or a context reset with the next brief already on disk (0085
+  decision 2), and no durable fact could be forward-appended -- which is why
+  0116 exists and why this line says so (0085 decision 3).
+
+END OF EVIDENCE
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P14-I closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P14-I
+- Appended (UTC):      2026-08-28T16:41:08Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        c9e50031d12f88d294a1c2aa57cd88de1a2a7792
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

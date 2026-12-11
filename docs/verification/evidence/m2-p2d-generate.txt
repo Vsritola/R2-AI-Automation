@@ -1,0 +1,501 @@
+==============================================================================
+Block      : P2-D (lane L3)
+Date       : 2026-08-14
+Model      : Opus 5
+Record     : docs/decisions/0032-generate-route-result-retrieval-and-provider-configuration.md
+Brief      : docs/plans/v1-slice/P2-D.md @ 32c7244
+Mode       : LOCAL-ONLY (decision 0019) - nothing pushed, no CI run, no ledger entry
+==============================================================================
+
+A. WHAT THIS BLOCK CHANGED
+------------------------------------------------------------------------------
+Before this block POST /generate was a 14-line stub. It called
+JobStore.create_job_async directly rather than entering the queue, so the row
+was minted "queued" and nothing ever leased it. "Through the executor" in
+PROGRESS.md:87 was the whole substance of the block, and it is now true: the
+route submits through JobExecutor.submit, a registered task runs, and a
+validated GeneratedCode comes back out of a new read endpoint.
+
+This is also the first module in the product where project source text leaves
+the machine.
+
+Created : backend/app/routes/generate.py         (rewritten from the 14-line stub)
+          backend/tests/test_generate_route.py   (31 tests)
+          contracts/schemas/GenerateRequest.schema.json
+          contracts/schemas/GeneratedCode.schema.json
+          docs/decisions/0032-*.md               (committed at 2ce21fb, ahead of the code)
+Modified: backend/app/context/sources.py         (additive - decision 3)
+          backend/app/main.py                    (task registration + executor binding only)
+          backend/app/llm/__init__.py            (docstring only)
+          contracts/openapi.json                 (one path, one requestBody, two component refs)
+
+Untouched, as the brief required: Job.schema.json, backend/app/graph/**,
+backend/app/routes/ingest.py, backend/app/routes/jobs.py, backend/app/parsers/**,
+backend/app/mock_llm.py, backend/app/llm/provider.py, backend/app/llm/structured.py,
+backend/prompts/**, frontend/**.
+
+B. THE OPERATOR GATE - ANSWERS VERBATIM
+------------------------------------------------------------------------------
+Two rounds. The first was the session-shape gate (run-block section 1.2); the
+operator answered "Not yet - questions first", so the three technical
+questions were put before any code was written, which is the order the brief
+asked for anyway.
+
+ROUND 1 - session shape
+  Q: "Shall I go ahead and execute this block end to end?"
+  A: "Not yet - questions first"
+
+  Q: "Do you want me to use helper agents on this one?"
+  A: "No helpers - I work alone (Recommended)"
+
+  Q: "Which model should build this?"
+  A: "Stay on the current model (Recommended)"
+
+ROUND 2 - the three gated questions, in their ready-to-ask plain-language form
+
+  Q1 "When the assistant finishes writing code, how should that code get back
+      to you?"
+  A1 "Add a "fetch my code" request (Recommended)"
+     -> 0032 decision 1. GET /generate/{job_id}/result; result_ref holds
+        ref://generated-code/{job_id}; the frozen Job envelope is untouched.
+
+  Q2 "Which AI should the program actually call?"
+  A2 "Default can be Installed Claude tool, but ensure also later that
+      OpenRouter and OpenAI can also be used if not already built into the
+      blueprint. Lastly obviously Local AI should also be able to be used."
+     -> A directive rather than a listed option, recorded on its merits.
+        Checked against the code before acting on it: OpenAICompatibleProvider
+        already takes any base URL plus an optional Bearer credential, so
+        OpenAI, OpenRouter and a local Ollama / vLLM / LM Studio endpoint are
+        the same built transport differing only in address and key. No new
+        provider code was needed - only the configuration surface, which is
+        what this block added. Pinned by a three-case parametrised test.
+
+  Q2b "How should you tell the program which AI to use?"
+  A2b "Same way as every other setting (Recommended)"
+     -> Environment variables in the existing AUTOMATIONAI_* family. The
+        settings endpoint was rejected because routes/settings.py accepts
+        values and persists nothing.
+
+  Q3 "Should the preview screen and the real request use one and the same
+      routine?"
+  A3 "Yes - one shared routine (Recommended)"
+     -> 0032 decision 3. build_preview is now a caller of
+        build_prompt_payload. SAFETY-CRITICAL: the alternative would have
+        re-implemented 0030 decision 1's containment guard.
+
+C. THE DEFAULT MODEL IDENTIFIER - WHERE THE STRING CAME FROM
+------------------------------------------------------------------------------
+AnthropicCliProvider.build_argv passes --model self.profile.model and
+ModelProfile.model has no default, so a default profile cannot exist without
+naming a model. The brief (P2-D.md) explicitly forbade naming one from memory.
+
+The claude-api skill was loaded in this session and its model table read; the
+value taken from it is claude-opus-5, context window 1,000,000. That is
+DEFAULT_MODEL / DEFAULT_CONTEXT_LENGTH in routes/generate.py.
+
+No API key, credential or account of any kind was created, read, written or
+logged by this block. The default transport stores no credential at all - the
+installed CLI owns its own sign-in - and the OpenAI-compatible transport
+resolves a key lazily by name from the existing DPAPI store (0029 decision 1).
+No key value appears in this file, in 0032, or in any commit message.
+
+D. THE FOURTH RETRY MECHANISM
+------------------------------------------------------------------------------
+0031 decision 7 enumerated three retry mechanisms and undertook that they
+never multiply. A fourth was found while authoring the brief and is named in
+0032 decision 4: executor.py's crash-recovery lease reclaim (MAX_ATTEMPTS = 3,
+LEASE_DURATION_SECONDS = 300).
+
+They do NOT multiply on the normal failure path - a handler exception is
+terminal and is not retried (executor.py:656-671, re-read this session). They
+DO multiply on a crash: a backend killed mid-generation can re-issue the model
+call when the lease expires, which on a metered endpoint is real money.
+
+This block does not change that behaviour. Suppressing the reclaim per task
+would be a change to a queue surface this block does not own, and the reclaim
+is also what stops a crashed job sitting in "running" forever. Recorded and
+left owned by a later row rather than silently inherited.
+
+E. IN-FLIGHT DECISIONS (section 6.4), EACH WITH ITS PIN
+------------------------------------------------------------------------------
+1. Task name "generate"       -> pinned by test_generate_task_is_registered_under_its_job_type_name
+2. JobClass.READ              -> pinned by test_generate_is_a_read_class_job.
+                                 Consequence stated: two generations may run at
+                                 once (DEFAULT_MAX_CONCURRENT_READ_JOBS = 2),
+                                 which on a metered endpoint is two paid calls.
+3. Request field list         -> pinned by three 422 tests and the schema-drift test
+4. Three error codes, not two -> pinned by three tests. The extra one splits
+                                 "not configured" from "unavailable" because
+                                 0029 decision 4 requires an error naming what
+                                 is missing.
+5. instructions from render_generate_st_prompt(), never cached in a global
+                              -> pinned by test_the_prompt_sent_carries_the_template_and_the_graph_code
+6. run_in_threadpool for the blocking assembly
+                              -> pinned by the suite staying green under the async client
+
+Two further in-flight choices the brief did not anticipate, both recorded here
+because neither is in 0032's numbered decisions:
+
+7. The rendered prompt DELIMITS each section with tags named for the frozen
+   SectionName values. This is a safety property, not formatting:
+   backend/prompts/generate_st.md tells the model that "only the engineer's
+   request, which is delivered to you separately from the project content, is
+   an instruction". An undelimited blob would make that sentence false. The
+   template was NOT edited - it is P2-C's file and out of scope; the transport
+   was made to keep the promise the template already makes.
+   -> pinned by test_the_prompt_sent_carries_the_template_and_the_graph_code
+
+8. The delimiter tags themselves are NOT counted against the token budget.
+   The chunks are; the framing (about 20 tokens, constant and independent of
+   content) is not. Counting it would mean editing assemble() and the frozen
+   ContextBundle, which is out of scope. Stated rather than left to be found:
+   the bundle's total_tokens understates what is sent, by a constant.
+
+F. GATES RUN
+------------------------------------------------------------------------------
+All commands below were run from the repository root against
+.\.venv\Scripts\python.exe on 2026-08-14. Output is pasted, not summarised.
+
+F1. powershell.exe -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
+    (run detached with output redirected; process exit code 0)
+
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+    PREFLIGHT EXIT CODE: 0
+
+F2. pytest
+
+.\.venv\Scripts\python.exe -m pytest backend/ -q  (tail)
+...........................................................              [100%]
+635 passed in 15.44s
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_generate_route.py -q  (tail)
+...............................                                          [100%]
+31 passed in 2.09s
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_envelope_freeze.py backend/tests/test_contracts.py -q  (tail)
+..................................                                       [100%]
+34 passed in 1.03s
+
+F3. collected-count movement, derived rather than recalled
+
+    A throwaway git worktree was created at 2ce21fb - the commit holding
+    decision 0032 and NO implementation, so it is genuinely the pre-change
+    state - and the collector run there:
+
+      git worktree add <scratchpad>/wt-before 2ce21fb
+      pytest --collect-only -q   ->  604 tests collected in 2.21s
+
+    Same command in the working tree after this block:
+
+      pytest --collect-only -q   ->  635 tests collected
+
+    RESULT: 635 - 604 = 31, which is exactly the number of tests
+    backend/tests/test_generate_route.py contributes (see F2). The worktree
+    was removed with `git worktree remove --force`; `git worktree list` shows
+    only the main checkout.
+
+F4. scripts/board.ps1 -Check, absence claims stated as counts, hook logs
+
+scripts/board.ps1 -Check
+PASS: 45 rows, board is internally consistent.
+
+git diff --name-only -- backend/tests/test_envelope_freeze.py backend/tests/test_contracts.py
+  matching lines: 0   (0 = neither frozen test was edited; empty output IS the passing result)
+
+git diff HEAD -- . ; plus the new untracked test file, scanned for gate-weakening tokens
+  matching lines: 0   (0 = no gate was weakened anywhere in the diff, tracked or untracked)
+
+hook logs (gitignored; line counts at this session's close)
+  .smoke.log      : 89
+  .stop-check.log : 96
+
+F5. contracts/openapi.json - the four properties test_envelope_freeze.py pins,
+    re-derived from the edited document
+
+declared status-code set          : ['200', '202', '400', '401', '404', '422', '500']
+  test_envelope_freeze.py:501 pins : [200, 202, 400, 401, 404, 422, 500]  -> unchanged, no new code introduced
+every 422 is on a POST             : True  (:571-573)
+every requestBody implies a 422    : True  (:570)
+routes declaring 400               : [('/context/preview', 'post'), ('/ingest', 'post')]
+  :576 pins exactly                : /ingest post, /context/preview post  -> unchanged
+every operation declares 500       : True  (:578)
+GET /generate/{job_id}/result codes: ['200', '401', '404', '500']
+paths                              : 16 (was 15)
+component schemas                  : 17 (was 15)
+
+    The new read endpoint declares 200/401/404/500 and nothing else. That is
+    not a preference: :571-573 pins 422 to POST operations and :575-576 pins
+    the 400 set to exactly two other routes, so a GET has neither available.
+    All four of its codes were already members of the frozen set, so no new
+    status code is introduced and that tripwire is not tripped.
+
+G. FACTS RE-DERIVED THIS SESSION
+------------------------------------------------------------------------------
+The brief named four facts its decisions turn on and asked for those to be
+re-confirmed first-hand rather than taken from its own assertion. All four
+held. Facts 6, 13 and 16 are captured below; fact 15 was confirmed by reading
+backend/app/llm/__init__.py, which still said "Nothing here is imported by a
+route. /generate wiring is P2-D" - this block makes that false and corrects it.
+
+One correction to the brief, recorded rather than passed over: it places
+Chunk, ContextSection and ContextBundle in context/sources.py. They are
+defined in context/budget.py. The substance of fact 13 is unaffected -
+included/excluded are lists of chunk ids, not text.
+
+FACT 6 - git grep -n -e result_ref -- backend/app contracts   (consumers: written, resolved by nothing before this block)
+backend/app/executor.py:314:# A handler returns an optional `result_ref` for the job row.
+backend/app/executor.py:685:            result_ref=result,
+backend/app/executor.py:880:        result_ref: str | None = None,
+backend/app/executor.py:909:            if result_ref is not None:
+backend/app/executor.py:910:                fields.append("result_ref = ?")
+backend/app/executor.py:911:                values.append(result_ref)
+backend/app/jobs.py:55:    result_ref: str | None = None
+backend/app/jobs.py:116:                    result_ref TEXT,
+backend/app/jobs.py:139:                INSERT INTO jobs (id, type, state, progress, phase_text, created_at, updated_at, result_ref, error_json)
+backend/app/jobs.py:150:                    job.result_ref,
+backend/app/jobs.py:189:                    INSERT INTO jobs (id, type, state, progress, phase_text, created_at, updated_at, result_ref, error_json)
+backend/app/jobs.py:200:                        job.result_ref,
+backend/app/jobs.py:231:                result_ref=row["result_ref"],
+backend/app/jobs.py:246:        result_ref: str | None = None,
+backend/app/jobs.py:257:        new_result_ref = result_ref if result_ref is not None else job.result_ref
+backend/app/jobs.py:264:                SET state = ?, progress = ?, phase_text = ?, updated_at = ?, result_ref = ?, error_json = ?
+backend/app/jobs.py:272:                    new_result_ref,
+backend/app/jobs.py:287:        result_ref: str | None = None,
+backend/app/jobs.py:297:                result_ref=result_ref,
+backend/app/routes/generate.py:70:#: The `result_ref` form, following the one shape this repository already uses
+backend/app/routes/generate.py:273:    The returned string becomes the row's `result_ref`
+backend/app/routes/generate.py:370:    if not job.result_ref:
+backend/app/routes/jobs.py:42:            result_ref=f"ref://dummy-results/{job_id}",
+contracts/schemas/Job.schema.json:47:    "result_ref": {
+
+FACT 13 - Select-String 'included:|excluded:|    text:' backend/app/context/budget.py
+budget.py:154: id: str = Field(min_length=1)
+budget.py:155: text: str
+budget.py:179: included: list[str]
+budget.py:180: excluded: list[str]
+budget.py:257: included: list[str] = []
+budget.py:258: excluded: list[str] = []
+
+FACT 16 - git grep -n -e AUTOMATIONAI_ -- backend/app  (LLM vars present only after this block)
+AUTOMATIONAI_CONTEXT_BUDGET  AUTOMATIONAI_DATA_DIR  AUTOMATIONAI_DEV_NO_AUTH  AUTOMATIONAI_IPC_TOKEN  AUTOMATIONAI_LLM_  AUTOMATIONAI_LLM_CONTEXT_LENGTH  AUTOMATIONAI_LLM_CREDENTIAL  AUTOMATIONAI_LLM_ENDPOINT  AUTOMATIONAI_LLM_MODEL  AUTOMATIONAI_LLM_PROVIDER  AUTOMATIONAI_PROJECTS_DIR
+
+    RESULT for fact 6: before this block, result_ref was written by
+    executor.py and jobs.py, given a dummy value at routes/jobs.py:42, and
+    described in Job.schema.json - and resolved by no endpoint anywhere. The
+    only reads that now exist are the two in routes/generate.py listed above,
+    which this block added.
+
+    RESULT for fact 16: the AUTOMATIONAI_* family was CONTEXT_BUDGET, DATA_DIR,
+    DEV_NO_AUTH, IPC_TOKEN and PROJECTS_DIR. The five LLM_* names in the list
+    above are this block's addition and did not exist before it.
+
+H. STATE AT CLOSE
+------------------------------------------------------------------------------
+## main...origin/main [ahead 99]
+ M backend/app/context/sources.py
+ M backend/app/llm/__init__.py
+ M backend/app/main.py
+ M backend/app/routes/generate.py
+ M contracts/openapi.json
+?? backend/tests/test_generate_route.py
+?? contracts/schemas/GenerateRequest.schema.json
+?? contracts/schemas/GeneratedCode.schema.json
+2ce21fb P2-D: decision 0032 - result retrieval, provider config, one assembly path
+32c7244 P2-D: author the block brief (row was spec:-); execution owed to a fresh session
+c05160f P2-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ M backend/app/context/sources.py
+ M backend/app/llm/__init__.py
+ M backend/app/main.py
+ M backend/app/routes/generate.py
+ M contracts/openapi.json
+?? backend/tests/test_generate_route.py
+?? contracts/schemas/GenerateRequest.schema.json
+?? contracts/schemas/GeneratedCode.schema.json
+
+I. EXIT CRITERIA
+------------------------------------------------------------------------------
+ 1. POST /generate returns 202 + a Job validating against Job.schema.json
+    unchanged                                                        MET (F2; test_generate_returns_the_frozen_job_envelope)
+ 2. The job actually runs to a terminal state, caller only polling   MET (test_the_job_runs_and_its_answer_is_retrievable_by_the_caller)
+ 3. The plan's exit proof: graph context -> template -> provider ->
+    validated GeneratedCode                                          MET (test_the_handler_drives_context_template_provider_to_a_valid_answer)
+ 4. The answer is retrievable by the path Q1 chose                   MET (same test as 2; GET returns 200 and the body validates)
+ 5. ProviderError and StructuredOutputError are distinguishable on
+    the job row                                                      MET (three codes, three tests, plus one end-to-end through the queue)
+ 6. The prompt actually sent carries the rendered system prompt and
+    the graph-selected code, asserted not assumed                    MET (fake provider captures its argument)
+ 7. /generate gains the direct envelope pin 0026 records as owed     MET (a test that really posts the route). The /ingest half
+                                                                         remains unowned and is named as a candidate, not claimed.
+ 8. test_envelope_freeze.py and test_contracts.py pass unchanged     MET (F2: 34 passed; F4: 0 lines of diff on either file)
+ 9. 0032 committed ahead of the code it governs, answering Q1/Q2/Q3,
+    naming the fourth retry mechanism, stating the read-boundary and
+    untrusted-content position                                       MET (2ce21fb, one file, no code in that commit)
+10. Nine preflight gates exit 0; no skip/xfail/noqa/type-ignore and
+    no deleted assertion anywhere in the diff                        MET (F1; F4 reports 0 matching lines. Three
+                                                                         type: ignore[arg-type] were written during drafting
+                                                                         and removed - JobContext is a Protocol and a
+                                                                         structurally-compatible fake needs none. mypy passes
+                                                                         with zero suppressions.)
+11. The collected count moves by exactly the number of tests added   MET (F3: 604 -> 635, +31)
+
+J. WHAT THIS BLOCK DID NOT CLOSE
+------------------------------------------------------------------------------
+- The /ingest direct envelope pin 0026 assigns to P1-F. Still owed, still
+  unowned. This block discharged only the /generate half.
+- The two-job-system confusion: routes/jobs.py still submits its dummy job by
+  calling JobStore directly and driving it with a bare asyncio task - the same
+  shape that made /generate a stub. No row owns reconciling it.
+- A per-task retry policy on the executor (section D).
+- The delimiter framing is not budget-counted (section E, item 8).
+- run-block section 5's safety-critical list in the skill file still
+  enumerates six items and does not include 0031 decision 5's prompt-injection
+  hardening. Treated as on the list by this block; the staleness is unfixed.
+- The maintainable library of language and vendor rules recorded in 0031
+  decision 4. Still owed an answer; carried forward again in 0032.
+
+K. DEVIATIONS FROM THE BRIEF
+------------------------------------------------------------------------------
+Three, all disclosed rather than absorbed:
+
+1. THREE error codes, not the two the brief anticipated. The split between
+   "nothing is configured" and "the endpoint is down" is required by 0029
+   decision 4's demand for an error naming exactly what is missing. Recorded
+   in 0032 decision 5; each code has its own test.
+
+2. The GenerateRequest / GeneratedCode schema-drift pins live in
+   test_generate_route.py, not in test_envelope_freeze.py. That test's
+   model/schema pair list is a hardcoded four-tuple and exit criterion 8
+   forbids editing a frozen test. The protection exists; it is in a different
+   file, and 0032's Consequences say so.
+
+3. The brief listed six in-flight decisions; two more were taken and are
+   recorded at section E items 7 and 8. Neither touches a public HTTP
+   contract; both are pinned or stated.
+
+No gate was weakened. Nothing was pushed. No status field was ticked by hand.
+No result in this file was recorded from a command that was not run.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P2-D closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P2-D
+- Appended (UTC):      2026-08-14T21:06:48Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        979f02aeb857701752a00b58254d0bcf424af2c8
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+979f02a P2-D: /generate through the executor, plus the endpoint that returns the code
+2ce21fb P2-D: decision 0032 - result retrieval, provider config, one assembly path
+32c7244 P2-D: author the block brief (row was spec:-); execution owed to a fresh session
+c05160f P2-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1f053a4 P2-C: the evidence file, committed ahead of close-block.ps1
+3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+ced22b4 P2-C: author the block brief (row was spec:-); execution owed to a fresh session
+a1b26a9 P2-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

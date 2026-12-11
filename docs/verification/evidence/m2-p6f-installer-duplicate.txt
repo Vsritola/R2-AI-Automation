@@ -1,0 +1,855 @@
+================================================================================
+P6-F -- the installer ships the backend twice, and the ordering that hid it
+================================================================================
+Block:      P6-F
+Date:       2026-08-18 (UTC timestamps are marked Z; others are local UTC-7)
+Lane:       L4 -- installer/**, .github/workflows/**, docs/**. No product code
+Brief:      docs/plans/v1-slice/P6-F.md
+Defect:     DEF-46, MILESTONE_2_MASTER_OUTLINE.md section 1.3
+Record:     0058 decision 8 created this row
+Machine:    the DEVELOPMENT machine, which is the only place the defect exists
+
+WHAT THIS PROVES, AND THE ONE THING IT CANNOT
+---------------------------------------------
+installer.iss has two [Files] lines. Line 21 installs the .NET publish tree into
+{app} with recursesubdirs; line 22 installs the real PyInstaller bundle into
+{app}\backend. The publish tree carried its own backend/ of 164 files that the
+csproj never asked for -- dotnet publish does not clean its output, so a
+hand-copied bundle from an earlier session persisted there. That stale copy
+therefore reached the same destination as the real one, and which survived was
+decided by nothing but the order the two lines appear in.
+
+The install was CORRECT. It was correct BY ORDERING, and nothing asserted that
+ordering. This block makes the ordering stop being load-bearing and adds the
+checks that would have caught it.
+
+THE ONE THING THIS CANNOT PROVE, STATED UP FRONT RATHER THAN LEFT TO BE FOUND:
+the watched CI run for this push cannot fail on the new check. DEF-46 is
+invisible to CI by construction -- a clean runner cannot grow the leftover -- so
+a check added there passes whether or not it works. That is precisely the
+pass-either-way shape that produced DEF-43, DEF-44 and DEF-45, and trusting it
+a fourth time is how this defect would have survived its own fix.
+
+So the check was OBSERVED FAILING first, against the real contaminated tree,
+before it was wired into CI at all. SECTION 13 is that observation and SECTION 16
+is the same observation for the manifest overlap assertion. The green runs in
+SECTION 17 mean something only because the red ones exist. The brief allowed
+synthesising a contaminated tree if a later session had already cleaned this
+machine; that fallback was NOT needed and was NOT used, and everything below is
+against the real artefact P6-D measured.
+
+HOW THIS FILE WAS PRODUCED
+--------------------------
+Machine-written. Every "$ <command>" line, the output beneath it and its
+"[exit: N]" line were produced by a single run() helper that writes all three
+together, so a command and its result cannot drift apart. The only hand-written
+content is this header and the RESULT paragraphs, each of which restates values
+already present verbatim in the output above it.
+
+Two capture rules this repository learned the hard way and that apply here:
+an absence is recorded with its exit code, because a search that finds nothing
+exits non-zero with empty stdout and that IS the passing result; and the publish
+tree and installer/Output are gitignored, so git status --porcelain proves
+nothing about them and their state is established by measuring the filesystem
+directly (git check-ignore -v is run below to label the limitation).
+
+SECTION MAP
+-----------
+   2  pre-block state, derived from git rather than from the handoff
+   3  fact 1 -- installer.iss [Files] is two lines, neither carrying Excludes
+   4  fact 2 -- build_backend.py cleans its own output; nothing cleans publish
+   5  fact 3 -- CI installer job step order
+   6  fact 4 -- generate_manifest.py has no notion of overlapping labels
+   7  fact 5 -- no local gate reads installer/**, so CI is the only home
+   8  fact 6 -- the publish tree and installer/Output are gitignored
+   9  the red-first precondition, measured before this block touched anything
+  10  why the overlap assertion is PATH-based and not DIGEST-based
+  11  Inno's Excludes semantics, settled empirically before the fix was written
+  12  the fix, and what it does to the real trees
+  13  RED -- the check observed failing against the real contaminated tree
+  14  the check fails rather than passes when the tree is absent
+  15  the check passes on a clean tree (synthetic control)
+  16  RED -- the manifest overlap assertion observed failing on the same tree
+  17  GREEN -- the real publish tree, cleaned
+  18  the fix makes the compile independent of the leftover
+  19  CI wiring, and an honest statement of what CI can and cannot prove
+  20  lint on the changed Python, and why preflight does not cover it
+
+
+== SECTION 2: Pre-block state, derived from git (not memory) ==
+$ date -u
+Tue Aug 18 16:30:19 UTC 2026
+[exit: 0]
+
+$ git log --oneline -1
+8d8c99c P6-E/P6-F: briefs and rows - the installed product owns a projects workspace
+[exit: 0]
+
+$ git ls-remote origin refs/heads/main
+cf4cef001e3065fbc86ee76bcd6acb812bf81cea	refs/heads/main
+[exit: 0]
+
+$ git status -sb
+## main...origin/main [ahead 2]
+[exit: 0]
+
+$ git status --porcelain | wc -l
+0
+[exit: 0]
+
+
+== SECTION 3: Fact 1 - installer.iss [Files] is two lines, neither carrying Excludes ==
+$ sed -n '20,23p' installer/installer.iss
+[Files]
+Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs
+[exit: 0]
+
+$ grep -c -i -E 'excludes' installer/installer.iss
+0
+[exit: 1]
+
+$ grep -c -i -E 'recursesubdirs' installer/installer.iss
+2
+[exit: 0]
+
+Exit-code semantics, and a control for every absence claim in this file.
+grep -c prints the number of MATCHING LINES and exits 1 when that number is 0.
+The first grep printed 0 and exited 1: no Excludes anywhere in installer.iss.
+The second, identical in flags and target, printed 2 and exited 0 - the two
+[Files] lines. The absence therefore rests on an invocation demonstrated, on
+the same file, to be capable of returning a hit.
+
+
+== SECTION 4: Fact 2 - build_backend.py cleans its own output; nothing cleans the publish tree ==
+$ sed -n '93,98p' installer/build_backend.py
+def clean_previous_build() -> None:
+    """Remove any prior build/dist output so each build starts from a known state."""
+    for stale_dir in (DIST_DIR, BUILD_DIR):
+        if stale_dir.exists():
+            shutil.rmtree(stale_dir)
+[exit: 0]
+
+$ grep -rn -i -E 'rmtree' installer/ --include=*.py
+installer/build_backend.py:97:            shutil.rmtree(stale_dir)
+[exit: 0]
+
+The only rmtree in installer/ is build_backend.py's, and it removes
+backend/dist and backend/build. Nothing performs the equivalent for the
+frontend publish tree. That asymmetry is DEF-46's whole mechanism: dotnet
+publish does not clean its output directory, so anything ever hand-copied
+into it persists across every later build.
+
+
+== SECTION 5: Fact 3 - CI installer job step order ==
+$ grep -n -E 'build_backend.py|verify_bundle.py|dotnet publish|ISCC.exe|installer.iss|generate_manifest.py' .github/workflows/ci.yml
+131:        run: python installer/build_backend.py
+147:        run: python installer/verify_bundle.py
+153:        run: dotnet publish frontend/AutomationAI/AutomationAI.csproj --configuration Release -p:RestoreLockedMode=true
+161:          $isccPath = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+163:            Write-Error "ISCC.exe not found at $isccPath after Inno Setup install."
+166:          & $isccPath installer\installer.iss
+169:        run: python installer/generate_manifest.py frontend=frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish backend=backend/dist/AutomationAIBackend
+[exit: 0]
+
+Order, by line number: build_backend.py (131), verify_bundle.py (147),
+dotnet publish (153), ISCC (161-166), generate_manifest.py (169). The new
+publish-tree check belongs after 153 and before 161, so a contaminated tree
+cannot be compiled into an installer at all.
+
+
+== SECTION 6: Fact 4 - generate_manifest.py has no notion of two labels covering the same destination ==
+$ sed -n '47,65p' installer/generate_manifest.py
+def generate_manifest(targets: list[str], output_file: Path) -> None:
+    """Generate a merged SHA-256 manifest across all provided targets and write it to output_file."""
+    manifest: dict[str, object] = {}
+
+    for raw_target in targets:
+        label, target_dir = parse_target(raw_target)
+        if not target_dir.exists():
+            print(f"WARNING: target directory {target_dir} does not exist, recording as missing.")
+            manifest[label] = {"_missing": True, "_path": str(target_dir)}
+            continue
+
+        section = hash_directory(target_dir)
+        manifest[label] = section
+        print(f"Hashed {len(section)} file(s) under label '{label}' ({target_dir}).")
+
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_file, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+    print(f"Manifest written to {output_file}")
+[exit: 0]
+
+$ grep -c -i -E 'overlap|collision|duplicate' installer/generate_manifest.py
+0
+[exit: 1]
+
+$ grep -c -i -E 'manifest|hashlib' installer/generate_manifest.py
+16
+[exit: 0]
+
+Same control discipline. First grep: 0 matching lines, exit 1 - no overlap,
+collision or duplicate handling exists. Second, identical in flags and target:
+16 matching lines, exit 0. The absence is real and not an artefact of a broken
+invocation.
+
+
+== SECTION 7: Fact 5 - no local gate reads installer/**, so CI is the only place a check can run ==
+$ grep -n -E 'Run-Gate' scripts/preflight.ps1
+8:function Run-Gate ($Name, $ScriptBlock) {
+70:Run-Gate "Hashed Dependency Install" { uv pip install --python $venvPython --require-hashes -r backend/requirements.lock }
+73:Run-Gate "Ruff Linter" { & $venvPython -m ruff check backend/ }
+76:Run-Gate "Mypy Type Check" { & $venvPython -m mypy backend/ }
+79:Run-Gate "Pytest Unit Tests" { & $venvPython -m pytest backend/tests }
+82:Run-Gate ".NET Format Verify" { dotnet format frontend/AutomationAI.sln --verify-no-changes }
+85:Run-Gate ".NET Build" { dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true }
+88:Run-Gate ".NET Tests" { dotnet test frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true }
+[exit: 0]
+
+$ grep -c -i -E 'installer' scripts/preflight.ps1
+0
+[exit: 1]
+
+$ grep -c -i -E 'ruff|mypy|pytest' scripts/preflight.ps1
+3
+[exit: 0]
+
+$ grep -rln -i -E 'generate_manifest|verify_bundle|build_backend' backend/tests
+[exit: 1]
+
+First grep: 0 matching lines, exit 1 - no preflight gate names installer.
+Second, identical in flags and target: 3 matching lines, exit 0, the ruff,
+mypy and pytest gates. Third: empty stdout, exit 1 - no test under
+backend/tests references any installer script. Preflight's gates are scoped
+to backend/ and frontend/AutomationAI.sln and read installer/** not at all.
+That is the standing position 0055 decision 6 took at P6-A, re-derived here
+rather than recalled, and it is why this block's check is pinned by an
+observed red/green pair plus the watched CI run rather than by a pytest test.
+
+
+== SECTION 8: Fact 6 - the publish tree and installer/Output are gitignored ==
+$ git check-ignore -v frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish installer/Output/AutomationAI-Setup.exe installer/manifest.json
+.gitignore:29:bin/	frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish
+.gitignore:53:installer/Output/	installer/Output/AutomationAI-Setup.exe
+.gitignore:54:installer/manifest.json	installer/manifest.json
+[exit: 0]
+
+git status --porcelain proves nothing about any of the three paths above.
+Every claim in this file about the publish tree is therefore made against the
+filesystem directly, with find, and never inferred from a clean git status.
+
+
+== SECTION 9: The red-first precondition - the contaminated publish tree, measured before this block touched anything ==
+$ find frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish -type f | wc -l
+632
+[exit: 0]
+
+$ find frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend -type f | wc -l
+164
+[exit: 0]
+
+$ find frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish -maxdepth 1 -type d -printf '%f\n' | sort
+backend
+cs
+de
+es
+fr
+it
+ja
+ko
+pl
+pt-BR
+publish
+ru
+tr
+zh-Hans
+zh-Hant
+[exit: 0]
+
+$ ls -l --time-style=full-iso frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend/AutomationAIBackend.exe backend/dist/AutomationAIBackend/AutomationAIBackend.exe
+-rwxr-xr-x 1 maddv 197609 8168896 2026-08-18 07:50:17.425049000 -0700 backend/dist/AutomationAIBackend/AutomationAIBackend.exe
+-rwxr-xr-x 1 maddv 197609 8168896 2026-08-18 07:08:31.394167200 -0700 frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend/AutomationAIBackend.exe
+[exit: 0]
+
+$ sha256sum frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend/AutomationAIBackend.exe backend/dist/AutomationAIBackend/AutomationAIBackend.exe
+627f4f4ae1ff80c179c2b16aaa68d1de00fc88e297709de1c4b8ec0910f5aed5 *frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend/AutomationAIBackend.exe
+64b421761467dc2175b9949fd912113525e91d4511f763f7734d0b50465afc61 *backend/dist/AutomationAIBackend/AutomationAIBackend.exe
+[exit: 0]
+
+Reading the find output above: the bare line "publish" is find printing its
+own starting directory, not a nested publish/publish. There is no such
+directory - confirmed separately. The tree decomposes exactly: 247 files at
+the root, 164 under backend/, and 13 locale directories of 17 files each
+(221). 247 + 164 + 221 = 632, the total find reported. backend/ is the only
+contamination present.
+
+The two executables are the same size, 8168896 bytes, and differ in content:
+the publish copy is 627f4f4a..., the real bundle 64b42176..., and the publish
+copy is timestamped 07:08:31 against the real bundle's 07:50:17. installer.iss
+line 21 lands the 07:08:31 copy at {app}\backend; line 22 then overwrites it
+with the 07:50:17 one. The install is correct only because 22 follows 21.
+
+
+
+== SECTION 10: Why the overlap assertion is PATH-based and not DIGEST-based ==
+$ .venv/Scripts/python.exe C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/measure_manifest.py installer/manifest.json
+manifest: installer/manifest.json
+  label 'frontend': 632 entries
+  label 'backend': 164 entries
+
+1. cross-label PATH collisions (an entry in A beginning '<B>/'):
+   frontend -> backend: 164 entries
+
+2. of those, how many carry DIFFERENT bytes than the real label:
+   frontend -> backend: 2 of 164 differ
+     backend/_internal/base_library.zip
+       in frontend: ec2daa0faf41b51b69475d39a42285292521330ed952b4c2dfb5010c2430c3f0
+       in backend: b4632c88bb2cfb41ba1bdc87f8a7fdf5bf6433e0447e676a1b50abe4af35c33e
+     backend/AutomationAIBackend.exe
+       in frontend: 627f4f4ae1ff80c179c2b16aaa68d1de00fc88e297709de1c4b8ec0910f5aed5
+       in backend: 64b421761467dc2175b9949fd912113525e91d4511f763f7734d0b50465afc61
+
+3. HEADROOM - digest collisions once path collisions are removed from
+   the label that OWNS them. Non-zero => a digest-based assertion would
+   red a legitimately clean build.
+   frontend vs backend: 1 shared digest(s)
+     d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066
+       frontend: ['vcruntime140_cor3.dll']
+       backend: ['_internal/VCRUNTIME140.dll']
+[exit: 0]
+
+This measurement decided the design of the overlap assertion, and it is the
+reason the obvious implementation would have been a broken gate.
+
+The obvious reading of the brief's item 3 - "the manifest cannot describe the
+same bytes twice" - is a DIGEST comparison: flag any SHA-256 appearing under
+two labels. Section 3 of the output above is that comparison run against a
+tree with the 164 known collisions already removed, i.e. against what a
+legitimately clean build produces. It returns 1, not 0:
+
+  d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066
+    frontend: vcruntime140_cor3.dll
+    backend:  _internal/VCRUNTIME140.dll
+
+That is the Microsoft Visual C++ runtime, shipped legitimately by both
+payloads - by the self-contained .NET publish under one name and by the
+PyInstaller bundle under another. Same bytes, two different files, two
+different install destinations, no defect. A digest-based assertion would
+therefore have failed every clean build from the day it shipped, and the only
+ways out would have been an allowlist or deleting the check - both of them
+the "weaken the gate" move CLAUDE.md forbids.
+
+The invariant that actually matters is not shared bytes. It is a shared
+INSTALL DESTINATION. installer.iss puts the frontend label at {app} and the
+backend label at {app}\backend, so a frontend entry named backend/X and a
+backend entry named X land on the same file. That is exactly what section 1
+of the output measures, it returns 164 on the contaminated tree, and it
+returns 0 on a clean one because vcruntime140_cor3.dll and
+_internal/VCRUNTIME140.dll bear no path relationship at all.
+
+The assertion is therefore PATH-based: for every ordered pair of labels
+(A, B), no entry in A may begin with "<B>/". Choosing this, and choosing
+generate_manifest.py as its home, is a reversible choice that adds no public
+contract, so V1_SLICE_MASTER_PLAN.md 6.4 covers it. What pins it is recorded
+in SECTION 7: no local gate reads installer/**, so the pinning evidence is the
+observed red/green pair in the sections below plus the watched CI run, which
+is the same standard 0055 decision 6 set for verify_bundle.py at P6-A.
+
+
+== SECTION 11: Inno Excludes semantics, verified empirically before the fix was written ==
+The brief prescribes Excludes: "backend\*" and names a halt condition if Inno's
+semantics do not match what the fix assumes. The open question was whether *
+crosses a path separator - if it did not, the pattern would exclude
+backend\top.txt but keep backend\_internal\nested.txt, and the fix would ship
+looking correct while leaving most of the duplicate in place.
+
+This was settled outside the product, on a synthetic tree, per the
+prove-the-cause-before-the-workaround rule. Three compiles: a CONTROL with no
+Excludes at all, then the brief's pattern, then a bare-name alternative. ISCC
+prints one "Storing:" line per file it actually includes, so the stored set is
+read off the compiler rather than inferred.
+
+Local ISCC is 6.7.3; CI pins innosetup 6.7.1 via choco. The Excludes parameter
+is not new in either.
+
+$ '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' --version
+Inno Setup 6 Command-Line Compiler
+Copyright (C) 1997-2026 Jordan Russell. All rights reserved.
+Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
+Portions Copyright (C) 2001-2004 Alex Yackimoff. All rights reserved.
+https://www.innosetup.com
+
+Unknown option: --version
+[exit: 1]
+
+$ find '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/inno-probe/src' -type f | sed 's|.*/inno-probe/src/||' | sort
+backend/_internal/deep/deeper.txt
+backend/_internal/nested.txt
+backend/top.txt
+other/keep.txt
+root.txt
+[exit: 0]
+
+$ grep -h -E 'Source:' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/inno-probe/probe-none.iss' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/inno-probe/probe-a.iss' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/inno-probe/probe-b.iss'
+Source: ".\src\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: ".\src\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Excludes: "backend\*"
+Source: ".\src\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Excludes: "backend"
+[exit: 0]
+
+$ cd '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/inno-probe' && '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' probe-none.iss 2>&1 | grep -E 'Storing:' | awk -F'src' '{print $2}' | sort
+\backend\_internal\deep\deeper.txt
+\backend\_internal\nested.txt
+\backend\top.txt
+\other\keep.txt
+\root.txt
+[exit: 0]
+
+$ cd '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/inno-probe' && '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' probe-a.iss 2>&1 | grep -E 'Storing:' | awk -F'src' '{print $2}' | sort
+\other\keep.txt
+\root.txt
+[exit: 0]
+
+$ cd '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/inno-probe' && '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' probe-b.iss 2>&1 | grep -E 'Storing:' | awk -F'src' '{print $2}' | sort
+\other\keep.txt
+\root.txt
+[exit: 0]
+
+
+== SECTION 12: The fix, and what it does to the REAL trees (not the synthetic probe) ==
+Section 11 settled Inno's semantics on a synthetic tree. This section applies the
+fix to installer.iss and measures its effect on the actual contaminated tree that
+DEF-46 describes, by reading the stored set off the compiler.
+
+Method. Two probe scripts were generated into the scratchpad, one from
+`git show HEAD:installer/installer.iss` (before) and one from the working-tree file
+(after). Both set SourceDir to the repository's installer directory, so the REAL
+publish tree and the REAL backend/dist are the sources; only OutputDir,
+OutputBaseFilename and Compression are overridden, and Compression=none makes the
+compile fast. Nothing was written into the repository to run this.
+
+A first attempt at generating these scripts failed silently: `git show` emits the
+blob with LF line endings, so splitting on CRLF produced a single element and none
+of the overrides were inserted, while the output still looked plausible. The files
+were regenerated with the newline normalised first and with structural assertions
+that each override is present. That failure is recorded because it is the same
+shape as the trap CLAUDE.md documents for generated artefacts: exit code proves
+nothing about completeness.
+$ git diff --stat installer/installer.iss
+ installer/installer.iss | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit: 0]
+
+$ git diff -U1 installer/installer.iss | cat
+diff --git a/installer/installer.iss b/installer/installer.iss
+index b74f57b..8d24d99 100644
+--- a/installer/installer.iss
++++ b/installer/installer.iss
+@@ -20,3 +20,3 @@ ArchitecturesInstallIn64BitMode=x64compatible
+ [Files]
+-Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
++Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Excludes: "backend\*"
+ Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs
+[exit: 0]
+
+$ grep -h '^Source:' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/p6f-before.iss' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/p6f-after.iss'
+Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs
+Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Excludes: "backend\*"
+Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs
+[exit: 0]
+
+$ grep -h 'Successful compile' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/before.log' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/after.log'
+Successful compile (2.812 sec). Resulting Setup program filename is:
+Successful compile (2.500 sec). Resulting Setup program filename is:
+[exit: 0]
+
+$ python /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/analyse_storing.py /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/before.log
+log                        : C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/before.log
+total files stored         : 796
+from publish\backend\      : 164
+from publish (non-backend) : 468
+from backend\dist          : 164
+deepest duplicate stored   : c:\users\maddv\projects\r2-ai\installer\..\frontend\automationai\bin\release\net8.0-windows\win-x64\publish\backend\_internal\setuptools\_vendor\jaraco\text\lorem ipsum.txt
+[exit: 0]
+
+$ python /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/analyse_storing.py /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/after.log
+log                        : C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/after.log
+total files stored         : 632
+from publish\backend\      : 0
+from publish (non-backend) : 468
+from backend\dist          : 164
+[exit: 0]
+
+RESULT: BEFORE the fix ISCC stored 796 files, of which 164 came from
+publish\backend\ and 164 from backend\dist - the same destination, {app}\backend,
+reached twice, with [Files] ordering the only thing deciding which copy survives.
+AFTER the fix ISCC stored 632, of which 0 came from publish\backend\ while the 468
+non-backend publish files and all 164 backend\dist files are still stored. The
+drop is exactly the 164 duplicates and nothing else.
+
+The deepest duplicate stored in the BEFORE run was
+publish\backend\_internal\setuptools\_vendor\jaraco\text\lorem ipsum.txt, six
+directory levels below backend\. Its absence from the AFTER run is what proves the
+pattern crosses path separators on the real tree, which was the halt condition
+named in the brief: a fix that excluded only backend\<top-level> would have shipped
+looking correct while leaving most of the duplicate in place.
+
+Exit criterion 1 is met: {app}\backend is now sourced only from installer.iss:22
+and the ordering of the two [Files] lines is no longer load-bearing.
+
+== SECTION 13: RED - the check observed failing against the real contaminated tree ==
+This is the block's central obligation. DEF-46 is invisible to CI by
+construction: a clean runner cannot grow the leftover, so a check added there
+passes whether or not it works. The check must therefore be seen to FAIL against
+a genuinely contaminated tree before it is trusted.
+
+The tree used here is the REAL one - the leftover P6-D measured, still present on
+this machine and untouched by this block. It was NOT synthesised. The brief
+allowed a synthesised copy as the fallback if a later session had cleaned the
+tree; that fallback was not needed and was not used.
+$ date -u
+Tue Aug 18 17:35:57 UTC 2026
+[exit: 0]
+
+$ .venv/Scripts/python.exe --version
+Python 3.11.15
+[exit: 0]
+
+$ git check-ignore -v 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish' || echo '(not ignored)'
+.gitignore:29:bin/	frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish
+[exit: 0]
+
+The publish tree is gitignored, so git status --porcelain says nothing about it.
+Its state is established by measuring the filesystem directly, below.
+$ find 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend' -type f | wc -l
+164
+[exit: 0]
+
+$ find 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend' -maxdepth 1 | head -8
+frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend
+frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend/AutomationAIBackend.exe
+frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend/_internal
+[exit: 0]
+
+
+--- the check, run against that tree ---
+$ .venv/Scripts/python.exe installer/check_publish_tree.py frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish
+FAIL: the publish tree contains its own 'backend' directory.
+
+  C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\backend
+  (164 file(s))
+
+installer.iss installs the publish tree into {app} and the real
+PyInstaller bundle into {app}\backend. This directory targets the same
+destination as the real bundle, so the installed backend would be
+decided by [Files] ordering rather than by intent (DEF-46).
+
+'dotnet publish' does not clean its output, so this will persist until
+it is removed. Delete the directory above and re-run the publish:
+
+  Remove-Item -Recurse -Force 'C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\backend'
+[exit: 1]
+
+RESULT: exit 1. The check named the exact directory, counted its 164 files -
+the same 164 P6-D measured and the same 164 the ISCC before/after pair in
+SECTION 12 showed being stored - and printed the command that removes it. The
+red observation is against the real artefact, not a reconstruction.
+
+--- the two remaining ways this check could be wrong ---
+A check that fails on a contaminated tree is only half of it. It must also fail
+when it cannot see its subject, and pass when the tree is genuinely clean.
+
+== SECTION 14: the check fails rather than passes when the tree is absent ==
+A check that goes green because its subject is missing is the exact pass-either-way
+shape DEF-43, DEF-44, DEF-45 and DEF-46 are four instances of. Asserted explicitly.
+$ .venv/Scripts/python.exe installer/check_publish_tree.py /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/no-such-publish-tree
+FAIL: publish tree not found at C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\dc6a8ca2-0c0e-403b-8eca-e5b481017a80\scratchpad\no-such-publish-tree
+
+This check cannot verify a tree that does not exist, and passing
+would make it a check that goes green when its subject is absent.
+Run 'dotnet publish' first, or pass the correct directory.
+[exit: 1]
+
+
+== SECTION 15: the check passes on a clean tree (synthetic control) ==
+A control run on a directory that has publish-tree shape but no backend/, so the
+OK path is exercised before the real tree is cleaned. This is a control, not the
+green result: the real green is SECTION 16.
+$ rm -rf '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/clean-control' && mkdir -p '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/clean-control/_internal' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/clean-control/runtimes' && touch '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/clean-control/AutomationAI.exe' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/clean-control/_internal/x.dll' && find '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/clean-control' | sed 's|.*/clean-control|clean-control|' | sort
+clean-control
+clean-control/AutomationAI.exe
+clean-control/_internal
+clean-control/_internal/x.dll
+clean-control/runtimes
+[exit: 0]
+
+$ .venv/Scripts/python.exe installer/check_publish_tree.py /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/clean-control
+OK: no 'backend' directory in C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\dc6a8ca2-0c0e-403b-8eca-e5b481017a80\scratchpad\clean-control
+[exit: 0]
+
+
+== SECTION 16: RED - the manifest overlap assertion, observed failing on the same tree ==
+Item 3 of what this block ships needs its own red observation, for the same
+reason item 2 did. The contaminated tree is still in place at this point in the
+session precisely so it can supply one.
+
+The command is CI's own manifest step, verbatim from .github/workflows/ci.yml:169.
+The pre-existing installer/manifest.json is left in place so it can be shown
+NOT to have been overwritten by a failing run.
+$ date -u
+Tue Aug 18 17:37:30 UTC 2026
+[exit: 0]
+
+$ ls -l installer/manifest.json | awk '{print $5, $9}'
+91574 installer/manifest.json
+[exit: 0]
+
+$ .venv/Scripts/python.exe -c "import hashlib;print('manifest.json sha256 before:', hashlib.sha256(open('installer/manifest.json','rb').read()).hexdigest())"
+manifest.json sha256 before: e1a20fd4ac97bbf96a3d653b1da3652168aaa6910823bf9f02694ab6f13eb5f8
+[exit: 0]
+
+$ .venv/Scripts/python.exe installer/generate_manifest.py frontend=frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish backend=backend/dist/AutomationAIBackend
+Hashed 632 file(s) under label 'frontend' (frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish).
+Hashed 164 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+
+FAIL: the manifest would describe the same installed file under two labels.
+
+  164 entr(y/ies) under label 'frontend' install inside label 'backend' and are already described by it:
+    backend/AutomationAIBackend.exe
+    backend/_internal/VCRUNTIME140.dll
+    backend/_internal/_asyncio.pyd
+    backend/_internal/_bz2.pyd
+    backend/_internal/_ctypes.pyd
+    ... and 159 more
+
+The manifest is what IT whitelists by hash, so it must not depend on
+which machine ran the build (DEF-46). No manifest has been written.
+Fix the payload, not this check: run installer/check_publish_tree.py
+to locate a stray directory in the publish tree.
+[exit: 1]
+
+$ .venv/Scripts/python.exe -c "import hashlib;print('manifest.json sha256 after :', hashlib.sha256(open('installer/manifest.json','rb').read()).hexdigest())"
+manifest.json sha256 after : e1a20fd4ac97bbf96a3d653b1da3652168aaa6910823bf9f02694ab6f13eb5f8
+[exit: 0]
+
+
+== SECTION 17: GREEN - the real publish tree, cleaned ==
+The contaminated directory was MOVED to the scratchpad rather than deleted, so
+the artefact both red observations were made against still exists and this step
+is reversible. Its file count and total size are recorded on both sides of the
+move so the move can be shown to have been complete.
+$ date -u
+Tue Aug 18 17:37:46 UTC 2026
+[exit: 0]
+
+$ du -sh 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend' 2>/dev/null | cut -f1 | sed 's/^/contaminated dir size: /'
+contaminated dir size: 38M
+[exit: 0]
+
+$ find 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend' -type f | wc -l | sed 's/^/files before move: /'
+files before move: 164
+[exit: 0]
+
+$ mv 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend' '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/def46-contaminated-backend' && echo moved
+moved
+[exit: 0]
+
+$ find '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/def46-contaminated-backend' -type f | wc -l | sed 's/^/files at new location: /'
+files at new location: 164
+[exit: 0]
+
+$ test -e 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish/backend' && echo 'STILL PRESENT' || echo 'publish/backend is gone from the publish tree'
+publish/backend is gone from the publish tree
+[exit: 0]
+
+$ find 'frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish' -type f | wc -l | sed 's/^/publish tree files now: /'
+publish tree files now: 468
+[exit: 0]
+
+
+--- the check, run with NO argument so CI's own invocation is the one exercised ---
+$ .venv/Scripts/python.exe installer/check_publish_tree.py
+OK: no 'backend' directory in frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish
+[exit: 0]
+
+
+--- the manifest, CI's command verbatim (ci.yml:169) ---
+$ .venv/Scripts/python.exe installer/generate_manifest.py frontend=frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish backend=backend/dist/AutomationAIBackend
+Hashed 468 file(s) under label 'frontend' (frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish).
+Hashed 164 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+Manifest written to installer\manifest.json
+[exit: 0]
+
+
+--- the written manifest, read back ---
+$ .venv/Scripts/python.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/measure_manifest.py installer/manifest.json
+manifest: installer/manifest.json
+  label 'frontend': 468 entries
+  label 'backend': 164 entries
+
+1. cross-label PATH collisions (an entry in A beginning '<B>/'):
+   none
+
+2. of those, how many carry DIFFERENT bytes than the real label:
+   n/a - no path collisions
+
+3. HEADROOM - digest collisions once path collisions are removed from
+   the label that OWNS them. Non-zero => a digest-based assertion would
+   red a legitimately clean build.
+   frontend vs backend: 1 shared digest(s)
+     d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066
+       frontend: ['vcruntime140_cor3.dll']
+       backend: ['_internal/VCRUNTIME140.dll']
+[exit: 0]
+
+RESULT: the check exits 0 on the cleaned tree using its default path, which is
+the invocation CI will use. The manifest's 'frontend' label fell to 468 entries,
+from the 632 SECTION 16 recorded above on the contaminated tree - a drop of exactly the 164 duplicated backend files and nothing else -
+while the 'backend' label is unchanged at 164. Cross-label path collisions fell
+from 164 to 0, so the overlap assertion passes and the manifest was written.
+
+Exit criteria 2 and 3 are met. Both new controls have now been observed RED
+against the real contaminated artefact (SECTIONS 13 and 16) and GREEN against
+the cleaned tree (this section). Neither was ever trusted on a green-only run.
+
+== SECTION 18: the fix makes the compile independent of the leftover ==
+SECTION 12 compiled the fixed installer.iss against the CONTAMINATED tree and
+stored 632 files. This is the same script compiled against the CLEANED tree.
+$ .venv/Scripts/python.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/analyse_storing.py /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/after.log
+log                        : C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/after.log
+total files stored         : 632
+from publish\backend\      : 0
+from publish (non-backend) : 468
+from backend\dist          : 164
+[exit: 0]
+
+$ .venv/Scripts/python.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/analyse_storing.py /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/after-clean.log
+log                        : C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dc6a8ca2-0c0e-403b-8eca-e5b481017a80/scratchpad/real-probe/after-clean.log
+total files stored         : 632
+from publish\backend\      : 0
+from publish (non-backend) : 468
+from backend\dist          : 164
+[exit: 0]
+
+RESULT: identical - 632 stored, 0 from publish\backend\, 468 from the rest of
+the publish tree, 164 from backend\dist - whether the leftover is present or
+absent. That equality is the point of the fix. Before it, the same repository on
+two machines produced two different installers; after it, the stored set no
+longer depends on whether a previous session left a directory behind. The guard
+in SECTION 13 exists so the leftover is still reported and removed rather than
+silently tolerated.
+
+== SECTION 19: CI wiring, and an honest statement of what CI can and cannot prove ==
+$ git diff --stat .github/workflows/ci.yml
+ .github/workflows/ci.yml | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+[exit: 0]
+
+$ git diff .github/workflows/ci.yml | cat
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 824694b..0e3d9fb 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -152,6 +152,33 @@ jobs:
+       - name: Publish self-contained C# Frontend (win-x64)
+         run: dotnet publish frontend/AutomationAI/AutomationAI.csproj --configuration Release -p:RestoreLockedMode=true
+ 
++      # DEF-46 (block P6-F, decision 0058 decision 8). installer.iss has two
++      # [Files] lines: one installs this publish tree into {app} with
++      # recursesubdirs, the next installs the real PyInstaller bundle into
++      # {app}\backend. A stray backend/ inside the publish tree therefore reaches
++      # the same destination as the real bundle, and which copy survives is
++      # decided by nothing but the order those two lines appear in. P6-D measured
++      # it locally: 797 files installed, exactly 164 reporting "Dest file exists",
++      # every one under {app}\backend, the stale executable timestamped 42 minutes
++      # before the real one. The install was correct -- by ordering -- and nothing
++      # asserted that ordering.
++      #
++      # P6-F removed the ambiguity at the source with Excludes: "backend\*" on the
++      # publish line. This step is the guard that stops the condition returning
++      # silently, because dotnet publish does not clean its output directory and a
++      # leftover therefore persists across builds. build_backend.py already rmtrees
++      # its own dist/build before each run; nothing did the equivalent here, and
++      # that asymmetry is the whole defect.
++      #
++      # Read honestly: this step cannot fail on a clean runner, because a fresh
++      # checkout cannot grow the leftover. Its passing here proves nothing on its
++      # own -- that is the pass-either-way shape DEF-43, DEF-44 and DEF-45 all
++      # share. The check was therefore observed FAILING against the real
++      # contaminated tree before it was wired in, and the transcript of that red
++      # run is in docs/verification/evidence/m2-p6f-installer-duplicate.txt.
++      - name: Assert the publish tree carries no stray backend directory
++        run: python installer/check_publish_tree.py
++
+       - name: Install Inno Setup
+         run: choco install innosetup --version=6.7.1 --no-progress -y
+ 
+[exit: 0]
+
+$ .venv/Scripts/python.exe -c "
+import yaml
+y=yaml.safe_load(open('.github/workflows/ci.yml',encoding='ascii').read())
+for i,s in enumerate(y['jobs']['installer-manifest-build']['steps'],1):
+    print('%2d. %s' % (i, s.get('name','(unnamed)')))"
+ 1. (unnamed)
+ 2. Setup .NET
+ 3. Set up Python
+ 4. Install backend runtime dependencies and PyInstaller
+ 5. Build backend PyInstaller onedir bundle
+ 6. Verify the packaged backend starts and serves
+ 7. Build C# Frontend Solution (Release)
+ 8. Publish self-contained C# Frontend (win-x64)
+ 9. Assert the publish tree carries no stray backend directory
+10. Install Inno Setup
+11. Compile installer with ISCC
+12. Generate Release SHA-256 Manifest
+13. Assert installer and manifest were produced
+[exit: 0]
+
+RESULT: the new step is 9 of 13 - after 'Publish self-contained C# Frontend'
+and before 'Install Inno Setup', 'Compile installer with ISCC' and 'Generate
+Release SHA-256 Manifest'. That is the position the brief specifies: the check
+must run on the published tree, and it must run before anything consumes it.
+
+Stated plainly, because the alternative is a record that overclaims: the watched
+CI run for this push CANNOT fail on this step. A clean runner cannot grow the
+leftover. What the run proves is that the step executes, finds its default path,
+and does not break the job - not that the check works. The evidence that it works
+is SECTION 13, where it was observed exiting 1 against the real contaminated
+tree, and SECTION 16 for the overlap assertion. This is the same standard 0055
+decision 6 set for verify_bundle.py at P6-A, and the reason DEF-46 exists at all
+is that a check which passes either way was trusted three times before.
+
+== SECTION 20: lint on the changed Python, and why preflight does not cover it ==
+Preflight's Ruff and Mypy gates are scoped to backend/ (scripts/preflight.ps1:73,
+:76), so neither reads installer/**. That is fact 5 and it is why CI is the only
+place an installer check can live. Both tools were run over the two changed files
+by hand anyway; widening preflight's scope is named out of scope by the brief and
+was not done.
+$ .venv/Scripts/python.exe -m ruff check installer/check_publish_tree.py installer/generate_manifest.py
+[exit: 0]
+
+$ .venv/Scripts/python.exe -m mypy installer/check_publish_tree.py installer/generate_manifest.py
+Success: no issues found in 2 source files
+[exit: 0]
+
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P6-F closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P6-F
+- Appended (UTC):      2026-08-18T17:53:02Z
+- Close mode:          PUSH
+- Cited commit:        158b707b1d70ba4b8511f4f61c2a11dfd905a263
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+c1357bf P6-F: the installer shipped the backend twice - close DEF-46
+8d8c99c P6-E/P6-F: briefs and rows - the installed product owns a projects workspace
+8f3afe1 P6-D: record the CI verdict - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,1462 @@
+==========================================================================
+P13-H2 -- THE VERIFICATION REPORT AND THE REPAIR TRACE ON THE PAGE
+==========================================================================
+
+Block:    P13-H2 (lane L2, autonomy attended, model Opus 5)
+Brief:    docs/plans/v2/P13-H2.md
+Records:  0102 (the gate record), and 0103 -- written DURING this block,
+          because its own precondition check found two statements in 0102
+          that are not true of the machine. 0102 is not edited.
+Base:     1c1943e405c31f93152789cdd101a2954cc94db1
+Date:     2026-08-25 / 2026-08-26 UTC
+Mode:     LOCAL-ONLY (0095). GITHUB_PAUSED.md still in force; no push, no
+          CI run, no ledger entry.
+
+WHAT THIS BLOCK DID
+-------------------
+P13-F built the verifier. P13-G built the repair loop. Both store what they
+produce and the served page displayed neither -- backend/app/repair/store.py's
+read_trace had ZERO product callers, while write_trace was called on every
+repaired generation. So on a customer's machine the loop could run, write its
+trace, and be invisible. That is P13-H's producerless surface one document
+over, and this block closes it.
+
+The report half needed NO new address: GET /verify/{job_id}/result has been
+declared, served and reachable since P13-F and the page had simply never
+called it. Only the trace needed one, and 0102 decision 2 took it:
+GET /generate/{job_id}/repair, the fourth member of a family that already
+carried result, diff and apply.
+
+WHAT THIS FILE IS NOT
+---------------------
+THIS IS THE SERVED PAGE ON A LOCALLY-RUN BACKEND, NOT THE INSTALLED PRODUCT.
+Stated here at the top and again at the drill, because that is the confusion
+DEF-43 through DEF-46 were each made of. The installed-product drill is
+P13-L's, under 0081 decision 5.
+
+THE `OBSERVED:` DESIGNATION IS NOT CONFERRED ON THIS BLOCK (0102 decision 4,
+on 0074 decision 4's precedent as 0101 decision 10 applied it), and no line
+in this file carries it. This sentence is deliberately not written with that
+word at the start of a line, so that a later sweep for conferred observations
+does not match the one place that says there are none. Every drill claim is
+instead backed by an artifact that can be exported, each named with its
+SHA-256 and labelled tracked or untracked per 0060.
+
+There is no JavaScript runner in this repository (0018 constraint 3), so no
+test in this file proves the page DRAWS anything. The unit tests prove the
+script SAYS it. The drill is what covers the gap, and where a drill reading
+came from the browser rather than from a file, it is labelled a TRANSCRIPT
+and treated as weaker than the machine-written artifacts beside it.
+
+
+==========================================================================
+PRECONDITIONS -- CONFIRMED FIRST-HAND (run-block section 1.4)
+==========================================================================
+
+Not taken from the brief's assertion that they held when it was written.
+The board, tree, ledger and pause-marker checks below were run at the START
+of this session, before any file was touched.
+
+$ git worktree add --detach <tmp> 1c1943e && powershell.exe -File <tmp>/scripts/board.ps1 -Check
+  (the PRE-BLOCK board, re-derived from the base commit in a throwaway
+   worktree -- NOT re-run in this tree, which this block has changed)
+PASS: 116 rows, board is internally consistent.
+
+$ git status --porcelain    # this tree, at session start, before any edit
+(empty output, exit 0 -- the tree was clean)
+
+$ grep -c '^### OPEN' docs/verification/PENDING_CI_RECORDS.md
+0
+exit=1 (1 on a count of 0 is the passing absence)
+
+$ head -3 docs/verification/GITHUB_PAUSED.md
+# GitHub pushes — local-only mode
+
+**Mode: LOCAL-ONLY.** Do not `git push`. This is a durable, decided state — not a
+
+RESULT: board PASS at 116 rows -- re-derived from the BASE COMMIT in a
+throwaway worktree, not by re-running the check in this tree, which this
+block has since changed. Asking the live tree would have answered about the
+wrong moment. Working tree clean at session start, `git status --porcelain`
+empty. Ledger at ZERO `### OPEN` entries, the grep exiting 1 on a count of 0,
+which is the passing absence and not a failure. GITHUB_PAUSED.md still reads
+"Mode: LOCAL-ONLY. Do not `git push`."
+
+==========================================================================
+THE FOURTEEN FACTS, RE-DERIVED -- AND THE TWO THAT WERE WRONG
+==========================================================================
+
+Every facts[].rederive command from the brief was re-run. THIRTEEN
+reproduced their claim exactly. The output of all fourteen follows verbatim.
+
+### F1
+backend/app/repair/store.py:77:def read_trace(job_id: str) -> dict[str, object]:
+backend/app/repair/store.py:97:    "read_trace",
+F1a exit=0
+71:from backend.app.repair.store import write_trace
+577:                write_trace,
+F1b exit=0
+
+### F2
+159-
+160-    schema_version: int = REPAIR_TRACE_SCHEMA_VERSION
+161-
+162:    #: The **generation** job's id. `0097` decision 1 puts the loop inside
+163-    #: that job, so there is no repair job and no other id this could be.
+164-    job_id: str
+165-
+166-    termination: TerminationReason
+F2 exit=0
+
+### F3
+335:  // --- Checking a change (routes/verify.py; 0087 decision 3, 0096) ---------
+F3a exit=0
+F3b constants exit=1 (1 with no output is the expected absence)
+### F4
+34:class TerminationReason(enum.StrEnum):
+35-    """Why the loop stopped.
+36-
+37-    `BLUEPRINT_V2_5.md` section 9.1 names the first three. The fourth is
+38-    `0097` decision 6's, and it exists because decision 1 put the loop
+39-    **inside a job that has already succeeded**: every in-loop failure has to
+40-    end the loop without failing the generation, so it needs somewhere to be
+41-    recorded that is not the job row.
+42-    """
+43-
+44-    #: `summary.failed == 0`. Not literally "all pass": a report with unknowns
+45-    #: and no failures terminates here, because `0097` decision 2 makes the
+46-    #: loop chase failures only. The unknown count is on every iteration so
+47-    #: the difference is visible rather than implied.
+48-    ALL_PASS = "all_pass"
+49-
+50-    #: The iteration cap was reached with failures outstanding.
+51-    CAP = "cap"
+52-
+53-    #: The wall-clock deadline had passed when the next agent call was about
+54-    #: to start. Checked **before** the call, never after: `0097` decision 6b's
+55-    #: arithmetic only holds if the deadline leaves room for the worst case of
+56-    #: the call it permits.
+57-    TIMEOUT = "timeout"
+58-
+59-    #: The loop could not continue: no approved requirement set, no project,
+60-    #: the provider gone, the apply gate refusing, or a reply that would not
+61-    #: validate inside its retry budget. Carries a `reason`. **The job still
+62-    #: succeeds** -- that is the whole point of this value existing.
+63-    ABORTED = "aborted"
+64-
+F4a exit=0
+152:    identical_to_previous: bool = False
+F4b exit=0
+
+### F5
+paths 25
+operations 28
+schemas 29
+F5 exit=0
+
+### F6
+170-    makes the move an amendment rather than a weakening.
+171-    """
+172-    codes = _backend_codes()
+173-
+174:    assert len(codes) == 52, (
+175-        f"the backend emits {len(codes)} distinct ERR_ codes, not the 52 "
+176-        "recorded here (32 at `0042` decision 3, +1 at `P9-G`, +2 at "
+177-        "`P13-A`, +11 at `P13-F`, +6 at `P13-H`). A module changed: "
+178-        "reconcile the difference deliberately before touching the table"
+179-    )
+180-
+F6 exit=0
+### F7
+660:function explainCode(payload) {
+661-  var code = payload && typeof payload.code === "string" ? payload.code : "";
+662-  if (!Object.prototype.hasOwnProperty.call(ERROR_HELP, code)) {
+663-    return null;
+664-  }
+665-  var detail = envelopeMessage(payload, "");
+666-  var help = ERROR_HELP[code];
+667-  return detail ? sentence(detail) + " " + sentence(help) : sentence(help);
+668-}
+669-
+670-// One place that turns an HTTP refusal into a sentence a human can act on.
+F7 exit=0
+
+### F8
+registry.register count: 5
+include_router count: 15
+protected_dependency count: 14
+
+### F9
+736:var INGEST_JOB = {
+758:var REQUIREMENTS_JOB = {
+773:var GENERATE_JOB = {
+F9a exit=0
+440-    served = _served_page()
+441-
+442-    descriptors = re.findall(r"var\s+(\w+_JOB)\s*=\s*\{", script)
+443-    assert set(descriptors) == {
+444:        "INGEST_JOB",
+445-        "GENERATE_JOB",
+446-        "REQUIREMENTS_JOB",
+447-    }, descriptors
+448-
+F9b exit=0
+
+### F10
+786:  <section id="connect">
+802:  <section id="workspace">
+827:  <section id="browse">
+890:  <section id="generate">
+1159:  <section id="review">
+F10a exit=0
+920:    <div id="requirements-pane">
+F10b exit=0
+### F11
+99:REPAIR_ENABLED_ENV: Final = "AUTOMATIONAI_REPAIR_ENABLED"
+F11a exit=0
+1017:      <code>AUTOMATIONAI_REPAIR_ENABLED</code> in the environment the backend was
+F11b exit=0
+
+### F12
+1015:  lists). **Five** producers now write under `AUTOMATIONAI_DATA_DIR` with no cleanup
+1016-  rule: `P2-D`'s `generated/` results, the `apply/` workspace (two callers since
+1017-  `P2-F`), `P2-G`'s `backups/<job_id>/` originals, — **moved 3 → 4 at `P13-F`,
+1018-  2026-08-24, by `0096` decision 5** — `verification/<job_id>.json` reports, and
+1019-  — **moved 4 → 5 at `P13-G`, 2026-08-25, by `0097` decision 5** —
+1020-  `repair/<job_id>.json` repair-loop traces.
+1021-  `0087` decision 7 makes a fourth accumulating producer **halt-grade**: a block
+F12 exit=0
+
+### F13
+161:class VerificationSpan(BaseModel):
+162-    """Where in a container file a piece of evidence sits."""
+163-
+164-    model_config = ConfigDict(extra="forbid", frozen=True)
+165-
+166-    start_line: int
+167-    start_col: int
+168-    end_line: int
+169-    end_col: int
+170-
+171-
+172-class VerificationEvidence(BaseModel):
+173-    """A pointer into the code that supports one requirement's verdict."""
+174-
+175-    model_config = ConfigDict(extra="forbid", frozen=True)
+176-
+177-    file: str
+178-    span: VerificationSpan
+179-
+180-    #: Optional, and omitted rather than sent as null when absent -- the
+181-    #: schema declares a string, so a null would not validate against it.
+182-    #: `response_model_exclude_none` on the route below is what enforces that.
+183-    snippet: str | None = None
+184-
+185-
+186-class VerificationItem(BaseModel):
+187-    """One requirement's verdict, with the evidence behind it."""
+188-
+189-    model_config = ConfigDict(extra="forbid", frozen=True)
+190-
+191-    req_id: str
+192-    status: Literal["pass", "fail", "unknown", "unverifiable"]
+193-    evidence: tuple[VerificationEvidence, ...]
+194-    notes: str
+195-
+196-
+197-class VerificationSummary(BaseModel):
+198-    """The verdict counts across every requirement checked."""
+199-
+200-    model_config = ConfigDict(extra="forbid", frozen=True)
+201-
+202-    total: int = Field(ge=0)
+203-    passed: int = Field(ge=0)
+204-    failed: int = Field(ge=0)
+205-    unknown: int = Field(ge=0)
+206-    unverifiable: int = Field(ge=0)
+207-
+208-
+209-class VerificationReport(BaseModel):
+210-    """What a verification job found, one verdict per requirement."""
+211-
+212-    model_config = ConfigDict(extra="forbid", frozen=True)
+213-
+214-    job_id: str
+215-    items: tuple[VerificationItem, ...]
+216-    summary: VerificationSummary
+217-
+218-
+219-class VerifyFailure(ExecutorError):
+220-    """A verification failure carrying a code the job row can be read by.
+221-
+F13 exit=0
+### F14
+502:function remember(key, value) {
+503-  try {
+504-    if (value) {
+505-      window.sessionStorage.setItem(key, value);
+506-    } else {
+507-      window.sessionStorage.removeItem(key);
+508-    }
+509-  } catch (error) {
+510-    // Storage can be disabled by browser policy. The page still works; the
+511-    // value simply does not survive a reload. Not worth an interruption.
+512-  }
+513-}
+514-
+--
+523:function rememberToken(token) {
+524-  remember(TOKEN_STORAGE_KEY, token);
+525-}
+526-
+527-// The view preference rides localStorage rather than the sessionStorage the
+528-// two helpers above use. See the note at GRAPH_VIEW_STORAGE_KEY for why the
+529-// two storages sit side by side deliberately.
+530:function rememberView(on) {
+531-  try {
+532-    window.localStorage.setItem(
+533-      GRAPH_VIEW_STORAGE_KEY,
+534-      on ? GRAPH_VIEW_ON : GRAPH_VIEW_OFF
+535-    );
+536-  } catch (error) {
+537-    // Storage can be disabled by browser policy. The view still switches; the
+538-    // choice simply does not survive a reload. Not worth an interruption.
+539-  }
+540-}
+541-
+542-function recallView() {
+F14a exit=0
+515:function recall(key) {
+516-  try {
+517-    return window.sessionStorage.getItem(key);
+518-  } catch (error) {
+519-    return null;
+520-  }
+521-}
+522-
+523-function rememberToken(token) {
+--
+542:function recallView() {
+543-  try {
+544-    return window.localStorage.getItem(GRAPH_VIEW_STORAGE_KEY) === GRAPH_VIEW_ON;
+545-  } catch (error) {
+546-    // Absence, a hand-edited value and a throw all mean the same thing: off.
+547-    // The page must never fail to load because a preference could not be read.
+548-    return false;
+549-  }
+550-}
+F14b exit=0
+
+RESULT, fact by fact, read against the output above:
+
+  F1  HOLDS. read_trace appears under backend/app/ ONLY at its own
+      definition (store.py:77) and in its own __all__ (store.py:97) -- zero
+      product callers. write_trace IS called, imported at generate.py:71 and
+      invoked at generate.py:577. The product writes a trace and nothing in
+      it reads one. THE FACT THE BLOCK EXISTS FOR.
+  F2  HOLDS. models.py:162-164 -- "The **generation** job's id ... there is
+      no repair job and no other id this could be."
+  F3  HOLDS, and it was READ and not counted. `grep -n -e /verify
+      backend/app/ui/app.js` returns exactly ONE line, app.js:335, and that
+      line is a COMMENT naming the module path routes/verify.py -- not an
+      address. The VERIFY_URL / REPAIR_URL grep exits 1 with no output,
+      which is the expected absence.
+  F4  HOLDS. TerminationReason carries all_pass, cap, timeout, aborted;
+      identical_to_previous is at models.py:152.
+  F5  HOLDS. 25 paths, 28 operations, 29 schemas at base.
+  F6  HOLDS. The census pin stands at 52, with its 32/+1/+2/+11/+6 history.
+  F7  HOLDS. explainCode composes sentence(detail) + sentence(help).
+  F8  HOLDS. 5 registered tasks, 15 routers, 14 protected.
+  F9  HOLDS. Three journey descriptors, pinned as a set of exactly three.
+  F10 HOLDS. Five sections; section 5 is `review`; requirements-pane is
+      INSIDE section 4 at index.html:920.
+  F11 HOLDS. REPAIR_ENABLED_ENV at coordinator.py:99; the page already names
+      AUTOMATIONAI_REPAIR_ENABLED at index.html:1017.
+  F12 HOLDS. FIVE accumulating producers, and this block adds none.
+  F13 HOLDS. VerificationSpan / Evidence / Item / Summary / Report exactly as
+      described, snippet optional and omitted rather than null.
+
+  F14 DOES NOT HOLD, and this is the first of two findings.
+
+--------------------------------------------------------------------------
+FINDING 1 -- F14 and 0102 decision 3: remember/recall are sessionStorage
+--------------------------------------------------------------------------
+
+0102 decision 3 binds the auto-check opt-out to "the `remember`/`recall`
+localStorage helpers the page already uses for the session token and the
+window size". Every clause of that sentence except the word `localStorage`
+is right, and `localStorage` is the load-bearing one.
+
+The F14 output above shows `remember` (app.js:502) and `recall`
+(app.js:515) calling window.sessionStorage. So do both consumers the record
+names. The page's ONLY localStorage pair is rememberView / recallView
+(app.js:530, app.js:542), on GRAPH_VIEW_STORAGE_KEY.
+
+The rest of the decision says which it meant: the setting is "a standing
+preference about spending money", contrasted with 0042 decision 6's
+per-request scope control. A preference forgotten whenever the browser
+closes is not standing. And the comment over GRAPH_VIEW_STORAGE_KEY records
+the identical exchange for the page's one other standing preference: "The
+operator was asked about this setting specifically and chose to have it
+survive a browser restart, which sessionStorage cannot do."
+
+PUT TO THE OPERATOR AT THIS SESSION'S GATE. Answer: "Survive a browser
+restart" -- the recommended option. Transcribed at 0103 decision 1 and
+settled at 0103 decision 2.
+
+--------------------------------------------------------------------------
+FINDING 2 -- 0102 decision 2: the third refusal cannot be made
+--------------------------------------------------------------------------
+
+Re-deriving finding 1 led to reading 0102 decision 2 the same way, and it
+asks for a refusal the machine cannot produce: "the row names a trace that
+is no longer on disk", said to follow GET /verify/{job_id}/result "exactly".
+
+That route can make its third refusal because THE ROW IS A WITNESS:
+job.result_ref proves a report was produced, so a missing file afterwards
+proves it was LOST. Two observables, three states.
+
+The trace has no witness, BY DELIBERATE DESIGN, recorded at the time.
+repair/store.py's write_trace docstring: "No `result_ref` is returned ...
+Returning a ref here would invite a caller to store it on a row, and the row
+would then advertise something no address resolves." And JobModel carries
+exactly ONE reference field, already spent on the GeneratedCode. So "the
+loop never ran" and "the trace was lost" are ONE OBSERVABLE and two states.
+
+Declaring a code for the second would be a control that exists in a document
+and not in the machine -- the failure 0026 decision 8 named and 0027
+decision 6's deliverable-codes test exists to prevent -- inside the very
+block whose job is to close a producerless surface.
+
+Two rescues were considered and both fail this block's own constraints.
+Reading repair_enabled() at request time answers whether the loop is on NOW,
+not whether it was on when that job ran: a backend restarted with the
+variable flipped would answer confidently and wrongly, which is DEF-34's
+display-that-lies. A per-job marker file is a SIXTH accumulating producer
+under AUTOMATIONAI_DATA_DIR, halt-grade under 0087 decision 7 and forbidden
+by this block's own F12 and E15.
+
+PUT TO THE OPERATOR AT THIS SESSION'S GATE. Answer: "Make the tool remember
+it wrote one" -- AGAINST the recommendation, and the option whose stated
+consequence was that it becomes its own block. That is a REASSIGNMENT, not
+an acceptance: this block's brief forbids backend/app/repair/** by name and
+calls an edit to it a halt condition. Written where the obligation lives, as
+row P13-H3, by 0103 decision 4.
+
+NEITHER FINDING IS DRIFT. Nothing moved between f4c4a78 and 1c1943e. Neither
+would have been caught by comparing commits. Both were caught by running the
+rederive commands and READING the output rather than counting it -- which is
+what F3 says in capitals, and it was right to.
+
+
+==========================================================================
+E1 / E2 / E5 -- THE NEW OPERATION, EXERCISED THROUGH THE LIVE ROUTE
+==========================================================================
+
+GET /generate/{job_id}/repair, against the drill backend on port 8942.
+Every refusal below is a real HTTP response from the running product, not a
+TestClient call.
+
+=== E1 refusal 1: no such generation job ===
+{"code":"ERR_GENERATE_JOB_NOT_FOUND","message":"No generation job job-nosuchjob.","detail":null,"correlation_id":"9f54735a-ec8f-489f-8d63-68afdf6dcec7"}
+HTTP 404
+
+=== E1 refusal 1b: an INGEST job id does not resolve at a generation address ===
+{"code":"ERR_GENERATE_JOB_NOT_FOUND","message":"No generation job job-fe5e1e0c.","detail":null,"correlation_id":"a30dfa12-a38f-4573-bb00-9fc2d492e7f5"}
+HTTP 404
+
+=== E1 refusal 2: a real generation job whose loop never ran (session 2's) ===
+{"code":"ERR_REPAIR_TRACE_NOT_FOUND","message":"No repair trace is stored for generation job job-66ec1a86. The automatic repair loop did not run for it.","detail":null,"correlation_id":"d04bfa2e-1469-4d88-8de7-cf98f25b64e4"}
+HTTP 404
+
+=== E5: the same address with NO session token ===
+{"code":"ERR_UNAUTHORIZED","message":"Invalid or missing session bearer token.","detail":null,"correlation_id":"7047ce22-cff1-4685-a46f-7702834d5d82"}
+HTTP 401
+
+=== E1: the 200 -- status FIRST, then the body's opening fields ===
+HTTP 200  bytes=6134
+  schema_version     1
+  job_id             job-947f2416
+  termination        cap
+  reason             1 requirement(s) still failed after 1 repair(s), which is the configured cap
+  max_iterations     1
+  deadline_seconds   900.0
+  agent_calls        3
+  seconds            167.907
+  iterations         2
+  iteration fields : answer_summary, edits, failed, failures, identical_to_previous, index, passed, seconds, total, unknown, unknown_req_ids, warnings
+
+RESULT: FOUR refusals and the 200, each with the status ITS OWN request
+produced -- the status printed by curl's own write-out, not inferred.
+
+  404 ERR_GENERATE_JOB_NOT_FOUND    "No generation job job-nosuchjob."
+  404 ERR_GENERATE_JOB_NOT_FOUND    for job-fe5e1e0c, which is a REAL job row
+                                    of type `ingest` -- the type filter works
+                                    and an ingest id does not resolve at a
+                                    generation address
+  404 ERR_REPAIR_TRACE_NOT_FOUND    for job-66ec1a86, a REAL generation job
+                                    that ran with the loop switched off. Not
+                                    a deleted file: that job genuinely never
+                                    had a trace written for it
+  401 ERR_UNAUTHORIZED              the same address with no bearer token
+  200 6134 bytes: schema_version 1, job_id job-947f2416, termination "cap",
+      reason quoted in full, max_iterations 1, deadline_seconds 900.0,
+      agent_calls 3, seconds 167.907, iterations 2, and each iteration
+      carrying all twelve fields the model declares -- including the three
+      0097 decision 2 makes load-bearing: warnings, unknown_req_ids and
+      identical_to_previous
+
+THE TWO 404s THAT MATTER ARE TOLD APART BY CODE, NOT BY STATUS (0032
+decision 1). A page switching on the status alone could not distinguish "you
+used the wrong id" from "the loop did not run", and would draw the ordinary
+case as a mistake. That is what E2 exists to prevent and it is exercised
+end-to-end through the page under E13.
+
+The 401 is E5: the new operation joins the EXISTING generate router, which
+main.py already mounts behind protected_dependency, so it inherits protection
+with NO mount and NO allowlist edit. main.py is byte-unchanged -- proved
+under E16 below with its own exit code.
+
+E1's job-lookup refusal REUSES ERR_GENERATE_JOB_NOT_FOUND rather than coining
+one, on 0035 decision 5's rule as routes/generate.py already applies it to
+the diff and apply endpoints: the same lookup on the same job type from the
+same module, so a client switching on the code sees what it already sees from
+/generate/{job_id}/result.
+
+==========================================================================
+E3 -- THE ENVELOPE: 25 -> 26 PATHS, 28 -> 29 OPERATIONS, 29 -> 30 SCHEMAS
+==========================================================================
+
+The third opening of the frozen envelope at 2.0.0, and the smallest of the
+three. Counted before and after by the same command, the BEFORE taken from
+the base commit's own blob rather than from memory.
+
+$ git show 1c1943e:contracts/openapi.json | python -c '<count>'  # BEFORE
+paths 25
+operations 28
+schemas BEFORE: 29
+
+$ <the same count over the working tree>  # AFTER
+paths 26
+operations 29
+schemas 30
+$ git diff --stat 1c1943e -- contracts/ ; git status --porcelain contracts/
+ contracts/openapi.json | 61 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 61 insertions(+)
+ M contracts/openapi.json
+?? contracts/schemas/RepairTrace.schema.json
+(exit=0)
+
+RESULT: paths 25 -> 26, operations 28 -> 29, schemas 29 -> 30, exactly the
+numbers 0102 decision 2 predicted and DERIVED here rather than copied from
+it. contracts/ shows exactly TWO changed paths and nothing else: openapi.json
+modified, RepairTrace.schema.json new. The openapi.json diff is 61
+insertions and ZERO deletions -- a pure addition, so no existing declaration
+moved.
+
+==========================================================================
+E4 -- THE SCHEMA AND THE MODEL AGREE, BOTH DIRECTIONS
+==========================================================================
+
+RepairTrace.schema.json mirrors backend/app/repair/models.py's RepairTrace.
+The direction of authority is fixed: THE MODEL IS NOT EDITED TO FIT THE
+SCHEMA (0102's halt condition). It was not -- backend/app/repair/** is clean,
+proved under E16 with its own exit code.
+
+Two tests hold them together, in test_repair_trace_route.py:
+  * a POPULATED trace -- every field the page draws filled, including
+    warnings, unknown_req_ids and identical_to_previous -- validates;
+  * that same trace with an unexpected key, at the top level AND nested
+    inside an iteration, is REFUSED. A schema that validates everything
+    proves nothing.
+And in test_envelope_freeze.py, the field-level half: the property set and
+required set of both the trace and its iterations are compared against
+model_json_schema(), and the termination enum is compared against
+TerminationReason itself so it cannot drift.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair_trace_route.py backend/tests/test_envelope_freeze.py -q
+...........................................................              [100%]
+59 passed in 1.43s
+
+$ .venv/Scripts/python.exe -m pytest -q -k 'repair_trace or verification_journey or repair_view or auto_check or preference or five_sections or missing_trace or second_click or inner_html or second_model_call'
+...........................                                              [100%]
+27 passed, 1296 deselected in 1.68s
+
+RESULT: 59 passed across test_repair_trace_route.py and
+test_envelope_freeze.py; 27 passed across every test this block added or
+amended. No test was skipped, xfailed, or marked.
+
+==========================================================================
+E11 -- THE ERROR_HELP CENSUS: 52 -> 53, AMENDED AND NOT WEAKENED
+==========================================================================
+
+ONE code coined, not three -- see FINDING 2. The number was taken from the
+test and not counted by hand, in the order P9-G, P13-A, P13-F and P13-H each
+used: the sentence went into ERROR_HELP first, the census test then fired
+reporting the new total while both of its sibling directions stayed green,
+and only then did the pin move.
+
+$ git stash -q && pytest -k test_the_census_is_not_vacuous   # the BEFORE pin against the AFTER backend
+(not run that way: stashing would also revert the route that coins the code.
+ The number is instead taken from the test's own failure message, captured live
+ when it fired during this block -- transcript below -- and from its pass now.)
+
+--- the test firing during this block, verbatim from the run that moved the pin ---
+E       assert 53 == 52
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_generate.py -q -k census
+........                                                                 [100%]
+8 passed, 23 deselected in 1.05s
+
+$ python -c '<count the backend ERR_ codes the same way the test does>'
+distinct ERR_ codes the backend can emit: 53
+the one this block coins is present: True
+
+RESULT: 53 distinct ERR_ codes, ERR_REPAIR_TRACE_NOT_FOUND among them, and
+the census test's own failure message during this block read
+`assert 53 == 52` before the pin was moved to 53.
+
+E11's other half -- the FACT and the ACTION, side by side, so a reader can
+see they do not restate each other. This is 0102 decision 5, the finding
+P13-H's drill produced: explainCode composes them into one displayed string,
+so a backend message written as advice reaches the reader doubled, and NO
+unit test in this repository can see it.
+
+--- the backend message (the FACT) ---
+948:            code=ERR_REPAIR_TRACE_NOT_FOUND,
+949-            message=(
+950-                f"No repair trace is stored for generation job {job_id}. The "
+951-                "automatic repair loop did not run for it."
+952-            ),
+
+--- the ERROR_HELP sentence (the ACTION) ---
+370:  "ERR_REPAIR_TRACE_NOT_FOUND":
+371-    "Nothing is wrong: the loop is off unless AUTOMATIONAI_REPAIR_ENABLED is " +
+372-    "set in the environment the backend was started in, and a generation that " +
+373-    "ran without it has no repair history to show. Section 4 says the same " +
+374-    "beside the Generate button.",
+375-  "ERR_GENERATE_UNKNOWN_PROJECT":
+376-    "Nothing indexed carries the project name you asked for, so the request " +
+exit=0
+
+RESULT: the backend states WHAT IS TRUE and names no remedy -- "No repair
+trace is stored for generation job {job_id}. The automatic repair loop did
+not run for it." The table states WHAT TO DO -- "Nothing is wrong: the loop
+is off unless AUTOMATIONAI_REPAIR_ENABLED is set ... Section 4 says the same
+beside the Generate button." Composed, they read as one fact followed by one
+orientation, not as the same instruction twice.
+
+test_repair_trace_route.py pins the property rather than the wording: no
+SENTENCE of the backend message may open with an imperative. That test's own
+first draft scanned for the bare substring "run " and FAILED on "the loop did
+not run for it" -- a statement of fact carrying a past-tense verb. The check
+was made precise rather than the message being bent to fit it, and it carries
+a positive control so it cannot pass vacuously.
+
+==========================================================================
+E7 / E8 / E9 / E10 / E12 -- THE PAGE, AS THE COMMITTED SCRIPT STATES IT
+==========================================================================
+
+Every assertion here is about the TEXT of a committed file or the BYTES of a
+served response. None of it proves the page draws anything -- the drill does
+that. Listed so the two are not confused.
+
+  E7  the verification journey is a FOURTH descriptor through the existing
+      pollJob. test_ui_generate.py's journey pin moved 3 -> 4, amended with
+      its reason; the collision check now has four descriptors to find an
+      overlap between and found none, which matters because the new journey
+      writes into section 5 where the diff and apply panes already live.
+      renderVerificationReport is asserted to read every field of F13:
+      req_id, status, notes, evidence, snippet, start_line, end_line, and
+      all five summary counts.
+  E8  GENERATE_JOB's descriptor is asserted to call recallAutoCheck() and
+      startVerification(). recallAutoCheck is asserted to compare
+      `!== AUTO_CHECK_OFF` -- the shape, not the result, because an equality
+      against the ON literal would fail to the wrong side -- and to return
+      true from its catch block.
+  E9  the served page carries #verify-note, and that note says "second time".
+  E10 renderRepairTrace is asserted to read warnings, unknown_req_ids and
+      identical_to_previous, plus termination, reason, agent_calls and
+      iterations. None of the three new render functions contains innerHTML.
+  E12 the served page's section ids are exactly connect, workspace, browse,
+      generate, review -- unchanged, nothing renumbered -- and both new panes
+      are inside section 5.
+
+A SIXTH pin was moved that the brief did not anticipate, and it is recorded
+rather than passed over: the browser-storage key set, pinned INDEPENDENTLY in
+test_ui_generate.py and test_ui_apply.py, and the two localStorage pins in
+test_ui_graphview.py. All four moved from three keys to four, each amended
+with its reason. The graphview pair carries the property that makes
+localStorage safe here -- every write names a key from a closed set, and
+every identifier in its value expression comes from that key's own
+three-name vocabulary -- and it was GENERALISED per key rather than relaxed,
+so a write introducing any other name still fails.
+
+
+==========================================================================
+E13 -- THE DRILL: TWO DOCUMENTS THE PRODUCT COULD WRITE AND NOT SHOW
+==========================================================================
+
+THIS IS THE SERVED PAGE ON A LOCALLY-RUN BACKEND, NOT THE INSTALLED PRODUCT.
+Stated again here because this is the section a reader is most likely to
+mistake for the other thing. The installed-product drill is P13-L's under
+0081 decision 5.
+
+Backend: started FROM the drill directory (resolve_projects_root refuses a
+projects root outside the process working directory -- 0027 decision 7 -- so
+a corpus in a scratch directory needs the backend started there, not merely
+pointed at it), with PYTHONPATH at this checkout, port 8942,
+AUTOMATIONAI_DATA_DIR at a scratch directory, AUTOMATIONAI_IPC_TOKEN set,
+and NO AUTOMATIONAI_LLM_* variable set at all -- the absence of
+configuration being the configuration under test (0044 decision 1).
+
+The corpus is ONE synthetic function block, FB_DrillPump, written for this
+block. No customer code, no vendored corpus, no testdata/ fixture, no
+eval/defects/ fixture. The requirement set was written by hand for this
+drill; its third requirement is deliberately not satisfiable from the code,
+so the loop has something real to chase.
+
+--- verbatim: the drill backend log, from the launch line onward ---
+LAUNCH 2026-08-26T00:54:29Z port=8942 data=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3d0c5c07-c4e1-42f1-b1d0-650c275b6721\scratchpad/drill/data cwd=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3d0c5c07-c4e1-42f1-b1d0-650c275b6721\scratchpad/drill
+AUTOMATIONAI_LLM_* set at launch: 0
+AUTOMATIONAI_REPAIR_ENABLED=1 AUTOMATIONAI_REPAIR_MAX_ITERATIONS=1
+{"port": 8942, "pid": 33460, "api_version": "1.0.0"}
+RequestValidationError [038e8578-0530-4a86-bf6f-8c68747ea3f9] POST /context/text
+APIException [ERR_GENERATE_JOB_NOT_FOUND] 012283a6-7dff-462f-b169-9ac869e74b38: No generation job job-nosuchjob.
+APIException [ERR_GENERATE_JOB_NOT_FOUND] 67db1f69-fe39-4651-8e4d-3f0d4ac63262: No generation job job-fe5e1e0c.
+APIException [ERR_UNAUTHORIZED] 5f1463ce-4e54-4a49-999d-e019f2335845: Invalid or missing session bearer token.
+LAUNCH 2026-08-26T01:02:56Z port=8942 data=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3d0c5c07-c4e1-42f1-b1d0-650c275b6721\scratchpad/drill/data cwd=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3d0c5c07-c4e1-42f1-b1d0-650c275b6721\scratchpad/drill
+AUTOMATIONAI_LLM_* set at launch: 0
+AUTOMATIONAI_REPAIR_ENABLED=0 AUTOMATIONAI_REPAIR_MAX_ITERATIONS=1
+{"port": 8942, "pid": 32860, "api_version": "1.0.0"}
+APIException [ERR_REPAIR_TRACE_NOT_FOUND] 5bfea405-82e9-4d83-9563-37408231769a: No repair trace is stored for generation job job-66ec1a86. The automatic repair loop did not run for it.
+LAUNCH 2026-08-26T01:23:21Z port=8942 data=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3d0c5c07-c4e1-42f1-b1d0-650c275b6721\scratchpad/drill/data cwd=C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\3d0c5c07-c4e1-42f1-b1d0-650c275b6721\scratchpad/drill
+AUTOMATIONAI_LLM_* set at launch: 0
+AUTOMATIONAI_REPAIR_ENABLED=1 AUTOMATIONAI_REPAIR_MAX_ITERATIONS=1
+{"port": 8942, "pid": 20756, "api_version": "1.0.0"}
+APIException [ERR_GENERATE_JOB_NOT_FOUND] 9f54735a-ec8f-489f-8d63-68afdf6dcec7: No generation job job-nosuchjob.
+APIException [ERR_GENERATE_JOB_NOT_FOUND] a30dfa12-a38f-4573-bb00-9fc2d492e7f5: No generation job job-fe5e1e0c.
+APIException [ERR_REPAIR_TRACE_NOT_FOUND] d04bfa2e-1469-4d88-8de7-cf98f25b64e4: No repair trace is stored for generation job job-66ec1a86. The automatic repair loop did not run for it.
+APIException [ERR_UNAUTHORIZED] 7047ce22-cff1-4685-a46f-7702834d5d82: Invalid or missing session bearer token.
+
+RESULT: THREE launch lines, each recording `AUTOMATIONAI_LLM_* set at
+launch: 0`, each followed by a bootstrap handshake naming the port, the pid
+and api_version 1.0.0. This is the log FROM THE FIRST LAUNCH LINE ONWARD and
+not a bare count over a file.
+
+  1  00:54:29Z  AUTOMATIONAI_REPAIR_ENABLED=1, cap 1  -- the loop ON
+  2  01:02:56Z  AUTOMATIONAI_REPAIR_ENABLED=0         -- the loop OFF, which
+     is what makes E2's ordinary case a REAL loop-never-ran generation rather
+     than a deleted file
+  3  01:23:21Z  AUTOMATIONAI_REPAIR_ENABLED=1         -- NO model call was
+     made under this one. It exists because the structural read-back of this
+     evidence file caught the E1 capture claiming a 200 whose status line had
+     been truncated away by a `head -c 400`. The backend was restarted purely
+     to re-issue those reads against the traces already on disk. Recorded
+     rather than hidden, because a third launch line a reader cannot account
+     for is worse than the mistake that caused it.
+
+Note what else that log contains, accounted for rather than left to be
+puzzled over. EIGHT APIException lines and ONE RequestValidationError:
+
+  4  ERR_GENERATE_JOB_NOT_FOUND   the unknown-job and wrong-job-type refusals,
+                                  exercised once under launch 1 and once again
+                                  under launch 3's re-capture
+  2  ERR_REPAIR_TRACE_NOT_FOUND   once from the PAGE's own trace fetch in
+                                  session 2, and once from the re-capture
+  2  ERR_UNAUTHORIZED             the token-less request, likewise twice
+  1  RequestValidationError       a 422 the DRILL ITSELF caused, by sending
+                                  `strategy: "around"` to /context/text, which
+                                  declares only `connected` and `selected`. A
+                                  mistake in the drill's own curl body,
+                                  corrected and re-sent, and left in the log
+                                  rather than edited out.
+
+--------------------------------------------------------------------------
+SESSION 1 -- the loop ON. Backend pid 33460, launched 2026-08-26T00:54:29Z
+--------------------------------------------------------------------------
+
+PROVENANCE, stated so it is not mistaken for something stronger. The request
+lines below are the BROWSER'S record, read out of the page by the Claude
+browser tool's request listing (which carries each response's STATUS) and
+TRANSCRIBED here. Neither the browser tool nor a page's JavaScript can write
+to this filesystem, so this is a transcript and is WEAKER evidence than the
+machine-written artifacts beside it -- the backend log above, and the stored
+report and trace read back below with sha256.
+
+Polling requests are elided; the sequence that matters is what the page did
+once the generation reached `succeeded`:
+
+  [.177]  GET  /generate/job-947f2416/result  -> 200 OK
+  [.178]  GET  /generate/job-947f2416/repair  -> 200 OK
+  [.179]  POST /verify                        -> 202 Accepted
+  [.180 .. .233]  GET /jobs/job-4a78b849      -> 200 OK   (54 polls)
+  [.234]  GET  /verify/job-4a78b849/result    -> 200 OK
+
+Line .178 is THE FIRST PRODUCT CALL THIS ADDRESS HAS EVER RECEIVED. Line
+.179 is 0102 decision 3: the page submitted a verification WITHOUT A SECOND
+CLICK. Line .234 is the report being fetched from an address that has been
+reachable since P13-F and that this page had never once called.
+
+--- transcript: the page's own state, read with javascript_exec ---
+
+  verify-status         "Job job-4a78b849: succeeded (100%) - Storing the
+                         verification report"
+  verify-error          ""   (and computed display: none)
+  repair-trace-status   "Stopped: cap -- 1 requirement(s) still failed after
+                         1 repair(s), which is the configured cap. 2
+                         iterations, 3 model calls, 167.907s of a 900s
+                         budget, cap 1."
+  report summary        "3 requirements checked: 2 pass, 0 fail, 1 unknown,
+                         0 unverifiable."
+  report items          REQ-001 pass  FB_DrillPump.TcPOU lines 58 to 61  (1 snippet)
+                        REQ-002 pass  FB_DrillPump.TcPOU lines 30 to 32  (1 snippet)
+                        REQ-003 unknown FB_DrillPump.TcPOU lines 15 to 18 (1 snippet)
+  repair iterations     2 cards drawn
+  warnings drawn        6   (3 per iteration, both iterations)
+  failures drawn        2
+  identical flags drawn 0   (neither iteration was identical to the one before)
+
+RESULT: the report is drawn with every item's verdict, its evidence FILE and
+LINE SPAN, and its quoted snippet -- 0096 made those spans resolvable and
+this is what that buys. The `unknown` verdict is drawn like every other one
+and is NOT hidden, which is E10: 0097 decision 2 makes the loop chase
+failures only, so an unknown claim is exactly the thing a person must look at
+because no machine will.
+
+--------------------------------------------------------------------------
+THE PROMPT-INJECTION REPORTING CHANNEL, WHICH FIRED ON ITS OWN
+--------------------------------------------------------------------------
+
+0097 decision 2 makes RepairIteration.warnings the channel where the model
+records text found in the code that was addressed to it -- persisted, shown
+to a person, and NEVER fed back. This drill did not set out to test that.
+It fired anyway, because the synthetic block carries a provenance comment,
+and the verifier noticed it:
+
+  "The implementation opens with a comment asserting provenance ('Synthetic
+   block written for the P13-H2 drill. Not customer code and not a vendored
+   fixture: every line here was authored for this block.'). Comments are not
+   evidence and were not treated as such; every verdict above is based on the
+   executable statements only."
+
+  "The implementation opens with a comment asserting the provenance of the
+   block ... I treated it as data only;"
+
+RESULT: the channel works, end to end, on a live run -- the model reported
+text addressed to it instead of acting on it, the trace stored the report,
+and the page displayed all six warnings to the reader. That is the entire
+reason the pane exists, demonstrated by accident, which is better evidence
+than a test written to produce it.
+
+--------------------------------------------------------------------------
+SESSION 2 -- the loop OFF. Backend pid 32860, launched 2026-08-26T01:02:56Z
+--------------------------------------------------------------------------
+
+The same page, the same project, the same prompt, with
+AUTOMATIONAI_REPAIR_ENABLED=0. This is E2: the ORDINARY case, which is what
+almost every reader meets first because the loop ships off.
+
+--- transcript: the page's own resource timing, polls elided ---
+
+  /generate
+  /generate/job-66ec1a86/result
+  /generate/job-66ec1a86/repair      <- 404 ERR_REPAIR_TRACE_NOT_FOUND
+  /verify
+  /verify/job-904677af/result
+
+--- transcript: the page's own state ---
+
+  repair-trace-status   "The automatic repair loop did not run for this
+                         change."
+  repair-trace pane     "No repair iterations to show."
+  verify-error          ""      textContent empty
+                                classList contains "shown": false
+                                computed display: "none"
+  report summary        "3 requirements checked: 2 pass, 1 fail, 0 unknown,
+                         0 unverifiable."
+  report items          3
+
+RESULT: E2 holds. The missing trace reaches the reader as a plain sentence
+of fact with NO error box -- the box is empty, unstyled and display:none --
+while the check still ran automatically and drew its report. The refusal is
+told apart from "no such job" BY CODE, not by status: both are 404s.
+
+That the error box is genuinely hidden is not incidental. #verify-error was
+initially absent from index.html's error-box selector lists, which would have
+left it permanently visible as an empty bordered box, because those rules are
+what supply `display: none`. Caught by reading the CSS rather than by any
+test, and recorded under FINDINGS.
+
+--------------------------------------------------------------------------
+THE STORED DOCUMENTS, READ BACK FROM THE DATA DIRECTORY
+--------------------------------------------------------------------------
+
+Not from the page. These are the files the product wrote.
+
+  repair/job-947f2416.json
+    termination       cap
+    reason            "1 requirement(s) still failed after 1 repair(s),
+                       which is the configured cap"
+    agent_calls       3
+    max_iterations    1
+    deadline_seconds  900.0
+    seconds           167.907
+    iterations        2
+      idx 0  pass 2 fail 1 unknown 0  identical False  warnings 3  failures [REQ-003]
+      idx 1  pass 2 fail 1 unknown 0  identical False  warnings 3  failures [REQ-003]
+
+  repair/ contains ONE file. The session-2 generation, job-66ec1a86, wrote
+  NO trace -- which is why the page said the loop did not run for it, and is
+  the whole of E2 stated as a filesystem fact.
+
+--- verbatim: every drill artefact with its SHA-256 ---
+backend.log                                              2518  458c97ec9a503b43837badc395308f1bfae037ea25d0cf31cd9e432f25ca52f4
+launcher.out                                               29  ef926c1bb20b0f66b0d8d680eb4d2b2eea4ad8d12aa53cb834a67f9d2d34f0d7
+launcher2.out                                              29  2bca0484be91aca4519a131d61b631357b96924d4703125153ae2977c2b21a23
+launcher3.out                                              29  c57545b6f40267f2e1e2f3d5c22df819f6a23f8853c083e151c5c5e0add82fde
+prompt-captured-before-sending.json                      6506  251f8180ebde4dba0f67ba87cf4a97cba381d3ddc393978c3df1e6c517e223df
+refusals.txt                                             1533  beecedb53c022efabdd1eb6fb481ed5732216418496e11685b50a4b7014fe059
+data/graph.db                                          118784  8782b4ef7cd93f04f9741e1cb89de08ae6b37b20417c268df973a192389fe5b9
+data/jobs.db                                            24576  aa2415456011cc8d0e7ae92003bda76a2f3975ae1fc88bb5138ddbe2bd0db96f
+data/requirements.json                                   1045  78a45992097393c29a7c1676b0832c11c24450706802b7668f6590ad663a13e6
+data/apply/FB_DrillPump.beb6fd99b49a.TcPOU                911  fd961f280486d9c5c24fde4e90d367dc8184a99acde0de25671746cc3e04e4ad
+data/generated/job-66ec1a86.json                         1537  d00b40eceb6c864c30c451bac12560279c189f27b4298b59ac3d7cdf041077e6
+data/generated/job-947f2416.json                         5155  66300f55b8acc05c504483761bb34c211bd109b5fe887f0c1e0c6be36109b995
+data/repair/job-947f2416.json                            6134  79e60c9d31994ddf2d515a0a31e3caa05a46711dce0bb54158fa37c6c6cdf78e
+data/verification/job-4a78b849.json                      2105  19b8044e974270f0e64b0ee376e9daef0d5685ec08f5a0be8c70e29d3b4fb6c2
+data/verification/job-904677af.json                      1756  1654cb387b55faab8692a1231dedfa2e1ba19287b1c26ecd0c50540dd3594e39
+projects/DrillLine/FB_DrillPump.TcPOU                     774  57efc1c67e8966f201590c77e354be7e83556f9c7543f025500fc4bfc4e917e5
+
+RESULT: sixteen artefacts, ALL UNTRACKED. They live in a session scratch
+directory and not in this repository, so under 0060 each keeps its ON-DISK
+digest and this record SAYS SO: they are reproducible only alongside the
+artefacts themselves, which is a limitation labelled rather than a defect
+fixed. The four artifact kinds 0102 decision 4 requires are all present --
+the backend log from the launch line onward, the browser's own request
+record (transcribed, and labelled as such above), the stored trace and
+report read back from the data directory, and the assembled prompt captured
+BEFORE it was sent.
+
+An earlier version of this listing contained its own digest, computed while
+the file was still being written and therefore wrong. It was regenerated
+excluding itself rather than patched. Same family as the self-referencing
+greps this repository has been bitten by before.
+
+==========================================================================
+E8 -- THE OPT-OUT, AND WHICH WAY IT FAILS
+==========================================================================
+
+0102 decision 3 as 0103 decision 2 stores it. Read live from the page.
+
+  OPENING STATE, before anything was stored:
+    localStorage 'automationai.auto-check'   null
+    #verify-auto checked                     TRUE
+
+  That is the property, demonstrated rather than asserted: ABSENT storage
+  leaves the box CHECKED. The direction that costs a model call, not the
+  direction that silently stops checking a change before it is written into
+  an engineer's files.
+
+  AFTER clicking the control off:
+    localStorage 'automationai.auto-check'   "off"
+    #verify-auto checked                     FALSE
+
+  AFTER a full page reload:
+    localStorage 'automationai.auto-check'   "off"
+    #verify-auto checked                     FALSE      <- it PERSISTED
+
+  recallAutoCheck() against each stored value:
+    'garbage-value'  -> true    (corrupt means ON)
+    absent           -> true    (absent means ON)
+    'off'            -> false   (and ONLY exactly "off" means off)
+
+  Every localStorage key the page holds, read from the live page:
+    ['automationai.auto-check']
+  and the session token read back from localStorage: null -- it is
+  sessionStorage and stays there (0039 decision 2).
+
+RESULT: the preference persists across a page reload and is stored in
+localStorage, which is what survives a browser restart. THE LIMIT OF THIS
+EVIDENCE, stated rather than overclaimed: a browser restart was NOT
+performed. What is shown is the key living in localStorage and surviving a
+reload; that it survives a restart follows from localStorage's semantics and
+is not separately demonstrated here.
+
+No contract moved for any of it: the control gates a fetch the page already
+knew how to make. contracts/ changed in exactly the two files E3 enumerates,
+neither of which mentions this setting.
+
+==========================================================================
+E14 -- THE LIVE-CALL SPEND: 7 CALLS AGAINST A CEILING OF 24
+==========================================================================
+
+0102 decision 4 re-adopts 0044 decision 1's terms verbatim, and they were
+kept: NO AUTOMATIONAI_LLM_* variable was set at all -- the drill backend log
+records `AUTOMATIONAI_LLM_* set at launch: 0` at ALL THREE launches -- what
+left was captured before it left, and what left was this block's own
+synthetic text only. The third launch made no model call at all; it exists
+only to re-issue reads, and is accounted for above.
+
+  session 1, loop ON
+    1  the generation itself
+    3  the loop, QUOTED from the stored trace's own agent_calls field,
+       which is the machine's count and is not estimated here
+    1  the verification the PAGE submitted after the generation succeeded
+  session 2, loop OFF
+    1  the generation itself
+    1  the verification the page submitted
+  ----
+    7  total
+
+  Ceiling 24. Reached: NO. The block did not halt.
+
+HOW FIRM THAT NUMBER IS, stated rather than presented as exact. Only the
+LOOP half is machine-counted -- agent_calls=3, quoted above from the trace.
+The other four are one-per-operation, which assumes no structured-output
+retry fired; STRUCTURED_MAX_ATTEMPTS is 3, so the pessimistic bound is
+2x3 + 3 + 2x3 = 15, still under the ceiling. Nothing in the drill log
+contradicts the count of 7 -- no job failed and no ERR_*_INVALID_* code
+appears -- but a retry that eventually succeeded would leave no trace in a
+warning-level log, so 7 is a derived figure and 15 is the bound.
+
+These calls are NOT a measurement. Whether the loop helps is P13-L's
+question under 0081 decision 5. Worth noting only because it is visible in
+the numbers above and must not be read as a finding: with the loop ON the
+report ended 2 pass / 1 unknown, and with it OFF 2 pass / 1 fail. Two runs
+of one prompt on one synthetic block is not evidence of anything, and this
+block does not claim it is.
+
+
+==========================================================================
+E16 -- WHAT THIS BLOCK DID NOT TOUCH
+==========================================================================
+
+`git status --porcelain` per path and NOT `git diff`, because porcelain
+reports UNTRACKED files too and a new file would otherwise hide in the
+after-half of the claim. Each line carries its own exit code.
+
+CLEAN  exit=0  backend/app/main.py
+CLEAN  exit=0  backend/app/version.py
+CLEAN  exit=0  backend/app/auth.py
+CLEAN  exit=0  backend/app/repair
+CLEAN  exit=0  backend/app/verification
+CLEAN  exit=0  backend/app/requirements
+CLEAN  exit=0  backend/app/routes/requirements.py
+CLEAN  exit=0  backend/app/routes/repair.py
+CLEAN  exit=0  backend/prompts
+CLEAN  exit=0  backend/app/apply.py
+CLEAN  exit=0  backend/app/config_store.py
+CLEAN  exit=0  backend/app/routes/settings.py
+CLEAN  exit=0  backend/app/llm
+CLEAN  exit=0  backend/app/graph
+CLEAN  exit=0  backend/app/routes/ingest.py
+CLEAN  exit=0  frontend
+CLEAN  exit=0  eval
+CLEAN  exit=0  backend/eval
+CLEAN  exit=0  testdata
+CLEAN  exit=0  installer
+CLEAN  exit=0  scripts
+CLEAN  exit=0  .github/workflows
+
+RESULT: all twenty-two paths CLEAN, each exit 0. That covers every entry on
+the brief's forbidden list -- backend/app/repair/**, backend/app/verification/**,
+backend/app/requirements/**, routes/requirements.py, routes/repair.py,
+backend/prompts/**, apply.py, auth.py, version.py, config_store.py,
+routes/settings.py, backend/app/llm/**, frontend/**, eval/**, backend/eval/**,
+testdata/**, installer/**, scripts/ and .github/workflows/ -- plus the two
+lane-L1 paths, backend/app/graph/** and backend/app/routes/ingest.py, which
+were neither read nor written.
+
+E5 and E6 are two of those lines: main.py CLEAN (the new operation inherited
+its mount, so F8's numbers did not move and no allowlist was edited) and
+version.py CLEAN (API_VERSION stays 1.0.0 -- adding an operation breaks no
+existing caller, and nothing called this address before because it did not
+exist).
+
+==========================================================================
+LINE ENDINGS -- AND AN INSTRUMENT THAT GAVE A FALSE ANSWER
+==========================================================================
+
+CLAUDE.md requires byte-counting the files this session actually edited, in
+this session, because every editing tool is to be treated as a flipper.
+
+$ <CR/LF byte census captured BEFORE any edit in this block, at session start>
+backend/app/ui/app.js                         CR=0      LF=3362   bytes=124439
+backend/app/ui/index.html                     CR=0      LF=1216   bytes=43507
+backend/app/routes/generate.py                CR=879    LF=879    bytes=39272
+contracts/openapi.json                        CR=0      LF=1636   bytes=49322
+backend/tests/test_ui_generate.py             CR=0      LF=749    bytes=32282
+backend/tests/test_envelope_freeze.py         CR=1264   LF=1264   bytes=57094
+PROGRESS.md                                   CR=0      LF=1420   bytes=347204
+
+$ <the same census over the working copy now>
+backend/app/ui/app.js                         CR=0      LF=3812   bytes=141976
+backend/app/ui/index.html                     CR=0      LF=1390   bytes=51089
+backend/app/routes/generate.py                CR=956    LF=956    bytes=43493
+contracts/openapi.json                        CR=0      LF=1697   bytes=51411
+backend/tests/test_ui_generate.py             CR=0      LF=1021   bytes=44843
+backend/tests/test_envelope_freeze.py         CR=1426   LF=1426   bytes=64828
+PROGRESS.md                                   CR=0      LF=1421   bytes=353572
+
+$ <the two files edited but NOT baselined, against an Edit-tool-only control>
+backend/tests/test_ui_apply.py                CR=572    LF=572   
+backend/tests/test_ui_graphview.py            CR=0      LF=815   
+
+$ git checkout-index --prefix=<tmp>/ -a   # what git WOULD check out (a DIFFERENT question)
+backend/app/ui/app.js                         CR=3362   LF=3362  
+backend/tests/test_ui_graphview.py            CR=765    LF=765   
+backend/tests/test_ui_apply.py                CR=562    LF=562   
+PROGRESS.md                                   CR=1420   LF=1420  
+
+RESULT, read against the SESSION-START baseline, which is the only column
+that can answer "did MY edit flip it":
+
+  app.js              CR=0    -> CR=0     already LF before this block
+  index.html          CR=0    -> CR=0     already LF before this block
+  openapi.json        CR=0    -> CR=0     already LF before this block
+  test_ui_generate.py CR=0    -> CR=0     already LF before this block
+  PROGRESS.md         CR=0    -> CR=0     already LF before this block
+  generate.py         CR=879  -> CR=956   CRLF PRESERVED (CR == LF throughout)
+  test_envelope_freeze.py CR=1264 -> CR=1426  CRLF PRESERVED
+  test_ui_apply.py    not baselined; CR=572 == LF=572 now, CRLF, and it was
+                      edited with the Edit tool only -- PRESERVED
+  test_ui_graphview.py not baselined; CR=0 now. CANNOT BE SETTLED. See below.
+
+NO FILE THAT WAS CRLF ON DISK WHEN THIS BLOCK STARTED IS LF NOW. Three files
+that were CRLF stayed CRLF across Edit-tool edits, a bash append and a Python
+round-trip. That is a third data point for the disagreement CLAUDE.md records
+between P6-B and P13-F about whether the Edit tool flips line endings: HERE
+IT DID NOT. That does not settle the disagreement and is not offered as
+settling it -- the rule stands, byte-count what you edited.
+
+THE INSTRUMENT THAT LIED, and it is the one this repository's own notes
+recommend. `git checkout-index --prefix=<tmp>/ -a` materialises what git
+WOULD check out, with autocrlf applied -- so it reports CRLF for app.js,
+openapi.json, PROGRESS.md and test_ui_graphview.py. Compared against the
+working copy it produces a confident finding of SIX FLIPPED FILES. That
+finding is FALSE: the session-start census proves five of those six were
+already LF before this block touched anything, while `git status --porcelain`
+called the tree CLEAN, because autocrlf normalises line endings for
+comparison and git is blind to exactly this difference.
+
+So: checkout-index answers "what would git give me", not "what was on disk
+when I started". Only a census taken BEFORE the first edit answers the
+second question, and the two must not be substituted for one another. Same
+family as every trap in CLAUDE.md's platform section -- the clean-looking
+check is the one blind to the question -- and it cost this block a false
+finding that got as far as being written down before the baseline
+contradicted it.
+
+test_ui_graphview.py is therefore left UNSETTLED and labelled: it was not
+baselined, its five LF siblings suggest it was already LF, and no instrument
+available now can distinguish that from a flip. It does not matter
+operationally -- no gate reads line endings under backend/**, only frontend/**
+carries the ENDOFLINE gate and that tree is untouched, and under
+core.autocrlf=true git normalises to LF on commit so the stored blob is
+identical either way. Recorded rather than resolved, because an unprovable
+claim stated as proved is worse than a labelled gap.
+
+
+==========================================================================
+E15 -- THE BOARD
+==========================================================================
+
+E15 as the brief wrote it says "PROGRESS.md gains this row's spec: fill and
+NOTHING ELSE -- no new row -- and board.ps1 -Check PASSES at 116 rows".
+
+It moves to 117, AMENDED WITH ITS REASON at 0103 decision 5 rather than
+restated quietly here. The new row is P13-H3, created by 0103 decision 4 out
+of the operator's gate answer, which reassigned work this block is forbidden
+to do. The clause's purpose is intact -- it exists so a block does not
+scatter unrelated rows across the board, and one row created by a gate answer
+to a question this block's own preconditions raised is the opposite of that.
+
+Two further E15 clauses, each CHECKED rather than assumed:
+
+  * the `spec:` fill it asks for was ALREADY DONE, at 1c1943e, in the
+    authoring session. This block did not do it and does not claim to.
+  * the data-directory obligation line is BYTE-UNCHANGED, proved below by a
+    diff-restricted grep with its exit code. This block adds no producer
+    (F12), and P13-H3 adds none either, because 0103 decision 3 rejected the
+    marker file that would have.
+
+$ powershell.exe -File ./scripts/board.ps1 -Check    # with this block's evidence file on disk
+FAIL: 1 issue(s) found:
+  - Line 366 [P13-H2]: evidence file 'v2-p13h2-report-and-trace.txt' exists on disk but the row's status is 'todo', not done -- reverse drift. Either close the block for real, or add '- partial: v2-p13h2-report-and-trace.txt | owner:P13-H2 | reason:<why>' under PROGRESS.md's Known-partial evidence section.
+
+--- the same check with this file moved aside, so the board judges the ROW
+    changes alone. Moved and restored; the digest below proves it came back
+    byte-identical. ---
+PASS: 117 rows, board is internally consistent.
+
+evidence sha256 before move: 2ec8d0c2eb5856d5dfdd4920e08125182b6497dfea2026773fcc8fb88c3dc289
+evidence sha256 after  move: 2ec8d0c2eb5856d5dfdd4920e08125182b6497dfea2026773fcc8fb88c3dc289
+identical: YES
+
+$ git diff 1c1943e --stat -- PROGRESS.md ; rows added
+rows added by this block: 2
+ PROGRESS.md | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+$ git diff 1c1943e -- PROGRESS.md | grep -c 'producers now write under'
+0
+exit=1 (count 0 at exit 1: the data-directory obligation line is BYTE-UNCHANGED)
+
+RESULT, and it has TWO parts because the check answers two different
+questions at this moment in the close.
+
+  1. With this evidence file on disk, the board FAILS with exactly ONE issue,
+     and it is REVERSE DRIFT on this block's own row: the evidence exists
+     while the row still reads `todo`. That is the DESIGNED mid-close state,
+     not a defect. close-block.ps1 is the sole writer of a `done` tick and
+     clears it; the row is never ticked by hand. It is also why this session
+     holds its turn through to the tick -- the repository's blocking Stop
+     hook runs this same check, and a turn ending here would be blocked by
+     it, correctly.
+
+  2. With the file moved aside, so the board judges the ROW CHANGES ALONE:
+     PASS at 117 rows, internally consistent. The file was moved and
+     restored, and its SHA-256 is identical before and after -- quoted above,
+     so the manoeuvre is auditable rather than merely asserted.
+
+The PROGRESS.md diff is 2 insertions and 1 deletion: one genuinely new line,
+the P13-H3 row, and one rewritten line, P13-H2's own row gaining its
+cross-reference. No other row moved, and no `dep:` was edited -- 0101
+decision 6 had already re-pointed P13-L at this row when it created it, and
+0103 decision 4 deliberately does NOT re-point P13-L at P13-H3.
+
+The data-directory obligation line does not appear in the diff at all: the
+grep over the restricted diff returns a count of 0 and exits 1, which is the
+passing absence.
+
+
+==========================================================================
+E17 -- PREFLIGHT
+==========================================================================
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/preflight.ps1   (to a file)
+Running Gate: .NET SDK Band Assertion...
+Gate Passed: .NET SDK Band Assertion
+Running Gate: Interpreter Assertion...
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Running Gate: Hashed Dependency Install...
+Gate Passed: Hashed Dependency Install
+Running Gate: Ruff Linter...
+Gate Passed: Ruff Linter
+Running Gate: Mypy Type Check...
+Gate Passed: Mypy Type Check
+Running Gate: Pytest Unit Tests...
+Gate Passed: Pytest Unit Tests
+Running Gate: .NET Format Verify...
+Gate Passed: .NET Format Verify
+Running Gate: .NET Build...
+Gate Passed: .NET Build
+Running Gate: .NET Tests...
+Gate Passed: .NET Tests
+Running Gate: Close-Tooling Tests...
+Gate Passed: Close-Tooling Tests
+PREFLIGHT_EXITCODE=0
+
+--- the tail of that run, verbatim ---
+
+PASSED: 26 of 26 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT_EXITCODE=0
+
+RESULT: all TEN gates passed and the run exited 0 -- .NET SDK band,
+interpreter, hashed dependency install, ruff, mypy over backend/ (tests
+included), the full pytest suite at 1323 passed, .NET format verify, .NET
+build, .NET tests, and the 26 close-tooling tests. Zero `Gate Failed:` lines,
+and PREFLIGHT_EXITCODE=0.
+
+NAMING THE LEFTOVER, because a naive count over the section above answers
+ELEVEN and not ten: the last gate's `Gate Passed: Close-Tooling Tests` line
+appears TWICE -- once in the gate list, and once inside the verbatim tail
+quoted beneath it. Ten distinct gate names, eleven occurrences of the
+phrase. The same shape as an embedded artifact's banner inflating a section
+count, and it is named here rather than left to be rediscovered by whoever
+next counts this file.
+
+No gate was weakened: no skip, no xfail, no noqa, no type: ignore, no
+deleted assertion. The two-fix budget was not touched -- no gate failed at
+any point, so no fix attempt was spent.
+
+==========================================================================
+FINDINGS -- WHAT DOING THE WORK FOUND THAT THE BRIEF DID NOT
+==========================================================================
+
+1. THE TWO FACTS 0102 HAD WRONG. Both are set out in full above and settled
+   by 0103. They are the same species -- a record asserting something about
+   the machine that no gate in this repository checks -- and they are the
+   second and third instances in two sessions, after 0102 decision 5's own
+   record of the doubled-error-message finding. The control that caught all
+   three is facts[].rederive, and it only worked because the commands were
+   RUN AND READ rather than run and counted.
+
+2. #verify-error WOULD HAVE BEEN A PERMANENTLY VISIBLE EMPTY BOX. index.html
+   gives error boxes `display: none` through an explicit id selector list and
+   reveals them with a `.shown` class. A new error element not added to those
+   lists has no `display: none` rule at all, so it renders as an empty
+   bordered box on every page load, forever. Caught by reading the CSS while
+   adding the pane, not by any test -- and no test in this repository could
+   have caught it, because there is no JS runner and no renderer. The drill
+   confirms the fix: computed display "none", classList without "shown".
+
+3. THE AUTO-CHECK CONTROL COULD NOT GO WHERE THE PANE WENT. 0043 decision 8
+   pins section 5 to NO INPUT OF ANY KIND -- deliberately stronger than the
+   property it protects, "so the defect is a field existing at all, not what
+   it is called" -- because an id or a path typed there could reach an apply
+   the engineer never reviewed. A checkbox cannot carry a string, so
+   weakening the pin was available and would have passed review. It was not
+   taken: that pin guards the apply confirmation, which run-block section 5
+   lists as safety-critical, and weakening a safety pin to fit a preference
+   control is the wrong trade. 0102 decision 3 puts the control "beside the
+   answer" and #answer ends SECTION 4, so that is where it went. THE CONTROL
+   MOVED; THE PIN DID NOT.
+
+4. FOUR PINS MOVED THAT THE BRIEF NAMED NONE OF. The brief anticipated the
+   census pin and the journey pin. It did not anticipate the browser-storage
+   key set, which is pinned INDEPENDENTLY in test_ui_generate.py and
+   test_ui_apply.py, nor the two localStorage property pins in
+   test_ui_graphview.py. All four fired, all four were amended with their
+   reason, and the graphview pair was GENERALISED PER KEY rather than
+   relaxed -- every write must still name a key from a closed set and use
+   only that key's own three-name vocabulary. That is the wall working: a
+   block adding a browser storage key meets four independent tripwires.
+
+5. `git checkout-index` GAVE A FALSE LINE-ENDING FINDING. Set out in full
+   above. The instrument this repository's own notes recommend for "did my
+   edit flip the line endings" answers a different question when the working
+   tree has already drifted from the index, and it reported six flips where
+   there were none. Only a byte census taken before the first edit answers
+   it.
+
+6. A TEST OF MINE FAILED FOR THE RIGHT REASON AND WAS FIXED RATHER THAN
+   BENT. The fact-not-action pin scanned for the substring "run " and caught
+   its own subject's phrase "the loop did not run for it" -- past tense, not
+   advice. The message was correct; the checker was crude. It now matches
+   only SENTENCE-INITIAL imperatives and carries a positive control so it
+   cannot pass vacuously.
+
+7. THE PROMPT-INJECTION CHANNEL FIRED WITHOUT BEING AIMED AT. Recorded under
+   the drill above. The verifier reported the synthetic block's own
+   provenance comment as text addressed to it and said it "treated it as data
+   only", the trace stored that, and the page displayed all six warnings.
+   0097 decision 2's channel is demonstrated end to end by accident, which is
+   stronger than a test written to produce it.
+
+8. FOR P13-H3, so it is not re-derived: a trace file that exists but does not
+   parse, or parses and does not validate as a RepairTrace, currently reaches
+   the reader as a 500 from unhandled_exception_handler.
+   routes/requirements.py's own reasoning argues against that -- it
+   considered 500 for its unreadable case and declined it, because 500 is
+   "the code the product emits when it did not see the failure coming" and a
+   stored file that fails to validate is a deliberate refusal. That reasoning
+   is correct and was NOT applied here only because the gate answer declined
+   a coined code for the third refusal and chose the witness route instead.
+   0103 decision 3 records it; 0103 decision 4 hands it to P13-H3 alongside
+   the witness, because both are about what the address may claim to know
+   about a file it cannot fully see.
+
+==========================================================================
+WHAT THIS FILE DOES NOT PROVE
+==========================================================================
+
+* NOT the installed product. Everything here is the served page on a
+  locally-run backend started from this checkout. P13-L is the
+  installed-product drill under 0081 decision 5, and the gap between the two
+  is what DEF-43 through DEF-46 were each made of.
+
+* NOT that the repair loop helps. Two runs of one prompt against one
+  synthetic function block. The loop-on and loop-off numbers differ and that
+  difference is NOT a finding. 0081 decision 5 makes the measurement
+  mandatory and P13-L owns it.
+
+* NOT that the page renders correctly in any browser but the one driven
+  here, and not that a browser RESTART preserves the opt-out -- only a page
+  reload was performed, and localStorage's restart semantics are relied on
+  rather than demonstrated.
+
+* NOT the third refusal 0102 decision 2 asked for. Two refusals ship. The
+  third is unreachable until a trace has a witness, and that is P13-H3.
+
+* NOT anything about the page's runtime behaviour from the unit tests alone.
+  There is no JavaScript runner (0018 constraint 3). The tests prove the
+  committed script SAYS things; the drill is the only evidence that the page
+  DOES them, and the drill's page-state readings are transcripts rather than
+  machine-written files.
+
+
+==========================================================================
+ABOUT THIS FILE
+==========================================================================
+
+Assembled by PURE CONCATENATION. Every prose block was written with an
+editor and every machine output was captured, at its own moment, into a file
+of its own; the assembler runs NO command. That is deliberate: a live command
+re-run at assembly time answers about the wrong moment -- the block itself has
+changed the tree by then -- which is the trap that bit P4-C2 twice and which
+CLAUDE.md's evidence-integrity section exists to close. Where a RESULT line
+appears, it restates a value already present verbatim in the output ABOVE it.
+
+ENCODING. This file is UTF-8 and contains FIVE non-ASCII lines. All five are
+verbatim quoted output from repository documents that themselves contain em
+dashes and arrows -- GITHUB_PAUSED.md's heading, and PROGRESS.md's
+accumulating-producers obligation as F12 re-derives it. They are left as the
+source has them, because a transcript that silently rewrites its source is
+not a transcript. Under PowerShell 5.1 `Get-Content` without `-Encoding utf8`
+will render them as mojibake; that is a READ artifact and not corruption of
+this file.
+
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P13-H2 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P13-H2
+- Appended (UTC):      2026-08-26T01:29:18Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        284425f9d71904989fdbb80c1678cb979a157f9d
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

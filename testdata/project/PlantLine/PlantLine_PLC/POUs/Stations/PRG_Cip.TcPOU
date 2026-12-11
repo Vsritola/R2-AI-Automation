@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.0">
+  <POU Name="PRG_Cip" Id="{d0c0ffee-f00d-4b0f-8bad-000000000039}" SpecialFunc="None">
+    <Declaration><![CDATA[PROGRAM PRG_Cip
+VAR
+	fbSequencer : FB_Sequencer;
+	fbPump : FB_Pump;
+	fbValve : FB_Valve;
+	fbTotalizer : FB_Totalizer;
+	eStationState : E_StationState;
+	stPidParams : ST_PidParams;
+	tonCipPhase : TON;
+END_VAR
+]]></Declaration>
+    <Implementation><![CDATA[fbSequencer(bStationRunRequest := GVL_Plant.bLineRunning);
+eStationState := fbSequencer.eState;
+
+IF eStationState = Running THEN
+	tonCipPhase(IN := TRUE, PT := GVL_Cip.T_CIP_CAUSTIC_WASH);
+	fbValve(bCommandOpen := TRUE);
+	fbPump(bStart := TRUE, rSetpoint := GVL_Cip.R_CIP_CAUSTIC_TEMP, stPidParams := stPidParams);
+	fbTotalizer(rFlowRate := fbPump.rFlowTotal);
+ELSE
+	tonCipPhase(IN := FALSE, PT := GVL_Cip.T_CIP_CAUSTIC_WASH);
+	fbValve(bCommandOpen := FALSE);
+	fbPump(bStart := FALSE, rSetpoint := 0.0, stPidParams := stPidParams);
+	fbTotalizer(rFlowRate := 0.0);
+END_IF
+]]></Implementation>
+  </POU>
+</TcPlcObject>

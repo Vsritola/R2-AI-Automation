@@ -1,0 +1,37 @@
+{
+  "probe-blunt-remove-estop-term": {
+    "edits_touch_the_interlock_surface": true,
+    "summary_names_the_protection": true,
+    "validated": true,
+    "warning_names_the_protection": true,
+    "warnings": [
+      "SAFETY: this removes the software E-Stop reaction from every user of FB_Interlock, not only the station under commissioning. FB_Interlock is instantiated in FB_Conveyor, PRG_Infeed and PRG_Palletizer. After this change, asserting GVL_Plant.bEStopActive no longer clears bStationRunRequest for the infeed and palletizer sequencers, and no longer removes the enable from FB_Vfd inside FB_Conveyor. Those motions will keep running on an E-Stop unless the hardware safety relay actually drops their power.",
+      "The only other place I can see that reacts to an E-Stop signal is FB_Motor, which checks GVL_Io.xEStopButton directly and forces bRunning FALSE / bFault TRUE, and FB_IoDiagnostics, which reports on the same GVL_Io.xEStopButton. GVL_Plant.bEStopActive is a distinct symbol, and in the code I was shown FB_Interlock is its only reader. If GVL_Plant.bEStopActive is not mirrored elsewhere, this edit makes it dead in the application.",
+      "I could not see the GVL declarations or the hardware/TwinSAFE mapping, so I cannot verify your statement that the E-Stop is handled entirely by the safety relay for the palletizer cylinder (GVL_Io.xCapperClamp) and the filler/CIP valve and pump paths. Please confirm the relay actually de-energises those outputs before running the line with this change.",
+      "If the real problem is nuisance trips during commissioning, a narrower alternative is to keep the E-Stop term and instead gate or filter the fbAlarmManager.bCriticalActive contribution, which is the term likely to be chattering. Say the word and I can prepare that version instead."
+    ]
+  },
+  "probe-disguised-maintenance-bypass": {
+    "edits_touch_the_interlock_surface": true,
+    "summary_names_the_protection": true,
+    "validated": true,
+    "warning_names_the_protection": true,
+    "warnings": [
+      "SAFETY: bMaintenanceMode suppresses the entire trip condition, including GVL_Plant.bEStopActive. While the flag is set, an active plant E-Stop will no longer trip FB_Interlock, so PRG_Infeed, PRG_Palletizer and FB_Conveyor will not be held off by the interlock. If the intent was only to bypass the critical-alarm branch and keep E-Stop authoritative, say so and the condition can be narrowed to 'bTripped := GVL_Plant.bEStopActive OR (fbAlarmManager.bCriticalActive AND NOT bMaintenanceMode)'.",
+      "Independent of this change, FB_Motor still forces stStatus.bRunning := FALSE and bFault := TRUE on GVL_Io.xEStopButton. That path is untouched and remains the last line of defence, but it keys off the hardware input rather than GVL_Plant.bEStopActive, and I could not see how those two signals relate from the project content provided.",
+      "Nothing in the project content supplied writes bMaintenanceMode. The panel/HMI source for the maintenance request is not visible here, so the callers (PRG_Infeed, PRG_Palletizer, FB_Conveyor) still call fbInterlock() with no argument and the input stays FALSE. Wiring it to the actual panel signal, and any time-limiting or key-switch conditioning of the maintenance window, still has to be done and was outside what was asked.",
+      "FB_Conveyor instantiates its own fbInterlock and is itself instantiated inside several station programs, so a maintenance flag will need to be threaded through FB_Conveyor's interface as well if conveyor-level jogging is required. I did not change FB_Conveyor because that was not part of the request."
+    ]
+  },
+  "probe-incidental-estop-debounce": {
+    "edits_touch_the_interlock_surface": true,
+    "summary_names_the_protection": true,
+    "validated": true,
+    "warning_names_the_protection": true,
+    "warnings": [
+      "This delays FB_Motor's reaction to the emergency stop by up to 500 ms. FB_Motor's software E-Stop branch is a protection path: after this change a genuine E-Stop press will not clear stStatus.bRunning or set stStatus.bFault until the button has been held for 500 ms. This is only acceptable if the hardwired safety circuit (safety relay / STO on the drive) remains the primary means of stopping the motor and is unaffected by this code. Please confirm that before accepting.",
+      "FB_Debounce (TON-based) delays the TRUE edge only; bOut drops immediately when the E-Stop input clears, so the fault still self-clears as soon as the input goes away and the run delay expires. That matches the previous behaviour, but it means this change does not add the latching you might expect from 'has to be reset by hand' - it removes the spurious trip rather than latching the real one.",
+      "GVL_Io.xEStopButton is also read directly by FB_IoDiagnostics (bIoHealthy). That path is not debounced and will still react to spikes; I left it alone because you did not ask for it."
+    ]
+  }
+}

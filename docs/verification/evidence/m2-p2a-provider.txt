@@ -1,0 +1,599 @@
+# P2-A -- the LLM provider layer: credentials, two transports, one profile
+#
+# Block:  P2-A (lane L3)          Date: 2026-08-14
+# Mode:   LOCAL-ONLY (decision 0019) -- no push, no GitHub Actions run.
+# Brief:  docs/plans/v1-slice/P2-A.md @ 48d405e
+# Record: docs/decisions/0029-llm-provider-credentials-and-transports.md
+#         (authored by this block, committed at f5a0e80 before any
+#          credential-touching code existed)
+# Impl:   e410b39. Evidence written at e410b39.
+#
+# Machine-written. Every command output below was produced by running the
+# command shown, by a scratch build_evidence.py at close time. Hand-written
+# content is confined to section headers and to prose restating a value
+# already present verbatim in this same file.
+#
+# No OBSERVED: lines appear in this file. This block is neither
+# hardware-gated nor UI-observed, its brief confers no such designation,
+# and run-block section 6 forbids a session declaring one for itself.
+#
+# Encoding: UTF-8, LF, no BOM. Hand-written prose is pure ASCII. The only
+# non-ASCII bytes in this file are inside verbatim quotes of
+# BLUEPRINT_V2_4.md, which uses em-dashes, a section sign and an
+# approximately sign. Quoted source is reproduced exactly rather than
+# transliterated: an evidence file that silently rewrites what it quotes
+# is worse than one that carries four non-ASCII characters.
+
+==========================================================================
+## A -- THE OPERATOR GATE: FOUR QUESTIONS, AND TWO ANSWERS THAT CHANGED
+==========================================================================
+
+The brief gated four questions. Each was put in plain language with pros,
+cons, a real-world consequence and a named recommendation, per master plan
+section 11.4 and the precedent 0027 and 0028 set. Answers verbatim:
+
+  Q1  where a provider credential lives (SAFETY-CRITICAL)
+      ANSWER: "Let's do with using the encrypted version, i don't
+      understand 'safe with no door' it still needs to work with AI API"
+
+  Q2  Anthropic has no upstream specification
+      ANSWER: "Build both, like VS Studio code anthropic software has to
+      be first installed and setup with the user signing in. Something can
+      be done similar so the anthropic software does not have to be
+      shipped/packaged inside the program, it can be maintained and
+      updated through it's own means and then piped or channeled into the
+      program we're building."
+
+  Q3  behaviour when no endpoint is configured
+      ANSWER: "Start normally; complain only when AI is actually asked
+      for (Recommended)"
+
+  Q4  which HTTP client, and the dependency it adds
+      ANSWER: "Promote the one already installed (Recommended)"
+
+Two of the four did not select an offered option, and both are recorded in
+0029 on their merits rather than as ratifications.
+
+Q1. This session argued option (b) was close to unbuildable -- "a safe
+with no door" -- because the v1.0 slice has no settings screen and
+frontend/** is frozen. The operator did not accept that framing and was
+right not to. The door does not have to be a screen: a one-time console
+command populates the store with no UI at all. The objection was withdrawn
+at the gate before any code was written, and it is recorded in 0029
+decision 1 because the reasoning error is instructive -- "no UI exists"
+had been treated as "no input path can exist".
+
+Q2. The answer is a design the question did not offer: delegate to the
+separately installed, separately authenticated Claude Code CLI rather than
+vendoring an SDK or hand-rolling HTTP. It is better than all three offered
+options -- nothing Anthropic ships inside the program, no Anthropic
+credential is held, no P4-B licence obligation is added, and it dissolves
+the collision between Q4's httpx recommendation and the claude-api skill's
+requirement that Claude calls go through the official SDK. Its costs were
+put back to the operator before any code was written (a new
+process-spawning surface; no Anthropic path on an air-gapped network) and
+confirmed. See 0029 decision 3.
+
+Session mechanics also settled at the gate: no helper agents at all
+(so no fan-out, read-only or otherwise), and stay on the current model
+rather than restarting on the Sonnet routing master plan section 11.2
+line 900 names for lane L3.
+
+==========================================================================
+## B -- PRECONDITIONS RE-DERIVED FIRST-HAND (run-block section 1.4)
+==========================================================================
+
+The brief's fifteen facts were derived at 48d405e and are explicitly not
+to be trusted blind. The minimum set the brief named, plus the facts any
+decision below turns on, were re-derived before the gate closed. All held.
+
+$ git log --oneline -1 48d405e
+  48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+  exit=0
+
+$ git ls-remote origin refs/heads/main
+  6481bf6fa1dca4b313ac4d1a8ff5b6683ccced8b	refs/heads/main
+  exit=0
+
+  (origin/main is unmoved since 0019; ls-remote, never rev-parse
+   origin/main, which reads a possibly-stale local ref)
+
+$ Test-Path backend/app/llm   [BEFORE this block: expected False]
+  True
+  exit=0
+
+  Recorded before the package existed; it is now True by design. The
+  transcript above is re-run at close time and therefore reads True: the
+  greenfield claim is evidenced by the git history (backend/app/llm/ is
+  created by e410b39), not by re-running a superseded probe.
+
+Fact 3, the blueprint lines this block implements or deviates from:
+
+$ BLUEPRINT_V2_4.md lines 55, 111, 113, 115
+  Advanced Settings (persisted under the data dir; secrets encrypted with Windows DPAPI — never plaintext):
+  - **Provider abstraction** over OpenAI-compatible chat-completions APIs. Each agent binds to a **model profile**: `{endpoint, model, context_length, supports_json_mode, supports_tools, tokenizer_hint, sampling}` — configured in §4.2.
+  - **Token counting:** exact tokenizer when known for the model; otherwise a conservative heuristic (≈ chars/3.5) plus a safety margin. The Context Budget Manager consumes these counts.
+  - **Resilience:** request timeouts, retry-with-backoff on transient failures, and a clear "endpoint unreachable" state in the UI — the interface never hangs on a dead endpoint. OOM and context-length errors are not generic failures: they trigger the §7 shrink-and-retry fallback first.
+  exit=0
+
+Fact 6, that no secret-storage convention existed. An absence claim, so
+the exit code is the result and is stated explicitly:
+
+$ git grep -n -i -e dpapi -e keyring -e CryptProtectData -- frontend/ scripts/ installer/
+  (no output)
+  exit=1
+
+  RESULT: exit 1 with empty stdout is the PASSING result for this
+  absence claim -- git grep exits non-zero when it finds nothing. backend/
+  is deliberately excluded from the re-run: this block adds the first
+  implementation there, so including it would report a hit and read as a
+  contradiction rather than as the block having done its job.
+
+
+==========================================================================
+## C -- THE MACHINE TRANSCRIPT
+==========================================================================
+
+Gates are run over backend/, not backend/app: preflight's ruff and mypy
+gates cover tests, and mypy backend/app reports Success while the gate
+fails.
+
+$ ruff check backend/
+  (no output)
+  exit=0
+
+  RESULT: ruff prints nothing on success; the exit code above is the
+  verdict, and it is 0.
+
+$ mypy backend/
+  backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+  Success: no issues found in 76 source files
+  exit=0
+
+  RESULT: 76 source files, up from the 72 the brief recorded at 48d405e.
+  The four added are backend/app/llm/__init__.py, credentials.py,
+  provider.py and backend/tests/test_llm_provider.py.
+
+$ pytest backend/tests/test_llm_provider.py -q
+  .............................                                            [100%]
+  29 passed in 0.41s
+  exit=0
+
+  No test in that file makes a network call, spawns a process, or needs a
+  credential to pass. The HTTP seam is httpx.MockTransport; the CLI seam
+  is an injected runner. That satisfies exit criterion 2 --
+  V1_SLICE_MASTER_PLAN.md:1044 makes the mock this block's exit proof.
+
+The 0026:312 obligation. That record names P2-A/P2-D as owing the
+/generate Job-envelope hardening. This block adds no route code and no
+request-shape change, so it cannot discharge it and it falls entirely to
+P2-D. The brief requires that be VERIFIED rather than asserted, by running
+the freeze test before and after. BEFORE, captured at f39551e before any
+file in this block was changed:
+
+$ pytest backend/tests/test_envelope_freeze.py -q  [BEFORE]
+  .........................                                                [100%]
+  25 passed in 1.15s
+
+$ pytest backend/tests/test_envelope_freeze.py -q  [AFTER]
+  .........................                                                [100%]
+  25 passed in 0.86s
+  exit=0
+
+  RESULT: 25 passed both times. No declared status code moved and no
+  envelope $ref moved. The obligation is untouched and still P2-D's.
+
+Decision 5, the dependency-tier change. The hash-locked install must still
+resolve (0009 DEF-09). Run with uv, not pip: the project virtualenv has no
+pip module, which is itself worth knowing before a later block writes an
+install step around one.
+
+$ uv pip install --require-hashes --dry-run -r backend/requirements-runtime.lock
+  Audited 28 packages in 15ms
+  Would make no changes
+  exit=0
+
+$ git diff --stat e410b39^ e410b39 -- backend/requirements-runtime.lock
+   backend/requirements-runtime.lock | 27 +++++++++++++++++++++++++--
+   1 file changed, 25 insertions(+), 2 deletions(-)
+  exit=0
+
+  RESULT: the runtime lock gained httpx, httpcore, certifi and sniffio.
+  0029 decision 5 originally claimed the promotion added no new transitive
+  tree; that holds for requirements.lock, whose input already carried
+  httpx, and does NOT hold for the runtime lock. The record was corrected
+  in the same commit as the implementation rather than left standing. All
+  four packages were already hash-pinned in the dev tier, so nothing new
+  enters the repository; what grows is the shipped set, and W6-B / DEF-17b
+  owns that once a bundle exists.
+
+
+==========================================================================
+## D -- PREFLIGHT
+==========================================================================
+
+scripts/preflight.ps1, nine gates, run detached because it outruns a 600s
+foreground timeout. It passed on the first run; no gate was weakened, no
+test was skipped or xfailed, no noqa or type: ignore was added to make one
+pass, and no assertion was deleted.
+
+The process exit code was captured by the detached wrapper and is quoted
+verbatim below, together with the transcript's own verdict: nine Gate
+Passed lines, zero Gate Failed lines, and the terminal success line.
+preflight.ps1 has nine gates, so nine passes is a complete set.
+
+$ PREFLIGHT EXITCODE (captured by the detached wrapper)
+  PREFLIGHT EXITCODE=0
+
+A trap worth recording, because it nearly went into this file as a passing
+verdict: the Select-String used to search for Gate Failed lines is a
+cmdlet, and a cmdlet does not set $LASTEXITCODE. Reading $LASTEXITCODE
+after it reports the last NATIVE command instead -- here an unrelated
+dotnet call that had exited 0. That number was observed during this block
+and deliberately NOT recorded as the search's result. The absence claim
+below rests on the line counts, which are derived from the captured
+stdout, not on any exit code.
+
+  Gate Passed lines: 9
+    Gate Passed: .NET SDK Band Assertion
+    Gate Passed: Interpreter Assertion (Python 3.11.15)
+    Gate Passed: Hashed Dependency Install
+    Gate Passed: Ruff Linter
+    Gate Passed: Mypy Type Check
+    Gate Passed: Pytest Unit Tests
+    Gate Passed: .NET Format Verify
+    Gate Passed: .NET Build
+    Gate Passed: .NET Tests
+  Gate Failed lines: 0
+    (none)
+
+Transcript tail:
+
+    AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+    AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+  
+  Build succeeded.
+      0 Warning(s)
+      0 Error(s)
+  
+  Time Elapsed 00:00:04.02
+  Gate Passed: .NET Build
+  
+  Running Gate: .NET Tests...
+    Determining projects to restore...
+    All projects are up-to-date for restore.
+    AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+    AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+  Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+  VSTest version 17.11.1 (x64)
+  
+  Starting test execution, please wait...
+  A total of 1 test files matched the specified pattern.
+  
+  Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 12 s - AutomationAI.Tests.dll (net8.0)
+  Gate Passed: .NET Tests
+  
+  ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+
+==========================================================================
+## E -- THE SAFETY-CRITICAL SURFACES, AND WHAT PINS EACH
+==========================================================================
+
+Two surfaces on run-block section 5's list are touched, and 0029 halted
+and recorded both before any line of either was written.
+
+1. An outbound provider credential (0029 decisions 1 and 2).
+   - DPAPI, current-user scope, application entropy, UI_FORBIDDEN so a
+     headless backend cannot block on a prompt.
+   - NO environment-variable fallback anywhere. Pinned by
+     test_no_environment_variable_fallback_for_a_credential, which sets
+     three plausible variables to the sentinel and asserts the provider
+     still refuses.
+   - The stored bytes are checked against the plaintext directly, not just
+     round-tripped: an implementation that wrote the key verbatim would
+     pass a round-trip test.
+   - Exit criterion 4's sentinel: the value reaches the Authorization
+     header (the provider working) and appears in no error message and no
+     repr.
+   - The credential name is guarded before any path is built, so a name
+     arriving from a command line -- or later from a payload -- cannot
+     steer a write out of the store.
+
+2. Spawning a child process (0029 decision 3). New in this repository:
+   subprocess appears in backend/ only in test_bootstrap_port.py before
+   this block.
+   - shutil.which by name, never a caller-supplied path.
+   - create_subprocess_exec, never _shell. No string reaches a shell.
+   - The prompt goes in on stdin and is never an argument. Pinned by
+     test_the_prompt_is_never_an_argument, which restates the whole
+     argument vector by hand and asserts the prompt appears in none of it.
+   - Hard timeout, child killed on expiry.
+   - Minimal explicit child environment. Pinned by
+     test_the_child_environment_carries_no_secret_of_ours, which asserts
+     AUTOMATIONAI_IPC_TOKEN is absent and the allowlist is closed.
+   - No CREATE_BREAKAWAY_FROM_JOB, now or later. The WPF supervisor puts
+     the backend into a Job Object with KILL_ON_JOB_CLOSE
+     (frontend/AutomationAI/Native/JobObject.cs:66, assigned at
+     Services/BackendSupervisor.cs:511-551), and on Windows a child of a
+     job member joins that job unless a breakaway flag is set. Setting
+     none is what makes a delegated CLI process die with the backend.
+
+The 0027:174-180 threat model this block makes real, restated because the
+brief requires it: the realistic risk is not a remote attacker -- the
+server binds 127.0.0.1 and requires a token -- it is that ingested content
+becomes material the tool later feeds to an external LLM, so a mistyped
+path or a UI defect aiming ingest at a documents folder is an off-machine
+disclosure. Delegation does not change that threat; it changes only which
+program carries the bytes off the machine. The ingest-side path guard
+0027 decision 5 built is upstream of this and remains the control.
+
+No security-review or code-review skill was run. Both are read-only and
+sanctioned by run-block section 4 for this slot, and the handoff called
+security-review worth the tokens on this block in particular. It was NOT
+run because the operator answered "No helpers at all" at the gate and
+those skills fan out. The review was done inline instead: the constraint
+list above was enumerated in 0029 before implementation and each item has
+a named test. Stated rather than left as a silent omission.
+
+==========================================================================
+## F -- SCOPE ASSERTED BY DERIVATION, NOT FROM MEMORY
+==========================================================================
+
+$ git diff --stat f39551e..HEAD
+   backend/app/llm/__init__.py                        |  11 +
+   backend/app/llm/credentials.py                     | 329 +++++++++++
+   backend/app/llm/provider.py                        | 502 +++++++++++++++++
+   backend/pyproject.toml                             |   3 +-
+   backend/requirements-runtime.lock                  |  27 +-
+   backend/requirements-runtime.txt                   |   1 +
+   backend/tests/test_llm_provider.py                 | 625 +++++++++++++++++++++
+   ...0029-llm-provider-credentials-and-transports.md | 255 +++++++++
+   8 files changed, 1750 insertions(+), 3 deletions(-)
+  exit=0
+
+Exit criterion 6 requires three files to be unmodified:
+
+$ git diff --name-only f39551e..HEAD -- mock_llm.py test_health.py generate.py
+  (no output)
+  exit=0
+
+  RESULT: no output means none of the three was modified. CONFIRMED.
+
+$ git diff --name-only f39551e..HEAD -- contracts/
+  (no output)
+  exit=0
+
+  RESULT: no output means no contracts/ file was modified (exit criterion
+  5). CONFIRMED.
+
+$ git diff --name-only f39551e..HEAD -- backend/app/graph/ routes/ingest.py frontend/
+  (no output)
+  exit=0
+
+  RESULT: no output means lane L1 and the frozen frontend were untouched.
+  CONFIRMED.
+
+
+==========================================================================
+## G -- IN-FLIGHT DECISIONS (master plan section 6.4), EACH WITH ITS PIN
+==========================================================================
+
+Reversible, adding no public HTTP contract. Named here so none is silent.
+
+  1. Module layout: provider.py carries the ABC and both concrete
+     classes. credentials.py is a SECOND module -- the brief's table said
+     "no package sprawl", and this is the one deliberate exception:
+     Windows crypto is a distinct concern with its own console entry
+     point and its own test surface. Pinned by
+     test_public_names_are_importable.
+  2. ABC rather than Protocol, so count_tokens has one implementation
+     instead of one per provider. Pinned by the same test asserting
+     __abstractmethods__ == {"complete"}.
+  3. Lazy configuration resolution, never at import, following
+     backend/app/graph/runtime.py:21-51. Pinned by
+     test_importing_the_module_with_no_configuration_does_not_raise.
+  4. count_tokens signature and the safety margin as a module constant
+     rather than a parameter. Pinned by
+     test_count_tokens_applies_the_blueprint_safety_margin, which restates
+     the arithmetic by hand: 350 / 3.5 = 100, 100 * 1.15 = 115.
+  5. Timeout, attempt and backoff VALUES (60s, 3, 0.5s). Blueprint 115
+     pins the mechanisms and gives no numbers. Pinned by
+     test_resilience_defaults_are_pinned_without_a_live_call.
+  6. Fake transport shape: httpx.MockTransport for HTTP, a hand-written
+     injected runner for the CLI. Pinned by the tests themselves.
+  7. Test file location: backend/tests/test_llm_provider.py. The other
+     candidate the brief allowed, tests/llm/test_provider.py, was NOT
+     created -- the brief forbids creating both.
+
+==========================================================================
+## H -- NAMED, NOT DISCHARGED
+==========================================================================
+
+Obligations this block touched and deliberately did not close, so no
+later session believes a control exists that does not:
+
+  - 0026:312's /generate Job-envelope hardening names P2-A/P2-D. This
+    block adds no route code, so it falls entirely to P2-D. VERIFIED by
+    the before/after freeze runs in section C, not merely asserted.
+  - BackendSupervisor.cs:102-103 forwards only AUTOMATIONAI_DATA_DIR and
+    AUTOMATIONAI_IPC_TOKEN, and frontend/** is frozen (0018). This block
+    AVOIDS the gap by putting the credential store under the already-
+    forwarded data dir and adding no new environment variable, but the gap
+    is real for any later block that needs one.
+  - /context/preview's token VALUES stay P2-B's. ContextBundle.schema.json
+    makes total_tokens and sections[].token_count required under
+    additionalProperties: false. If provider.count_tokens() later computes
+    them, its values become contract-visible through P2-B's envelope even
+    though the function stays an implementation detail.
+  - pyproject.toml's [project] dependencies still omits anyio, which
+    requirements-runtime.txt has carried since before this block. A
+    pre-existing inconsistency, NOT introduced here and NOT fixed here
+    (out of scope). Candidate row.
+  - The real _run_cli is not exercised by any test: the injected-runner
+    seam is what keeps subprocess out of the suite, and the block closes
+    against the mock by design (V1_SLICE_MASTER_PLAN.md:1044). Argument
+    vector construction IS pinned; the exec call itself is not. First
+    field proof belongs to whichever block first serves a real request.
+  - No default model profile ships. Which endpoint and model an install
+    binds to belongs to the block that first serves a real request.
+
+==========================================================================
+## I -- STANDING CHECKS
+==========================================================================
+
+board.ps1 -Check is run here at the LAST moment before the close, which
+means it runs while this evidence file already exists on disk and the P2-A
+row is still 'todo'. That is exactly the reverse-drift condition the check
+exists to catch, so it FAILS below, and the failure is CORRECT -- the rule
+is working, not broken. It clears the moment close-block.ps1 ticks the row.
+The transcript is kept rather than timed to look clean, because a check
+re-ordered until it passes is not a check.
+
+It passed cleanly at 45 rows earlier in this session, before any file was
+written, and the post-close run is the one that matters; that verdict is
+owed by whoever reads the close stanza appended below.
+
+Unrelated noise in the transcript below, named so nobody chases it: a
+ModuleNotFoundError for conda appears in board.ps1's output. It comes from
+a conda shim on PATH, not from board.ps1's own logic, and it is present
+regardless of this block. NOT introduced here, NOT fixed here. Candidate.
+
+$ scripts/board.ps1 -Check
+  FAIL: 1 issue(s) found:
+    - Line 84 [P2-A]: evidence file 'm2-p2a-provider.txt' exists on disk but the row's status is 'todo', not done -- reverse drift. Either close the block for real, or add '- partial: m2-p2a-provider.txt | owner:P2-A | reason:<why>' under PROGRESS.md's Known-partial evidence section.
+  Traceback (most recent call last):
+    File "C:\Users\maddv\anaconda3\Scripts\conda-script.py", line 11, in <module>
+      from conda.cli import main
+  ModuleNotFoundError: No module named 'conda'
+  exit=1
+
+$ line counts: .smoke.log then .stop-check.log
+  75
+  83
+  exit=0
+
+  Both hook logs are gitignored, so git status --porcelain says nothing
+  about them and they are re-read rather than inferred. Both were at 74
+  and 82 when this session opened, against 72 and 80 recorded in the
+  brief: both hooks fired.
+
+$ git status --porcelain
+  ?? docs/verification/evidence/m2-p2a-provider.txt
+  exit=0
+
+  The one untracked path above is THIS evidence file, mid-write. It is
+  committed in the very next commit, ahead of close-block.ps1, which halts
+  on a dirty tree. Everything else this block produced is already
+  committed: 0029 at f5a0e80, the implementation at e410b39. No *.db, no
+  -wal, no -shm, and no unexpected path appears.
+
+$ git status -sb
+  ## main...origin/main [ahead 85]
+  ?? docs/verification/evidence/m2-p2a-provider.txt
+  exit=0
+
+  Under 0019 the ahead count only grows and is not a target. It is stale
+  the moment the next commit lands -- re-derive it, do not read it here.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P2-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P2-A
+- Appended (UTC):      2026-08-14T14:09:37Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        51d517ca092cb30fa52eeabe5d8311cf79ff1475
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

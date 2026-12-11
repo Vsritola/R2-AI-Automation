@@ -1,0 +1,447 @@
+==============================================================================
+P3-C2 -- every javascript_tool readback of page state, verbatim
+==============================================================================
+
+Block:   P3-C2 (PROGRESS.md Phase 3), lane L2
+Brief:   docs/plans/v1-slice/P3-C2.md @ 4acde4a
+Record:  docs/decisions/0043-the-diff-view-and-apply.md
+Date:    2026-08-16
+
+Enumerated by the brief as backing for this block's OBSERVED: lines
+(run-block section 6). Precedent: p3c-readback.txt.
+
+Each section gives the EXPRESSION evaluated in the page and the RESULT the
+browser returned, verbatim. The result strings are JSON as the page produced
+them; where a value is long it is still reproduced whole, because the point of
+a readback is that it can be diffed.
+
+WHY READBACKS AND NOT SCREENSHOTS. This harness cannot export an image --
+proven now at P3-A, P3-B, P3-B2, P3-C and again here (`computer` action
+screenshot returned "Screenshot timed out after 5s: the Browser pane is not
+displayed, so the page is not compositing frames"). The brief therefore
+enumerated readbacks instead and excluded screenshots deliberately. Reading
+state back is the stronger record anyway: it can be compared mechanically.
+
+THE PAGE WAS DRIVEN, NOT SIMULATED. Every control was activated through its
+real click handler -- the ingest by a synthetic mouse click on the rendered
+button, the rest by element.click(), which dispatches a real click event
+through the same listener registered in start(). No handler was called
+directly and no internal function was substituted. The one place page state
+was written rather than read is section 7, which says so and explains why.
+
+==============================================================================
+1. The served page carries section 5, and it opens with nothing to apply
+==============================================================================
+
+EXPRESSION:
+  JSON.stringify({title: document.title,
+    sections: Array.from(document.querySelectorAll('section')).map(
+      s => s.id + ' :: ' + (s.querySelector('h2')||{}).textContent),
+    reviewJobId: window.reviewJobId, reviewFiles: window.reviewFiles,
+    diffStatus: document.getElementById('diff-status').textContent,
+    applyBarHidden: document.getElementById('apply-bar').hidden,
+    confirmHidden: document.getElementById('apply-confirm').hidden,
+    appliedHidden: document.getElementById('applied').hidden}, null, 1)
+
+RESULT:
+  {
+   "title": "AutomationAI - Workspace",
+   "sections": [
+    "connect :: 1 - Connect",
+    "workspace :: 2 - Ingest a project",
+    "browse :: 3 - Browse the code",
+    "generate :: 4 - Ask for a change",
+    "review :: 5 - Review and apply"
+   ],
+   "reviewJobId": null,
+   "reviewFiles": null,
+   "diffStatus": "Generate a change in section 4 first.",
+   "applyBarHidden": true,
+   "confirmHidden": true,
+   "appliedHidden": true
+  }
+
+  (The section dashes are em dashes in the served page; they are rendered as
+  "-" here because this file is ASCII. index.html is declared UTF-8 and carries
+  the real glyph -- app.js is the file pinned pure-ASCII, not this record.)
+
+RESULT: section 5 exists, and every one of its three revealable regions is
+hidden with no job remembered. Nothing invites a click that cannot work.
+
+==============================================================================
+2. Ingest of the SCRATCH CORPUS -- 0043 decision 4
+==============================================================================
+
+EXPRESSION:
+  document.getElementById('token').value='<redacted>';
+  document.getElementById('project-path').value='project';
+  document.getElementById('ingest').click();
+
+  JSON.stringify({jobStatus: document.getElementById('job-status').textContent,
+    jobError: document.getElementById('job-error').textContent,
+    browseSummary: document.getElementById('browse-summary').textContent,
+    graphNodes: Object.keys(window.graph.byId).length,
+    resolved: window.resolveGraphProject()}, null, 1)
+
+RESULT:
+  {
+   "jobStatus": "Job job-891d5aa1: succeeded (100%) - indexed 45 files",
+   "jobError": "",
+   "browseSummary": "45 files, 50 units inside",
+   "graphNodes": 95,
+   "resolved": {
+    "project": "PlantLine_PLC"
+   }
+  }
+
+RESULT: 45 of the corpus's 49 files are source files the parser indexes, and
+the page resolves the PLC project the parser stamped -- "PlantLine_PLC" -- not
+the path typed in section 2, which is "project". That difference is the whole
+of 0043 decision 9 and section 7 below shows what it cost before the fix.
+
+==============================================================================
+3. The generation, and the body it actually built
+==============================================================================
+
+EXPRESSION:
+  document.getElementById('prompt').value='Acknowledge only alarms at or below
+    the requested severity, and report how many were left outstanding.';
+  document.getElementById('generate-scope').value='whole';
+  document.getElementById('generate-run').click();
+
+  JSON.stringify({scope: s.value,
+    willSend: window.generateBody('whole',
+      window.resolveGraphProject().project, p.value)}, null, 1)
+
+RESULT:
+  {
+   "scope": "whole",
+   "willSend": {
+    "project": "PlantLine_PLC",
+    "node_ids": [],
+    "strategy": "connected",
+    "prompt": "Acknowledge only alarms at or below the requested severity, and report how many were left outstanding."
+   }
+  }
+
+RESULT: every generation carries `project` (0042 decision 5, unchanged) and it
+carries the PLC project the graph reports (0043 decision 9, new).
+
+EXPRESSION:
+  JSON.stringify({generateStatus: document.getElementById('generate-status').textContent,
+    generateError: document.getElementById('generate-error').textContent,
+    reviewJobId: window.reviewJobId,
+    diffStatus: document.getElementById('diff-status').textContent,
+    applyBarHidden: document.getElementById('apply-bar').hidden}, null, 1)
+
+RESULT:
+  {
+   "generateStatus": "Job job-bb4a628c: succeeded (100%) - Storing the generated code",
+   "generateError": "",
+   "reviewJobId": "job-bb4a628c",
+   "diffStatus": "Ready to compare. Nothing has been written to your files.",
+   "applyBarHidden": true
+  }
+
+RESULT: the job id is remembered where the answer is fetched (brief fact 8),
+and the Apply control is still not on screen. The page says in words that
+nothing has been written.
+
+==============================================================================
+4. Compare -- Q2's button, and the cost it pays
+==============================================================================
+
+EXPRESSION:
+  document.getElementById('diff-run').click();
+
+  JSON.stringify({diffStatus: ..., diffError: ..., reviewFiles: window.reviewFiles,
+    applyBarHidden: ..., containerFiles: [...'#diff .container-file'],
+    counts: [...'#diff .container-counts'],
+    lossyWarnings: document.querySelectorAll('#diff .container-lossy').length,
+    diffLines: ..., addLines: ..., delLines: ..., hunkLines: ...,
+    confirmHidden: ...}, null, 1)
+
+RESULT:
+  {
+   "diffStatus": "Compared against PlantLine_PLC. Nothing has been written to your files.",
+   "diffError": "",
+   "reviewFiles": [
+    "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+   ],
+   "applyBarHidden": false,
+   "containerFiles": [
+    "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+   ],
+   "counts": [
+    "+8 / -2"
+   ],
+   "lossyWarnings": 0,
+   "diffLines": 20,
+   "addLines": 8,
+   "delLines": 2,
+   "hunkLines": 1,
+   "confirmHidden": true
+  }
+
+RESULT: one container, ONE HUNK, eight added and two removed lines, no lossy
+warning, and the Apply control revealed only now. The confirm step is still
+hidden: revealing Apply is not the same act as confirming it.
+
+EXIT CRITERION 5, stated honestly: `text_is_lossy` was FALSE for this
+container, so a lossy container was NOT observed. The corpus does not produce
+one. The warning is pinned by test only --
+test_ui_apply.py::test_a_lossy_container_is_warned_about_and_stays_appliable,
+which also pins that no code path uses `text_is_lossy` to withhold a file from
+the apply. That is what the brief required be said rather than blurred.
+
+==============================================================================
+5. The rendered comparison, line by line, with the class each line was given
+==============================================================================
+
+EXPRESSION:
+  Array.from(document.querySelectorAll('#diff .diff-line')).map(
+    n => n.className.replace('diff-line','').trim().padEnd(4) + '|' + n.textContent
+  ).join('\n')
+
+RESULT:
+  meta|--- a/corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU
+  meta|+++ b/corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU
+  hunk|@@ -26,8 +26,14 @@
+      | VAR_INPUT
+      | END_VAR
+      | ]]></Declaration>
+  del |-      <Implementation><![CDATA[GVL_Alarms.bGlobalAck := TRUE;
+  del |-AcknowledgeAll := TRUE;
+  add |+      <Implementation><![CDATA[nAcknowledged := 0;
+  add |+FOR i := 1 TO nAlarmCount DO
+  add |+    IF aAlarms[i].eSeverity <= eMaxSeverity THEN
+  add |+        aAlarms[i].bAcknowledged := TRUE;
+  add |+        nAcknowledged := nAcknowledged + 1;
+  add |+    END_IF
+  add |+END_FOR
+  add |+nOutstanding := nAlarmCount - nAcknowledged;
+      | ]]></Implementation>
+      |     </Method>
+      |   </POU>
+      |
+
+  (Each source line ended with a literal CR in the readback, the corpus being
+  CRLF; the CRs are not reproduced here. They are present in the bytes and are
+  why the written file's line endings survive -- see m2-p3c2-apply.txt.)
+
+RESULT: a real unified diff of a real .TcPOU, and the classifier orders its
+tests correctly -- "---" and "+++" are META, not a removed and an added line,
+which is the trap a naive first-character test falls into.
+
+==============================================================================
+6. The confirmation gate -- Q1, and exit criterion 2
+==============================================================================
+
+EXPRESSION:
+  document.getElementById('apply-run').click();
+
+  JSON.stringify({confirmHidden: ..., confirmHeading: '#apply-confirm h3',
+    confirmLede: ..., confirmFiles: [...'#apply-confirm-files li'],
+    buttons: [...'#apply-confirm button'].map(b => b.id+' :: '+b.textContent),
+    checkboxes: document.querySelectorAll('#apply-confirm input').length,
+    bodyThatWillBeSent: window.applyBody()}, null, 1)
+
+RESULT:
+  {
+   "confirmHidden": false,
+   "confirmHeading": "Overwrite these files?",
+   "confirmLede": "The tool is about to replace the contents of the files below with the change you just compared. It applies a change whole or not at all - there is no way to pick some of these files and not others.",
+   "confirmFiles": [
+    "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+   ],
+   "buttons": [
+    "apply-go :: Yes, overwrite these files",
+    "apply-cancel :: Cancel"
+   ],
+   "checkboxes": 0,
+   "bodyThatWillBeSent": {
+    "files": [
+     "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+    ]
+   }
+  }
+
+RESULT: EXIT CRITERION 2, read back rather than asserted about. The screen's
+list, the array the page stored from the diff response, and the request body
+are the same one file in the same order. Zero inputs inside the confirm step,
+so there is no per-file choice and nothing a user can type (0043 decisions 2
+and 8). `bodyThatWillBeSent` is window.applyBody() -- the very function the
+click path calls, not a reconstruction of it.
+
+EXPRESSION (the way out that writes nothing -- 0043 decision 1, property 4):
+  document.getElementById('apply-cancel').click();
+
+  JSON.stringify({confirmHidden: ..., diffStatus: ..., appliedHidden: ...,
+    applyRunDisabled: ...})
+
+RESULT:
+  {"confirmHidden":true,"diffStatus":"Cancelled. Nothing has been written to your files.","appliedHidden":true,"applyRunDisabled":false}
+
+RESULT: cancelling closes the gate, says so, writes nothing, and leaves Apply
+available. Proven on disk in m2-p3c2-apply.txt section E.
+
+==============================================================================
+7. The confirmation check is REAL -- exit criterion 3
+==============================================================================
+
+THIS IS THE ONE PLACE PAGE STATE WAS WRITTEN RATHER THAN READ, and it is
+recorded plainly because the alternative would misrepresent what happened.
+
+The page always echoes the diff response exactly, which is the guarantee
+section 6 just proved. So the page cannot, by construction, produce a
+mismatched list -- and the only way to demonstrate that the SERVER's check is
+real rather than decorative is to send a list that differs. `window.reviewFiles`
+was therefore overwritten with a different container from the same project, and
+the confirm step and Apply were then driven normally. This simulates exactly
+what 0038 decision 1 exists to catch: a caller confirming files that are no
+longer the ones the change resolves to.
+
+The brief suggested provoking this by editing the container between the compare
+and the confirm. That was tried in reasoning first and does not produce this
+code: editing the file invalidates the persisted line map, so the re-run raises
+StaleLineMapError and the route answers ERR_APPLY_NOT_PRODUCIBLE -- which is
+section 9's refusal, not this one. Tampering with the confirmed list is the
+only route to ERR_APPLY_CONFIRMATION_MISMATCH.
+
+EXPRESSION:
+  window.reviewFiles = ['corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Sequencer.TcPOU'];
+  document.getElementById('apply-run').click();
+
+  JSON.stringify({tamperedTo: window.reviewFiles,
+    confirmShows: [...'#apply-confirm-files li'],
+    bodyThatWillBeSent: window.applyBody()}, null, 1)
+
+RESULT:
+  {
+   "tamperedTo": [
+    "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Sequencer.TcPOU"
+   ],
+   "confirmShows": [
+    "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Sequencer.TcPOU"
+   ],
+   "bodyThatWillBeSent": {
+    "files": [
+     "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Sequencer.TcPOU"
+    ]
+   }
+  }
+
+RESULT (worth stating): even tampered, screen and body still agree. The page
+has exactly one source of truth for that list. What follows is therefore a test
+of the server's check and of nothing else.
+
+EXPRESSION:
+  document.getElementById('apply-go').click();
+
+  JSON.stringify({applyError: ..., diffStatus: ..., appliedHidden: ...,
+    confirmHidden: ..., applyRunDisabled: ..., diffRunDisabled: ...}, null, 1)
+
+RESULT:
+  {
+   "applyError": "the apply names ['corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Sequencer.TcPOU'] but the answer now resolves to ['corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU'] -- the project has changed since the diff was reviewed. Fetch the diff again and confirm what it shows. The files you confirmed are no longer the files this change resolves to, so nothing was written. This is the safety check doing its job: the project altered between the comparison you reviewed and the moment you confirmed it. Look at the comparison again and confirm from what it shows you now.",
+   "diffStatus": "Nothing was written.",
+   "appliedHidden": true,
+   "confirmHidden": true,
+   "applyRunDisabled": false,
+   "diffRunDisabled": false
+  }
+
+RESULT: EXIT CRITERION 3. The refusal is ERR_APPLY_CONFIRMATION_MISMATCH and it
+reaches the screen as SWEEP-A intends -- the BACKEND's own detail first, naming
+both lists, then this page's sentence saying what it means and what to do. That
+is refusalMessage/explainCode doing exactly what 0042 decision 2 built them
+for, on a code no block had yet been able to provoke. Nothing was written; the
+disk proof is m2-p3c2-apply.txt section E. Both controls stay enabled, because
+this refusal is recoverable by comparing again.
+
+==============================================================================
+8. Comparing again clears the tampering, honestly
+==============================================================================
+
+EXPRESSION:
+  document.getElementById('diff-run').click();
+
+  JSON.stringify({diffStatus: ..., reviewFiles: window.reviewFiles,
+    bodyThatWillBeSent: window.applyBody(),
+    containerFilesRendered: [...'#diff .container-file']}, null, 1)
+
+RESULT:
+  {
+   "diffStatus": "Compared against PlantLine_PLC. Nothing has been written to your files.",
+   "reviewFiles": [
+    "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+   ],
+   "bodyThatWillBeSent": {
+    "files": [
+     "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+    ]
+   },
+   "containerFilesRendered": [
+    "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+   ]
+  }
+
+RESULT: a fresh comparison rebuilds the file list from the response, so the
+written state is gone and the page is back to telling the truth. That is also
+the repair the mismatch refusal tells the reader to perform, performed.
+
+==============================================================================
+9. The apply -- exit criteria 1 and 4
+==============================================================================
+
+EXPRESSION:
+  document.getElementById('apply-run').click();
+  var body = window.applyBody();
+  document.getElementById('apply-go').click();
+  JSON.stringify({sentBody: body}, null, 1)
+
+RESULT:
+  {
+   "sentBody": {
+    "files": [
+     "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+    ]
+   }
+  }
+
+EXPRESSION:
+  JSON.stringify({diffStatus: ..., applyError: ..., appliedHidden: ...,
+    appliedNotes: [...'#applied .applied-note'],
+    appliedFiles: [...'#applied .applied-files li'],
+    confirmHidden: ..., diffRunDisabled: ..., applyRunDisabled: ...}, null, 1)
+
+RESULT:
+  {
+   "diffStatus": "Applied. Your files have been changed.",
+   "applyError": "",
+   "appliedHidden": false,
+   "appliedNotes": [
+    "Written. One file in PlantLine_PLC was overwritten:",
+    "Every original was copied first, before anything was overwritten, into a backups folder named after this job inside the tool's own data directory. AUTOMATIONAI_DATA_DIR is the setting that decides where that directory is. The copies are stored under generated names rather than their original filenames, so look for the job id.",
+    "The tool's picture of this project is now out of date, because the files on disk no longer match what it read when you ingested them. Ingest the project again in section 2 before asking for another change to these files. Until you do, applying this same change again will be refused -- that is the tool protecting you, not a fault."
+   ],
+   "appliedFiles": [
+    "corpus/project/PlantLine/PlantLine_PLC/POUs/Control/FB_AlarmManager.TcPOU"
+   ],
+   "confirmHidden": true,
+   "diffRunDisabled": true,
+   "applyRunDisabled": true
+  }
+
+RESULT: EXIT CRITERION 4. All three of Q3's sentences are on screen: the files,
+the backups, the stale index. The backups sentence names AUTOMATIONAI_DATA_DIR
+and the `backups` folder and warns that the copies carry generated names -- it
+claims no live path and promises no recognisable filename, which is 0043
+decision 6 and the honesty rule 0042 decision 7 set. The third sentence is the
+only place this product ever explains the refusal in section 9 of
+m2-p3c2-apply.txt.
+
+Both controls are now disabled (0043 decision 5). Neither could do anything but
+refuse, and one of the two refusals would give misleading advice.
+
+==============================================================================

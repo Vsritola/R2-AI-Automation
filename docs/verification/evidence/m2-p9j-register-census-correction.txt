@@ -1,0 +1,511 @@
+================================================================
+P9-J -- correct decision 4's register census in record 0077,
+        and the two files that mirror it
+================================================================
+
+Block:   P9-J
+Lane:    L4
+Date:    2026-08-21
+Brief:   none. Operator-directed at this session's gate, on the P9-H3 shape;
+         the PROGRESS.md row carries the scope a brief would.
+Base:    41cd2583955f0dddfd8555d5159bf9a151f20c06 (pre-block HEAD)
+
+WHAT THIS BLOCK CHANGES
+
+Record 0077 decision 4 sorted the defect register's entries into four
+categories. Two of the four were wrong, and the parenthetical reconciling 47
+matched lines against 46 entries described a combined DEF-20/DEF-21 bullet
+that does not exist. CHANGELOG.md's [1.0.0] entry and ROADMAP.md's list 5
+repeat the same two numbers.
+
+Corrected here, in place, on the precedent of 32ee283 (0071 decision 4's
+group counts) and eac9b53 (0066 decision 3). No new decision record: a
+factual census is not a decision.
+
+WHAT THIS BLOCK DOES NOT CHANGE
+
+0077 decisions 1, 2, 3, 6, 7 and 8, and all of decision 5 except its DEF-56
+bullet, which mirrors the open count inside the same record. The v1.0
+completion claim stands: complete against the six-criterion set. Sections
+S12 and S13 re-verify it.
+
+No evidence file is edited. The P9-I evidence file records what its own
+commands produced at their own moment and stays exactly as written.
+
+================================================================
+S01  PRE-BLOCK STATE
+================================================================
+
+$ git log -1 --format='%H %s' 41cd2583955f0dddfd8555d5159bf9a151f20c06
+41cd2583955f0dddfd8555d5159bf9a151f20c06 P9-I: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+exit: 0
+$ git ls-remote origin refs/heads/main
+e9d486e7d430d43165689c2a81eda263a6d7d451	refs/heads/main
+exit: 0
+
+RESULT: the block builds on 41cd2583955f0dddfd8555d5159bf9a151f20c06.
+
+================================================================
+S02  THE CLAIM AS IT STOOD AT THE BASE COMMIT
+================================================================
+
+$ git show 41cd2583955f0dddfd8555d5159bf9a151f20c06:docs/decisions/0077-v1-complete-the-declaration-and-its-boundaries.md | sed -n '148,167p'
+Re-derived this session by `P9-E`'s method — the register mixes two conventions, the
+LAST `Status:` on a line is the live one, and a count that skips the entries with no
+`Status:` field under-reports. **46 distinct `DEF-nn` entries** as of this record (47
+lines match the register's entry pattern; the 47th is a combined prose bullet naming
+`DEF-20` and `DEF-21` together, whose canonical entries are counted where they live):
+
+- **32** read closed in a LAST `Status:` field — `DEF-57` (closed at `P9-H2`) and
+  `DEF-58` (closed by `P9-H3`) among them.
+- **4** close under pre-convention wordings rather than the word "closed": `DEF-39`,
+  `DEF-40`, `DEF-41` (*fix landed at the `P5-A` follow-ons*) and `DEF-42` (*unblock
+  landed*). Closed in substance.
+- **9** carry **no `Status:` field at all** and resolve only in prose: `DEF-12`,
+  `DEF-14`, `DEF-16`, `DEF-17`, `DEF-17b`, `DEF-18`, `DEF-20`, `DEF-25`, `DEF-44`. Of
+  these, `DEF-14`, `DEF-17b` and `DEF-20` (plus `DEF-48`'s residual gap, whose entry
+  reads closed) **remain registered by prior decisions** — `0074`'s "Not decided here"
+  names all four and changes none of them.
+- **1** is open by LAST `Status:`: **`DEF-56`** (tooling/close, unowned) — the close
+  script conflates *"the run is still executing"* with *"the verdict is unavailable"*;
+  when it fires the recovery costs a second push and a second CI run, and no product
+  path is affected. It fired twice in this final sequence — behind `P9-G2`'s and
+exit: 0
+
+RESULT: at the base commit the record published 47 matched lines, a
+combined DEF-20-and-DEF-21 bullet, 9 entries with no Status: field, and
+1 entry open by LAST Status:.
+
+================================================================
+S03  ROOT CAUSE 1 -- REPRODUCE THE ORIGINAL CENSUS SCRIPT
+================================================================
+
+The script below was extracted from lines 152-173 of the P9-I evidence
+file docs/verification/evidence/m2-p9i-v1-complete.txt.
+
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/75cbcec9-b8ad-4f3b-804d-191c9d14347d/scratchpad/orig_census.py
+import re
+text = open('MILESTONE_2_MASTER_OUTLINE.md', encoding='utf-8').read()
+entries = [l for l in text.splitlines() if re.match(r'- \*\*DEF-\d+', l)]
+closed, nonstd, nofield, openx = [], [], [], []
+for l in entries:
+    defid = re.match(r'- \*\*(DEF-\d+[a-z]?)', l).group(1)
+    st = re.findall(r'Status: \*\*([^*]+)\*\*', l)
+    if not st:
+        nofield.append(defid)
+    else:
+        last = st[-1].strip().rstrip('.').lower()
+        if last.startswith('closed'):
+            closed.append(defid)
+        elif last.startswith('open'):
+            openx.append(defid)
+        else:
+            nonstd.append(defid)
+print('total entry lines:', len(entries))
+print('closed by LAST Status:', len(closed))
+print('non-standard closure wording:', len(nonstd), nonstd)
+print('no Status field:', len(nofield), nofield)
+print('open by LAST Status:', len(openx), openx)
+exit: 0
+$ diff /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/75cbcec9-b8ad-4f3b-804d-191c9d14347d/scratchpad/extracted_range.py /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/75cbcec9-b8ad-4f3b-804d-191c9d14347d/scratchpad/orig_census.py
+exit: 0
+
+RESULT: diff prints nothing and exits 0 -- the script run below is
+byte-identical to the one the P9-I evidence file records.
+
+$ ./.venv/Scripts/python.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/75cbcec9-b8ad-4f3b-804d-191c9d14347d/scratchpad/orig_census.py
+total entry lines: 47
+closed by LAST Status: 32
+non-standard closure wording: 5 ['DEF-20', 'DEF-39', 'DEF-40', 'DEF-41', 'DEF-42']
+no Status field: 9 ['DEF-12', 'DEF-14', 'DEF-16', 'DEF-17', 'DEF-17b', 'DEF-18', 'DEF-25', 'DEF-44', 'DEF-20']
+open by LAST Status: 1 ['DEF-56']
+exit: 0
+
+RESULT: the original script reports 47 entry lines, 9 with no Status:
+field and 1 open by LAST Status:, reproducing the published numbers.
+It also prints DEF-20 in TWO groups -- non-standard closure wording AND
+no Status field -- which is the visible symptom of the defect.
+
+================================================================
+S04  ROOT CAUSE 2 -- THE PATTERN IS NOT SCOPED TO THE REGISTER
+================================================================
+
+$ grep -n -E '^### 1.3' MILESTONE_2_MASTER_OUTLINE.md
+45:### 1.3 Defect register and the §3 conformance sweep
+exit: 0
+$ grep -n -E '^## 2\.' MILESTONE_2_MASTER_OUTLINE.md
+101:## 2. Model roster & lane definitions (three-lane extension of §15.1)
+exit: 0
+
+RESULT: the defect register is section 1.3. It starts at line 45 and the
+next section heading is line 101, so the register ends at line 100.
+
+$ grep -c -E '^- \*\*DEF-[0-9]' MILESTONE_2_MASTER_OUTLINE.md
+47
+exit: 0
+$ grep -n -E '^- \*\*DEF-[0-9]' MILESTONE_2_MASTER_OUTLINE.md | sed -n '47p'
+304:- **DEF-20 closes at W6-E, not at W5-D.** A process defect is closed by a clean
+exit: 0
+
+RESULT: the script's pattern matches 47 lines across the whole file. The
+47th match is line 304 -- far outside the register's 45-100 range.
+
+================================================================
+S05  THE 47TH LINE IS A SCHEDULING BULLET, NOT A REGISTER ENTRY
+================================================================
+
+$ sed -n '290p' MILESTONE_2_MASTER_OUTLINE.md
+### 4.2 Critical path and scheduling constraints
+exit: 0
+$ sed -n '304,305p' MILESTONE_2_MASTER_OUTLINE.md
+- **DEF-20 closes at W6-E, not at W5-D.** A process defect is closed by a clean
+  interval, not by the session that discovered it.
+exit: 0
+$ sed -n '304p' MILESTONE_2_MASTER_OUTLINE.md | grep -c -F 'Status:'
+0
+exit: 1
+
+RESULT: line 304 sits under section 4.2, Critical path and scheduling
+constraints. It is a scheduling bullet about DEF-20, not a register
+entry, and it contains zero occurrences of 'Status:'. Having no Status:
+field, it was counted into the no-Status-field group as a second DEF-20,
+taking that group from 8 to 9.
+
+================================================================
+S06  DEF-20's CANONICAL ENTRY DOES CARRY A Status: FIELD
+================================================================
+
+$ grep -n -o -E '^- \*\*DEF-20\*\* .{0,70}' MILESTONE_2_MASTER_OUTLINE.md
+56:- **DEF-20** (new, W5-D, process) — a push whose CI run is never observed. `gh ru
+exit: 0
+$ grep -o -E 'Status: \*\*remediated[^*]*\*\*' MILESTONE_2_MASTER_OUTLINE.md
+Status: **remediated in W5-D by conduct**
+exit: 0
+
+RESULT: DEF-20's canonical entry is line 56 and it carries a Status:
+field whose value is 'remediated in W5-D by conduct'. That value begins
+with neither 'closed' nor 'open', so the original script filed it as a
+non-standard closure wording. That is the second error, and it cancelled
+the first in the totals -- which is why the sum still reached 46.
+
+================================================================
+S07  THAT ENTRY READS OPEN
+================================================================
+
+Both searches below read line 56 only -- the canonical DEF-20 entry that
+S06 located -- so the phrases are proven to be inside that entry and not
+merely somewhere in the file.
+
+$ sed -n '56p' MILESTONE_2_MASTER_OUTLINE.md | grep -o -E 'the register entry stays open[^.]*\.'
+the register entry stays open until one subsequent wave closes with no unobserved push.
+exit: 0
+$ sed -n '56p' MILESTONE_2_MASTER_OUTLINE.md | grep -o -E 'closing condition is unchanged[^.]*\.'
+closing condition is unchanged and now measures from this point.
+exit: 0
+
+RESULT: line 56, DEF-20's canonical entry, says the register entry stays
+open until one subsequent wave closes with no unobserved push, and ends
+by saying its closing condition is unchanged and now measures from this
+point. DEF-20 is open, taking the open group from 1 to 2.
+
+================================================================
+S08  THE CORRECTED CENSUS, SCOPED TO THE REGISTER
+================================================================
+
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/75cbcec9-b8ad-4f3b-804d-191c9d14347d/scratchpad/scoped_census.py
+import re
+
+lines = open('MILESTONE_2_MASTER_OUTLINE.md', encoding='utf-8').read().splitlines()
+
+# Find the register's own line range instead of scanning the whole file.
+start = next(i for i, l in enumerate(lines) if l.startswith('### 1.3'))
+end = next(i for i, l in enumerate(lines[start + 1:], start + 1) if re.match(r'^#{2,3} ', l))
+print('register section: lines %d-%d (1-indexed)' % (start + 1, end))
+
+entries = [l for l in lines[start:end] if re.match(r'- \*\*DEF-\d+', l)]
+print('entries in section 1.3:', len(entries))
+
+closed, nonstd, nofield, openx = [], [], [], []
+for l in entries:
+    defid = re.match(r'- \*\*(DEF-\d+[a-z]?)', l).group(1)
+    st = re.findall(r'Status: \*\*([^*]+)\*\*', l)
+    if not st:
+        nofield.append(defid)
+        continue
+    last = st[-1].strip().rstrip('.').lower()
+    if last.startswith('closed'):
+        closed.append(defid)
+    elif last.startswith('open'):
+        openx.append(defid)
+    else:
+        nonstd.append((defid, st[-1].strip()))
+
+print('closed by LAST Status:      ', len(closed))
+print('open by LAST Status:        ', len(openx), openx)
+print('no Status: field            ', len(nofield), nofield)
+print('non-standard wording        ', len(nonstd))
+for defid, value in nonstd:
+    print('    %-8s Status: **%s**' % (defid, value))
+print('sum of the four groups:', len(closed) + len(openx) + len(nofield) + len(nonstd))
+exit: 0
+$ ./.venv/Scripts/python.exe /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/75cbcec9-b8ad-4f3b-804d-191c9d14347d/scratchpad/scoped_census.py
+register section: lines 45-100 (1-indexed)
+entries in section 1.3: 46
+closed by LAST Status:       32
+open by LAST Status:         1 ['DEF-56']
+no Status: field             8 ['DEF-12', 'DEF-14', 'DEF-16', 'DEF-17', 'DEF-17b', 'DEF-18', 'DEF-25', 'DEF-44']
+non-standard wording         5
+    DEF-20   Status: **remediated in W5-D by conduct**
+    DEF-39   Status: **fix landed at the `P5-A` follow-on**
+    DEF-40   Status: **fix landed at the `P5-A` follow-on**
+    DEF-41   Status: **fix landed at the `P5-A` second follow-on**
+    DEF-42   Status: **unblock landed at the `P5-A` third follow-on**
+sum of the four groups: 46
+exit: 0
+
+RESULT: scoped to the register's own line range the section holds 46
+entries: 32 closed by LAST Status:, 1 open by the word (DEF-56), 8 with
+no Status: field, and 5 under non-standard wordings, summing to 46.
+The five non-standard values are printed in full above. Four of them --
+DEF-39, DEF-40, DEF-41, DEF-42 -- read 'fix landed' or 'unblock landed'
+and are closures in substance. The fifth is DEF-20, which S07 shows is
+open. So the register resolves as 32 closed + 4 pre-convention closures
++ 8 with no Status: field + 2 open = 46.
+
+================================================================
+S09  THE CORRECTED RECORD
+================================================================
+
+$ sed -n '/^## Decision 4/,/^## Decision 5/p' docs/decisions/0077-v1-complete-the-declaration-and-its-boundaries.md
+## Decision 4 — the defect register at declaration, with its categories
+
+Re-derived this session by `P9-E`'s method — the register mixes two conventions, the
+LAST `Status:` on a line is the live one, and a count that skips the entries with no
+`Status:` field under-reports. **46 distinct `DEF-nn` entries** as of this record — 46
+entry bullets under outline §1.3, lines 49–94, which sort as follows.
+
+**This record first published 47 / 9 / 1 for the three numbers below, and the cause is
+worth keeping.** The census script's entry pattern `^- \*\*DEF-\d+` was **not scoped to
+§1.3**. It also matched **line 304**, a §4.2 scheduling bullet — *"DEF-20 closes at
+W6-E, not at W5-D"* — which is not a register entry and carries no `Status:` field, so
+`DEF-20` was counted a second time and landed in the no-field group. Meanwhile `DEF-20`'s
+canonical entry at line 56 **does** carry a `Status:` field, whose value opens
+*"remediated in W5-D by conduct"* — starting with neither "closed" nor "open", so the
+script filed it as a non-standard *closure* wording. The two errors concealed each other
+and the mismatch was reconciled by describing a combined `DEF-20`/`DEF-21` bullet that
+does not exist. **Scope a register census to the register's own line range.** Corrected
+at `P9-J`; the headline 46 was right throughout, and no open defect was ever hidden —
+the paragraph below this list named `DEF-20` as still registered from the first version.
+
+- **32** read closed in a LAST `Status:` field — `DEF-57` (closed at `P9-H2`) and
+  `DEF-58` (closed by `P9-H3`) among them.
+- **4** close under pre-convention wordings rather than the word "closed": `DEF-39`,
+  `DEF-40`, `DEF-41` (*fix landed at the `P5-A` follow-ons*) and `DEF-42` (*unblock
+  landed*). Closed in substance.
+- **8** carry **no `Status:` field at all** and resolve only in prose: `DEF-12`,
+  `DEF-14`, `DEF-16`, `DEF-17`, `DEF-17b`, `DEF-18`, `DEF-25`, `DEF-44`.
+- **2** remain **open** — `DEF-56` by the word, `DEF-20` by its field's own prose.
+  **`DEF-56`** (tooling/close, unowned) — the close
+  script conflates *"the run is still executing"* with *"the verdict is unavailable"*;
+  when it fires the recovery costs a second push and a second CI run, and no product
+  path is affected. It fired twice in this final sequence — behind `P9-G2`'s and
+  `P9-G3`'s closes (`CLEARED (superseded)` at both `push 1` entries) — and both runs
+  were in fact green. And **`DEF-20`** (process, unowned) — its field reads
+  *"remediated in W5-D by conduct; the register entry stays open until one subsequent
+  wave closes with no unobserved push"* and ends *"`DEF-20`'s closing condition is
+  unchanged and now measures from this point"*. `close-block.ps1` is the structural
+  remediation that entry names, and no session has appended its closure.
+
+`DEF-14`, `DEF-17b` and `DEF-20` — plus `DEF-48`'s residual gap, whose entry reads
+closed — **remain registered by prior decisions**: `0074`'s "Not decided here" names all
+four and changes none of them.
+
+No defect registered by the final drill sequence (`P9-H`, `P9-H2`, `P9-H3`) remains
+open. `P9-H3` itself registered nothing.
+
+## Decision 5 — what remains registered and unowned
+exit: 0
+
+RESULT: decision 4 now publishes 46 entries as 32 / 4 / 8 / 2, names line
+304 as the cause, and keeps the paragraph naming DEF-14, DEF-17b, DEF-20
+and DEF-48's residual gap as remaining registered by prior decisions.
+
+================================================================
+S10  THE TWO MIRRORS, AND DECISION 5's BULLET
+================================================================
+
+$ grep -n -A4 'The defect register at declaration' CHANGELOG.md
+34:The defect register at declaration, by `P9-E`'s counting method: 46 entries; 2 open
+35-(`DEF-56`, close-tooling, unowned, and `DEF-20`, process, unowned); 8
+36-entries carry no `Status:` field. `DEF-14`, `DEF-17b` and `DEF-20` — plus `DEF-48`'s
+37-residual gap — remain registered by prior decisions. The full census with categories is
+38-`0077` decision 4.
+exit: 0
+$ sed -n '59p' ROADMAP.md
+| 5 | Defect register | `MILESTONE_2_MASTER_OUTLINE.md` §1.3 | 46 entries; 2 open (`DEF-56`, `DEF-20`), 8 with no `Status:` field; `DEF-14`/`DEF-17b`/`DEF-20` plus `DEF-48`'s residual gap remain registered (`0074`); full census with categories in `0077` decision 4 |
+exit: 0
+$ grep -n -F 'per decision 4' docs/decisions/0077-v1-complete-the-declaration-and-its-boundaries.md
+205:- **`DEF-56`** and **`DEF-20`**, the two entries that remain open, per decision 4.
+exit: 0
+
+RESULT: CHANGELOG.md's [1.0.0] entry and ROADMAP.md's list 5 both now say
+2 open and 8 with no Status: field. Decision 5's bullet, which mirrors
+the open count inside the same record, names both DEF-56 and DEF-20.
+
+================================================================
+S11  SWEEP -- NO STALE COPY OF THE OLD NUMBERS SURVIVES
+================================================================
+
+An absence is the passing result here, so each search records its own
+exit code. git grep exits 1 with empty output when it finds nothing.
+Evidence files are excluded by design: they are machine-written records
+of an earlier moment and are never edited.
+
+$ git grep -n -F '9 entries carry no' -- '*.md' ':(exclude)docs/verification/evidence'
+exit: 1
+$ git grep -n -F '9 with no' -- '*.md' ':(exclude)docs/verification/evidence'
+exit: 1
+$ git grep -n -F '1 open by' -- '*.md' ':(exclude)docs/verification/evidence'
+exit: 1
+$ git grep -n -F 'together, whose canonical entries' -- '*.md' ':(exclude)docs/verification/evidence'
+exit: 1
+
+RESULT: all four searches print no output and exit 1. No tracked markdown
+outside docs/verification/evidence/ still carries the superseded numbers
+or the non-existent combined bullet.
+
+================================================================
+S12  RE-VERIFY THE COMPLETION CLAIM -- THE BOARD
+================================================================
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 93 rows, board is internally consistent.
+exit: 0
+$ grep -c -E '^- \[[ x]\] [A-Za-z0-9.-]+ \| ' PROGRESS.md
+93
+exit: 0
+$ grep -E '^- \[[ x]\] [A-Za-z0-9.-]+ \| ' PROGRESS.md | cut -d'|' -f2 | tr -d ' ' | sort | uniq -c
+     15 cut
+     77 done
+      1 todo
+exit: 0
+$ grep -n -E '^- \[[ x]\] [A-Za-z0-9-]+\.[a-z] \| ' PROGRESS.md | cut -c1-60
+345:- [ ] W5-H.b | cut | L1 | dep:P1-C | spec:docs/plans/w5/
+348:- [ ] W6-B.a | cut | L4 | dep:- | spec:- | proof:- | DEF
+exit: 0
+
+RESULT: the board validates and counts 93 rows, the same number the row
+regex finds. The regex requires an id of letters, digits, dots and
+dashes, so it excludes the '<ID>' template row inside the
+How-to-read-a-row fence while admitting the two dotted ids listed above,
+W5-H.b and W6-B.a, both cut. Missing those two is how a narrower id
+pattern under-counts the board by exactly 2. The census is
+77 done, 15 cut, and 1 todo. The todo is P9-J itself, ticked by
+scripts/close-block.ps1 after this file is committed. The 77 and the 15
+are unchanged from the declaration.
+
+================================================================
+S13  RE-VERIFY THE COMPLETION CLAIM -- CRITERIA, TAG, CI, LEDGER
+================================================================
+
+$ ls docs/verification/evidence/m2-criterion-1-ingest.txt docs/verification/evidence/m2-criterion-2-degradation.txt docs/verification/evidence/m2-criterion-4-preview.txt docs/verification/evidence/m2-criterion-5-linemap.txt docs/verification/evidence/m2-criterion-6-ladder.txt docs/verification/evidence/m2-criterion-8-rewrap.txt
+docs/verification/evidence/m2-criterion-1-ingest.txt
+docs/verification/evidence/m2-criterion-2-degradation.txt
+docs/verification/evidence/m2-criterion-4-preview.txt
+docs/verification/evidence/m2-criterion-5-linemap.txt
+docs/verification/evidence/m2-criterion-6-ladder.txt
+docs/verification/evidence/m2-criterion-8-rewrap.txt
+exit: 0
+$ ls docs/verification/evidence/m2-criterion-3-crossdomain.txt
+ls: cannot access 'docs/verification/evidence/m2-criterion-3-crossdomain.txt': No such file or directory
+exit: 2
+$ ls docs/verification/evidence/m2-criterion-7-netexchange.txt
+ls: cannot access 'docs/verification/evidence/m2-criterion-7-netexchange.txt': No such file or directory
+exit: 2
+$ git tag -l
+v1.0-slice
+exit: 0
+$ gh run view 32503689330 --json databaseId,headSha,status,conclusion
+{"conclusion":"success","databaseId":32503689330,"headSha":"e9d486e7d430d43165689c2a81eda263a6d7d451","status":"completed"}
+exit: 0
+$ grep -c -E '^### OPEN' docs/verification/PENDING_CI_RECORDS.md
+0
+exit: 1
+
+RESULT: the six met criteria still have their evidence files and the ls
+of all six exits 0. The two descoped criteria still have none: each ls
+exits non-zero printing 'No such file or directory', which is the
+passing result for a descoped criterion. The only tag is v1.0-slice --
+no 1.0.0 tag is minted. Run 32503689330 on the remote tip is still
+success. The CI ledger holds zero OPEN entries: grep -c prints 0 and
+exits 1.
+
+================================================================
+S14  LINE-ENDING INTEGRITY OF THE EDITED FILES
+================================================================
+
+CHANGELOG.md is a CRLF file. A tool that writes LF would break it
+silently, and git diff cannot see the flip under core.autocrlf=true.
+Counting bytes can.
+
+$ git config core.autocrlf
+true
+exit: 0
+The last two files below are controls this block never touched.
+
+$ bash /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/75cbcec9-b8ad-4f3b-804d-191c9d14347d/scratchpad/lineendings.sh docs/decisions/0077-v1-complete-the-declaration-and-its-boundaries.md CHANGELOG.md ROADMAP.md PROGRESS.md START_HERE.md README.md
+docs/decisions/0077-v1-complete-the-declaration-and-its-boundaries.md  CR=0      LF=315
+CHANGELOG.md                                                           CR=1287   LF=1287
+ROADMAP.md                                                             CR=0      LF=76
+PROGRESS.md                                                            CR=0      LF=1036
+START_HERE.md                                                          CR=0      LF=129
+README.md                                                              CR=0      LF=186
+exit: 0
+
+The obvious baseline command cannot answer this question, and saying so
+is part of the record: git show emits the STORED blob, which under
+core.autocrlf=true is LF-only. Its CR count is 0 for every file here,
+including CHANGELOG.md, which is CRLF in the checkout. So git show is
+used below to count LINES at the base commit, never line endings.
+
+$ git show 41cd2583955f0dddfd8555d5159bf9a151f20c06:CHANGELOG.md | tr -cd '\r' | wc -c
+0
+exit: 0
+$ git show 41cd2583955f0dddfd8555d5159bf9a151f20c06:CHANGELOG.md | tr -cd '\n' | wc -c
+1286
+exit: 0
+
+RESULT: core.autocrlf is true. CHANGELOG.md has CR=1287 and LF=1287 --
+equal, so every one of its lines still ends CRLF and nothing flipped it
+to LF. The base blob's CR count is 0, which is the normalisation just
+described and not a finding; its LF count, 1286, is the real baseline
+line count. 1287 - 1286 = 1 line, which is the one line this block added
+to that paragraph. The three edited files other than CHANGELOG.md report
+CR=0, and so do the two untouched controls START_HERE.md and README.md:
+markdown in this checkout is LF except where a file is stored CRLF, so
+CR=0 on an edited .md matches its untouched neighbours rather than
+indicating a flip.
+
+================================================================
+END OF EVIDENCE -- close stanza appended below by scripts/close-block.ps1
+================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-J closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-J
+- Appended (UTC):      2026-08-21T17:40:48Z
+- Close mode:          PUSH
+- Cited commit:        9b929bea8ab804b2f6551ec674bbbbc89516b886
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+2a98918 P9-J: set the board proof pointer, last, immediately before the close
+e271aef P9-J: evidence assembled, read back structurally, regenerated once
+e0af1a9 P9-J: correct 0077 decision 4's register census - 8 with no Status field, 2 open
+41cd258 P9-I: record the CI verdict - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,428 @@
+P15R-G -- engine and verify observability (P15F-02/03/11/15, P15L-01)
+Brief: docs/plans/v2/P15R-G.md | Records: 0122 D1, 0110 D3, 0109 D6, 0108 D2, 0032 D4
+Machine-written evidence; hand-written content is limited to section banners
+and RESULT lines restating values present verbatim in the same file.
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-08-30T02:32:40Z
+[exit=0]
+$ git rev-parse HEAD (pre-close base; the block's diff is uncommitted at assembly)
+96d94589d44e8a8ed6a64ebd0f99d172642761d8
+[exit=0]
+=== SECTION 1: preconditions F1-F4, before (HEAD blob) vs after (working copy) ===
+The before-state is read from the HEAD blob (git show), not from a checkout
+re-run at assembly time -- the block itself changed the tree, so only the
+stored pre-block bytes answer about the right moment.
+$ git show HEAD:backend/app/verification/engine.py | grep -n -e '_returncode, stdout, stderr = completed' (F1 before)
+398:    _returncode, stdout, stderr = completed
+[exit=0]
+$ grep -n -e '_returncode, stdout, stderr = completed' backend/app/verification/engine.py (F1 after: renamed and consulted; zero matches expected, exit 1)
+[exit=1]
+$ git show HEAD:backend/app/routes/verify.py | grep -n -e 'except EngineOutputError' (F2 before: bare absorb)
+781:        except EngineOutputError:
+[exit=0]
+$ grep -n -A1 -e 'except EngineOutputError' backend/app/routes/verify.py (F2 after: bound, logged)
+836:        except EngineOutputError as exc:
+837-            # The transcript is recorded, never described: the exception
+[exit=0]
+$ git show HEAD:backend/app/verification/store.py | grep -n -e 'path.write_text(document' (F3 before: direct write)
+63:    path.write_text(document, encoding="utf-8")
+[exit=0]
+$ grep -n -e 'os.replace' backend/app/verification/store.py (F3 after)
+62:    **Written to a sibling and moved into place with `os.replace`** (P15R-G,
+75:    os.replace(temp_path, path)
+[exit=0]
+$ git show HEAD:backend/app/verification/engine_binary.py | grep -c -e 'the only place the backend starts a child process' (F4 before: 1)
+1
+[exit=0]
+$ grep -c -e 'the only place the backend starts a child process' backend/app/verification/engine_binary.py (F4 after: 0 matches, exit 1 -- the passing absence)
+0
+[exit=1]
+=== SECTION 2: the diff, all inside the brief's write_set ===
+$ git diff HEAD --stat
+warning: in the working copy of 'backend/app/ui/app.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/verification/engine.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/verification/engine_binary.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/verification/store.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_engine_run.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ui_generate.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_verify_route.py', LF will be replaced by CRLF the next time Git touches it
+ backend/app/routes/verify.py              | 148 +++++++++++++++++---
+ backend/app/ui/app.js                     |   4 +
+ backend/app/verification/engine.py        |  27 +++-
+ backend/app/verification/engine_binary.py |  10 +-
+ backend/app/verification/store.py         |  14 +-
+ backend/tests/test_engine_run.py          | 106 ++++++++++++++
+ backend/tests/test_ui_generate.py         |  21 ++-
+ backend/tests/test_verify_route.py        | 224 ++++++++++++++++++++++++++++++
+ 8 files changed, 522 insertions(+), 32 deletions(-)
+[exit=0]
+$ git status --porcelain
+ M backend/app/routes/verify.py
+ M backend/app/ui/app.js
+ M backend/app/verification/engine.py
+ M backend/app/verification/engine_binary.py
+ M backend/app/verification/store.py
+ M backend/tests/test_engine_run.py
+ M backend/tests/test_ui_generate.py
+ M backend/tests/test_verify_route.py
+?? docs/verification/evidence/v2-p15r-g-engine-observability.txt
+[exit=0]
+=== SECTION 3: X4 corrected census clause, quoted from the file ===
+$ sed -n '7,13p' backend/app/verification/engine_binary.py
+**This module resolves; it never runs.** It imports no process starter, spawns
+nothing, and reads no file. That is not stylistic tidiness: the backend starts
+child processes in exactly two places -- `backend/app/llm/provider.py`'s
+`_run_cli` and, since `P14-F`, `backend/app/verification/engine.py`'s
+`_run_engine` -- and this module is deliberately neither. It exists so that the
+*address* of the engine is settled in one place well before anything is in a
+position to execute it.
+[exit=0]
+$ grep -rl -e create_subprocess --include=*.py backend/app/ (the census is true: exactly two spawn files)
+backend/app/llm/provider.py
+backend/app/verification/engine.py
+[exit=0]
+=== SECTION 4: new tests, first runs (captured at their own moments) ===
+Three engine tests (X1) and six route/store tests (X2, X3), run before any
+mutation pass. Transcripts captured to scratch at run time and inlined here.
+$ tail -4 p15rg-x1-first.txt (engine: 4 passed incl. parametrize)
+....                                                                     [100%]
+4 passed, 42 deselected in 0.69s
+[exit=0]
+$ tail -4 p15rg-x2x3-first.txt (route/store: 6 passed)
+......                                                                   [100%]
+6 passed, 26 deselected in 3.50s
+[exit=0]
+After the adversarial pass (section 10) hardened the tests -- the mixed
+posed/unposed absorb run, the object-but-not-a-report refusal arm, the
+refuted exit-zero control -- both touched test modules were re-run whole:
+$ tail -3 p15rg-hardened-green.txt (both modules whole, post-hardening)
+........................................................................ [ 90%]
+........                                                                 [100%]
+80 passed in 18.79s
+[exit=0]
+=== SECTION 5: the census pin fired before the number moved (X3) ===
+Order of the amendment, same as every move before it: the sentence went into
+ERROR_HELP first, the census fired reporting 61 with both sibling directions
+green, and only then did the number move 60 -> 61. The brief predicted
+59 -> 60; P15R-D (0125 decision 2) took 59 -> 60 after the brief was
+authored, so this block's move is 60 -> 61 -- a stale numeral, recorded as a
+deviation, not a contradiction of intent.
+$ tail -8 p15rg-census-fire.txt (the pin firing at 61 while the number said 60)
+E       AssertionError: the backend emits 61 distinct ERR_ codes, not the 60 recorded here (32 at `0042` decision 3, +1 at `P9-G`, +2 at `P13-A`, +11 at `P13-F`, +6 at `P13-H`, +1 at `P13-H2`, +2 at `P13-H3`, +4 at `P14-G`, +1 at `P15R-D`). A module changed: reconcile the difference deliberately before touching the table
+E       assert 61 == 60
+E        +  where 61 = len({'ERR_APPLY_CONFIRMATION_MISMATCH', 'ERR_APPLY_NOT_PRODUCIBLE', 'ERR_APPLY_NO_PROJECT', 'ERR_APPLY_PATH_REJECTED', 'ERR_APPLY_WRITE_FAILED', 'ERR_CONTEXT_PATH_REJECTED', ...})
+
+backend\tests\test_ui_generate.py:237: AssertionError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_ui_generate.py::test_the_census_is_not_vacuous - As...
+1 failed, 41 deselected in 2.12s
+[exit=0]
+$ pytest test_ui_generate.py -k census_is_not_vacuous -q (green after the move)
+.                                                                        [100%]
+1 passed, 41 deselected in 1.36s
+[exit=0]
+=== SECTION 6: mutate-the-pin, seven mutations, all caught, restores hash-identical ===
+$ cat p15rg-mutations.txt
+M1-x1-exit-check-removed: pytest-exit=1 -> EFFECTIVE (test failed under mutation); restored-ok
+  sha256 before/after-restore: 4f863d27498166ee... == 4f863d27498166ee...
+  | FAILED backend\tests\test_engine_run.py::test_a_verdict_beside_an_abnormal_exit_is_not_trusted[asyncio--- specification AG probe_ok  is true-proved]
+  | FAILED backend\tests\test_engine_run.py::test_a_verdict_beside_an_abnormal_exit_is_not_trusted[asyncio--- specification AG probe_ok  is false-refuted]
+  | 2 failed, 45 deselected in 1.04s
+M2-x2-absorb-silent-again: pytest-exit=1 -> EFFECTIVE (test failed under mutation); restored-ok
+  sha256 before/after-restore: 1a8cd255af901606... == 1a8cd255af901606...
+  | =========================== short test summary info ===========================
+  | FAILED backend\tests\test_verify_route.py::test_an_absorbed_engine_failure_is_visible_in_notes_and_the_log
+  | 1 failed, 32 deselected in 2.40s
+M3-x2-break-becomes-continue: pytest-exit=1 -> EFFECTIVE (test failed under mutation); restored-ok
+  sha256 before/after-restore: 1a8cd255af901606... == 1a8cd255af901606...
+  | =========================== short test summary info ===========================
+  | FAILED backend\tests\test_verify_route.py::test_engine_unavailable_stops_the_loop_rather_than_trying_the_next_property
+  | 1 failed, 32 deselected in 2.40s
+M4-x3-named-refusal-removed: pytest-exit=1 -> EFFECTIVE (test failed under mutation); restored-ok
+  sha256 before/after-restore: 1a8cd255af901606... == 1a8cd255af901606...
+  | FAILED backend\tests\test_verify_route.py::test_a_torn_stored_report_is_refused_by_name_and_not_by_500[truncated-mid-write]
+  | FAILED backend\tests\test_verify_route.py::test_a_torn_stored_report_is_refused_by_name_and_not_by_500[json-but-not-an-object]
+  | 2 failed, 1 passed, 30 deselected in 4.36s
+M5-x3-direct-write-again: pytest-exit=1 -> EFFECTIVE (test failed under mutation); restored-ok
+  sha256 before/after-restore: 7b37029994eb6234... == 7b37029994eb6234...
+  | =========================== short test summary info ===========================
+  | FAILED backend\tests\test_verify_route.py::test_write_report_lands_through_an_atomic_replace
+  | 1 failed, 32 deselected in 1.81s
+M6-x3-validation-arm-removed: pytest-exit=1 -> EFFECTIVE (test failed under mutation); restored-ok
+  sha256 before/after-restore: 1a8cd255af901606... == 1a8cd255af901606...
+  | =========================== short test summary info ===========================
+  | FAILED backend\tests\test_verify_route.py::test_a_torn_stored_report_is_refused_by_name_and_not_by_500[object-but-not-a-report]
+  | 1 failed, 2 passed, 30 deselected in 3.49s
+M7-x2-broadcast-instead-of-keyed: pytest-exit=1 -> EFFECTIVE (test failed under mutation); restored-ok
+  sha256 before/after-restore: 1a8cd255af901606... == 1a8cd255af901606...
+  | =========================== short test summary info ===========================
+  | FAILED backend\tests\test_verify_route.py::test_an_absorbed_engine_failure_is_visible_in_notes_and_the_log
+  | 1 failed, 32 deselected in 1.93s
+ALL-PINS-EFFECTIVE=True
+[exit=0]
+=== SECTION 7: full backend suite ===
+$ tail -4 p15rg-fullsuite.txt
+........................................................................ [ 98%]
+...................                                                      [100%]
+1747 passed in 165.19s (0:02:45)
+FULLSUITE-EXIT=0
+[exit=0]
+=== SECTION 8: gates on the touched files ===
+$ mypy over the four touched modules
+Success: no issues found in 4 source files
+[exit=0]
+$ mypy over the three touched test modules
+backend\tests\test_ui_generate.py:555: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 3 source files
+[exit=0]
+$ ruff over all touched python
+[exit=0]
+$ pytest test_envelope_freeze.py -q (the frozen envelope did not move)
+....................................................                     [100%]
+52 passed in 3.22s
+[exit=0]
+=== SECTION 9: line endings -- byte census of every edited file ===
+backend/** carries no -text rule and no gate reads its line endings; every
+stored blob below is i/lf, so the committed bytes are unaffected whatever the
+working copy holds. routes/verify.py is the one edited file whose working
+copy is CRLF, and its census reads CR == LF exactly -- this session's edits
+did not flip or tear it. LIMITATION: no pre-edit census was taken for the
+w/lf files, so "already LF before this session" is inferred from the stored
+i/lf state and P13-F's measurements, not measured here.
+$ git ls-files --eol <the eight edited files>
+i/lf    w/crlf  attr/                 	backend/app/routes/verify.py
+i/lf    w/lf    attr/                 	backend/app/ui/app.js
+i/lf    w/lf    attr/                 	backend/app/verification/engine.py
+i/lf    w/lf    attr/                 	backend/app/verification/engine_binary.py
+i/lf    w/lf    attr/                 	backend/app/verification/store.py
+i/lf    w/lf    attr/                 	backend/tests/test_engine_run.py
+i/lf    w/lf    attr/                 	backend/tests/test_ui_generate.py
+i/lf    w/lf    attr/                 	backend/tests/test_verify_route.py
+[exit=0]
+$ CR/LF byte counts (python)
+backend/app/routes/verify.py: CR=1102 LF=1102
+backend/app/ui/app.js: CR=0 LF=4493
+backend/app/verification/engine.py: CR=0 LF=956
+backend/app/verification/engine_binary.py: CR=0 LF=71
+backend/app/verification/store.py: CR=0 LF=103
+backend/tests/test_engine_run.py: CR=0 LF=1418
+backend/tests/test_ui_generate.py: CR=0 LF=1712
+backend/tests/test_verify_route.py: CR=0 LF=1407
+[exit=0]
+=== SECTION 10: adversarial verification workflow (read-only, five lenses) ===
+$ cat p15rg-workflow-verdicts.txt
+Adversarial verification workflow wf_6e1c3f4f-cc4: 5 read-only lenses,
+5/5 completed, 0 errored. Verdicts and findings, from the journal
+(non-ASCII characters folded to '-'):
+- ENGINE SEMANTICS (X1: abnormal-exit refusal in run_property): CLEAN (0 REAL, 3 NOTE)
+- RECORDS AND PROSE HONESTY - every record citation, quote, census claim: FINDINGS (0 REAL, 2 NOTE)
+- CONSUMERS AND CALL GRAPH - X2/X3 compatibility: FINDINGS (0 REAL, 4 NOTE)
+- WIRE CONTRACT AND ENVELOPE FREEZE - attacked the no-schema-movement cl: FINDINGS (1 REAL, 2 NOTE)
+    REAL: The ERR_VERIFY_REPORT_UNREADABLE arm applies only half of the precedent it cites: generate.py's ERR_REPAIR_TRACE_UNREADABLE also catches pydantic ValidationError from model_validate (backend/app/route
+          @ backend/app/routes/verify.py:1072-1086 vs backend/app/routes/generate.py:1094-1109; docs/plans/v2/P15R-G.md:62
+- TEST HONESTY / VACUITY -- can the nine new tests pass with the origina: FINDINGS (1 REAL, 4 NOTE)
+    REAL: The per-requirement keying of absorbed-failure sentences is unpinned: a mutation that broadcasts any absorbed sentence to every agent-produced item (e.g. replacing engine_failures.get(claim.req_id, ""
+          @ backend/tests/test_verify_route.py:808-851 (unreadable_answer raises for every call, so both items get the same sentence); backend/app/routes/verify.p
+TOTAL-REAL=2 as reported; both were fixed in this same block before
+the close, in the write set, and pinned:
+- ValidationError half of the precedent: verify.py's result route now
+  catches it as ERR_VERIFY_REPORT_UNREADABLE; parametrize case
+  'object-but-not-a-report'; mutation M6 caught.
+- Absorbed-sentence keying: the absorb test became a mixed
+  posed/unposed run pinning per-req_id keying; mutation M7 caught.
+Every NOTE is pre-existing, out of this block's write set, or a
+deliberate bound on the closure claim; the out-of-write-set family
+(stale spawn censuses in external_assets.py:17-18,
+requirements/formalize.py:31-33, test_engine_binary.py:130-131, and
+eval/verification.py:666's silent absorb) is recorded as a candidate
+row after the close.
+[exit=0]
+=== SECTION 11: RESULT lines ===
+RESULT F1 flipped: after-state grep exited 1 with no output (section 1).
+RESULT F4 flipped: after-state grep printed 0 and exited 1 (sections 1, 3).
+RESULT tests: engine "4 passed", route/store "6 passed" (section 4).
+RESULT census: fired at "61 == 60" before the move; green after (section 5).
+RESULT mutations: seven, every one "EFFECTIVE", every restore "restored-ok",
+       harness line "ALL-PINS-EFFECTIVE=True" (section 6).
+RESULT suite: see section 7's tail and its FULLSUITE-EXIT line.
+RESULT gates: mypy "Success" twice, ruff exit 0, envelope "52 passed"
+       (section 8).
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15R-G closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15R-G
+- Appended (UTC):      2026-08-30T02:38:57Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        77a7abb25c3dda7202d3f181809e379c15e4d5c1
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+77a7abb P15R-G: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6bb717 P15R-G: evidence - rederives vs the pre-block blob, 9 new tests, 7 pin mutations, 5-lens adversarial pass, census
+c4527bb P15R-G: engine observability - a crash is not a verdict, the absorb leaves a trace
+96d9458 P15R-F: candidate - a clocked TP with T#0S forces a one-scan pulse (pre-existing, out of scope)
+e3e8bc6 P15R-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aefd579 P15R-F: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+b5e11af P15R-F: evidence - rederives vs the pre-block blob, 10 engine probes both trees, 4 pin mutations, census
+9ce4994 P15R-F: translator timers - masked reads, a may-start pulse, no mid-pulse retrigger
+e2c837d P15R-E: candidate - two _word_lit wrap sites survive the block (out of its named scope)
+1f2a696 P15R-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+80c09eb P15R-E: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+22fde56 P15R-E: evidence - rederives vs the pre-block blob, 8 pin mutations, census
+a2f4651 P15R-E: translator control flow - a jump guards or poisons what runs after it
+b7b367f P15R-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+f5b4b3d P15R-D: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+5e144cb P15R-D: transport and prompt delivery - the declaration is delivered or nothing is sent
+1a7822c P15R-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+3217a7d P15R-C: the serialization gate - an ending-less block takes the container's dominant ending
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+3ceda9f P15-M: disposition gate executed - record 0122, register, board, ledger
+33b11ce P15-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+dbcde89 P15-L: evidence + proof pointer for the close
+fd5ff13 P15-L: name 0121 as the second post-scope exception in the section header
+3ae2070 P15-L: 14 records + the 3.0.0 story + the board's own claims read against the machine - 10 findings, none fixed
+0495f7d P15-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

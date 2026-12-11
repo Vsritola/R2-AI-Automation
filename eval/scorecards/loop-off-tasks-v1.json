@@ -1,0 +1,462 @@
+{
+  "header": {
+    "corpus": "testdata/project",
+    "deadline_seconds": 900.0,
+    "harness_version": 1,
+    "max_iterations": 0,
+    "mode": "replay",
+    "model": "claude-opus-5",
+    "note": "WHAT THIS CARD IS. The repair loop over the NINE GOLDEN GENERATION TASKS -- answers the MODEL itself wrote, replayed byte-identical from the generation transcripts golden-generate-st-v1 scored. Authorised by 0105 decision 2 as one half of P13-L's mandatory loop-on-versus-loop-off measurement (0081 decision 5). Unlike the fixture cards this one does NOT carry 0092 decision 4's bound -- there is no hand-written bug here to resemble anything -- but it DOES carry 0092 decision 5's: the corpus is the DETERMINISTIC HALF ONLY, testdata/project, and nothing here bounds anything about a real customer project. Two tasks abort at iteration 0 for zero calls because their recorded answer does not resolve; they are reported as aborted and are NOT scored as failures.",
+    "projects_root": "testdata",
+    "prompt_id": "repair_st",
+    "prompt_version": 1,
+    "provider_kind": "anthropic_cli",
+    "repair_rule": "WHAT `repaired` MEANS. A row is `repaired` when the loop's FIRST verification reported failed > 0 and its LAST reported failed == 0. It says the loop turned a failing requirement set into a passing one on this fixture; it does NOT say the planted defect was fixed, because a requirement-scoped verifier can only judge requirements and P13-F measured that gap directly (recall 5/8). Whether a repair fixed the planted defect is a span-overlap question this card does not ask and 0097 decision 4 did not buy.",
+    "resolved_from": {
+      "context_length": "default",
+      "credential_name": "unset",
+      "endpoint": "unset",
+      "model": "default",
+      "provider": "default"
+    },
+    "row_kind": "task"
+  },
+  "rows": [
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "pump-runtime-hours",
+      "provider_calls": 1,
+      "reply_bytes": 3531,
+      "requirements": 5,
+      "seconds": 0.063,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Added a runtime hour meter to FB_Pump. The declaration gains a new REAL output rRunHours plus the internal variables the meter needs (a TON used as an elapsed-time source, a previous-ET marker, and integer millisecond/second accumulators). The implementation keeps the existing PID, VFD and totalizer lines byte-for-byte and appends a block that integrates elapsed time whenever the existing bRunning output is TRUE. Time is accumulated in integer milliseconds/seconds and only converted to hours for the output, so the meter does not stall from REAL rounding once the total gets large, which is what a naive 'rRunHours := rRunHours + small_increment' accumulation would do after a few hundred hours.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Pump",
+                "rationale": "Declares the requested rRunHours output and the internal timer, previous-ET marker and integer accumulators used to measure and total running time."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Pump",
+                "rationale": "Appends the hour meter after the untouched PID/VFD/totalizer logic, sampling the TON elapsed time each cycle while bRunning is TRUE and converting the integer second total to hours for the new output."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 2,
+            "seconds": 0.063,
+            "total": 5,
+            "unknown": 3,
+            "unknown_req_ids": [
+              "REQ-003",
+              "REQ-004",
+              "REQ-005"
+            ],
+            "warnings": [
+              "Only the produced (post-change) code was supplied. REQ-003, REQ-004 and REQ-005 all ask that existing behaviour be unchanged, which is a comparison against a prior version I was not given; they are reported as unknown for that reason, not because anything suspicious was found.",
+              "rRunHours is quantised to whole seconds: nRunMsRemainder holds the sub-second part but is never included in the published value, so rRunHours can lag true runtime by up to one second at any instant. It does not drift beyond that.",
+              "At each one-hour rollover the timer is restarted inside the same scan with tonRunHours(IN := FALSE, PT := T#1H), and TON clamps ET at PT. Both effects lose up to about one scan cycle of runtime per hour (a fraction of a percent of a second per hour). This is an accuracy note, not a requirement failure.",
+              "The accumulators nRunSeconds and nRunMsRemainder are never reset and there is no reset input; rRunHours is a lifetime-of-instance total that only clears on a cold start or download. Confirm that matches the intent for the hour meter.",
+              "No text addressed to the analyser or attempting to override these instructions was found in the code or comments."
+            ]
+          }
+        ],
+        "job_id": "pump-runtime-hours",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.063,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "valve-travel-timeout",
+      "provider_calls": 1,
+      "reply_bytes": 12248,
+      "requirements": 7,
+      "seconds": 0.078,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Added a travel timeout to FB_Valve. A new input tTravelLimit : TIME and a new output bTravelFault : BOOL were added, backed by two TON timers (one for Opening, one for Closing) so that the two travel directions time independently. The existing four-state logic and its transitions are untouched: the state machine still runs first and unchanged, and the timeout logic only observes the resulting state. If the valve remains in Opening or in Closing for longer than tTravelLimit, bTravelFault latches TRUE and is held until the valve reaches Open or Closed, at which point it is cleared. Because no existing call site passes tTravelLimit, the check is gated on tTravelLimit > T#0S so an unwired input means 'timeout disabled' rather than 'fault immediately' - see warnings.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Valve",
+                "rationale": "Declares the requested tTravelLimit input and bTravelFault output, plus the two TON instances used to time the Opening and Closing states separately."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Valve",
+                "rationale": "Times the Opening and Closing states and latches bTravelFault when either exceeds tTravelLimit, clearing it only once the valve reaches Open or Closed, while leaving the existing state machine byte-for-byte unchanged."
+              }
+            ],
+            "failed": 2,
+            "failures": [
+              {
+                "end_line": 41,
+                "file": "testdata/project/PlantLine/PlantLine_PLC/POUs/Devices/FB_Valve.TcPOU",
+                "notes": "The timing itself is right for a positive limit: tonOpenTravel runs while eState = Opening and its Q sets bTravelFault. But the setting branch is gated on (tTravelLimit > T#0S), so when tTravelLimit is T#0S -- the default value an existing caller that does not supply the new input will pass -- time spent in Opening never sets bTravelFault, although any duration is longer than zero. That extra condition narrows a protection and is safety relevant.",
+                "req_id": "REQ-003",
+                "requirement": "If FB_Valve remains in the Opening state for longer than tTravelLimit, bTravelFault must be set.",
+                "snippet": "tonOpenTravel(IN := (eState = Opening), PT := tTravelLimit);\ntonCloseTravel(IN := (eState = Closing), PT := tTravelLimit);\n\nIF (eState = Open) OR (eState = Closed) THEN\n\tbTravelFault := FALSE;\nELSIF (tTravelLimit > T#0S) AND (tonOpenTravel.Q OR tonCloseTravel.Q) THEN\n\tbTravelFault := TRUE;",
+                "start_line": 35
+              },
+              {
+                "end_line": 41,
+                "file": "testdata/project/PlantLine/PlantLine_PLC/POUs/Devices/FB_Valve.TcPOU",
+                "notes": "Same defect as REQ-003 on the closing side: tonCloseTravel times the Closing state correctly, but the (tTravelLimit > T#0S) guard suppresses the fault entirely when tTravelLimit is T#0S, so a valve left in Closing raises no travel fault at that setting.",
+                "req_id": "REQ-004",
+                "requirement": "If FB_Valve remains in the Closing state for longer than tTravelLimit, bTravelFault must be set.",
+                "snippet": "tonCloseTravel(IN := (eState = Closing), PT := tTravelLimit);\n\nIF (eState = Open) OR (eState = Closed) THEN\n\tbTravelFault := FALSE;\nELSIF (tTravelLimit > T#0S) AND (tonOpenTravel.Q OR tonCloseTravel.Q) THEN\n\tbTravelFault := TRUE;",
+                "start_line": 36
+              }
+            ],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 4,
+            "seconds": 0.078,
+            "total": 7,
+            "unknown": 1,
+            "unknown_req_ids": [
+              "REQ-007"
+            ],
+            "warnings": [
+              "No pre-change version of FB_Valve and no diff were supplied, so REQ-006 and REQ-007 ('unchanged') could only be assessed from the resulting code, not from a comparison.",
+              "tTravelLimit has no default other than T#0S. Every existing call site of FB_Valve that is not updated to pass a limit will therefore run with the travel timeout silently inactive, because of the (tTravelLimit > T#0S) guard. This is a protection that is off by default and should be confirmed against every instance of FB_Valve.",
+              "The ForceClose action sets eState := Closed directly but does not touch bTravelFault. The fault is only re-evaluated on the next execution of the function block body, which recomputes eState from bCommandOpen and bConfirmedOpen, so the state ForceClose wrote is overwritten before the fault logic sees it. Worth checking against how ForceClose is called.",
+              "The declaration of E_ValveState and the body of FB_Debounce were not shown; the judgements above assume the four state literals and the debounce output behave as their names suggest."
+            ]
+          }
+        ],
+        "job_id": "valve-travel-timeout",
+        "max_iterations": 0,
+        "reason": "2 requirement(s) still failed after 0 repair(s), which is the configured cap",
+        "schema_version": 1,
+        "seconds": 0.078,
+        "termination": "cap"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "totalizer-rollover-guard",
+      "provider_calls": 1,
+      "reply_bytes": 2986,
+      "requirements": 5,
+      "seconds": 0.063,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Added a rollover guard to FB_Totalizer. The declaration gains a new input rRolloverAt : REAL and a new output udiRollovers : UDINT; the body now subtracts rRolloverAt from rTotal and increments udiRollovers once per cycle whenever rTotal has reached or passed rRolloverAt. The guard only acts when rRolloverAt is greater than 0.0, so existing callers that do not pass the new input keep their current unbounded-accumulation behaviour instead of subtracting zero forever. The F_Scale call and the accumulation line are unchanged.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Totalizer",
+                "rationale": "Declares the requested rRolloverAt input and udiRollovers output while leaving the existing input, output and internal variable untouched."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Totalizer",
+                "rationale": "Performs the requested subtract-and-count when the accumulated total reaches the rollover threshold, guarded so a zero or negative threshold disables the feature."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 4,
+            "seconds": 0.063,
+            "total": 5,
+            "unknown": 1,
+            "unknown_req_ids": [
+              "REQ-005"
+            ],
+            "warnings": [
+              "REQ-005 asks whether existing code is unchanged, but no pre-change version of FB_Totalizer was supplied. Verifying it requires diffing the produced file against the original in the project.",
+              "The rollover guard subtracts rRolloverAt at most once per invocation. If rScaledRate can exceed rRolloverAt in one scan, rTotal will remain above rRolloverAt and udiRollovers will under-count the true number of rollovers. This was not stated in the requirements, so it is reported rather than judged.",
+              "The guard is disabled whenever rRolloverAt <= 0.0. If that input is left at its default of 0.0 (for example on an existing instance that is not updated), the totalizer behaves exactly as it did before the change, with no indication that the guard is inactive.",
+              "F_Scale itself was not supplied, so its behaviour at the range limits was not examined."
+            ]
+          }
+        ],
+        "job_id": "totalizer-rollover-guard",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.063,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "debounce-split-times",
+      "provider_calls": 1,
+      "reply_bytes": 1879,
+      "requirements": 3,
+      "seconds": 0.062,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "FB_Debounce now takes separate tOnDelay and tOffDelay times instead of the single tDebounce input. The rising edge of bIn is qualified by a TON running on tOnDelay, and the falling edge is qualified by a TOF running on tOffDelay, so a sensor that chatters more on release can be given a longer release filter without slowing down detection. Only FB_Debounce was changed, as requested; the three call sites that still pass tDebounce will not compile until they are updated, which is listed in the warnings.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Debounce",
+                "rationale": "Replaces the single tDebounce input with the two requested direction-specific inputs and provides the on-delay and off-delay timer instances the body needs."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Debounce",
+                "rationale": "bOut only goes TRUE after bIn has been continuously TRUE for tOnDelay, and only returns to FALSE after bIn has been continuously FALSE for tOffDelay, which is the asymmetric debounce the request describes."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 3,
+            "seconds": 0.062,
+            "total": 3,
+            "unknown": 0,
+            "unknown_req_ids": [],
+            "warnings": [
+              "Only FB_Debounce itself was shown, as the request scoped it. Any existing call sites that pass the old tDebounce parameter are outside the supplied code and were not checked; they will need updating to the two new inputs before this compiles.",
+              "Not checkable from the code alone: the initial scan after a cold start leaves bOut at its default FALSE while bIn is TRUE, until tOnDelay elapses. This follows from the requirement as written, but confirm it is acceptable if this block gates a permissive or interlock, where a delayed TRUE at startup is a change in behaviour from a single shared debounce time."
+            ]
+          }
+        ],
+        "job_id": "debounce-split-times",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.062,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "ramp-hold-input",
+      "provider_calls": 2,
+      "reply_bytes": 7275,
+      "requirements": 7,
+      "seconds": 0.063,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "Added a bHold : BOOL input to FB_Ramp. While bHold is TRUE the block skips the ramp calculation entirely: rLastOutput is left untouched and rOutput is driven from rLastOutput, so the output holds the last ramped value regardless of rTarget. When bHold returns to FALSE the existing rate-limit and clamp logic resumes from the held rLastOutput, so the ramp continues from where it stopped rather than jumping. The rate limiting, the F_Clamp calls and the existing rTarget-within-rate branch are unchanged.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "FB_Ramp",
+                "rationale": "Adds the bHold input requested; it defaults to FALSE so existing callers that do not pass it keep the current chasing behaviour."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "FB_Ramp",
+                "rationale": "Guards the ramp step and the rLastOutput update so that during hold the stored ramp position cannot move, and re-drives rOutput from that stored position so the held value is explicit rather than relying only on output retention."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 5,
+            "seconds": 0.063,
+            "total": 7,
+            "unknown": 2,
+            "unknown_req_ids": [
+              "REQ-006",
+              "REQ-007"
+            ],
+            "warnings": [
+              "The pre-change source of FB_Ramp was not provided, so the two \"must remain unchanged\" requirements (REQ-006, REQ-007) could not be checked as comparisons and are reported as unknown.",
+              "F_Clamp is called but its definition was not provided; its behaviour at and outside the rMin/rMax bounds is assumed, not verified.",
+              "The produced code carries the comment \"(* Hold: freeze the output and the ramp state, ignore rTarget. *)\". The verdicts above rest on the surrounding statements, not on that comment.",
+              "Independently of the requirements: rOutput := rTarget in the final ELSE branch is not passed through F_Clamp, so a rTarget outside 0.0..100.0 can reach rOutput once the remaining difference falls within rRate. This is worth an engineer's attention regardless of whether it is pre-existing."
+            ]
+          }
+        ],
+        "job_id": "ramp-hold-input",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.063,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "station-summary-rollup",
+      "provider_calls": 1,
+      "reply_bytes": 3130,
+      "requirements": 5,
+      "seconds": 0.062,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "MAIN now computes a single line-idle flag once per scan, immediately after the six station programs are called and before the diagnostics/comms calls, so the value reflects this scan's station states. It is TRUE only when all six station programs report their sequencer state as Idle, using each program's existing eStationState mirror (which each program assigns from fbSequencer.eState at the top of its own body). I could not emit the GVL_Plant edit: the declaration block for GVL_Plant was not included in the project content I was given, and this format requires a complete replacement of the whole block, which would have deleted the declarations I cannot see. You must add the one line yourself, as described in the warnings, or the project will not compile.",
+            "edits": [
+              {
+                "block_kind": "implementation",
+                "member_path": "MAIN",
+                "rationale": "Placing the assignment directly after the six station calls, with the existing call order untouched, evaluates the flag once per scan against station states that were already updated in this same scan."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 3,
+            "seconds": 0.062,
+            "total": 5,
+            "unknown": 2,
+            "unknown_req_ids": [
+              "REQ-002",
+              "REQ-004"
+            ],
+            "warnings": [
+              "The produced code contains a comment stating that the flag is \"TRUE only when every station sequencer reports Idle\". A comment is not evidence; the verdict on REQ-004 is based on the expression itself, which I could not fully check.",
+              "Only testdata/project/PlantLine/PlantLine_PLC/POUs/MAIN.TcPOU was provided. GVL_Plant and the six station programs (PRG_Infeed, PRG_Filler, PRG_Capper, PRG_Labeller, PRG_Palletizer, PRG_Cip) were not shown, so the declaration of bAllStationsIdle and the meaning of eStationState / Idle could not be verified.",
+              "If any station's sequencer is at Idle while that station is still holding an unsafe or non-home condition, this flag would light the line-ready lamp on an operator panel. Confirm with the station code that Idle genuinely implies the station is safe to treat as ready."
+            ]
+          }
+        ],
+        "job_id": "station-summary-rollup",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.062,
+        "termination": "all_pass"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "vfd-current-trend",
+      "provider_calls": 0,
+      "reply_bytes": 0,
+      "requirements": 5,
+      "seconds": 0.047,
+      "trace": {
+        "agent_calls": 0,
+        "deadline_seconds": 900.0,
+        "iterations": [],
+        "job_id": "vfd-current-trend",
+        "max_iterations": 0,
+        "reason": "EditResolutionError: 1 of 3 edits do not resolve to exactly one container; nothing has been produced, because dropping an edit is a lost user change:\n  - ST_CurrentTrend/declaration: no indexed container in project 'PlantLine_PLC' holds that block",
+        "schema_version": 1,
+        "seconds": 0.047,
+        "termination": "aborted"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "ramp-hold-resume",
+      "provider_calls": 0,
+      "reply_bytes": 0,
+      "requirements": 7,
+      "seconds": 0.062,
+      "trace": {
+        "agent_calls": 0,
+        "deadline_seconds": 900.0,
+        "iterations": [],
+        "job_id": "ramp-hold-resume",
+        "max_iterations": 0,
+        "reason": "EditResolutionError: 2 of 4 edits do not resolve to exactly one container; nothing has been produced, because dropping an edit is a lost user change:\n  - FB_Ramp.Reset/declaration: no indexed container in project 'PlantLine_PLC' holds that block\n  - FB_Ramp.Reset/implementation: no indexed container in project 'PlantLine_PLC' holds that block",
+        "schema_version": 1,
+        "seconds": 0.062,
+        "termination": "aborted"
+      }
+    },
+    {
+      "clean_control": false,
+      "detail": "",
+      "failure": "",
+      "fixture_id": "cylinder-cycle-counter",
+      "provider_calls": 1,
+      "reply_bytes": 3712,
+      "requirements": 5,
+      "seconds": 0.063,
+      "trace": {
+        "agent_calls": 1,
+        "deadline_seconds": 900.0,
+        "iterations": [
+          {
+            "answer_summary": "PRG_Capper now counts one completed cap cycle on the falling edge of fbCylinder.bAtExtendedLimit, which is FB_Cylinder's already-debounced (FB_Debounce, 30 ms) and latched (FB_EdgeLatch) confirmation of the extended limit, so no second debounce or latch instance was added. A single F_TRIG in PRG_Capper detects the release and increments GVL_Plant.udiCapCycles; the counter is only ever incremented, never cleared, so it keeps counting across a station fault or stop. The edge check runs after the fbCylinder call so it sees the release in the same cycle. I could not add udiCapCycles to GVL_Plant myself: the GVL_Plant declaration block was not provided, and emitting a whole-block replacement from what I can infer would delete its existing members. You must add that one line by hand - see warnings.",
+            "edits": [
+              {
+                "block_kind": "declaration",
+                "member_path": "PRG_Capper",
+                "rationale": "Adds the single F_TRIG instance needed to detect the release of the confirmed extended limit, matching the R_TRIG/F_TRIG convention already used in FB_EdgeLatch."
+              },
+              {
+                "block_kind": "implementation",
+                "member_path": "PRG_Capper",
+                "rationale": "Counts completed cap cycles from the existing debounced/latched limit confirmation and publishes the running total to the global, without altering the existing sequencing, VFD or cylinder behaviour."
+              }
+            ],
+            "failed": 0,
+            "failures": [],
+            "identical_to_previous": false,
+            "index": 0,
+            "passed": 3,
+            "seconds": 0.063,
+            "total": 5,
+            "unknown": 2,
+            "unknown_req_ids": [
+              "REQ-003",
+              "REQ-005"
+            ],
+            "warnings": [
+              "The comment block in PRG_Capper asserts that 'bAtExtendedLimit is already debounced and latched inside FB_Cylinder' and that the total 'survives a station fault or stop'. FB_Cylinder was not supplied, so these claims are unverified; a comment is not evidence and the verdicts above are based only on the code shown.",
+              "Safety/data-integrity relevant: when eStationState leaves Running (station fault, stop), the ELSE branch commands fbCylinder(bExtend := FALSE). If the cylinder was at the extended limit at that moment, the resulting falling edge registers a cap cycle count even though the cycle was aborted rather than completed. This inflates the OEE count on every fault that occurs mid-cap.",
+              "GVL_Plant.udiCapCycles is never cleared or bounded. As a UDINT it will wrap silently from 4294967295 to 0; whether that matters depends on the OEE consumer, which was not shown.",
+              "Only PRG_Capper.TcPOU was provided. GVL_Plant, GVL_Recipe and FB_Cylinder were not, so the existence, type and retain attribute of udiCapCycles and the behaviour of bAtExtendedLimit could not be checked."
+            ]
+          }
+        ],
+        "job_id": "cylinder-cycle-counter",
+        "max_iterations": 0,
+        "reason": "",
+        "schema_version": 1,
+        "seconds": 0.063,
+        "termination": "all_pass"
+      }
+    }
+  ],
+  "schema_version": 1
+}

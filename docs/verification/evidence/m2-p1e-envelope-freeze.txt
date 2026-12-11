@@ -1,0 +1,1274 @@
+==============================================================================
+P1-E - W7-PRE: the HTTP request/response envelope freeze for /ingest,
+/graph/query, /graph/subgraph, /context/preview and /generate
+Evidence file: docs/verification/evidence/m2-p1e-envelope-freeze.txt
+==============================================================================
+
+[HAND-WRITTEN HEADER - the only hand-written content in this file is this
+header, the sections explicitly marked [B1-CORRECTIONS], [B2-OPERATOR],
+[B3-RECORD], the trace table in [B4-EDITS], the reach statements in
+[B5-PINS], [ROUTING] and the RESULT line. Everything under a "$" line is
+piped command output, unedited. Lines marked "cmdlet" are PowerShell cmdlet
+results: no native exit code exists; the printed value is the result.]
+
+Block:   P1-E (lane PLAN; zero L1 writes - backend/app/** is untouched, and
+         backend/app/routes/** in particular, which belongs to P1-F)
+Date:    2026-08-13
+Mode:    LOCAL-ONLY (decision 0019) - no CI run occurs for this close
+Brief:   docs/plans/v1-slice/P1-E.md, authored at commit 0d0940c
+Session HEAD at capture time: 0d0940c0775632293c9bf3b28c49b77b77f30c4e
+Deliverable: docs/decisions/0026-http-envelope-freeze.md
+
+Probe scripts: p1e_probe.py, p1e_b0.ps1, p1e_b4.ps1, run from the session
+         scratchpad outside the repo (brief, Target files). Both .ps1 files
+         were asserted pure-ASCII before execution
+         ([System.IO.File]::ReadAllBytes | Where-Object { $_ -gt 127 }
+         returned 0 bytes for each) per the CLAUDE.md trap in which a
+         BOM-less .ps1 is decoded as ANSI and corrupts its own prose output.
+         SHA-256 hashes in [PROVENANCE].
+
+Method:  Nine questions, each a separate contract decision, each routed to
+         the operator at B2 and none decided by this session. Seven were
+         handed over by P1-B (evidence m2-p1b-schema-gap.txt @ a564281,
+         sections [B2-OPERATOR], [B3-ADJUDICATION], [B4-GAP-LIST]); two were
+         found by inspection while authoring this block's brief. The freeze
+         lands as a NEW decision record - 0010 is not back-edited, the house
+         convention 0024 and 0025 both followed.
+
+         Every pin uses the schema-level non-empty round-trip pattern at
+         test_models_contract_parity.py:273-305, NOT a live-route test. All
+         five journey routes are still stubs (B0-9), and P1-B proved a
+         live-route test against a stub is a vacuous pin: the two existing
+         /graph/* contract tests iterate over hardcoded empty arrays and pass
+         while asserting nothing.
+
+Layout:  [B0] re-derivations (commands + exit codes)
+         [B1-CENSUS] machine census of openapi.json and contracts/schemas
+         [B1-CORRECTIONS] four brief facts that failed re-derivation
+         [B2-OPERATOR] the nine questions, asked and answered
+         [B3-RECORD] what 0026 decides
+         [B4-EDITS] the contract edits, each traced to a numbered decision
+         [B5-PINS] the pins, their reach, and the test transcripts
+         [ROUTING] the model-routing gap and the file:-proof weakness
+         [PROVENANCE] probe script hashes
+         RESULT line; close stanza appended by close-block.ps1.
+
+==============================================================================
+[B0] RE-DERIVATIONS - trust nothing from the brief's tables
+==============================================================================
+
+### P1E-B0-1 repo state (captured BEFORE the evidence file was created)
+$ git status --porcelain
+(no stdout)
+ExitCode: 0
+
+$ git status -sb
+## main...origin/main [ahead 73]
+ExitCode: 0
+
+$ git rev-parse HEAD
+0d0940c0775632293c9bf3b28c49b77b77f30c4e
+ExitCode: 0
+
+### P1E-B0-2 decision records on disk (cmdlet)
+count: 25
+highest: 0025-engine-amendment-self-reference-exclusion.md
+Test-Path docs\decisions\0026-*.md : False   (False means 0026 is free)
+
+### P1E-B0-3 evidence file pre-existence (cmdlet, before creation)
+Test-Path docs\verification\evidence\m2-p1e-envelope-freeze.txt : False
+
+### P1E-B0-4 the P1-E board row, verbatim (cmdlet Select-String)
+match count: 1
+PROGRESS.md:76
+  field[0]: - [ ] P1-E
+  field[1]: todo
+  field[2]: PLAN
+  field[3]: dep:P1-C,P1-B
+  field[4]: spec:docs/plans/v1-slice/P1-E.md
+  field[5]: proof:ev:m2-p1e-envelope-freeze.txt
+
+### P1E-B0-5 board.ps1 -Check
+$ powershell.exe -ExecutionPolicy Bypass -File .\scripts\board.ps1 -Check
+PASS: 45 rows, board is internally consistent.
+ExitCode: 0
+
+### P1E-B0-6 openapi.json additionalProperties census (native, quote-free pattern)
+$ git grep -n -e additionalProperties -- contracts/openapi.json
+contracts/openapi.json:64:                  "additionalProperties": false
+contracts/openapi.json:93:                  "additionalProperties": false
+ExitCode: 0
+
+### P1E-B0-6b cmdlet cross-check with the quoted pattern (PS 5.1 native-arg trap: cmdlets receive the string directly)
+pattern '"additionalProperties":\s*false' match count: 2
+  line 64
+  line 93
+
+### P1E-B0-7 status-code census cross-check (native, quote-free)
+$ git grep -c -e 401 -- contracts/openapi.json
+contracts/openapi.json:15
+ExitCode: 0
+
+$ git grep -n -e 422 -e 500 -- contracts/openapi.json
+(no stdout)
+ExitCode: 1
+
+NOTE: exit 1 with no stdout on the 422/500 search is the PASSING result for
+NOTE: the claim under test - neither status code appears anywhere in the file.
+
+### P1E-B0-8 openapi.json size (cmdlet; brief claimed 14,048 bytes / 1,048 lines)
+bytes (cmdlet Get-Item.Length): 14048
+lines (String.Split on LF, cmdlet): 467
+NOTE: Measure-Object -Line is deliberately not used - it does not count blank
+NOTE: lines and disagrees with Select-String LineNumber (CLAUDE.md).
+
+### P1E-B0-9 the five journey route handlers are still stubs (cmdlet, -Encoding utf8)
+--- backend/app/routes/ingest.py ---
+    """Ingest route endpoint integrated with JobStore."""
+    
+    from fastapi import APIRouter, status
+    
+    from backend.app.jobs import JobModel, job_store
+    
+    router = APIRouter(tags=["ingest"])
+    
+    
+    @router.post("/ingest", response_model=JobModel, status_code=status.HTTP_202_ACCEPTED)
+    async def trigger_ingest(payload: dict):
+        """Trigger an ingestion job."""
+        job = await job_store.create_job_async(job_type="ingest")
+        return job
+
+--- backend/app/routes/graph.py ---
+    """Graph routes endpoint."""
+    
+    from fastapi import APIRouter
+    
+    router = APIRouter(tags=["graph"])
+    
+    
+    @router.post("/graph/query")
+    async def query_graph(payload: dict):
+        return {"nodes": [], "edges": []}
+    
+    
+    @router.post("/graph/subgraph")
+    async def get_subgraph(payload: dict):
+        return {"nodes": [], "edges": []}
+
+--- backend/app/routes/context.py ---
+    """Context route endpoint."""
+    
+    from fastapi import APIRouter
+    
+    router = APIRouter(tags=["context"])
+    
+    
+    @router.post("/context/preview")
+    async def preview_context(payload: dict):
+        return {
+            "sections": [],
+            "total_tokens": 0,
+            "budget": 8000
+        }
+
+--- backend/app/routes/generate.py ---
+    """Generate route endpoint integrated with JobStore."""
+    
+    from fastapi import APIRouter, status
+    
+    from backend.app.jobs import JobModel, job_store
+    
+    router = APIRouter(tags=["generate"])
+    
+    
+    @router.post("/generate", response_model=JobModel, status_code=status.HTTP_202_ACCEPTED)
+    async def generate_code(payload: dict):
+        """Trigger a code generation job."""
+        job = await job_store.create_job_async(job_type="generate")
+        return job
+
+### P1E-B0-10 no test posts /ingest or /generate (native; absence IS the evidence)
+$ git grep -n -e /ingest -e /generate -- backend/tests
+(no stdout)
+ExitCode: 1
+
+NOTE: exit 1 with no stdout is the PASSING result: git grep exits 1 when it
+NOTE: finds nothing, and "no test posts either journey endpoint" is the claim.
+NOTE: This re-derives P1-B S2 at this block HEAD.
+
+### P1E-B0-11 no wrapper schema file exists under contracts/schemas (cmdlet)
+files matching a wrapper-ish name: 0   (0 means no wrapper schema exists)
+total schema files: 10
+
+### P1E-B0-12 errors.py model_dump call site (Q4 subject; cmdlet Select-String)
+backend/app/errors.py:52: content=envelope.model_dump(),
+backend/app/errors.py:76: content=envelope.model_dump(),
+exclude_none present at any model_dump call site: False
+
+### P1E-B0-13 test_contracts.py /settings assertions (Q6 subject; cmdlet)
+backend/tests/test_contracts.py:55: jsonschema.validate(instance=response.json(), schema=job_schema)
+backend/tests/test_contracts.py:69: jsonschema.validate(instance=response.json(), schema=error_schema)
+backend/tests/test_contracts.py:83: jsonschema.validate(instance=response.json(), schema=context_bundle_schema)
+backend/tests/test_contracts.py:104: jsonschema.validate(instance=node, schema=node_schema)
+backend/tests/test_contracts.py:106: jsonschema.validate(instance=edge, schema=edge_schema)
+backend/tests/test_contracts.py:127: jsonschema.validate(instance=node, schema=node_schema)
+backend/tests/test_contracts.py:129: jsonschema.validate(instance=edge, schema=edge_schema)
+backend/tests/test_contracts.py:135: """Verify GET /settings returns {api_version, settings} rather than the
+backend/tests/test_contracts.py:144: assert "api_version" in data
+backend/tests/test_contracts.py:161: assert "api_version" in data
+
+
+==============================================================================
+[B1-CENSUS] machine census of contracts/ - the 'before' half of the freeze
+==============================================================================
+
+$ .venv/Scripts/python.exe p1e_probe.py <repo-root>
+ExitCode: 0   (captured before any edit in this block)
+
+### P1E-1 openapi.json parses as JSON
+VALID-JSON: contracts/openapi.json parsed successfully
+bytes: 13582
+lines: 466
+openapi version key: 3.0.3
+
+### P1E-2 FULL path census - every key under .paths (not a filtered grep)
+declared path count: 15
+  .        /health                  methods: get
+  .        /settings                methods: get,post
+  JOURNEY  /ingest                  methods: post
+  JOURNEY  /graph/query             methods: post
+  JOURNEY  /graph/subgraph          methods: post
+  JOURNEY  /context/preview         methods: post
+  JOURNEY  /generate                methods: post
+  .        /verify                  methods: post
+  .        /repair                  methods: post
+  .        /sitl/deploy             methods: post
+  .        /sitl/run                methods: post
+  .        /shutdown                methods: post
+  .        /jobs/dummy              methods: post
+  .        /jobs/{id}               methods: get
+  .        /jobs/{id}/cancel        methods: post
+
+journey paths declared: 5 of 5
+journey paths MISSING from openapi.json: NONE
+
+### P1E-3 status-code census - every response key under every path/method
+  /context/preview         post   200,401
+  /generate                post   202,401
+  /graph/query             post   200,401
+  /graph/subgraph          post   200,401
+  /health                  get    200
+  /ingest                  post   202,401
+  /jobs/dummy              post   202,401
+  /jobs/{id}               get    200,401,404
+  /jobs/{id}/cancel        post   200,401,404
+  /repair                  post   202,401
+  /settings                get    200,401
+  /settings                post   200,401
+  /shutdown                post   202,401
+  /sitl/deploy             post   200,401
+  /sitl/run                post   202,401
+  /verify                  post   202,401
+
+  totals by code:
+    200    9
+    202    7
+    401    15
+    404    2
+    400    0  <- ABSENT
+    422    0  <- ABSENT
+    500    0  <- ABSENT
+
+### P1E-4 every 'required' array in openapi.json, with its location
+count: 5
+  $.paths./settings.get.responses.200.content.application/json.schema -> ["api_version", "settings"]
+  $.paths./settings.post.responses.200.content.application/json.schema -> ["api_version", "settings"]
+  $.paths./shutdown.post.responses.202.content.application/json.schema -> ["status"]
+  $.paths./jobs/{id}.get.parameters[0] -> true
+  $.paths./jobs/{id}/cancel.post.parameters[0] -> true
+
+### P1E-5 every 'additionalProperties' in openapi.json, with its location
+count: 2
+  $.paths./settings.get.responses.200.content.application/json.schema -> false
+  $.paths./settings.post.responses.200.content.application/json.schema -> false
+
+### P1E-6 components.schemas declared inside openapi.json
+count: 10
+  ContextBundle      keys=(none) required=ABSENT additionalProperties=ABSENT
+  ErrorEnvelope      keys=(none) required=ABSENT additionalProperties=ABSENT
+  GraphEdge          keys=(none) required=ABSENT additionalProperties=ABSENT
+  GraphNode          keys=(none) required=ABSENT additionalProperties=ABSENT
+  Job                keys=(none) required=ABSENT additionalProperties=ABSENT
+  Requirement        keys=(none) required=ABSENT additionalProperties=ABSENT
+  SitlResult         keys=(none) required=ABSENT additionalProperties=ABSENT
+  SitlTestCase       keys=(none) required=ABSENT additionalProperties=ABSENT
+  TraceabilityMatrix keys=(none) required=ABSENT additionalProperties=ABSENT
+  VerificationReport keys=(none) required=ABSENT additionalProperties=ABSENT
+
+### P1E-7 the five journey envelopes, verbatim from the document
+--- /ingest ---
+  method: post   summary: Trigger codebase ingestion job
+  requestBody declared: NO
+    202   Ingestion job submitted            $ref #/components/schemas/Job
+    401   Missing or invalid session bearer token $ref #/components/schemas/ErrorEnvelope
+  full response block, re-serialized:
+    {
+      "202": {
+        "description": "Ingestion job submitted",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Job"
+            }
+          }
+        }
+      },
+      "401": {
+        "description": "Missing or invalid session bearer token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    }
+
+--- /graph/query ---
+  method: post   summary: Query code graph
+  requestBody declared: NO
+    200   Graph query results                INLINE type=object props=edges,nodes required=ABSENT additionalProperties=ABSENT
+    401   Missing or invalid session bearer token $ref #/components/schemas/ErrorEnvelope
+  full response block, re-serialized:
+    {
+      "200": {
+        "description": "Graph query results",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GraphNode"
+                  }
+                },
+                "edges": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GraphEdge"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "401": {
+        "description": "Missing or invalid session bearer token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    }
+
+--- /graph/subgraph ---
+  method: post   summary: Retrieve subgraph context
+  requestBody declared: NO
+    200   Subgraph details                   INLINE type=object props=edges,nodes required=ABSENT additionalProperties=ABSENT
+    401   Missing or invalid session bearer token $ref #/components/schemas/ErrorEnvelope
+  full response block, re-serialized:
+    {
+      "200": {
+        "description": "Subgraph details",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GraphNode"
+                  }
+                },
+                "edges": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GraphEdge"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "401": {
+        "description": "Missing or invalid session bearer token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    }
+
+--- /context/preview ---
+  method: post   summary: Preview context bundle and token accounting
+  requestBody declared: NO
+    200   Context bundle preview             $ref #/components/schemas/ContextBundle
+    401   Missing or invalid session bearer token $ref #/components/schemas/ErrorEnvelope
+  full response block, re-serialized:
+    {
+      "200": {
+        "description": "Context bundle preview",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ContextBundle"
+            }
+          }
+        }
+      },
+      "401": {
+        "description": "Missing or invalid session bearer token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    }
+
+--- /generate ---
+  method: post   summary: Submit code generation job
+  requestBody declared: NO
+    202   Generation job submitted           $ref #/components/schemas/Job
+    401   Missing or invalid session bearer token $ref #/components/schemas/ErrorEnvelope
+  full response block, re-serialized:
+    {
+      "202": {
+        "description": "Generation job submitted",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Job"
+            }
+          }
+        }
+      },
+      "401": {
+        "description": "Missing or invalid session bearer token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    }
+
+### P1E-8 contracts/schemas inventory with top-level strictness
+count: 10
+  ContextBundle.schema.json          title=ContextBundle        required=["sections", "total_tokens", "budget"] additionalProperties=false
+  ErrorEnvelope.schema.json          title=ErrorEnvelope        required=["code", "message", "correlation_id"] additionalProperties=false
+  GraphEdge.schema.json              title=GraphEdge            required=["src", "dst", "kind", "confidence", "evidence"] additionalProperties=false
+  GraphNode.schema.json              title=GraphNode            required=["id", "kind", "name", "domain", "project", "file", "span", "attrs"] additionalProperties=false
+  Job.schema.json                    title=Job                  required=["id", "type", "state", "progress", "created_at", "updated_at"] additionalProperties=false
+  Requirement.schema.json            title=Requirement          required=["id", "text", "kind", "source", "formalizable"] additionalProperties=false
+  SitlResult.schema.json             title=SitlResult           required=["case_id", "status", "observed", "timeline_ref"] additionalProperties=false
+  SitlTestCase.schema.json           title=SitlTestCase         required=["id", "req_ids", "setup", "stimulus", "expectations"] additionalProperties=false
+  TraceabilityMatrix.schema.json     title=TraceabilityMatrix   required=["rows"] additionalProperties=false
+  VerificationReport.schema.json     title=VerificationReport   required=["job_id", "items", "summary"] additionalProperties=false
+
+### P1E-9 subschema strictness facts the nine questions turn on
+  GraphNode.span                 additionalProperties=false required=["start_line", "start_col", "end_line", "end_col"]
+  GraphEdge.evidence[]           additionalProperties=ABSENT required=["file", "span"]
+  GraphEdge.evidence[].span      additionalProperties=ABSENT required=["start_line", "start_col", "end_line", "end_col"]
+  GraphEdge.network_details      additionalProperties=ABSENT required=ABSENT
+  minimum bounds, GraphNode.span vs GraphEdge.evidence[].span:
+    start_line  GraphNode.span=1       GraphEdge.evidence[].span=ABSENT
+    start_col   GraphNode.span=0       GraphEdge.evidence[].span=ABSENT
+    end_line    GraphNode.span=1       GraphEdge.evidence[].span=ABSENT
+    end_col     GraphNode.span=0       GraphEdge.evidence[].span=ABSENT
+
+### P1E-10 ContextBundle sections[]-item shape (Q7's subject)
+  item properties: excluded,included,masked,name,token_count
+  item required:   ["name", "token_count", "included", "excluded", "masked"]
+  item additionalProperties: false
+
+
+==============================================================================
+[B1-CORRECTIONS] - four facts the brief asserted that failed re-derivation
+==============================================================================
+
+The brief's "Facts this brief already resolved - do not re-derive" section
+says: "if any differs from reality, reality wins and the difference goes in
+the evidence". Four did. None of them changes any of the nine decisions.
+
+1. openapi.json declares FIFTEEN paths, not nine.
+   Machine: [B1-CENSUS] P1E-2, a full enumeration of the .paths object.
+   The brief's nine came from P1-B B0-7b, whose git grep pattern was
+   -E /(ingest|generate|graph|context|settings|jobs) - six names. The six
+   paths that pattern cannot match were therefore never listed anywhere:
+   /health, /verify, /repair, /sitl/deploy, /sitl/run, /shutdown.
+   Consequence for this block: none. All five journey paths are present and
+   the six unlisted paths are outside the freeze surface. Recorded because a
+   filtered census that reads as a complete one is how a later block ends up
+   believing an endpoint does not exist.
+
+2. openapi.json is 466 lines, not 1,048.
+   Machine: [B1-CENSUS] P1E-1 (python splitlines: 466) and [B0] P1E-B0-8
+   (cmdlet String.Split on LF: 467 elements, the trailing newline producing
+   the extra element). The BYTE count the brief gives - 14,048 - is correct
+   on disk (P1E-B0-8, Get-Item.Length), and the 13,582 python reports is the
+   same file with CRLF normalised to LF by universal newlines: 14,048 - 466
+   = 13,582 exactly. The line figure appears to be a digit-carry from the
+   byte figure. Measure-Object -Line was deliberately not used (CLAUDE.md:
+   it does not count blank lines).
+
+3. exclude_none is absent at TWO model_dump() call sites in errors.py, not one.
+   Machine: [B0] P1E-B0-12 - errors.py:52 and errors.py:76, and the
+   exclude_none presence check reports False.
+   The brief and P1-B both named line 52 only. Line 76 is the unhandled
+   exception handler. Consequence: decision 4's alternative - generalising
+   0010's absent-never-null rule - would have required editing TWO sites in
+   a write-forbidden file, not one. The operator was told this at B2.
+
+4. openapi.json contains THREE "required" arrays, not five.
+   Machine: [B1-CENSUS] P1E-4, which prints each hit with its JSON path.
+   Three are arrays: /settings GET 200, /settings POST 200, /shutdown 202.
+   The other two are "required": true booleans on the /jobs/{id} and
+   /jobs/{id}/cancel path PARAMETERS - a different construct that happens to
+   share the key name. A count that conflates them overstates how much of
+   this contract is constrained.
+
+==============================================================================
+[B2-OPERATOR] - the nine questions, asked and answered 2026-08-13
+==============================================================================
+
+Asked at this block's B2 gate, one question per fork, each with its options
+and with what the records do and do not say. This session decided none of
+them: V1_SLICE_MASTER_PLAN.md SS11.4 lists auto-amending a decision record
+when the model hits an undetermined question as must-stay-human-gated -
+"that is the model granting itself the answer it was supposed to be given".
+Answers are the operator's selections, verbatim in quotes.
+
+Q1: The {nodes, edges} wrapper. 0010's Residual defers it here with the hard
+    constraint that it land before W7. It is declared inline in openapi.json
+    at both graph paths with no required array and no additionalProperties
+    ([B1-CENSUS] P1E-7), and no standalone wrapper schema exists
+    ([B0] P1E-B0-11). Options: promote to a contracts/schemas file and $ref
+    it from both paths; constrain it in place inline; or freeze it as-is and
+    record it as deliberately permissive.
+A1: "New rulebook file (Recommended)" - promote it to
+    contracts/schemas/GraphResult.schema.json, both keys required, extras
+    forbidden, and point both paths at it. Lands as 0026 decision 1.
+
+Q2: GraphEdge.network_details extras. The model sets extra="forbid"; the
+    subschema declares no additionalProperties ([B1-CENSUS] P1E-9). 0010 SS2
+    is titled "Two stricter-producer asymmetries" and its two rows are
+    EvidenceRef-EXTRAS and NetworkDetails-REQUIRED; NetworkDetails-extras is
+    a third that no line of 0010 names. Options: tighten the schema to match
+    the producer, or leave it loose and record a third asymmetry.
+    (Loosening the model was not offered: backend/app is write-forbidden.)
+A2: "Tighten rulebook to match (Recommended)" - add additionalProperties:
+    false to the network_details subschema. Lands as 0026 decision 2.
+
+Q3: GraphEdge.evidence[].span extras and missing minimums. The same physical
+    Span model maps to two subschemas that differ in two ways: GraphNode.span
+    declares additionalProperties: false and minimums 1/0/1/0;
+    GraphEdge.evidence[].span declares neither ([B1-CENSUS] P1E-9). Options:
+    make the second match the first, or record the divergence as deliberate.
+A3: "Make them match (Recommended)" - add additionalProperties: false and the
+    four minimum bounds. Lands as 0026 decision 3.
+
+Q4: ErrorEnvelope.detail - absent or null? errors.py dumps the envelope
+    without exclude_none, so the wire carries "detail": null. The schema's
+    untyped detail accepts null, so this is valid today. 0010's "optional
+    fields are absent, never null" rule is stated for the graph models only.
+    Options: null is the contract (no code change); extend absent-never-null
+    to envelopes (needs exclude_none at errors.py:52 AND :76, a
+    write-forbidden file, so 0026 would freeze a contract the code does not
+    yet meet); or leave undecided.
+A4: "Null is the contract (Recommended)" - detail is always present, null
+    when empty; 0010's rule stays scoped to the graph models. No code change
+    and no schema change. Lands as 0026 decision 4.
+
+Q5: The five dormant schemas. Requirement, VerificationReport, SitlTestCase,
+    SitlResult, TraceabilityMatrix - 12 of the 19 declarations, no producer
+    anywhere in backend/app (P1-B S1b, exit 1 with no stdout - the passing
+    result), no owning board row, not descoped by 0017. P1-B's operator
+    answer was already "Park with reason"; what was open was the exclusion
+    TEXT. Options put to the operator: exclude with a wake condition;
+    exclude with no wake condition; exclude and flag for deletion.
+A5: "Exclude + wake condition (Recommended)" - files stay; excluded because
+    the freeze covers only shapes with a real producer; test_contracts.py's
+    ALL_SCHEMA_FILES keeps naming all ten; AND any future block that begins
+    producing one must take its own decision record first. Lands as 0026
+    decision 5, four numbered items.
+
+Q6: openapi.json's two additionalProperties: false declarations (lines 64
+    and 93, both /settings 200 responses - [B0] P1E-B0-6, native and cmdlet
+    counts both 2). P1-B's operator answer at its B2-Q1 was "P1-E's surface".
+    They are weakly pinned: test_contracts.py:134-164 asserts the two
+    response keys but never validates against the inline schema. /settings
+    is not one of the five journey endpoints. Options: include and pin it,
+    or record it as explicitly outside the freeze with a named owner.
+A6: "Yes - include and pin it (Recommended)" - the inline schema is already
+    strict and is left unchanged; what this block adds is the missing pin.
+    Lands as 0026 decision 6.
+
+Q7: P1B-GAP-PROJ-1, the ContextBundle per-section budget. The sections[]-item
+    is frozen as {name, token_count, included, excluded, masked} with
+    additionalProperties: false ([B1-CENSUS] P1E-10) and has never been
+    exercised - sections is always [] in the stub. P2-B promises
+    "per-category budgets" and the item shape has no home for one. P2-B has
+    no brief yet. Options: reserve an optional field now; rule that budgets
+    stay internal to the budget manager; or leave it open.
+A7: "Reserve the field now (Recommended)" - an optional budget (integer,
+    minimum 0), not added to required, documented as reserved for P2-B.
+    Lands as 0026 decision 7.
+
+Q8: The undeclared status codes. openapi.json declares only 200 x9, 202 x7,
+    401 x15, 404 x2 ([B1-CENSUS] P1E-3); there is no 400, no 422, no 500
+    ([B0] P1E-B0-7, exit 1 with no stdout - the passing result). All five
+    journey routes take payload: dict (B0-9), so FastAPI's default 422 is
+    reachable on all five while declared on none, and its body is not
+    ErrorEnvelope-shaped. Options: declare 422/500 now; declare them as
+    provisional; or freeze the success envelopes only and name the block
+    that owns the error half.
+    Asked with the safety-critical boundary stated in the question itself:
+    401 is auth/token, which CLAUDE.md and run-block SS5 place on the
+    halt-and-record list however reversible an edit looks. Nothing in any
+    option changes what 401 means, when it fires, or how the token is
+    checked.
+A8: "Record as owed, name owner (Recommended)" - freeze the success
+    envelopes plus the existing 401/404 as they stand; state plainly that
+    400/422/500 are undeclared, that FastAPI's 422 is reachable and
+    misshapen, and that P1-F owns the error half. Lands as 0026 decision 8.
+
+Q9: /generate is in the board row but not in 0010's mandate. The Residual
+    (0010 lines 353-354) defers four endpoints; the row names five.
+    Options: include it and name the row as its authority, or freeze only
+    0010's four.
+A9: "Include, name the row (Recommended)" - /generate is frozen, and 0026
+    states explicitly that the PROGRESS.md row, not 0010, is its authority.
+    Lands as 0026 decision 9.
+
+==============================================================================
+[B3-RECORD] - what 0026 decides
+==============================================================================
+
+docs/decisions/0026-http-envelope-freeze.md, Status Accepted, dated
+2026-08-13, block P1-E. It discharges 0010's Residual (lines 351-363) and
+does not back-edit 0010.
+
+The record carries, in order: the freeze surface table (five journey
+endpoints plus /settings, each with the file its constraint actually lives
+in); the nine decisions above, each with its decision, reason and citation;
+a "What each envelope is pinned by" table stating for every envelope the
+test, the payload and the REACH of the claim; a Consequences section
+addressed to P1-F, P1-G, P2-A and P2-B by name; and the four corrections
+reproduced at [B1-CORRECTIONS] above.
+
+Two facts the record states that a reader would otherwise have to derive:
+
+- Every $ref in openapi.json is TWO-HOP. #/components/schemas/X resolves to
+  a components.schemas entry that is itself {"$ref": "./schemas/X.schema.json"}
+  ([B1-CENSUS] P1E-6 shows all eleven entries carrying no properties of their
+  own). The constraint always lives in the external file. The single
+  exception is /settings, whose schema is genuinely inline.
+- Nothing in the freeze surface is frozen UNPINNED. What is not pinned is
+  what is also not frozen: the error half (decision 8) and the request
+  bodies, which are payload: dict on all five routes and constrained by
+  nothing. Both are named as owed rather than left silent.
+
+==============================================================================
+[B4-EDITS] - every contracts/** edit traced to a numbered decision in 0026
+==============================================================================
+
+The brief makes an untraceable contracts/** edit a halt condition. Six edits
+landed; each row names the decision that authorises it. Nothing else under
+contracts/ was touched, which the verbatim diff below proves.
+
+  # | File                                    | Edit                                                        | Decision
+ ---+-----------------------------------------+-------------------------------------------------------------+---------
+  1 | contracts/schemas/GraphResult.schema.json | NEW FILE - wrapper, both keys required, extras forbidden,   | 1
+    |                                         | items $ref GraphNode/GraphEdge                              |
+  2 | contracts/openapi.json                  | components.schemas.GraphResult -> ./schemas/GraphResult...  | 1
+  3 | contracts/openapi.json                  | /graph/query 200 inline block -> $ref GraphResult           | 1
+  4 | contracts/openapi.json                  | /graph/subgraph 200 inline block -> $ref GraphResult        | 1
+  5 | contracts/schemas/GraphEdge.schema.json | network_details: + additionalProperties: false              | 2
+  6 | contracts/schemas/GraphEdge.schema.json | evidence[].span: + additionalProperties: false and the four | 3
+    |                                         | minimum bounds (1/0/1/0), matching GraphNode.span           |
+  7 | contracts/schemas/ContextBundle.schema.json | sections[]-item: + optional budget (integer, minimum 0) | 7
+
+Decisions 4, 5, 8 and 9 are RECORD-ONLY and authorise no contract edit:
+  - decision 4 chose the wire form the code already produces (no change);
+  - decision 5 parks five files untouched;
+  - decision 8 deliberately declares no error status code - proven still
+    absent after the edits at P1E-B4-4, exit 1 with no stdout;
+  - decision 9 is an attribution, not a shape.
+
+Decision 6 authorises no SCHEMA edit either - /settings' inline schema was
+already strict. Its deliverable is the missing pin, in [B5-PINS].
+
+One file outside contracts/ changed for a contract reason:
+backend/tests/test_contracts.py gains "GraphResult.schema.json" in
+ALL_SCHEMA_FILES, so the new file is covered by the parses-as-valid-JSON
+check. All ten pre-existing entries are retained - exit criterion 5, pinned
+by test_dormant_schemas_remain_on_disk_and_named_by_the_validity_check.
+
+### P1E-B4-0 contracts/ still parses as valid JSON AFTER every edit
+$ .venv/Scripts/python.exe p1e_parse_after.py <repo-root>
+VALID-JSON: contracts/openapi.json parsed successfully AFTER all edits
+paths: 15   components.schemas: 11
+  /graph/query      200 -> {"$ref": "#/components/schemas/GraphResult"}
+  /graph/subgraph   200 -> {"$ref": "#/components/schemas/GraphResult"}
+  components.schemas.GraphResult -> {"$ref": "./schemas/GraphResult.schema.json"}
+VALID-JSON: all 11 files under contracts/schemas parsed successfully
+unresolvable $ref targets: NONE
+ExitCode: 0
+
+### P1E-B4-1 the working set after the contract edits
+$ git status --porcelain
+ M backend/tests/test_contracts.py
+ M contracts/openapi.json
+ M contracts/schemas/ContextBundle.schema.json
+ M contracts/schemas/GraphEdge.schema.json
+?? backend/tests/test_envelope_freeze.py
+?? contracts/schemas/GraphResult.schema.json
+?? docs/decisions/0026-http-envelope-freeze.md
+ExitCode: 0
+
+$ git diff --stat
+ backend/tests/test_contracts.py             |  1 +
+ contracts/openapi.json                      | 29 +++--------------------------
+ contracts/schemas/ContextBundle.schema.json |  5 +++++
+ contracts/schemas/GraphEdge.schema.json     | 12 +++++++-----
+ 4 files changed, 16 insertions(+), 31 deletions(-)
+ExitCode: 0
+
+### P1E-B4-2 the contract diff, verbatim
+$ git diff -- contracts
+diff --git a/contracts/openapi.json b/contracts/openapi.json
+index 91a70ae..9c2b637 100644
+--- a/contracts/openapi.json
++++ b/contracts/openapi.json
+@@ -24,6 +24,7 @@
+       "ErrorEnvelope": { "$ref": "./schemas/ErrorEnvelope.schema.json" },
+       "GraphNode": { "$ref": "./schemas/GraphNode.schema.json" },
+       "GraphEdge": { "$ref": "./schemas/GraphEdge.schema.json" },
++      "GraphResult": { "$ref": "./schemas/GraphResult.schema.json" },
+       "Requirement": { "$ref": "./schemas/Requirement.schema.json" },
+       "VerificationReport": { "$ref": "./schemas/VerificationReport.schema.json" },
+       "SitlTestCase": { "$ref": "./schemas/SitlTestCase.schema.json" },
+@@ -138,19 +139,7 @@
+             "description": "Graph query results",
+             "content": {
+               "application/json": {
+-                "schema": {
+-                  "type": "object",
+-                  "properties": {
+-                    "nodes": {
+-                      "type": "array",
+-                      "items": { "$ref": "#/components/schemas/GraphNode" }
+-                    },
+-                    "edges": {
+-                      "type": "array",
+-                      "items": { "$ref": "#/components/schemas/GraphEdge" }
+-                    }
+-                  }
+-                }
++                "schema": { "$ref": "#/components/schemas/GraphResult" }
+               }
+             }
+           },
+@@ -173,19 +162,7 @@
+             "description": "Subgraph details",
+             "content": {
+               "application/json": {
+-                "schema": {
+-                  "type": "object",
+-                  "properties": {
+-                    "nodes": {
+-                      "type": "array",
+-                      "items": { "$ref": "#/components/schemas/GraphNode" }
+-                    },
+-                    "edges": {
+-                      "type": "array",
+-                      "items": { "$ref": "#/components/schemas/GraphEdge" }
+-                    }
+-                  }
+-                }
++                "schema": { "$ref": "#/components/schemas/GraphResult" }
+               }
+             }
+           },
+diff --git a/contracts/schemas/ContextBundle.schema.json b/contracts/schemas/ContextBundle.schema.json
+index 58ade65..07ee69c 100644
+--- a/contracts/schemas/ContextBundle.schema.json
++++ b/contracts/schemas/ContextBundle.schema.json
+@@ -33,6 +33,11 @@
+           "masked": {
+             "type": "array",
+             "items": { "type": "string" }
++          },
++          "budget": {
++            "type": "integer",
++            "minimum": 0,
++            "description": "Optional per-category token budget for this section. Reserved by decision 0026 for P2-B's Context Budget Manager; optional, so payloads that omit it remain valid."
+           }
+         },
+         "additionalProperties": false
+diff --git a/contracts/schemas/GraphEdge.schema.json b/contracts/schemas/GraphEdge.schema.json
+index c3dacad..92e3bd3 100644
+--- a/contracts/schemas/GraphEdge.schema.json
++++ b/contracts/schemas/GraphEdge.schema.json
+@@ -48,11 +48,12 @@
+             "type": "object",
+             "required": ["start_line", "start_col", "end_line", "end_col"],
+             "properties": {
+-              "start_line": { "type": "integer" },
+-              "start_col": { "type": "integer" },
+-              "end_line": { "type": "integer" },
+-              "end_col": { "type": "integer" }
+-            }
++              "start_line": { "type": "integer", "minimum": 1 },
++              "start_col": { "type": "integer", "minimum": 0 },
++              "end_line": { "type": "integer", "minimum": 1 },
++              "end_col": { "type": "integer", "minimum": 0 }
++            },
++            "additionalProperties": false
+           },
+           "snippet": { "type": "string" }
+         }
+@@ -74,6 +75,7 @@
+           "type": "string"
+         }
+       },
++      "additionalProperties": false,
+       "description": "Metadata specific to network_exchange edges"
+     }
+   },
+ExitCode: 0
+
+### P1E-B4-3 additionalProperties census AFTER the edits (native, quote-free)
+$ git grep -n -e additionalProperties -- contracts/schemas
+contracts/schemas/ContextBundle.schema.json:43:        "additionalProperties": false
+contracts/schemas/ContextBundle.schema.json:58:  "additionalProperties": false
+contracts/schemas/ErrorEnvelope.schema.json:27:  "additionalProperties": false
+contracts/schemas/GraphEdge.schema.json:56:            "additionalProperties": false
+contracts/schemas/GraphEdge.schema.json:78:      "additionalProperties": false,
+contracts/schemas/GraphEdge.schema.json:82:  "additionalProperties": false
+contracts/schemas/GraphNode.schema.json:62:      "additionalProperties": false,
+contracts/schemas/GraphNode.schema.json:70:  "additionalProperties": false
+contracts/schemas/Job.schema.json:56:  "additionalProperties": false
+contracts/schemas/Requirement.schema.json:39:  "additionalProperties": false
+contracts/schemas/SitlResult.schema.json:31:        "additionalProperties": false
+contracts/schemas/SitlResult.schema.json:40:  "additionalProperties": false
+contracts/schemas/SitlTestCase.schema.json:31:        "additionalProperties": false
+contracts/schemas/SitlTestCase.schema.json:49:        "additionalProperties": false
+contracts/schemas/SitlTestCase.schema.json:64:        "additionalProperties": false
+contracts/schemas/SitlTestCase.schema.json:69:  "additionalProperties": false
+contracts/schemas/TraceabilityMatrix.schema.json:34:        "additionalProperties": false
+contracts/schemas/TraceabilityMatrix.schema.json:39:  "additionalProperties": false
+contracts/schemas/VerificationReport.schema.json:53:        "additionalProperties": false
+contracts/schemas/VerificationReport.schema.json:66:      "additionalProperties": false
+contracts/schemas/VerificationReport.schema.json:69:  "additionalProperties": false
+ExitCode: 0
+
+### P1E-B4-3b cmdlet cross-check, quoted pattern (PS 5.1 native-arg trap)
+pattern '"additionalProperties":\s*false' total match count: 22
+  ContextBundle.schema.json         2
+  ErrorEnvelope.schema.json         1
+  GraphEdge.schema.json             3
+  GraphNode.schema.json             2
+  GraphResult.schema.json           1
+  Job.schema.json                   1
+  Requirement.schema.json           1
+  SitlResult.schema.json            2
+  SitlTestCase.schema.json          4
+  TraceabilityMatrix.schema.json    2
+  VerificationReport.schema.json    3
+NOTE: was 19 before this block (P1-B B0-6b, re-derived there twice). The
+NOTE: delta is +3: GraphEdge network_details (decision 2), GraphEdge
+NOTE: evidence[].span (decision 3), GraphResult top level (decision 1).
+
+### P1E-B4-4 openapi.json status-code census AFTER the edits (unchanged by design, decision 8)
+$ git grep -n -e 422 -e 500 -e 400 -- contracts/openapi.json
+(no stdout)
+ExitCode: 1
+
+NOTE: exit 1 with no stdout is the PASSING result: decision 8 declares no
+NOTE: error status codes, and this proves none were added.
+
+
+==============================================================================
+[B5-PINS] - what is pinned, by what, against what payload
+==============================================================================
+
+The brief requires the reach of every pin stated in the same sentence as the
+claim: "'Pinned' without 'by what, against what payload' is the sentence P1-B
+had to spend a whole block correcting."
+
+All 21 pins live in backend/tests/test_envelope_freeze.py (new file, tests
+only - it writes no route and no lane-L1 module). Every one uses the
+schema-level non-empty round-trip pattern from
+test_models_contract_parity.py:273-305. NOT ONE is a live-route test against
+a journey endpoint, because all five are still stubs and such a test would be
+vacuous by construction - which is the specific failure P1-B documented in the
+two existing /graph/* contract tests.
+
+Pin inventory, by decision:
+
+  d1  GraphResult wrapper - 4 pins. A non-empty {nodes:[real node],
+      edges:[real edge]} built through the frozen models validates; both keys
+      are required; extras are rejected; and the cross-file $refs are proven
+      to RESOLVE by corrupting a node's kind and an edge's src inside the
+      arrays and requiring rejection. That last pin is what stops the wrapper
+      pin being vacuous about item shape - without it a registry that silently
+      failed to resolve would let any object through inside the arrays.
+      REACH: the response envelope's shape and its item shapes, at schema
+      level, for any producer. It does not prove any route returns it - no
+      route does yet; P1-F owes that.
+
+  d2  network_details extras - 2 pins. The real producer payload (a
+      network_exchange edge serialized from the model) still validates after
+      the tightening; an added ams_net_id key is rejected.
+      REACH: the schema now rejects what the model already rejected. It does
+      not prove the model's behaviour, which parity.py:198-232 already pins.
+
+  d3  evidence[].span - 3 pins. An extra key is rejected; each of the four
+      out-of-range bounds is rejected individually; and the two subschemas are
+      asserted to declare IDENTICAL strictness, so a future edit to one that
+      is not applied to the other fails here.
+      REACH: schema-side only, at the evidence[].span position. GraphEdge
+      evidence[] itself stays permissive by 0010 line 54 and is untouched.
+
+  d4  ErrorEnvelope.detail - 1 pin. A real ErrorEnvelope with detail=None is
+      dumped through model_dump() with NO exclude_none - the call errors.py
+      actually makes at lines 52 and 76 - and the key is asserted PRESENT and
+      null, then validated against the schema.
+      REACH: the serialization form, pinned at the model. It is not a live
+      response test; the live 404 pin at test_contracts.py:60-71 already
+      exists and is unchanged.
+
+  d5  dormant five - 1 pin. All five files still exist on disk AND are still
+      named in test_contracts.py's ALL_SCHEMA_FILES. Checked by reading that
+      module's source, because backend/tests is not a package and cannot be
+      imported from.
+      REACH: it pins the parking promise - that nothing was deleted and the
+      validity check still covers them. It cannot pin the wake condition,
+      which is a rule for human authors, not a runtime property.
+
+  d6  /settings - 3 pins. The inline schema is asserted still strict
+      (required exactly [api_version, settings], additionalProperties false),
+      and the LIVE GET 200 and LIVE POST 200 responses are each validated
+      against that inline schema.
+      REACH: real and live. This is the one place in this block where a live
+      route is a legitimate pin, because /settings is implemented rather than
+      stubbed. It replaces a key-presence assertion that proved nothing about
+      extras or types.
+
+  d7  ContextBundle sections[]-item - 5 pins. A NON-EMPTY section validates
+      (the subschema's first exercise ever - sections has always been []);
+      the reserved budget is accepted when present; omitting it stays valid;
+      a negative budget is rejected; and an unreserved extra key is still
+      rejected, proving the reservation did not open the shape.
+      REACH: schema level, against a hand-built payload. There is no
+      ContextBundle producer model to round-trip through - the route returns
+      a literal - so this pins the contract, not a producer.
+
+  d8  the error half - 1 pin. The set of status codes declared anywhere in
+      openapi.json is asserted to be exactly {200, 202, 401, 404}, and
+      400/422/500 asserted absent.
+      REACH: it pins the HONESTY of decision 8 rather than a payload. If a
+      later block declares an error code without amending 0026, this fails
+      and sends the author to the record. It does NOT pin what the
+      application returns on a bad request - that is precisely what decision
+      8 records as owed by P1-F.
+
+  d9  the five journey envelopes - 1 pin. Each of the five paths is asserted
+      to declare its frozen envelope at its success code, /generate included.
+      REACH: the declaration, not the behaviour.
+
+NEGATIVE CONTROL. A pin that has never failed proves nothing. The probe below
+reconstructs the PRE-freeze form of each edited subschema in memory - the repo
+files are not touched - and validates the same payloads against both forms.
+Every tightening flips ACCEPTED -> REJECTED, the reserved field flips
+REJECTED -> ACCEPTED, and a well-formed wrapper payload is ACCEPTED on both
+sides, proving the freeze tightened the contract without rejecting legitimate
+data.
+
+### P1E-B5-1 the pin module, collected
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_envelope_freeze.py --collect-only -q
+tests/test_envelope_freeze.py::test_graph_result_accepts_a_non_empty_payload
+tests/test_envelope_freeze.py::test_graph_result_requires_both_keys
+tests/test_envelope_freeze.py::test_graph_result_rejects_extra_top_level_keys
+tests/test_envelope_freeze.py::test_graph_result_actually_constrains_its_items
+tests/test_envelope_freeze.py::test_network_details_accepts_the_real_producer_payload
+tests/test_envelope_freeze.py::test_network_details_rejects_extras
+tests/test_envelope_freeze.py::test_evidence_span_rejects_extras
+tests/test_envelope_freeze.py::test_evidence_span_enforces_the_same_minimums_as_node_span
+tests/test_envelope_freeze.py::test_evidence_span_and_node_span_now_declare_the_same_strictness
+tests/test_envelope_freeze.py::test_error_envelope_carries_detail_as_null_when_absent
+tests/test_envelope_freeze.py::test_dormant_schemas_remain_on_disk_and_named_by_the_validity_check
+tests/test_envelope_freeze.py::test_settings_inline_schema_is_still_the_strict_one
+tests/test_envelope_freeze.py::test_get_settings_response_validates_against_its_declared_schema
+tests/test_envelope_freeze.py::test_post_settings_response_validates_against_its_declared_schema
+tests/test_envelope_freeze.py::test_context_bundle_accepts_a_non_empty_section
+tests/test_envelope_freeze.py::test_context_section_accepts_the_reserved_budget_field
+tests/test_envelope_freeze.py::test_context_section_budget_is_optional
+tests/test_envelope_freeze.py::test_context_section_budget_rejects_a_negative_value
+tests/test_envelope_freeze.py::test_context_section_still_rejects_unreserved_extras
+tests/test_envelope_freeze.py::test_no_error_status_codes_are_declared_by_this_freeze
+tests/test_envelope_freeze.py::test_all_five_journey_endpoints_declare_their_frozen_envelope
+
+21 tests collected in 0.68s
+ExitCode: 0
+
+### P1E-B5-2 the pins plus every module they could affect
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_envelope_freeze.py backend/tests/test_contracts.py backend/tests/graph/ -q --tb=short
+........................................................................ [ 39%]
+........................................................................ [ 79%]
+......................................                                   [100%]
+182 passed in 5.16s
+ExitCode: 0
+
+### P1E-B5-3 negative control
+$ .venv/Scripts/python.exe p1e_negctl.py <repo-root>
+### NEG-1 decision 2 - an extra key inside network_details
+  payload: network_details.ams_net_id added
+  BEFORE (additionalProperties removed): ACCEPTED
+  AFTER  (contract as committed):        REJECTED
+
+### NEG-2 decision 3 - an extra key inside evidence[].span
+  payload: evidence[0].span.byte_offset added
+  BEFORE (additionalProperties removed): ACCEPTED
+  AFTER  (contract as committed):        REJECTED
+
+### NEG-3 decision 3 - out-of-range span bounds
+  start_line  = 0    BEFORE (minimums removed): ACCEPTED  AFTER: REJECTED
+  start_col   = -1   BEFORE (minimums removed): ACCEPTED  AFTER: REJECTED
+  end_line    = 0    BEFORE (minimums removed): ACCEPTED  AFTER: REJECTED
+  end_col     = -1   BEFORE (minimums removed): ACCEPTED  AFTER: REJECTED
+
+### NEG-4 decision 7 - the reserved per-section budget field
+  payload: sections[0].budget = 2000
+  BEFORE (budget property removed): REJECTED
+  AFTER  (contract as committed):   ACCEPTED
+  NOTE: BEFORE must read REJECTED - the item forbids extras, which is
+  NOTE: exactly why P1B-GAP-PROJ-1 called this a contract change.
+
+### NEG-5 decision 1 - the {nodes, edges} wrapper
+  missing 'edges' key    BEFORE (inline openapi form): ACCEPTED  AFTER: REJECTED
+  extra top-level key    BEFORE (inline openapi form): ACCEPTED  AFTER: REJECTED
+  well-formed payload    BEFORE (inline openapi form): ACCEPTED  AFTER: ACCEPTED
+  NOTE: the last row must read ACCEPTED on both sides - the freeze
+  NOTE: tightened the wrapper without rejecting a legitimate payload.
+ExitCode: 0
+
+==============================================================================
+[ROUTING] - the two structural gaps the brief required recorded here
+==============================================================================
+
+Exit criterion 6: both are recorded so neither is rediscovered a third time.
+
+1. V1_SLICE_MASTER_PLAN.md SS11.2 DOES NOT ROUTE A "PLAN" BLOCK.
+   Its model-routing table has rows for L1, L2, L3, L4, Reviewer, Probes and
+   Evidence, and nothing else. P1-E's lane is PLAN, so the table does not
+   route it, and neither did it route P1-A, P1-A2, P0-P or P0-H. This block
+   ran on Opus by the brief's reasoning - contract design under a halt rule,
+   with three lanes hardening against the result, which is the class SS11.2
+   reserves Opus for everywhere it does speak. The brief named the gap rather
+   than pretending the table decided it, and this line carries that forward.
+   Not fixed here: amending SS11.2 is not in this block's scope. It is a
+   candidate row.
+
+2. A "file:" PROOF ON THE BOARD PROVES ONLY THAT A FILE EXISTS.
+   scripts/board.ps1 resolves a file: proof by Test-Path ALONE (lines
+   474-479) - no @<sha>, no ancestry check, no content check - unlike the ev:
+   path at 429-473, which enforces all three. P1-E's row previously read
+   proof:file:contracts/openapi.json against a file that already existed, so
+   the row would have passed the board whether or not this freeze ever
+   happened. The row was strengthened to proof:ev:m2-p1e-envelope-freeze.txt
+   at the brief-authoring gate on 2026-08-13 (commit 0d0940c), operator-
+   directed, and this evidence file is that proof.
+
+   Same class as 0023's deleted success requirement and DEF-29's absent
+   OPEN-ledger rule: the harm is a session believing a control exists.
+
+   STILL OPEN, named and not owned by this block: three rows still carry a
+   file: proof - P4-B (THIRD-PARTY-NOTICES), P4-C (BLUEPRINT_V2_5.md), and
+   P0-P, which is ALREADY TICKED done on one. Candidate rows, not P1-E's
+   work.
+
+==============================================================================
+[PROVENANCE] - probe scripts (cmdlet Get-FileHash SHA256)
+==============================================================================
+  p1e_probe.py        C8540CA41174A4AFDE4DBDBF65FAC0F561DAE5881F84B3872EA8DF3C2E218FE1
+  p1e_b0.ps1          B7413358C7055A8075A68C6403A321CAE7614E539614F3EEB473F7EE99D7AACA
+  p1e_b4.ps1          3DDBC153018DE1E9C33E74680859AC71077A98E6941660428656C014DE95DD3A
+  p1e_negctl.py       90ED9CCA332604B215C8E995C8BB650C6EF04485FBC7E70BBB225FB98DE72FAB
+  p1e_parse_after.py  8F7E479CCA6798CAEE40BD4B1433189A2D73482DD67439D49D5ADE6E5380B986
+  p1e_assemble.py     8BC0ACE631A6FBB5ACB6D816DEE1225E358E2B26809B092A2F33CA620F7291A4
+
+
+==============================================================================
+RESULT
+==============================================================================
+
+RESULT: envelope freeze landed as docs/decisions/0026-http-envelope-freeze.md,
+discharging 0010's Residual (lines 351-363) under its hard constraint that the
+envelope half land before W7 (= P1-F). All NINE questions answered by the
+operator at B2, one per fork, verbatim above: Q1 "New rulebook file
+(Recommended)", Q2 "Tighten rulebook to match (Recommended)", Q3 "Make them
+match (Recommended)", Q4 "Null is the contract (Recommended)", Q5 "Exclude +
+wake condition (Recommended)", Q6 "Yes - include and pin it (Recommended)",
+Q7 "Reserve the field now (Recommended)", Q8 "Record as owed, name owner
+(Recommended)", Q9 "Include, name the row (Recommended)". This session
+answered none of them.
+
+Seven contract edits, each traced to a numbered decision ([B4-EDITS]);
+decisions 4, 5, 8 and 9 authorise no edit and 6 authorises no schema edit.
+contracts/openapi.json still parses as valid JSON after every edit - captured
+with its command and ExitCode 0 at [B4-EDITS] P1E-B4-0, which also re-parses
+all 11 schema files and reports "unresolvable $ref targets: NONE"
+([B1-CENSUS] P1E-1 is the same check before the edits).
+additionalProperties:false in contracts/schemas went from 19 to 22 - the +3
+being decisions 1, 2 and 3.
+
+21 pins collected in backend/tests/test_envelope_freeze.py; 182 passed across
+the pin module plus test_contracts.py plus backend/tests/graph/, ExitCode 0.
+Negative control: every tightening flips ACCEPTED -> REJECTED against the
+reconstructed pre-freeze schema, the reserved budget field flips REJECTED ->
+ACCEPTED, and a well-formed wrapper payload is ACCEPTED on both sides.
+
+NO ENVELOPE IN THE FREEZE SURFACE IS UNPINNED. What is not pinned is what is
+not frozen, and both are named with an owner rather than left silent: the
+error half (decision 8, owner P1-F - 400/422/500 remain undeclared, proven
+still absent at P1E-B4-4, exit 1 with no stdout) and the request bodies
+(payload: dict on all five routes, constrained by nothing).
+
+Four brief facts failed re-derivation and reality won ([B1-CORRECTIONS]): 15
+paths not nine, 466 lines not 1,048, exclude_none absent at two errors.py call
+sites not one, three required arrays not five. None changes a decision.
+
+Structural gaps recorded rather than left to a third rediscovery ([ROUTING]):
+SS11.2 routes no PLAN block; a file: board proof is Test-Path only, and three
+rows still carry one - P4-B, P4-C and P0-P, the last already ticked done.
+
+Zero writes to backend/app/**, frontend/**, scripts/**, docs/decisions/0001-
+0025, or any pre-existing file under docs/verification/evidence/. Lane L1 is
+untouched. No fan-out writer was used at any point in this block.
+
+board.ps1 -Check at B0: PASS: 45 rows, board is internally consistent,
+ExitCode 0.
+
+The close stanza below is appended by close-block.ps1, which owns it (DEF-25,
+decision 0022): this file already exists at close time, so the close does not
+rewrite it and every section above is unchanged by the close.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P1-E closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P1-E
+- Appended (UTC):      2026-08-13T20:59:58Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        c9b02979c0151e6250bcff4538c3f287137aa3af
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

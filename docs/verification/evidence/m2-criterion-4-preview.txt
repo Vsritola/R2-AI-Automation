@@ -1,0 +1,480 @@
+EVIDENCE - P2-B - Context Budget Manager and /context/preview
+==============================================================================
+Block      : P2-B (lane L1; see section H item 3)
+Date       : 2026-08-14
+Model      : Opus 5
+Brief      : docs/plans/v1-slice/P2-B.md @ 159623d
+Record     : docs/decisions/0030-context-preview-read-boundary-and-request-contract.md
+Mode       : LOCAL-ONLY (decision 0019). Nothing pushes; no ledger entry; no CI watch.
+Criterion  : MILESTONE_2_MASTER_OUTLINE.md:359 criterion 4 -
+             '/context/preview respects a configured token budget'
+
+Commits in this block, in order:
+  db68d21  decision 0030, committed BEFORE any file-reading code existed
+  9c4e659  the implementation, the contract files, and 47 tests
+  (this evidence file is committed next, ahead of close-block.ps1)
+
+A. WHAT THIS BLOCK CHANGED
+------------------------------------------------------------------------------
+Before: backend/app/routes/context.py was 14 lines returning the hardcoded
+literal {"sections": [], "total_tokens": 0, "budget": 8000} behind
+payload: dict. The 8000 was stub filler no record had decided.
+
+After: a store-backed preview over the real corpus, with a typed request,
+a generated request schema, and a containment-checked read boundary.
+
+Created : backend/app/context/__init__.py, budget.py, sources.py
+          backend/tests/test_context_budget.py (30 tests)
+          backend/tests/test_context_preview_route.py (17 tests)
+          contracts/schemas/ContextPreviewRequest.schema.json (generated)
+          docs/decisions/0030-*.md
+Modified: backend/app/routes/context.py
+          backend/tests/test_envelope_freeze.py (two pins, section H item 1)
+          contracts/openapi.json (requestBody, 400, components entry)
+
+B. PRECONDITIONS RE-DERIVED FIRST-HAND AT THE GATE (run-block 1.4)
+------------------------------------------------------------------------------
+The brief lists 17 facts and names three its decisions rest on. All were
+re-read in this session rather than taken from the brief's assertion.
+
+1. Route was a hardcoded literal          - CONFIRMED (read, 14 lines)
+2. _check_repository_relative lets '..' through, refusing only a leading
+   '/', any backslash and a drive letter  - CONFIRMED (store.py:311-325)
+   This is the whole argument for Q1. Read directly, not inferred.
+3. Nothing writes node_scores outside tests - CONFIRMED (section F.3)
+4. test_contracts.py:115 posts json={} and asserts 200 - CONFIRMED
+   (read at lines 110-121; the file is UNCHANGED by this block)
+
+Also confirmed before designing against them:
+  - ContextBundle.schema.json: additionalProperties:false at BOTH levels;
+    section items require {name, token_count, included, excluded, masked};
+    the optional per-section 'budget' reserved by 0026 decision 7 is present.
+  - ErrorEnvelope.schema.json types 'code' as an unconstrained string with
+    no enum - which is what makes a context-scoped error code contract-legal.
+  - project_walk.resolve_projects_root/resolve_project_dir resolve() both
+    sides before comparison - the rule reused rather than reimplemented.
+  - OpenAICompatibleProvider.__init__ performs no I/O and reads no
+    credential (lazy on first use), so it is safe to construct purely as a
+    token counter. This is the brief's fact 13, verified.
+  - conftest.py sets AUTOMATIONAI_DATA_DIR to a temp dir for the whole test
+    session, so making this route store-backed writes nothing to the
+    per-user data directory during tests.
+
+board.ps1 -Check at block start: PASS: 45 rows, board is internally consistent.
+
+C. THE FIVE OPERATOR ANSWERS, VERBATIM
+------------------------------------------------------------------------------
+Put in plain language with pros, cons, a real-world consequence and a named
+recommendation each, per the standing preference. Reproduced exactly as
+received, including the two that came back changed rather than chosen.
+
+Q1 (SAFETY-CRITICAL) - what the preview may open:
+    "Only the project folder (Recommended)"
+
+Q2 - how much must be chosen before previewing:
+    "Nothing required (Recommended)"
+
+Q3 - what the tool goes on when picking code:
+    "Let's do 1 and 2. If needed we can add a setting to change between
+     the 2."
+    CHANGED, not chosen: the question offered three mutually exclusive
+    options. Buildable as asked - see section F.3.
+
+Q4 - where the budget number comes from:
+    "1. Sent with request. Ensure there's an option somewhere to manually
+     configure it it cause there's a need for that."
+
+Follow-up round, put after confirming Q3's answer was buildable without
+touching the graph store's write surface:
+
+  Default ordering when the request does not say:
+      "Most-connected first (Recommended)"
+  Where the manual budget setting lives:
+      "An environment variable (Recommended)"
+  Q5 - whether the three unbuilt categories are listed:
+      "All six, empties included"
+      CHANGED: answered AGAINST this session's recommendation, which was
+      to show only the categories with a producer. Recorded in 0030
+      decision 5 on its merits, with the mitigation stated there.
+  Helper agents this session:
+      "No helpers (Recommended)"
+      Honoured: no subagent, no workflow and no review skill was run. That
+      is why /security-review and /code-review did not run over this
+      block's diff, and this line is the disclosure rather than silence.
+
+D. SAFETY-CRITICAL SURFACE AND THE TEST PINNING EACH CONSTRAINT
+------------------------------------------------------------------------------
+One safety-critical surface: the read boundary (run-block 5, path guards).
+0027 decision 5 built the ingest-side guard while conceding on its face that
+it guarded a read path which did not yet exist (0027:174-180). This block IS
+that read path, so the threat model stops being prospective here.
+
+Constraint                                  Pinned by
+------------------------------------------  ------------------------------
+'..' planted directly in the nodes table     test_a_dotdot_path_planted_in_
+is refused, not clamped, not skipped         the_database_is_refused
+
+A path that starts inside the root and       test_a_path_that_starts_inside_
+climbs out is refused (a prefix check        the_root_and_climbs_out_is_
+would accept it; resolve() catches it)       refused
+
+An absolute planted path is refused          test_an_absolute_planted_path_
+                                             is_refused
+
+The refusal is 400, never 404, and the       test_the_refusal_is_a_400_and_
+message discloses neither the resolved       never_a_404
+target nor whether it exists (0027:188-190)
+
+A CONTAINED but missing file is NOT an       test_a_contained_but_missing_
+escape: excluded, still 200. This is what    file_excludes_the_node_rather_
+proves the 400 is about containment and      than_refusing
+not merely about a failed read.
+
+Every escape case plants its path with a direct SQL UPDATE against the nodes
+table, bypassing every route - which is precisely the state the store's
+write-time check permits.
+
+E. GATE RESULTS
+------------------------------------------------------------------------------
+All commands below were run in this session against the working tree at
+9c4e659. Output is captured, not retyped.
+
+$ python -m ruff check backend/
+RUFF EXIT=0
+
+$ python -m mypy backend/
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 81 source files
+MYPY EXIT=0
+
+$ python -m pytest backend/tests/test_context_budget.py \
+                   backend/tests/test_context_preview_route.py -q
+...............................................                          [100%]
+47 passed in 1.66s
+NEWTESTS EXIT=0
+
+The two frozen-contract files, BEFORE and AFTER.
+The before-state was captured by checking out this block's starting commit
+159623d in a throwaway git worktree and running the same two files there,
+because they had already been edited in the working tree by the time the
+need for a baseline was noticed. The worktree was removed afterwards;
+`git worktree list` reports only the main checkout.
+
+$ (worktree @ 159623d) python -m pytest test_envelope_freeze.py test_contracts.py -q
+..................................                                       [100%]
+34 passed in 1.51s
+BEFORE EXIT=0
+
+$ python -m pytest backend/tests/test_envelope_freeze.py \
+                   backend/tests/test_contracts.py -q
+..................................                                       [100%]
+34 passed in 1.09s
+FREEZE EXIT=0
+
+34 before and 34 after: the two pins were AMENDED, not added to, and
+test_contracts.py was not touched at all.
+
+$ python -m pytest backend/tests -q     (full suite)
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+........................................................................ [ 41%]
+........................................................................ [ 55%]
+........................................................................ [ 69%]
+........................................................................ [ 83%]
+........................................................................ [ 96%]
+................                                                         [100%]
+520 passed in 13.68s
+FULL EXIT=0
+
+Collection count: 473 at 159623d (captured in the same worktree), 520 now.
+The 47 new tests are 30 unit + 17 route.
+
+F. ABSENCE CLAIMS - EXIT CODES AND COUNTS
+------------------------------------------------------------------------------
+A search that finds nothing exits non-zero with empty stdout, and for these
+claims that IS the passing result. Where the search was a PowerShell cmdlet
+the MATCH COUNT is recorded instead of an exit code, because a cmdlet does
+not set $LASTEXITCODE and reading it reports the last native command.
+
+=== absence 1: no caller of write_scores or top_scored_nodes in this block's new code or any route
+git grep EXIT=1  (exit 1 with empty stdout IS the passing result for an absence claim)
+
+=== absence 2: lane L1 write surface untouched by this block
+git status --porcelain -- backend/app/graph backend/app/routes/ingest.py
+lines returned: 0  (0 = no change to lane L1)
+git diff --stat HEAD -- backend/app/graph/store.py -> lines: 0
+
+=== absence 3: no production writer of node_scores anywhere (count, not exit code -- a cmdlet does not set LASTEXITCODE)
+Select-String 'write_scores\(' over backend/app/**/*.py -> match count: 1
+Select-String 'store.write_scores(' over backend/tests/**/*.py -> match count: 4
+the single backend/app match, shown so it cannot be misread as a call site:
+  backend\app\graph\store.py:889: def write_scores(
+
+Read those three together: this block calls neither frozen score read, it
+changed nothing in lane L1, and the node_scores gap it declined to paper
+over is still exactly where the brief found it.
+
+G. THE node_scores GAP, AND HOW THIS BLOCK DISPOSED OF IT
+------------------------------------------------------------------------------
+Required by the brief's exit criterion 11.
+
+The gap: store.top_scored_nodes() is public, frozen, and documented 'for
+context assembly (Section 6 -> Section 7)' - this block is its named
+intended caller. But graph/pagerank.py is a 16-line docstring-only stub,
+W5-H.b (pagerank) is cut, and the only callers of write_scores in the whole
+repository are two test files. On a freshly ingested project
+top_scored_nodes() returns [].
+
+Disposition: this block does NOT call it. Wiring to it would have shipped a
+preview that returns nothing on every real project while passing all of its
+own tests - a control that appears to exist, which is the shape DEF-24 and
+0023 both turned on.
+
+Instead, both orderings the operator asked for are computed live from
+GraphStore.query and GraphStore.subgraph, which are already public and
+already frozen. 'connected' is a degree ordering over the edges subgraph
+returns; query deliberately returns none (0027 decision 2), which is why
+the default path issues a second seeded subgraph read for edges only. No
+score is written, no new public method is added to store.py, and no whole-
+graph precomputed ranking is implied.
+
+What remains owed and is NOT discharged here: a persisted whole-graph
+ranking, and a producer for node_scores. Both are still unowned.
+
+H. IN-FLIGHT DECISIONS, DEVIATIONS, AND TWO CORRECTIONS
+------------------------------------------------------------------------------
+1. CORRECTION TO THE BRIEF - the 400 pin. The brief (P2-B.md:52-54) states
+   that the global declared-status set already contains 400 'so adding one
+   here does not trip that pin'. True of the pin it cites; FALSE of the
+   repository. test_declared_error_codes_are_each_deliverable pins
+   with_400 == {('/ingest','post')} PER ROUTE and does fire. Amended to name
+   both routes, exact-set equality preserved, new member genuinely
+   deliverable and produced by a live-route test - the same form 0027
+   decision 6 used on this test's sibling. Recorded as 0030 decision 6
+   rather than made quietly in a diff. Nothing about what was built changed:
+   the operator's Q1 answer requires the 400 and the brief's own exit
+   criterion 7 demands it.
+   The neighbouring with_body <= with_422 assertion needed no change:
+   /context/preview already declared 422 (openapi.json:406).
+
+2. CORRECTION IN FLIGHT - the allocation model. The first implementation
+   gave every category a flat share of the fillable amount (10/10/80). That
+   silently DROPPED the user's own question whenever it exceeded a tenth of
+   the budget: at 8000 tokens a 900-token question vanished from the bundle
+   while the accounting still balanced. A budget manager that discards the
+   user's question has answered the wrong problem. Corrected: the two fixed
+   categories (agent instructions, user prompt) are funded first out of the
+   whole fillable amount, and the explicit shares apply to the elastic side -
+   which is exactly the split BLUEPRINT_V2_4.md 4.6's graph-versus-RAG
+   slider would set. In-flight decidable per the brief's own table
+   ('priority order among the categories that ship'); reversible; adds no
+   public contract.
+   Found by a test written before the fix, which is kept as the regression
+   pin: test_a_question_longer_than_a_flat_share_is_still_funded.
+   Disclosed because the failure was silent and would not have been caught
+   by any frozen-contract pin.
+
+3. Lane contradiction - RECORDED, NOT RESOLVED BY FIAT. Required by exit
+   criterion 11. V1_SLICE_MASTER_PLAN.md:272 puts routes/context.py in L3,
+   while :270 scopes L1 to backend/app/graph/** and routes/ingest.py only -
+   yet PROGRESS.md:85 and the plan's own block table at :1045 both say L1.
+   The document contradicts itself. The stricter label was honoured: worked
+   strictly serially, no subagent fan-out (and none was authorised anyway).
+   Operationally inert this session, and moot for this block specifically
+   since section F.2 shows nothing under backend/app/graph/** changed.
+   Not resolved for the plan. 0030 decision 7.
+
+4. DEVIATION - a second module. The brief's target list names
+   backend/app/context/budget.py; sources.py was written as well. The brief
+   itself anticipates it - 'file reading pushed to the route/adapter layer
+   so the algorithm is testable without a filesystem' - and the split is
+   what lets all 30 budget tests run with no tmp_path and keeps the
+   safety-critical surface small enough to read in one sitting. Named here
+   rather than left for a reviewer to notice, following P2-A's precedent
+   with credentials.py.
+
+5. Error code value. ERR_CONTEXT_PATH_REJECTED, not routes/ingest.py:37's
+   constant whose value is ERR_INGEST_PATH_REJECTED. A preview is not an
+   ingest, and sending an ingest-named code would misdescribe the failure to
+   any client switching on it. ErrorEnvelope types 'code' as an
+   unconstrained string with no enum, so no frozen contract is broken. The
+   brief's 'use the existing ERR_PATH_REJECTED code' is read as naming the
+   concept. 0030 decision 6.
+
+6. Other in-flight decisions, each with its pin:
+   - Unit of inclusion is one graph node's span, whole. Truncation between
+     chunks is therefore an AST boundary BY CONSTRUCTION - there is no code
+     path that can slice a chunk. Pinned by
+     test_included_is_always_a_prefix_of_the_offered_order and
+     test_a_chunk_is_never_partially_counted.
+   - Greedy fill STOPS at the first chunk that does not fit rather than
+     skipping it. Skipping would let a low-priority chunk leapfrog a large
+     high-priority one and make 'included' unexplainable from the order the
+     caller gave. Pinned by test_fill_stops_at_the_first_chunk_that_does_not_fit.
+   - file-kind nodes are dropped from the pool: their span covers the whole
+     container, so keeping them beside their members charges the same text
+     twice.
+   - Whole lines, not exact columns, when slicing a span - a column-accurate
+     slice would cut the first and last lines mid-token, which is the
+     mid-syntax truncation BLUEPRINT_V2_4.md:102 forbids.
+   - included/excluded carry NODE IDS, per 0026's own pin
+     (test_envelope_freeze.py:420-425), the only existing statement of the
+     intended vocabulary.
+   - Reserved output buffer 10 percent, the top of the blueprint's 5-10 band.
+     Pinned by test_reserved_output_fraction_sits_inside_the_blueprint_band
+     and test_the_reserved_buffer_is_excluded_from_what_sections_may_occupy.
+   - A node whose file is contained but unreadable lands in 'excluded'. The
+     frozen envelope has additionalProperties:false and no other channel;
+     'excluded' means 'not included', and a stale row is as real a reason as
+     a full budget. Truncation by the store's own read caps is reported the
+     same way, since the envelope carries no 'truncated' flag.
+   - Blocking reads run through run_in_threadpool, following routes/graph.py:35.
+
+I. EXIT CRITERIA
+------------------------------------------------------------------------------
+ 1 Manager exists as its own module, tested with no filesystem/HTTP  MET
+ 2 /context/preview returns a store-backed NON-EMPTY bundle          MET
+ 3 Criterion 4 literally: small vs large budget differ, and
+   total_tokens never exceeds the active budget                      MET
+ 4 Truncation never lands mid-block                                  MET
+ 5 Stable prefix byte-identical across two identical calls           MET
+ 6 Every section carries masked: [] with the v1.1 docstring          MET
+ 7 Q1 guard refuses a planted '..' with 400 + path-rejected code     MET
+ 8 test_envelope_freeze/test_contracts pass; changes authorised      MET
+   (test_contracts.py unchanged; the two envelope pins amended under
+   0030 decision 6 - see section H item 1)
+ 9 Decision record 0030 committed                                    MET (db68d21)
+10 Preflight exits 0; close-block reports LOCAL-ONLY, ticks, commits  see close stanza
+11 Evidence records the five answers, the node_scores gap, the lane
+   contradiction, and the 0027:174-180 threat model                  MET (C, G, H.3, D)
+
+J. OWED, NOT DISCHARGED HERE
+------------------------------------------------------------------------------
+- A producer for node_scores and a persisted whole-graph ranking. Section G.
+- The three deferred sections (verification feedback, RAG chunks, history)
+  ship permanently empty for v1.0. Whichever block builds the verification
+  agent, retrieval or history fills them; no block owns that today.
+- The ProcMon-replacement pytest (0017): 'the backend writes nothing outside
+  AUTOMATIONAI_DATA_DIR'. Still unowned, and this block makes it more
+  interesting a second time - P2-A added a new writer, and P2-B now adds a
+  READ path over arbitrary stored paths, which that obligation is silent on.
+- /security-review and /code-review were NOT run: helper agents were refused
+  at this session's gate (section C). Both fan out. If that answer changes,
+  this block's read boundary is worth a retrospective pass.
+- AUTOMATIONAI_CONTEXT_BUDGET is not forwarded by BackendSupervisor.cs, which
+  passes only AUTOMATIONAI_DATA_DIR and AUTOMATIONAI_IPC_TOKEN and is frozen
+  (0018). Inert in the v1.0 slice, where the backend is launched directly.
+  Recorded in 0030 decision 4.
+- No default model profile ships, so the token counter uses a counting-only
+  profile. When a real profile exists the counter should come from it.
+- Symlink escape is handled by resolve() on both sides but is not pinned by a
+  test: creating a symlink on Windows needs privileges a test run may not
+  have. Stated rather than left implied.
+
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P2-B closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P2-B
+- Appended (UTC):      2026-08-14T15:40:53Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        b19fd7a8463356bf5a173bf0bc4b5cb1c60eb93d
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

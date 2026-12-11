@@ -1,0 +1,925 @@
+P13-J -- criterion 7: the two-project fixture, the drill, and the wiring that
+made the scanner reachable
+==========================================================================
+Block:        P13-J (lane L1, autonomy ping, model Opus 5)
+Brief:        docs/plans/v2/P13-J.md, introduced at 6f81d6e6e4570a0a0b1139cb6d4c1ebe995cff86
+Authority:    .claude/skills/run-block/SKILL.md at 366545e5e93d10579500a03241d3e98e73d224c5
+Written(UTC): 2026-08-25T22:05:23Z
+Base commit:  379ed563734ac65dafb620910fc91faa0b67c613
+Push mode:    LOCAL-ONLY (docs/verification/GITHUB_PAUSED.md, decision 0095)
+Record:       docs/decisions/0100-*.md, authored in this block for the two
+              findings section 10 describes
+==========================================================================
+
+This file is machine-written. Every command below was really run and its real
+output is pasted beneath it. No OBSERVED: line appears anywhere in it: 0099
+decision 8 and W5-I section 3.2 both refuse the designation for this block on
+the ground that criterion 7 is fully automatable, and run-block section 6
+makes the designation the plan's to confer and never the session's to
+self-declare.
+
+WHAT THIS BLOCK DID
+  Three things, in the order they had to happen.
+
+  (1) WIRED THE SCANNER INTO THE PRODUCT. P13-I built network_exchange.py and
+      could not connect it -- builder.py was in that block's forbidden list --
+      so until this commit build_network_edges had exactly ONE caller in the
+      repository and it was a test. A real ingest of a perfect fixture wrote
+      ZERO network_exchange edges. 0099 decision 2 assigned the wiring here;
+      it lives in project_walk._persist, after resolve_references returns,
+      through the existing upsert_edges, with no store method added.
+
+  (2) AUTHORED THE FIXTURE. testdata/multiplc/ -- two controller projects
+      under one walked root, carrying all three transports plus the negative
+      case. 0094 decision 7 measured zero ADS calls and zero NetVar
+      declarations across both existing corpora, so this fixture is the only
+      end-to-end proof this feature will ever have before the acceptance
+      drill.
+
+  (3) DRILLED CRITERION 7 THROUGH THE REAL PIPELINE. Not by hand-inserting
+      nodes: W5-I refuses that in terms -- "the criterion is about the
+      pipeline, and a drill that bypasses it proves nothing about the
+      product."
+
+TWO THINGS THIS BLOCK FOUND AND DID NOT SMOOTH OVER
+  Both are in section 10, both are recorded at 0100, and one of them changes
+  a number a decision record stated by value:
+
+  (a) 0099 decision 7 trap 4 and this brief's E6 say the drill asserts THREE
+      edges. The product writes FIVE, on three distinct node pairs. The
+      reasoning behind the number was right and the arithmetic was not.
+      Put to the operator at the execution gate rather than decided in
+      flight, and answered on the recommended option.
+
+  (b) A TwinCAT container's FILE node span is in unwrapped coordinates while
+      its unit nodes are in container coordinates, so which node owns a
+      network construct in a single-unit container is decided by a hash
+      tie-break. Pre-existing, repository-wide, and in a tree this block is
+      forbidden to write. Recorded as a finding and promoted to a candidate,
+      NOT fixed here.
+
+==========================================================================
+1. Preconditions -- every facts[].rederive re-run, live and at the base
+==========================================================================
+run-block section 1.4: a block's stated preconditions are confirmed
+first-hand, never taken from the brief's own assertion that they held when it
+was written. All fifteen were re-run live at session open, BEFORE this block
+wrote anything, and all fifteen held. They are re-run here through
+scripts/tools/precheck.py, which runs each rederive twice -- once in the live
+tree and once in a throwaway `git worktree add --detach` at the fact's own
+`at:` commit -- so the pre-block answer is reproducible from this record
+rather than only from the session transcript.
+
+The full precheck transcript is 150 lines and is not pasted whole. Its
+verdict line and the six DRIFT rows are below; the nine OK rows are named and
+their live and base columns were identical.
+
+
+$ .venv/Scripts/python.exe scripts/tools/precheck.py docs/plans/v2/P13-J.md
+
+precheck docs/plans/v2/P13-J.md
+  block=P13-J lane=L1 autonomy=ping model=opus-5 facts=15
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+  [...]
+
+precheck: DRIFT -- 15 fact(s): 9 OK, 6 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+
+exit=1
+
+RESULT: 9 OK, 6 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT. precheck exits 1 on
+any drift and treats every drift as load-bearing, because nothing in 0080
+decision 2's closed field set marks a fact otherwise. A reasoned exception is
+recorded below, per that tool's own instruction.
+
+OK, live column identical to base column: F3, F4, F5, F7, F10, F11, F12, F13,
+F14. That is nine.
+
+THE REASONED EXCEPTION -- all six drifts are this block's own deliverables,
+and the `base:` column proves each fact held at c3ef4a4 exactly as the brief
+claimed. Taken one at a time:
+
+  F1  base: 1 line   backend/tests/graph/test_network_exchange.py
+      live: 3 lines  backend/app/graph/project_walk.py
+                     backend/tests/graph/test_criterion_7.py
+                     backend/tests/graph/test_network_exchange.py
+      The claim is "exactly ONE caller and it is a test". The base column IS
+      that claim, verbatim. The live column is this block: project_walk.py is
+      the wiring 0099 decision 2 assigned, test_criterion_7.py is the drill.
+      A block whose whole purpose is to add the first product caller cannot
+      leave this fact unchanged and still have done its job.
+
+  F2  base: grep-exit=1, zero matches
+      live: backend/app/graph/project_walk.py, grep-exit=0
+      Same shape. The brief says in terms that "zero matches with exit 1 is
+      the PASSING shape here and the block is what changes it, so record the
+      exit code explicitly" -- so both exit codes are recorded, and the flip
+      from 1 to 0 is the deliverable.
+
+  F6  base: 268/286/308     live: 273/361/383
+      Identical symbols, shifted down by the two module-level helpers this
+      block added above _persist. Nothing about the claim moved: _persist is
+      still the seam, still holds every ParserResult, still computes
+      build_results.
+
+  F8  base: ADSREAD 0, ADSWRITE 0, ADSRDWRT 0, NETVAR 0
+      live: ADSREAD 2, ADSWRITE 1, ADSRDWRT 1, NETVAR 2
+      This is the one drift that could have been a halt, so it was measured
+      rather than argued. The rederive is scoped to ALL of testdata/, and
+      this block adds a third sibling to that directory. Re-scoped to the
+      two EXISTING corpora -- which is what F8's claim is actually about,
+      since the whole no-blast-radius argument concerns them -- it is
+      unchanged. Section 8 carries that measurement, and section 7 carries
+      the end-to-end proof that neither corpus gains an edge.
+
+  F9  base: 54:SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+      live: 59:SOURCE_SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+      Line shift from this block's added imports. The value is byte-identical.
+
+  F15 base: the row reading "none - unreachable in the slice"
+      live: the row naming P13-J and v2-p13j-criterion-7.txt
+      F15's claim is that the row "currently records criterion 7 as
+      unreachable ... This block discharges the criterion, so leaving that
+      row unchanged publishes a contradiction". Changing it is what the fact
+      asks for. 0099's Consequences put that row in the write_set for
+      exactly this reason.
+
+  LIMIT, stated because precheck states it: a rederive reading state outside
+  the working tree answers the same in both runs for reasons unrelated to the
+  tree. None of P13-J's fifteen does -- every one is a grep, a sed or a
+  git ls-files over tracked content -- so OK here means "was verified", not
+  merely "did not change".
+
+==========================================================================
+2. E1 -- the fixture: a third sibling, two projects, one walked root
+==========================================================================
+
+$ find testdata/multiplc -type f | sort
+testdata/multiplc/CellController_PLC/CellController_PLC.plcproj
+testdata/multiplc/CellController_PLC/GVLs/NVL_LineData.TcGVL
+testdata/multiplc/CellController_PLC/POUs/IO_Bridge.TcPOU
+testdata/multiplc/CellController_PLC/POUs/MAIN_Cell.TcPOU
+testdata/multiplc/LineController_PLC/GVLs/NVL_LineData.TcGVL
+testdata/multiplc/LineController_PLC/LineController_PLC.plcproj
+testdata/multiplc/LineController_PLC/POUs/IO_Bridge.TcPOU
+testdata/multiplc/LineController_PLC/POUs/MAIN_Line.TcPOU
+testdata/multiplc/README.md
+exit=0
+
+RESULT: 9 files. Six parseable (.TcPOU / .TcGVL), three inert -- the two
+.plcproj anchors and the README. F9 is why the inert three are never
+counted: walk_source_files collects only .TcPOU, .TcDUT and .TcGVL.
+
+The two project names are read out of a REAL parse rather than echoed back
+from the directory names, which would have asserted nothing:
+
+$ python -c "<parse every collected file, group node.project -> node kinds>"
+CellController_PLC ['file', 'pou']
+LineController_PLC ['file', 'pou']
+distinct GraphNode.project values: 2
+exit=0
+
+RESULT: two distinct GraphNode.project values, LineController_PLC and
+CellController_PLC, each carrying file and pou nodes. That is what "two
+projects" means to all three extractors, every one of which skips a pair
+inside one project. _derive_project produced them from the nearest ancestor
+*.plcproj (F4).
+
+PROVENANCE. testdata/multiplc/README.md records that the corpus is
+synthesized and original under decision 0006's clean-room rule, in its own
+words, with its own census, following testdata/project/README.md's shape. It
+also records the four silent-zero traps and the deliberate departures from a
+real TwinCAT checkout -- chiefly that both TcLinkTo pragmas name the
+identical link path, which is what the scanner recognises as one bridge and
+is not a claim about how TwinCAT stores topology.
+
+==========================================================================
+3. E2 -- all four constructs, one grep each, each with its own exit code
+==========================================================================
+One -e pattern per invocation: GNU grep 3.0 here aborts with exit 134 on -i
+with two or more, printing nothing, which is byte-identical to a passing
+absence check. Quote-free patterns for the native binary, per the PS 5.1
+argument-marshalling trap.
+
+CONSTRUCT 1 and 2 -- the NetVar publisher and subscriber, same file stem:
+
+$ grep -rn -e TcNetworkVariable testdata/multiplc --include=*.TcGVL --include=*.TcPOU
+testdata/multiplc/CellController_PLC/GVLs/NVL_LineData.TcGVL:4:    <Declaration><![CDATA[{attribute 'TcNetworkVariable' := 'Subscriber'}
+testdata/multiplc/LineController_PLC/GVLs/NVL_LineData.TcGVL:4:    <Declaration><![CDATA[{attribute 'TcNetworkVariable' := 'Publisher'}
+exit=0
+
+RESULT: two declarations, one Publisher and one Subscriber, in two different
+projects, both in a file whose stem is NVL_LineData. The stem is the join key
+-- the list name is the declaring file's stem, not a name inside the pragma
+(0099 decision 7 trap 1) -- so the identical file name is mandatory, not
+tidiness.
+
+CONSTRUCT 3 -- the EtherCAT bridge, one link path named twice:
+
+$ grep -rn -e TcLinkTo testdata/multiplc --include=*.TcGVL --include=*.TcPOU
+testdata/multiplc/CellController_PLC/POUs/IO_Bridge.TcPOU:6:	{attribute 'TcLinkTo' := 'TIID^Device 1 (EtherCAT)^EL6692^Bridge Data^LineCellExchange'}
+testdata/multiplc/LineController_PLC/POUs/IO_Bridge.TcPOU:6:	{attribute 'TcLinkTo' := 'TIID^Device 1 (EtherCAT)^EL6692^Bridge Data^LineCellExchange'}
+exit=0
+
+RESULT: two mappings in different projects naming the SAME link path, which
+is what extract_ecat_exchanges pairs on. The two strings above are character
+for character identical.
+
+CONSTRUCT 4 -- the ADS calls, one literal and one not:
+
+$ grep -rn -e ADSREAD testdata/multiplc --include=*.TcGVL --include=*.TcPOU
+testdata/multiplc/CellController_PLC/POUs/MAIN_Cell.TcPOU:6:	fbReadLineSpeed : ADSREAD;
+testdata/multiplc/CellController_PLC/POUs/MAIN_Cell.TcPOU:7:	fbReadBottleCount : ADSREAD;
+exit=0
+
+$ grep -rn -e "NETID :=" testdata/multiplc --include=*.TcPOU
+testdata/multiplc/CellController_PLC/POUs/MAIN_Cell.TcPOU:18:	NETID := '5.62.36.10.1.1',
+testdata/multiplc/CellController_PLC/POUs/MAIN_Cell.TcPOU:30:	NETID := sLineNetId,
+exit=0
+
+RESULT: two ADSREAD instances declared and two calls made. Line 18 carries a
+literal NetID string; line 30 carries the variable sLineNetId. Both calls
+carry a literal PORT and a literal SYMBOL, so the ONLY difference between
+the extractable call and the refused one is the NetID's literalness -- which
+is what makes the negative case in section 7 a test of the refusal rather
+than of some other missing argument.
+
+The literal call's symbol is 'MAIN_Line.rLineSpeed'. Its leading segment
+names a POU, not a GVL, because AdsReference.container takes everything
+before the first dot and a .TcGVL yields only a FILE node whose name carries
+the .TcGVL extension (F11, 0099 decision 7 trap 2).
+
+==========================================================================
+4. E3 -- every fixture file parses at stage structured, zero warnings
+==========================================================================
+A fixture that silently degraded would still produce nodes, the edges would
+still appear, and nothing would say the container path this fixture exists to
+exercise had been skipped. That would make the drill a degradation test by
+accident.
+
+$ python -c "<StructuredTextParser over each collected file: file, stage, warning codes>"
+testdata/multiplc/CellController_PLC/GVLs/NVL_LineData.TcGVL structured   []
+testdata/multiplc/CellController_PLC/POUs/IO_Bridge.TcPOU  structured   []
+testdata/multiplc/CellController_PLC/POUs/MAIN_Cell.TcPOU  structured   []
+testdata/multiplc/LineController_PLC/GVLs/NVL_LineData.TcGVL structured   []
+testdata/multiplc/LineController_PLC/POUs/IO_Bridge.TcPOU  structured   []
+testdata/multiplc/LineController_PLC/POUs/MAIN_Line.TcPOU  structured   []
+files=6 degraded_or_warned=0
+exit=0
+
+RESULT: 6 files, every one at stage structured, every one with an empty
+warning list -- so zero WARN_PARSE_FALLBACK_* and zero
+WARN_PROJECT_NOT_DERIVED. The script exits 1 if any file degrades or warns;
+it exited 0.
+
+Re-proven on every CI run by
+test_criterion_7.py::test_every_fixture_file_parses_at_the_structured_stage.
+
+==========================================================================
+5. E4 -- the wiring, and the frozen modules that did not move
+==========================================================================
+
+$ grep -n -e build_network_edges -e _network_scans -e _decode_source_text backend/app/graph/project_walk.py
+40:from backend.app.graph.network_exchange import FileScan, build_network_edges
+291:def _decode_source_text(path: Path) -> str:
+325:def _network_scans(
+354:                text=_decode_source_text(Path(result.source_file)),
+395:        # `build_network_edges` had exactly one caller in the repository and
+414:        scans = _network_scans(results, build_results)
+415:        store.upsert_edges(build_network_edges(scans))
+exit=0
+
+The call site, in place, with resolve_references immediately above it
+(project_walk.py:386-415, comment block elided):
+
+    386         warnings = resolve_references(
+    387             store,
+    388             build_results,
+    389             [result.source_file for result in results],
+    390             captured,
+    391         )
+    392         # Phase 2's other pass: blueprint section 6's multi-PLC clause
+                [... 22 comment lines: why here, the measured blast radius,
+                 and the re-ingest limitation 0099 decision 2 records ...]
+    414         scans = _network_scans(results, build_results)
+    415         store.upsert_edges(build_network_edges(scans))
+
+RESULT: build_network_edges is called from project_walk._persist, strictly
+after resolve_references returns, inside the one unit of work where the
+writer is open, and its edges go through the EXISTING GraphStore.upsert_edges.
+
+Now the other half of the claim -- that nothing frozen moved to make that
+possible. An EMPTY output below is the passing result, so the exit code is
+recorded explicitly:
+
+$ git diff --stat HEAD -- backend/app/graph/models.py backend/app/graph/schema.py backend/app/graph/store.py backend/app/graph/builder.py backend/app/graph/identity.py backend/app/graph/network_exchange.py backend/app/routes/ingest.py backend/app/parsers/
+exit=0
+
+RESULT: empty output, exit 0. Not one of models.py, schema.py, store.py,
+builder.py, identity.py, network_exchange.py, routes/ingest.py or anything
+under backend/app/parsers/ differs from HEAD. No enum gained a member, no
+store method was added, the CHECK constraint and the partial index were
+consumed rather than revised.
+
+network_exchange.py appearing in that list is worth stating plainly: 0099
+decision 4 permitted up to two bounded fixes to it, and the licence was NEVER
+USED. The fixture demonstrated no scanner defect.
+
+$ git diff HEAD -- backend/app/graph/store.py | wc -l
+0
+
+RESULT: zero lines of diff against store.py. "No store method is added" is
+0016 Q1's frozen surface and it is proven by an empty diff rather than
+asserted.
+
+$ git status --porcelain -- backend/app/graph/ backend/app/parsers/ backend/app/routes/
+ M backend/app/graph/project_walk.py
+exit=0
+
+RESULT: across the whole of graph/, parsers/ and routes/, exactly one file is
+modified and it is project_walk.py. --porcelain reports untracked files too,
+so this also proves no new module was slipped into a forbidden tree.
+
+==========================================================================
+6. E5 -- the decode seam, and a parity test that can actually fail
+==========================================================================
+ParserResult does not carry the file's text (F7) and LineMap does not carry
+it either, so the scanners need the bytes read back. 0099 decision 6 decided
+a module-level helper in project_walk.py mirroring st_parser._decode_text's
+ladder, rather than exporting from backend/app/parsers/**, which stays
+forbidden.
+
+The helper (project_walk.py:291-322, docstring elided):
+
+    def _decode_source_text(path: Path) -> str:
+        raw = path.read_bytes()
+        try:
+            return raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                return raw.decode("cp1252")
+            except UnicodeDecodeError:
+                return raw.decode("utf-8", errors="replace")
+
+The parser's own ladder, for comparison (st_parser.py:547-556): identical
+three rungs in the same order, plus a tracker.note and a
+fall_back_to_regex on the third that this helper has no tracker to call.
+
+The parity test is
+test_criterion_7.py::test_decode_helper_matches_the_parser_ladder, and it
+feeds both implementations the same bytes. A parity test that passes on the
+shortcut it exists to forbid proves nothing, so that was measured too:
+
+$ python -c "<same bytes through the parser, the shipped helper, and read_text(errors='replace')>"
+bytes under test: b'(* don\x92t drop this *)\nnValue := 1;\n'
+
+st_parser._decode_text          -> '(* don’t drop this *)\nnValue := 1;\n'
+project_walk._decode_source_text-> '(* don’t drop this *)\nnValue := 1;\n'
+read_text(errors="replace")     -> '(* don�t drop this *)\nnValue := 1;\n'
+
+shipped == parser : True   <- the assertion the test makes
+lazy    == parser : False   <- the shortcut the test must reject
+exit=0
+
+RESULT: on byte 0x92 -- a cp1252 right single quote, and NOT valid UTF-8 --
+the shipped helper returns U+2019 exactly as the parser does, while
+read_text(encoding="utf-8-sig", errors="replace") returns U+FFFD. The test
+therefore discriminates: it passes on the implementation that shipped and
+fails on the tempting shortcut. Without this byte it would pass on both and
+assert nothing.
+
+The test also runs three further probes -- plain ASCII, a UTF-8 BOM, a UTF-8
+accented character -- and one that neither utf-8-sig nor cp1252 can decode,
+so the lossy third rung is exercised as well.
+
+==========================================================================
+7. E6, E7, E8 -- criterion 7, through a real ingest_project run
+==========================================================================
+Not hand-inserted nodes. ingest_project over testdata/multiplc, read back
+from the database it wrote, read-only.
+
+$ python -c "<ingest_project over testdata/multiplc, then read edges/warnings/plan from the db>"
+
+ingest: project=multiplc files_collected=6 files_indexed=6 warnings=0
+
+network_exchange edge rows: 5
+  CellController_PLC:IO_Bridge.TcPOU       -> LineController_PLC:IO_Bridge.TcPOU       ecat_bridge  bidirectional  peer=LineController_PLC
+  CellController_PLC:MAIN_Cell.TcPOU       -> LineController_PLC:MAIN_Line             ads          read           peer=LineController_PLC
+  CellController_PLC:NVL_LineData.TcGVL    -> LineController_PLC:NVL_LineData.TcGVL    nv           subscribe      peer=LineController_PLC
+  LineController_PLC:IO_Bridge.TcPOU       -> CellController_PLC:IO_Bridge.TcPOU       ecat_bridge  bidirectional  peer=CellController_PLC
+  LineController_PLC:NVL_LineData.TcGVL    -> CellController_PLC:NVL_LineData.TcGVL    nv           publish        peer=CellController_PLC
+distinct unordered node pairs: 3
+
+ingest_warnings rows: 0
+
+exit=0
+
+RESULT (E6, CRITERION 7 ASSERTION 1 -- THE EDGE EXISTS): a real ingest wrote
+5 network_exchange edge rows across 3 distinct unordered node pairs. All
+three protocols are present -- nv, ecat_bridge and ads -- and every row
+carries a protocol, a direction and a peer_project, none of them null. Both
+NetworkDirection values appear on the NetVar pair (publish and subscribe),
+the bridge is bidirectional at both ends by construction, and the ADS caller
+is read.
+
+RESULT (the count, against the brief): the brief's E6 and 0099 decision 7
+trap 4 say THREE. The measured answer is FIVE rows on THREE pairs. Section
+10 and 0100 decision 1 carry the correction and the operator's answer. The
+drill asserts BOTH numbers -- the five-row table by value, and the three
+distinct pairs separately -- so trap 4's actual content is kept intact.
+
+RESULT (E8, THE NEGATIVE): ingest_warnings holds 0 rows. The non-literal ADS
+call at MAIN_Cell.TcPOU:30 produced no edge -- there are five rows and every
+one is accounted for above, none of them from that call site -- and no
+warning. The whole persisted warning set is printed rather than filtered down
+to something that passes, because 0016 Q10's silence is deliberate: one
+warning per dropped call would flood ingest_warnings and make acceptance
+criteria 2 and 6 unfalsifiable.
+
+Now assertion 2. The index first:
+
+$ EXPLAIN QUERY PLAN SELECT src FROM edges WHERE kind = 'network_exchange' AND network_peer_project = ?   -- ? = LineController_PLC
+  (2, 0, 54, 'SEARCH edges USING COVERING INDEX idx_edges_network_peer (network_peer_project=?)')
+
+$ SELECT src FROM edges WHERE kind = 'network_exchange' AND network_peer_project = ?   -- ? = LineController_PLC
+  CellController_PLC:NVL_LineData.TcGVL
+  CellController_PLC:IO_Bridge.TcPOU
+  CellController_PLC:MAIN_Cell.TcPOU
+
+exit=0
+
+RESULT (E7, THE INDEX IS A CONTRACT): against the database ingest_project
+actually wrote, SQLite plans this query as SEARCH edges USING COVERING INDEX
+idx_edges_network_peer -- covering, so the table is never touched. That is
+the plan schema.py's INDEX_PURPOSE claims when it names acceptance criterion
+7 as the index's reason. The query returns every remote participant reaching
+into the line controller: three nodes, all in CellController_PLC. P13-I
+pinned this plan on hand-built inputs; this is the same question asked of a
+real ingest.
+
+RESULT (E7, CRITERION 7 ASSERTION 2 -- THE QUERY NAMES THE REMOTE READER):
+the narrower question -- who reads THIS symbol -- is the inbound walk, and
+test_criterion_7.py::test_the_impact_query_names_the_remote_reader runs it:
+seeded on the POU node MAIN_Line in LineController_PLC (0016 Q10 gives the
+variable rLineSpeed no node of its own, so its container is the seed),
+TraversalDirection.INBOUND, restricted to EdgeKind.NETWORK_EXCHANGE. It
+returns exactly one reader and the test asserts its NAME and PROJECT by
+value: (CellController_PLC, "MAIN_Cell.TcPOU"). A non-empty result is not the
+criterion; naming the reader is.
+
+  GRANULARITY, stated rather than glossed: the reader is named as the calling
+  FILE node, MAIN_Cell.TcPOU, not the calling POU node MAIN_Cell. That is
+  finding (b) -- section 10, 0100 decision 2 -- and it is a pre-existing
+  parser-side coordinate mismatch in a tree this block may not write. The
+  criterion is met either way: a file node carrying the reader's file name
+  and its project does name the remote reader. The far endpoint is
+  unaffected: the ADS edge's dst is the POU node MAIN_Line, because that node
+  is found by resolving the symbol against the peer project's nodes rather
+  than by span containment.
+
+The named drill, run in full:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/graph/test_criterion_7.py -v --no-header
+
+  [the repeated "backend\tests\graph\test_criterion_7.py::" prefix and the
+   trailing percentage column are elided from each of the 17 lines below.
+   The test names, the parametrisation ids and the PASSED verdicts are
+   verbatim, in the order pytest emitted them.]
+
+collected 17 items
+
+test_the_fixture_is_two_projects_under_one_walked_root PASSED
+test_every_fixture_file_parses_at_the_structured_stage PASSED
+test_no_fixture_file_carries_an_absolute_path PASSED
+test_the_drive_letter_sweep_can_actually_fail PASSED
+test_decode_helper_matches_the_parser_ladder PASSED
+test_the_scan_project_is_the_parser_derived_one PASSED
+test_the_ingest_writes_every_network_exchange_edge[asyncio] PASSED
+test_all_three_transports_land_on_distinct_node_pairs[asyncio] PASSED
+test_the_impact_query_names_the_remote_reader[asyncio] PASSED
+test_the_criterion_query_uses_the_partial_index[asyncio] PASSED
+test_the_ingest_warns_about_no_call_site[asyncio] PASSED
+test_an_existing_corpus_gains_no_network_edges[asyncio-testdata\project-PlantLine] PASSED
+test_an_existing_corpus_gains_no_network_edges[asyncio-testdata\public-atlanta-office-demos] PASSED
+test_an_existing_corpus_gains_no_network_edges[asyncio-testdata\public-packml-plc-example] PASSED
+test_the_drill_is_location_independent[asyncio] PASSED
+test_the_ads_symbol_folds_to_exactly_one_remote_node PASSED
+test_the_non_literal_ads_call_is_not_extracted PASSED
+
+============================= 17 passed in 27.13s =============================
+exit=0
+
+RESULT: 17 collected, 17 passed, exit 0. Every claim in sections 2 through 8
+of this file has a named test above it, so none of them depends on a
+transcript.
+
+  TRAP 3, asserted rather than assumed: 0016 Q9 allows no fall-through past
+  an ambiguous rung and no warning-free guess, so a second node folding to
+  MAIN_Line anywhere in the line controller would delete the ADS edge in
+  silence. test_the_ads_symbol_folds_to_exactly_one_remote_node asserts the
+  match list is exactly [(NodeKind.POU, "MAIN_Line")].
+
+==========================================================================
+8. E9 -- nothing else moved, and nothing regressed
+==========================================================================
+
+THE TWO EXISTING CORPORA ARE BYTE-IDENTICAL. Empty output is the passing
+result, so both exit codes are recorded:
+
+$ git diff --stat HEAD -- testdata/project/ testdata/public/
+exit=0
+
+$ git status --porcelain -- testdata/project/ testdata/public/
+exit=0
+
+RESULT: both empty, both exit 0. Not one byte of testdata/project/ or
+testdata/public/ differs from HEAD, and --porcelain reports untracked paths
+too, so nothing was added inside either tree. 0094 decision 11 holds: one
+changed byte there stops the paid recordings replaying.
+
+F8 RE-SCOPED TO THE CORPORA ITS CLAIM IS ABOUT. The precheck drift in section
+1 is caused by this block's own fixture living under testdata/. Measured
+against the two existing corpora alone:
+
+$ for p in ADSREAD ADSWRITE ADSRDWRT NETVAR; do echo "$p $(grep -ril -e $p testdata/project/ testdata/public/ | wc -l)"; done
+ADSREAD 0
+ADSWRITE 0
+ADSRDWRT 0
+NETVAR 0
+exit=0
+
+RESULT: all four zero, exactly as 0094 decision 7's table records. Every
+match in the unscoped sweep is inside testdata/multiplc/ -- the fixture's
+MAIN_Cell.TcPOU and its README prose -- plus the one line this block added to
+testdata/README.md, whose word "NetVar" matches the case-insensitive NETVAR
+pattern.
+
+THE BLAST RADIUS, MEASURED END-TO-END RATHER THAN ARGUED FROM THAT TABLE.
+A table is a claim about one moment. The wiring changes what EVERY ingest
+does, so every corpus that shipped before this block was ingested through the
+new code path and its network_exchange edges counted:
+
+$ python -c "<ingest_project over each shipped corpus, count kind='network_exchange'>"
+ingest: project=PlantLine files_collected=45 files_indexed=45 warnings=0
+  PlantLine                nodes=95     network_exchange edges=0
+ingest: project=atlanta-office-demos files_collected=114 files_indexed=114 warnings=450
+  atlanta-office-demos     nodes=642    network_exchange edges=0
+ingest: project=packml-plc-example files_collected=21 files_indexed=21 warnings=113
+  packml-plc-example       nodes=169    network_exchange edges=0
+exit=0
+
+RESULT: zero network_exchange edges on all three, and the node counts (95,
+642, 169) prove each corpus really was ingested rather than silently skipped.
+The script exits non-zero if any corpus gains an edge; it exited 0. Re-proven
+on every run by the three
+test_an_existing_corpus_gains_no_network_edges parametrisations.
+
+This is also why test_public_corpus.py's pinned edges_total did not move: the
+wiring adds nothing to either vendored corpus. That suite passed inside
+preflight's 1270.
+
+LOCATION INDEPENDENCE (DEF-18, 0013). Node ids hash the repository-relative
+path string, so an absolute path anywhere in the chain would make every
+endpoint depend on the checkout location -- invisible locally, broken
+everywhere else. test_the_drill_is_location_independent mirrors
+testdata/multiplc into two differently named temporary roots, each with a
+.git marker to bound _derive_project's upward walk exactly as a real checkout
+does, ingests from each, and asserts the described edges AND the raw node ids
+are identical. That is
+test_st_parser.py::test_golden_results_are_location_independent's established
+shape, applied to an ingest.
+
+NO ABSOLUTE PATH IN ANY FIXTURE. test_no_fixture_file_carries_an_absolute_path
+sweeps every file in the fixture tree, inert files included, for a
+drive-lettered path. An absence check that cannot fail is worth nothing, so
+test_the_drive_letter_sweep_can_actually_fail pins the pattern in BOTH
+directions -- it must match a drive letter followed by either separator, in
+upper and lower case, and must NOT match an http or https URL, whose scheme
+ends in the same letter-colon-slash shape, nor a TwinCAT TIME literal. Both
+halves were got wrong on the first attempt: the unanchored pattern fired on
+the scheme tail of the MSBuild xmlns in each .plcproj. Both are now asserted
+so neither mistake can return. The literal sample strings live in the test,
+not in this file, so that this file's own DEF-18 sweep stays clean.
+
+==========================================================================
+9. E10 -- preflight, and the byte census of everything this block wrote
+==========================================================================
+
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/preflight.ps1
+[...]
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+exit=0
+
+RESULT: all ten gates passed, exit 0. The Pytest gate's own summary line from
+the same run:
+
+  ====================== 1270 passed in 118.78s (0:01:58) =======================
+
+RESULT: 1270 passed, 0 failed. Mypy runs over backend/ INCLUDING the new
+tests, and Ruff over backend/. No gate was weakened to get here -- no
+pytest.mark.skip, no xfail, no noqa, no type: ignore, no deleted assertion --
+and the two-fix budget was never opened.
+
+BYTE CENSUS. testdata/** carries -text (F10), so these fixture bytes are
+stored and checked out exactly as written on every runner. Every editing tool
+in this repository has been measured flipping line endings at least once, and
+git diff is blind to the question under core.autocrlf=true, so each file this
+block wrote was counted at byte level in the session that wrote it:
+
+file                                                                CR      LF    bytes non-ascii   U+0008
+testdata/multiplc/README.md                                          0     112     6651        31        0
+...data/multiplc/LineController_PLC/LineController_PLC.plcproj       0      11      394         0        0
+testdata/multiplc/LineController_PLC/GVLs/NVL_LineData.TcGVL         0      11      352         0        0
+testdata/multiplc/LineController_PLC/POUs/MAIN_Line.TcPOU            0      22      740         0        0
+testdata/multiplc/LineController_PLC/POUs/IO_Bridge.TcPOU            0      16      632         0        0
+...data/multiplc/CellController_PLC/CellController_PLC.plcproj       0      11      394         0        0
+testdata/multiplc/CellController_PLC/GVLs/NVL_LineData.TcGVL         0      11      353         0        0
+testdata/multiplc/CellController_PLC/POUs/MAIN_Cell.TcPOU            0      39     1232         0        0
+testdata/multiplc/CellController_PLC/POUs/IO_Bridge.TcPOU            0      15      553         0        0
+testdata/README.md                                                  22      22     1226         6        0
+backend/app/graph/project_walk.py                                    0     505    21884         2        0
+backend/tests/graph/test_criterion_7.py                              0     682    26593         8        0
+...ge-count-and-the-container-file-node-coordinate-mismatch.md       0     218    13809       108        0
+MILESTONE_2_MASTER_OUTLINE.md                                        0     583   243640      2529        0
+PROGRESS.md                                                          0    1419   340488      3340        0
+
+RESULT: every one of the eight new fixture source files is LF-only (CR=0) and
+pure ASCII (non-ascii=0). No file anywhere in the set contains a U+0008 byte,
+the Python \b escape trap that sat in PROGRESS.md from P6-B until P7R-A.
+
+THE ONE PRE-EXISTING CRLF FILE, CHECKED FOR A FLIP. testdata/README.md is
+CRLF in the repository and is under -text, so a silent conversion there WOULD
+ship. Measured on both sides of the edit:
+
+$ git show HEAD:testdata/README.md | python -c "<count CR and LF>"
+stored blob: CR 21 LF 21
+$ python -c "<count CR and LF in the working copy>"
+working copy: CR 22 LF 22
+
+RESULT: 21 -> 22 CR and 21 -> 22 LF. One CRLF line added, every existing CRLF
+preserved. The Edit tool did NOT flip this file. That is measured for this
+file in this session and is not a claim about the tool in general --
+CLAUDE.md records two contradictory measurements of it seven days apart and
+instructs treating every editing tool as a flipper.
+
+project_walk.py, MILESTONE_2_MASTER_OUTLINE.md and PROGRESS.md were LF-only
+before this block and are LF-only after; their non-ascii counts are
+pre-existing prose (project_walk.py's two are a single section sign at :57,
+present before this block and untouched by it).
+
+THE -text GUARANTEE, PROVEN RATHER THAN ASSUMED. The census above is a
+working-copy measurement, and CLAUDE.md is explicit that a working-copy digest
+is machine-local and is NOT evidence: what ships is the stored blob. Staging
+the fixture first and comparing the two directly (decision 0060's rule --
+`git add` before digesting, then digest what git stored):
+
+$ python -c "<for each staged fixture file: compare `git show :<path>` bytes to the file's bytes>"
+testdata/multiplc/CellController_PLC/CellController_PLC.plcproj IDENTICAL
+testdata/multiplc/CellController_PLC/GVLs/NVL_LineData.TcGVL   IDENTICAL
+testdata/multiplc/CellController_PLC/POUs/IO_Bridge.TcPOU      IDENTICAL
+testdata/multiplc/CellController_PLC/POUs/MAIN_Cell.TcPOU      IDENTICAL
+testdata/multiplc/LineController_PLC/GVLs/NVL_LineData.TcGVL   IDENTICAL
+testdata/multiplc/LineController_PLC/LineController_PLC.plcproj IDENTICAL
+testdata/multiplc/LineController_PLC/POUs/IO_Bridge.TcPOU      IDENTICAL
+testdata/multiplc/LineController_PLC/POUs/MAIN_Line.TcPOU      IDENTICAL
+testdata/multiplc/README.md                                    IDENTICAL
+all identical: True
+exit=0
+
+RESULT: all nine staged blobs are byte-for-byte identical to the working copy.
+That is testdata/** -text doing exactly what F10 says it does, and it is the
+difference between "these are the bytes I wrote" and "these are the bytes the
+repository will hand the next runner". `git add` reported LF-will-be-replaced
+warnings for the six files OUTSIDE testdata/ -- project_walk.py,
+test_criterion_7.py, the two markdown roots, 0100 and this file, all of which
+git normalises -- and for NONE of the nine above, which is the same fact from
+the other side.
+
+The stored-blob digests, reproducible from the commit this record cites with
+`git show <ref>:<path> | sha256sum`:
+
+198b5bf40dd2babf54cbde0f8fc5e9a25bec58564d1c53ec48f4157f3bfd3711  CellController_PLC/CellController_PLC.plcproj
+4030b2a7a81abb0ce763b1339560aae12bfdf4f78228054b50d5460533ae0273  CellController_PLC/GVLs/NVL_LineData.TcGVL
+ac460a9b29183f472fe13ee1a8f90f3a147d266320d8f783eadfe0a61b65cefd  CellController_PLC/POUs/IO_Bridge.TcPOU
+65798f5860cff367b447ad0491a58a8ecbdd2450a29f9288d8233a1bf3212827  CellController_PLC/POUs/MAIN_Cell.TcPOU
+19fc2e3a4b3ff88751841cfb66821d21f96e74492cfd2b8b1cb219012c084407  LineController_PLC/GVLs/NVL_LineData.TcGVL
+87b7dd04fc88d2bca7c72083f6cb892d8971bbbc6ef2b43df7ed363effde423f  LineController_PLC/LineController_PLC.plcproj
+22d16d0eed6e0876ebfcd71455abb32f2a0f2453440cf9639b8330db324c8d1b  LineController_PLC/POUs/IO_Bridge.TcPOU
+02260daf75b2e625997e9e35dbdd24254929483e1dcd49bcbe453fbb53e5f68c  LineController_PLC/POUs/MAIN_Line.TcPOU
+3402fb25b08372d6cfb68e2ece230d7ce3311ab33dbffb071ad119f64c2b915f  README.md
+
+(paths relative to testdata/multiplc/)
+
+==========================================================================
+10. The two findings, and what was NOT done about them
+==========================================================================
+Both are recorded in full at
+docs/decisions/0100-the-criterion-7-edge-count-and-the-container-file-node-coordinate-mismatch.md,
+authored in this session because run-block section 2 requires a durable fact
+to be written where it was found.
+
+FINDING (a) -- THE EDGE COUNT. 0099 decision 7 trap 4: "the drill asserts
+THREE edges by value". This brief's E6 says the same. The product writes
+FIVE. The trap's reasoning was right -- three separate node pairs, and two
+transports must not collapse onto one -- and its arithmetic did not account
+for both NetVar ends and both bridge ends being emitted, while `edges` stores
+one row per ORDERED pair. 2 + 2 + 1 = 5 across 3 unordered pairs.
+
+  This was not a new discovery. P13-I pinned exactly this arithmetic on
+  hand-built inputs of exactly this composition and it has been green since
+  578f2b5:
+
+$ grep -n -e "two NetVar ends" backend/tests/graph/test_network_exchange.py
+345:    assert len(edges) == 5, "two NetVar ends, two bridge ends, one ADS caller"
+
+RESULT: the correction restates a number the previous block already measured,
+asserted and shipped. It was still PUT TO THE OPERATOR rather than decided in
+flight, because 0099 fixed the count by value and this brief lists "relaxing
+the expected edge count" among its halt conditions. The answer was to assert
+the measured five. The drill now asserts five rows by value AND three
+distinct unordered pairs separately, so nothing trap 4 was protecting is
+given up, and the change is a tightening rather than a relaxation.
+
+FINDING (b) -- THE CONTAINER FILE-NODE COORDINATE MISMATCH. _owning_node's
+docstring says "a POU body's owner is the POU". For every POU-owned construct
+in this fixture the owner came back as the FILE node. The cause, measured
+rather than inferred:
+
+$ sed -n '704,705p' backend/app/parsers/st_parser.py
+    total_extracted_lines = max(1, len(lines))
+    file_span = Span(start_line=1, start_col=0, end_line=total_extracted_lines, end_col=0)
+
+`lines` is the UNWRAPPED ST, while every unit node's span is resolved back
+into CONTAINER coordinates through line_map.resolve_span. Measured across the
+committed corpus, not only in the new fixture:
+
+$ python -c "<parse each container; print its own line count beside every node span>"
+--- testdata/project/PlantLine/PlantLine_PLC/POUs/Control/FB_Debounce.TcPOU
+   container lines: 21
+   file   FB_Debounce.TcPOU        1-14
+   pou    FB_Debounce              4-17
+--- testdata/project/PlantLine/PlantLine_PLC/POUs/MAIN.TcPOU
+   container lines: 28
+   file   MAIN.TcPOU               1-21
+   pou    MAIN                     4-24
+--- testdata/st/FB_Pump.TcPOU
+   container lines: 88
+   file   FB_Pump.TcPOU            1-64
+   pou    FB_Pump                  4-60
+   method Run                      63-67
+exit=0
+
+RESULT: pre-existing and repository-wide. In every container the FILE node's
+end_line is the unwrapped line count while the unit's span is in container
+coordinates. For a SINGLE-UNIT container the two spans have the same width
+(FB_Debounce: 14-1 = 13 and 17-4 = 13), so _owning_node -- "the narrowest
+node whose span contains this line" -- reaches its tie-break, which is
+node.id, a hash. FB_Pump shows the intended case: a container with methods
+gives its POU a genuinely narrower span (4-60 inside 1-64) and the POU wins
+on width.
+
+WHAT WAS NOT DONE, AND WHY. The cause is in backend/app/parsers/**, which
+this brief makes forbidden with its own instruction that a parse gap this
+block exposes is "a FINDING, not this block's diff". 0099 decision 4's
+two-attempt licence covers only a network_exchange.py defect that makes the
+drill fail, and the drill passes -- section 5's empty diff shows that licence
+was never used. Teaching _owning_node to prefer a non-FILE node on a tie
+would mask the real defect in a second module and change edge endpoints on
+the only feature with no second source of coverage. Correcting the span is
+node-span-changing and needs its own gate: the golden fixtures pin spans and
+test_public_corpus.py pins node_span_max.
+
+Promoted to a candidate in PROGRESS.md's "Candidates -- named, not yet owned"
+section, on the precedent of P13-P's warning-reaper bullet, and asserted by
+value meanwhile at test_the_impact_query_names_the_remote_reader so the day
+the parser is corrected a named test goes red rather than the behaviour
+shifting in silence.
+
+==========================================================================
+11. Deviations, and what this block did not close
+==========================================================================
+
+DEVIATIONS FROM THE BRIEF -- two, both named:
+
+  1. THE EDGE COUNT. E6 says "exactly THREE network_exchange edges on three
+     distinct node pairs". The drill asserts FIVE rows on three distinct
+     pairs. Finding (a) above; 0100 decision 1; operator-answered at the
+     execution gate.
+
+  2. docs/decisions/0100-*.md IS NOT IN THE BRIEF'S write_set. It is not in
+     `forbidden` either. run-block section 2 requires a durable fact to be
+     written into a decision record in the session that found it, and 0080
+     decision 3 makes an operator's gate answer binding and recorded. Both
+     findings above are durable and one of them corrects a frozen record, so
+     a record is the only correct home. Stated here rather than smoothed over
+     so brief review can refuse it.
+
+  The PROGRESS.md candidate bullet is NOT counted as a third deviation. The
+  brief bounds PROGRESS.md to "cross-references only; the tick only via
+  close-block.ps1", and CLAUDE.md's Scope section says a finding "becomes a
+  candidate row in PROGRESS.md, not this block's work" -- so the standing
+  rule already names that file as a candidate's home, and the brief's bound
+  reads as a prohibition on status fields rather than on the Candidates
+  section. 0100's Consequences records the same reading.
+
+WHAT THIS BLOCK DID NOT CLOSE:
+
+  - The container FILE-node coordinate mismatch. A candidate, not a row, and
+    unowned.
+  - The re-ingest limitation 0099 decision 2 recorded: phase 2's scope is the
+    ingest set and ingest_project walks ONE root, so a cross-project edge is
+    derived only when both projects are inside the same walk. Re-ingesting one
+    project alone will not re-derive its edges into the other. Recorded in the
+    wiring's own comment and unchanged by this block.
+  - .tsproj / .xti parsing. The authoritative TwinCAT topology lives there and
+    v1 does not parse it. The scanner's known limitation is unchanged and this
+    fixture does not pretend otherwise.
+  - The two-runner cross-check. The close is LOCAL-ONLY under 0095, so
+    preflight ran on this Windows machine only. This block's fixture is
+    byte-exact under testdata/** -text, which is PRECISELY the class of thing
+    the ubuntu/windows cross-check exists to catch. That is a real loss and it
+    is recorded here rather than glossed, as 0099 decision 8 requires. The
+    byte census in section 9 is the local mitigation and is not a substitute.
+
+STANDING OBLIGATIONS: none touched.
+
+DEF-18 SWEEP OF THIS FILE, and a trap worth recording. Sweeping this file for
+a drive-lettered path leaves exactly ONE hit: the precheck excerpt's `live:`
+line in section 1, which is captured tool output naming the machine precheck
+ran on. It is not a path that reaches a fixture, a test, a golden or a node
+id, and it is precedented -- v2-p13i-network-exchange.txt:64 carries the
+identical line from the same tool.
+
+Getting to that one took three attempts, and the failures are the point. The
+count was first written as 1 from memory; measuring said 2, because the
+paragraph explaining the hit had QUOTED it. Pasting that measurement in made
+it 5. A self-check whose own prose contains what it is searching for cannot
+converge, which is why this paragraph now describes the surviving hit by
+section rather than reproducing it, and why the literal sample strings for
+the drive-letter pattern live in the test file rather than here.
+
+Reproduce it -- the count is 1, and the command is given rather than its
+output pasted, for the reason above:
+
+  python -c "import re,sys; t=open(sys.argv[1],encoding='utf-8').read();
+             print(len(re.findall(r'(?<![A-Za-z])[A-Za-z]:[\\/]', t)))" \
+      docs/verification/evidence/v2-p13j-criterion-7.txt
+
+RECORD HYGIENE: RC-1 binds throughout -- every reference above is a block id
+and a commit SHA, never a document path that resolves to different text next
+week. RC-2, RC-3 and RC-4 are rules about pushes; under 0095 there is no push
+for them to govern, and they are not suspended.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P13-J closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P13-J
+- Appended (UTC):      2026-08-25T22:17:03Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        2aab0b942d0e58a99369475b4363402190e2348d
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

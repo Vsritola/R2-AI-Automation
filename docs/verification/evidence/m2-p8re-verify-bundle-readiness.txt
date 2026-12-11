@@ -1,0 +1,832 @@
+================================================================================
+P8R-E - give installer/verify_bundle.py a bounded readiness wait (DEF-53)
+================================================================================
+
+Block:      P8R-E (PROGRESS.md, Phase 8R; adopted at the operator's gate when
+            P8R-B halted on a red watch, 2026-08-20)
+Brief:      docs/plans/v1-slice/P8R-E.md, authored at commit 387bb91
+Lane:       L4. Not lane L1: no file under backend/app/graph/** or
+            backend/app/routes/ingest.py was read for write or modified. No
+            skill and no subagent fan-out wrote anything in this session.
+Session:    2026-08-20
+Fix commit: 148f3ead901f81ee2f25c14bb87e3ec7cfad6cdd
+Base:       11309e0bb89d455b36c344cb6ab531dd623c371f
+Authority:  .claude/skills/run-block/SKILL.md and CLAUDE.md. RC-1: cited by
+            block id and commit SHA, never by a document path alone.
+Mode:       PUSH. docs/verification/GITHUB_PAUSED.md does not exist, so the
+            local-only mode of decision 0019 is not in force.
+
+WHAT THIS FILE IS
+
+  Captured output from commands run in this session, in the order they ran.
+  Every section is live at assembly time except section 13, which quotes a
+  preflight log captured earlier in this same session and says so; re-running
+  preflight at assembly time would answer about a different moment and take
+  another ten minutes to say the same thing.
+
+  Sections 8 and 11 deliberately capture FAILING runs. They are the point of
+  the block: a readiness wait that cannot be observed failing is exactly the
+  DEF-43 shape it was written to prevent.
+
+  No OBSERVED: line appears in this file. The governing brief does not
+  designate this block hardware-gated or UI-observed, and run-block section 6
+  says the designation is conferred by the plan and never self-declared. This
+  block needed none: everything here is machine output.
+
+  WHAT A GREEN PREFLIGHT DOES NOT SAY. preflight.ps1's nine gates read
+  backend/ and frontend/ only. Nothing local reads installer/**. So the
+  preflight in section 13 is evidence about the new TEST and about nothing
+  else in this block -- section 12 proves that claim from preflight's own
+  source rather than asserting it. The only thing that truly exercises the
+  edited file is CI's installer-manifest-build job.
+
+
+1. STATE AT ASSEMBLY TIME
+--------------------------------------------------------------------------------
+
+$ git log --oneline -3
+148f3ea P8R-E: give verify_bundle.py a bounded readiness wait (DEF-53)
+11309e0 P8R-E: drop the row's stale "Ships spec:-" clause, which 387bb91 falsified
+387bb91 P8R-E: author the brief -- the race is structural, and the repo already fixed it twice
+[exit code: 0]
+
+$ git status -sb
+## main...origin/main [ahead 6]
+ M MILESTONE_2_MASTER_OUTLINE.md
+?? docs/verification/evidence/m2-p8re-verify-bundle-readiness.txt
+[exit code: 0]
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+PASS: 77 rows, board is internally consistent.
+[exit code: 0]
+
+$ grep -oE '^- \[ \] P8R-E \| [a-z]+ \| L4 \| dep:[^ ]* \| spec:[^ ]* \| proof:[^ ]*' PROGRESS.md
+- [ ] P8R-E | todo | L4 | dep:- | spec:docs/plans/v1-slice/P8R-E.md | proof:-
+[exit code: 0]
+
+RESULT: the board is internally consistent at assembly time, and the row above
+still reads proof:- at this moment -- which is why the evidence file
+existing on disk does not trip board.ps1's reverse-drift rule: that rule keys
+on the row's proof POINTER (board.ps1:517, `^ev:([^@\s]+)`), not on a scan of
+the evidence directory. The pointer is set by hand immediately before the
+close, and the turn is not ended between setting it and the tick.
+
+
+2. THE MECHANISM, RE-DERIVED FIRST-HAND (not taken from the brief)
+--------------------------------------------------------------------------------
+
+The claim under test: the bootstrap handshake announces a port that is BOUND
+but not yet LISTENING, so a connect() issued the moment the handshake arrives
+is refused rather than timed out. Four lines of product source decide it.
+$ grep -n 'sock.bind\|getsockname\|return sock' backend/app/bootstrap.py
+29:    sock.bind(("127.0.0.1", requested_port))
+30:    actual_port = sock.getsockname()[1]
+31:    return sock, actual_port
+[exit code: 0]
+
+$ grep -n 'get_bound_socket_and_port\|emit_bootstrap_handshake(actual_port)\|server.run(sockets' backend/app/main.py
+176:        get_bound_socket_and_port,
+192:    sock, actual_port = get_bound_socket_and_port(requested_port)
+193:    emit_bootstrap_handshake(actual_port)
+202:    server.run(sockets=[sock])
+[exit code: 0]
+
+$ sed -n '191,203p' backend/app/main.py
+    requested_port = int(os.environ.get("PORT", "0"))
+    sock, actual_port = get_bound_socket_and_port(requested_port)
+    emit_bootstrap_handshake(actual_port)
+
+    config = uvicorn.Config(app, log_level="warning")
+    server = uvicorn.Server(config)
+
+    # Bind the live server so POST /shutdown can ask it to exit gracefully
+    # instead of the supervisor having to kill the process tree.
+    shutdown.register_server(server)
+
+    server.run(sockets=[sock])
+[exit code: 0]
+
+RESULT: bootstrap.py binds at :29, reads the assigned port at :30 and RETURNS
+at :31. listen() is never called there -- see section 3 for the search that
+proves the absence. main.py:192 gets the bound socket, :193 publishes the port
+in the handshake, and :202 calls server.run(sockets=[sock]), which is where
+uvicorn listens. The window between :193 and :202 is open on every single run.
+The bind-before-handshake ordering is deliberate (it is what prevents port
+stealing, and the C# supervisor must read the handshake to LEARN the port), so
+it is not touched: the fix is entirely client-side.
+
+
+3. listen() IS ABSENT FROM bootstrap.py -- the absence IS the finding
+--------------------------------------------------------------------------------
+
+A search that finds nothing exits non-zero with empty stdout. That is the
+PASSING result here and is stated explicitly so it cannot be misread later.
+$ grep -n 'listen(' backend/app/bootstrap.py
+[exit code: 1]
+
+$ grep -c 'listen(' backend/app/bootstrap.py
+0
+[exit code: 1]
+
+RESULT: both commands exit 1 with empty output (the count command prints 0).
+bootstrap.py never calls listen(). This is what makes a connect() in the
+handshake window a REFUSAL (WSAECONNREFUSED / WinError 10061) rather than a
+timeout, which is exactly the error run 32330158828 recorded 27ms after the
+handshake.
+
+
+4. WHY /health IS THE RIGHT THING TO POLL
+--------------------------------------------------------------------------------
+
+$ sed -n '92,94p' backend/app/main.py
+# Health endpoint (unprotected for ping/readiness checks)
+app.include_router(health.router)
+
+[exit code: 0]
+
+$ cat backend/app/routes/health.py
+"""Health route endpoint."""
+
+from fastapi import APIRouter
+
+router = APIRouter(tags=["health"])
+
+
+@router.get("/health")
+async def get_health():
+    return {"status": "ok", "service": "AutomationAI Backend"}
+[exit code: 0]
+
+$ grep -c 'protected_dependency' backend/app/main.py
+12
+[exit code: 0]
+
+RESULT: main.py:92-93 includes the health router under the comment "Health
+endpoint (unprotected for ping/readiness checks)" and is the only include
+without protected_dependency. So /health needs no token, is documented as
+existing for readiness, and is what both in-repo precedents already poll --
+backend/tests/test_bootstrap_port.py and BackendSupervisor.VerifyBackendReadiness.
+Polling it uses the intended contract instead of inventing one.
+
+
+5. THE TWO PRECEDENTS THIS FIX TRANSCRIBES
+--------------------------------------------------------------------------------
+
+This repository had already solved this race twice before installer/
+verify_bundle.py was written at P6-A, which inherited neither. The Python one
+carries the diagnosis in a comment.
+$ sed -n '82,99p' backend/tests/test_bootstrap_port.py
+        # The bootstrap handshake is emitted as soon as the socket is bound,
+        # but the socket only starts listen()-ing once uvicorn.Server.run()
+        # actually starts up, which happens after the handshake line is
+        # printed. Poll with a bounded retry to avoid a race against that
+        # narrow startup window, matching the same pattern BackendSupervisor
+        # already uses in the C# client (VerifyBackendReadiness).
+        health_deadline = time.monotonic() + 10
+        response = None
+        last_error: Exception | None = None
+        while time.monotonic() < health_deadline:
+            try:
+                response = httpx.get(f"http://127.0.0.1:{reported_port}/health", timeout=2)
+                break
+            except httpx.ConnectError as exc:
+                last_error = exc
+                time.sleep(0.2)
+
+        assert response is not None, f"Backend never became reachable on /health: {last_error}"
+[exit code: 0]
+
+$ grep -n 'HealthTimeout' frontend/AutomationAI/Services/BackendSupervisor.cs
+80:        public TimeSpan HealthTimeout { get; init; } = TimeSpan.FromSeconds(20);
+735:            var deadline = DateTimeOffset.UtcNow + _policy.HealthTimeout;
+775:                $"Backend health check failed on port {port} after {_policy.HealthTimeout.TotalSeconds:0.##}s."
+[exit code: 0]
+
+RESULT: the test suite's wait is a bounded deadline, a GET /health loop, a
+retained last_error and a loud assert carrying it. The C# supervisor adds a
+20s HealthTimeout and an early exit when the child process died. Both shapes
+are taken. frontend/** is frozen: BackendSupervisor.cs is CITED here and was
+not modified -- section 9's diff proves no frontend file was touched.
+
+
+6. THE CHANGE -- ADDITIVE BY MEASUREMENT, NOT BY ASSERTION
+--------------------------------------------------------------------------------
+
+$ git show --stat --oneline 148f3ead901f81ee2f25c14bb87e3ec7cfad6cdd
+148f3ea P8R-E: give verify_bundle.py a bounded readiness wait (DEF-53)
+ backend/tests/test_verify_bundle_readiness.py | 235 ++++++++++++++++++++++++++
+ installer/verify_bundle.py                    | 103 +++++++++++
+ 2 files changed, 338 insertions(+)
+[exit code: 0]
+
+$ git diff --numstat 11309e0bb89d455b36c344cb6ab531dd623c371f 148f3ead901f81ee2f25c14bb87e3ec7cfad6cdd -- installer/verify_bundle.py
+103	0	installer/verify_bundle.py
+[exit code: 0]
+
+$ git diff 11309e0bb89d455b36c344cb6ab531dd623c371f 148f3ead901f81ee2f25c14bb87e3ec7cfad6cdd -- installer/verify_bundle.py | grep -c '^-[^-]'
+0
+[exit code: 1]
+
+RESULT: 103 insertions and 0 deletions in installer/verify_bundle.py, and the
+count of removed lines is 0 (that grep exits 1 with a printed 0, the passing
+result for an absence). So all five pre-existing assertions and http_request
+survive BYTE-IDENTICAL -- exit criteria 3 and 4 are proven by derivation here,
+not by inspection. Nothing was deleted, relaxed or reordered.
+
+
+7. WHAT WAS ADDED -- the constant, the function, and the call site
+--------------------------------------------------------------------------------
+
+$ grep -n 'HEALTH_TIMEOUT_SECONDS' installer/verify_bundle.py
+90:HEALTH_TIMEOUT_SECONDS = 30
+239:    read from HEALTH_TIMEOUT_SECONDS in here, matching `read_handshake`. The
+412:                    base_url, process, time.monotonic() + HEALTH_TIMEOUT_SECONDS
+[exit code: 0]
+
+$ sed -n '/^def wait_until_serving/,/^    started = time.monotonic()/p' installer/verify_bundle.py
+def wait_until_serving(
+    base_url: str, process: subprocess.Popen[str], deadline: float
+) -> None:
+    """Block until the packaged backend actually accepts and answers `/health`.
+
+    `DEF-53`. The handshake announces the port as soon as it is *bound*:
+    `bootstrap.py` calls `sock.bind()` and `sock.getsockname()` and returns
+    without ever calling `listen()`, `main.py` publishes that port, and only
+    then does `server.run(sockets=[sock])` hand the socket to uvicorn, which
+    listens inside it. A `connect()` against a bound-but-not-listening socket is
+    *refused* -- `WSAECONNREFUSED`, surfacing on Windows as `WinError 10061`. So
+    the window is structural and exists on every run; the check had simply won
+    that race eleven times before run `32330158828` lost it, 27ms after the
+    handshake.
+
+    The bind-before-handshake ordering is deliberate and correct -- it is what
+    prevents port stealing, and the C# supervisor must read the handshake to
+    *learn* the port before it can poll anything at all -- so the gap is the
+    price of a sound design and the fix belongs entirely on this, the client,
+    side.
+
+    Deliberately the same shape as the two waits this repository already has:
+    `backend/tests/test_bootstrap_port.py`, which carries the diagnosis in a
+    comment, and `BackendSupervisor.VerifyBackendReadiness` in the C# client.
+    `/health` is what both of those poll, and `main.py` includes it as the only
+    router without the bearer-token dependency, commented "unprotected for
+    ping/readiness checks" -- so polling it is using the intended contract
+    rather than inventing one. `http_request` is reused unchanged, which keeps
+    the standard-library-only property this file's docstring defends.
+
+    `deadline` is an absolute `time.monotonic()` value rather than a duration
+    read from HEALTH_TIMEOUT_SECONDS in here, matching `read_handshake`. The
+    constant is applied once, at the call site. That is what lets the
+    falsification test drive the failure path in a second instead of thirty.
+
+    This raises rather than returning a flag, keeps the last error, and exits
+    early when the child dies -- a swallowed error or an unbounded retry here
+    would convert a genuine packaging break into a slow pass, which is `DEF-43`
+    ("a packaging check which does not *execute* the artifact proves nothing")
+    wearing new clothes.
+    """
+    started = time.monotonic()
+[exit code: 0]
+
+$ sed -n '/^    while time.monotonic() < deadline:/,/^        time.sleep(0.2)/p' installer/verify_bundle.py
+    while time.monotonic() < deadline:
+        for line in list(captured):
+            stripped = line.strip()
+            if not stripped.startswith("{"):
+                continue
+            try:
+                payload = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(payload, dict) and "port" in payload:
+                return payload
+        if process.poll() is not None:
+            break
+        time.sleep(0.2)
+    while time.monotonic() < deadline:
+        exit_code = process.poll()
+        if exit_code is not None:
+            raise CheckFailure(
+                f"the packaged backend exited with code {exit_code} after "
+                f"{time.monotonic() - started:.1f}s, while waiting for it to serve "
+                f"{base_url}/health. Last error: {last_error!r}"
+            )
+        try:
+            status_code, body = http_request(f"{base_url}/health")
+        except OSError as exc:
+            last_error = exc
+        else:
+            if status_code == 200:
+                return
+            last_error = CheckFailure(
+                f"GET /health returned {status_code}, expected 200. "
+                f"body: {body[:200]!r}"
+            )
+        time.sleep(0.2)
+[exit code: 0]
+
+$ sed -n '/never served/,/Last error/p' installer/verify_bundle.py
+        f"the packaged backend never served {base_url}/health within "
+        f"{time.monotonic() - started:.1f}s. The process is still running, so the "
+        f"port was bound but never accepted. Last error: {last_error!r}"
+            # into either of them: "bound but never served" is a distinct
+            # failure, and recording it as `GET /ui` would libel an assertion
+            # that is in fact fine. The two below still run even when this one
+            # fails -- they will fail too, and this rung now says why.
+            try:
+                wait_until_serving(
+                    base_url, process, time.monotonic() + HEALTH_TIMEOUT_SECONDS
+                )
+                record("backend accepts connections and serves /health", None)
+            except (CheckFailure, OSError) as exc:
+                record("backend accepts connections and serves /health", exc)
+
+            try:
+                assert_ui_served(base_url)
+                record("GET /ui serves the packaged page", None)
+            except (CheckFailure, OSError) as exc:
+                record("GET /ui serves the packaged page", exc)
+
+            try:
+                assert_prompt_template_resolves(base_url)
+                record("prompt template resolves inside the bundle", None)
+            except (CheckFailure, OSError) as exc:
+                record("prompt template resolves inside the bundle", exc)
+
+            stop_backend(process, base_url)
+        else:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=SHUTDOWN_GRACE_SECONDS)
+
+    print()
+    print("=== verify_bundle results ===")
+    for name, outcome in results:
+        print(f"[{outcome.split(':')[0]}] {name}")
+        if outcome.startswith("FAIL"):
+            print(f"        {outcome[6:]}")
+
+    if failures:
+        print()
+        print(f"FAILED: {len(failures)} of {len(results)} assertions -- {failures}")
+        return 1
+    print()
+    print(f"OK: all {len(results)} assertions hold against the running bundle.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+[exit code: 0]
+
+$ sed -n '/if base_url:/,/record("GET \/ui serves/p' installer/verify_bundle.py
+        if base_url:
+            # Its own rung, above the two request assertions and never folded
+            # into either of them: "bound but never served" is a distinct
+            # failure, and recording it as `GET /ui` would libel an assertion
+            # that is in fact fine. The two below still run even when this one
+            # fails -- they will fail too, and this rung now says why.
+            try:
+                wait_until_serving(
+                    base_url, process, time.monotonic() + HEALTH_TIMEOUT_SECONDS
+                )
+                record("backend accepts connections and serves /health", None)
+            except (CheckFailure, OSError) as exc:
+                record("backend accepts connections and serves /health", exc)
+
+            try:
+                assert_ui_served(base_url)
+                record("GET /ui serves the packaged page", None)
+[exit code: 0]
+
+RESULT: HEALTH_TIMEOUT_SECONDS = 30 is declared once beside the file's three
+existing constants and applied once, at the call site in main(). The function
+takes an ABSOLUTE deadline, matching read_handshake -- which is what lets
+section 8's red case drive the failure path in about a second instead of
+thirty. The wait sits inside `if base_url:` as the first thing in that block,
+with its OWN record() rung: not inside http_request (shared with /shutdown; a
+retry there would retry a legitimate 4xx) and not inside assert_ui_served
+(which would report a readiness failure under the wrong assertion's name --
+precisely what made run 32330158828 unreadable). The two HTTP assertions still
+run when readiness fails; the rung above them now explains why they failed.
+
+
+8. FALSIFICATION -- the wait is OBSERVED FAILING before it is trusted
+--------------------------------------------------------------------------------
+
+This is the section that matters. A retry loop with a generous timeout and a
+swallowed error would turn a real packaging break into a slow pass -- DEF-43
+("a packaging check which does not execute the artifact proves nothing")
+wearing new clothes. A passing test suite cannot distinguish the two.
+
+So the fix is NEUTERED in a throwaway copy of the repository layout and the
+same four tests are re-run against it. The copy is built from the committed
+file; the mutation inserts a bare `return` at the top of wait_until_serving's
+body, which is exactly what "the readiness wait is not really there" looks
+like. Nothing in the repository is modified.
+$ rm -rf 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant' && mkdir -p 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant/installer' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant/backend/tests'
+[exit code: 0]
+
+$ git show 148f3ead901f81ee2f25c14bb87e3ec7cfad6cdd:installer/verify_bundle.py > 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant/installer/verify_bundle.py' && git show 148f3ead901f81ee2f25c14bb87e3ec7cfad6cdd:backend/tests/test_verify_bundle_readiness.py > 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant/backend/tests/test_verify_bundle_readiness.py' && echo copied
+copied
+[exit code: 0]
+
+$ 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/mutate.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant/installer/verify_bundle.py'
+mutated: inserted a bare `return` at the top of wait_until_serving
+target:  C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant/installer/verify_bundle.py
+[exit code: 0]
+
+$ diff 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant/installer/verify_bundle.py' installer/verify_bundle.py
+249d248
+<     return  # MUTANT: readiness wait removed
+[exit code: 1]
+
+$ 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' -m pytest 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-mutant/backend/tests/test_verify_bundle_readiness.py' -p no:cacheprovider --no-header -q
+F.F.                                                                     [100%]
+================================== FAILURES ===================================
+____________ test_wait_until_serving_fails_loudly_at_its_deadline _____________
+
+    def test_wait_until_serving_fails_loudly_at_its_deadline() -> None:
+        """Red case: nothing ever accepts, so the wait must raise -- not pass slowly.
+    
+        This is the falsification test. If it ever stops raising, the readiness wait
+        has become unfalsifiable and a dead bundle can report success.
+        """
+        holder, port = _bound_but_not_listening()
+        process = _long_lived_process()
+        try:
+            started = time.monotonic()
+>           with pytest.raises(verify_bundle.CheckFailure) as excinfo:
+E           Failed: DID NOT RAISE <class 'verify_bundle_under_test.CheckFailure'>
+
+..\..\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\dbe1aaf3-6811-45ff-bdcd-28cf19f28d51\scratchpad\ev-mutant\backend\tests\test_verify_bundle_readiness.py:119: Failed
+___________ test_wait_until_serving_exits_early_when_the_child_died ___________
+
+    def test_wait_until_serving_exits_early_when_the_child_died() -> None:
+        """A dead bundle fails *fast*, naming the exit code -- not after the deadline.
+    
+        This is the case the whole deadline argument rests on: because every failure
+        except a genuine hang leaves the wait immediately, the size of
+        `HEALTH_TIMEOUT_SECONDS` is low-stakes. The deadline here is 300s and the
+        wait must raise in a fraction of that.
+        """
+        holder, port = _bound_but_not_listening()
+        process = subprocess.Popen(
+            [sys.executable, "-c", "raise SystemExit(3)"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        process.wait(timeout=60)
+        try:
+            started = time.monotonic()
+>           with pytest.raises(verify_bundle.CheckFailure) as excinfo:
+E           Failed: DID NOT RAISE <class 'verify_bundle_under_test.CheckFailure'>
+
+..\..\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\dbe1aaf3-6811-45ff-bdcd-28cf19f28d51\scratchpad\ev-mutant\backend\tests\test_verify_bundle_readiness.py:184: Failed
+=========================== short test summary info ===========================
+FAILED ..\..\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\dbe1aaf3-6811-45ff-bdcd-28cf19f28d51\scratchpad\ev-mutant\backend\tests\test_verify_bundle_readiness.py::test_wait_until_serving_fails_loudly_at_its_deadline
+FAILED ..\..\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\dbe1aaf3-6811-45ff-bdcd-28cf19f28d51\scratchpad\ev-mutant\backend\tests\test_verify_bundle_readiness.py::test_wait_until_serving_exits_early_when_the_child_died
+2 failed, 2 passed in 2.62s
+[exit code: 1]
+
+RESULT: against the mutant, 2 tests FAIL and 2 pass. The two that fail are
+test_wait_until_serving_fails_loudly_at_its_deadline and
+test_wait_until_serving_exits_early_when_the_child_died, both with
+"DID NOT RAISE ... CheckFailure" -- that is, with the wait removed the check
+silently succeeds against a port where nothing is listening and against a
+backend that has already died. Those are precisely the two properties this
+block exists to guarantee, and they are the two the tests refuse to let go
+unnoticed.
+
+The green case and the structural case still pass against the mutant, which is
+correct and worth stating: a no-op wait trivially "succeeds" against a live
+server, and the source-text assertions are unaffected by a behavioural
+mutation. A mutation score of 4/4 here would have meant the tests were
+coupled to something other than the behaviour.
+
+The diff above is the mutation itself, so a reader can see that the only
+difference between the passing tree and the failing one is the presence of the
+wait.
+
+
+9. THE SAME FOUR TESTS AGAINST THE REAL TREE -- green
+--------------------------------------------------------------------------------
+
+$ 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' -m pytest backend/tests/test_verify_bundle_readiness.py -v --no-header
+============================= test session starts =============================
+collecting ... collected 4 items
+
+backend\tests\test_verify_bundle_readiness.py::test_wait_until_serving_fails_loudly_at_its_deadline PASSED [ 25%]
+backend\tests\test_verify_bundle_readiness.py::test_wait_until_serving_returns_once_health_answers PASSED [ 50%]
+backend\tests\test_verify_bundle_readiness.py::test_wait_until_serving_exits_early_when_the_child_died PASSED [ 75%]
+backend\tests\test_verify_bundle_readiness.py::test_main_records_six_results_and_keeps_the_five_that_existed PASSED [100%]
+
+============================== 4 passed in 2.97s ==============================
+[exit code: 0]
+
+$ git diff --name-only 11309e0bb89d455b36c344cb6ab531dd623c371f 148f3ead901f81ee2f25c14bb87e3ec7cfad6cdd
+backend/tests/test_verify_bundle_readiness.py
+installer/verify_bundle.py
+[exit code: 0]
+
+RESULT: 4 passed. Read together with section 8: these tests are green because
+the wait is present, and they go red when it is taken away. The changed-file
+list is exactly two paths -- installer/verify_bundle.py and
+backend/tests/test_verify_bundle_readiness.py. No file under backend/app/**,
+no file under frontend/**, no file under backend/app/graph/** (lane L1), and
+no change to mypy.ini.
+
+
+10. mypy.ini AND preflight's GATE SET ARE UNTOUCHED
+--------------------------------------------------------------------------------
+
+$ git diff --name-only 11309e0bb89d455b36c344cb6ab531dd623c371f HEAD -- mypy.ini scripts/preflight.ps1
+[exit code: 0]
+
+$ git status --porcelain mypy.ini scripts/preflight.ps1
+[exit code: 0]
+
+RESULT: both commands print nothing and exit 0 -- no diff against the base for
+either path, and no uncommitted modification to either. mypy.ini gained no
+per-module override (the tests load installer/verify_bundle.py by path
+precisely so it could not need one), and preflight's gate set was not
+extended. Adding installer/ to preflight is a halt condition for this row and
+is left as a named candidate; see section 15.
+
+
+11. STATIC CHECKS RUN BY HAND -- ruff and mypy over the edited file
+--------------------------------------------------------------------------------
+
+Nothing in preflight reads installer/** (proved in section 12), so these are
+the only static checks this file gets, and the brief requires them run by hand
+with their exit codes recorded.
+$ 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' -m ruff check installer/verify_bundle.py
+[exit code: 0]
+
+$ 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' -m mypy installer/verify_bundle.py
+installer\verify_bundle.py:111: error: Cannot find implementation or library stub for module named "build_backend"  [import-not-found]
+installer\verify_bundle.py:111: note: See https://mypy.readthedocs.io/en/stable/running_mypy.html#missing-imports
+Found 1 error in 1 file (checked 1 source file)
+[exit code: 1]
+
+ruff exits 0 -- clean.
+
+mypy exits 1 on a single diagnostic: "Cannot find implementation or library
+stub for module named build_backend" at installer/verify_bundle.py:111. That
+is the runtime-only import inside bundle_paths(), which resolves at run time
+because bundle_paths() inserts its own directory on sys.path first.
+
+That error is NOT introduced by this block, and the claim is proven rather
+than asserted: the identical command is run below against the UNMODIFIED file
+at the base commit, checked out into a throwaway git worktree so it sits at
+the same relative path and mypy resolves modules identically. Running it from
+a scratch directory outside the repository would NOT reproduce the invocation
+-- mypy's explicit_package_bases makes the answer depend on where the file
+sits relative to the repository root -- and would have wrongly reported
+"Success", which is how a pre-existing error gets mistaken for a new one.
+$ rm -rf 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-wt' && git worktree add --detach 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-wt' 11309e0bb89d455b36c344cb6ab531dd623c371f
+Preparing worktree (detached HEAD 11309e0)
+HEAD is now at 11309e0 P8R-E: drop the row's stale "Ships spec:-" clause, which 387bb91 falsified
+[exit code: 0]
+
+$ cd 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-wt' && 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' -m mypy installer/verify_bundle.py
+installer\verify_bundle.py:93: error: Cannot find implementation or library stub for module named "build_backend"  [import-not-found]
+installer\verify_bundle.py:93: note: See https://mypy.readthedocs.io/en/stable/running_mypy.html#missing-imports
+Found 1 error in 1 file (checked 1 source file)
+[exit code: 1]
+
+$ git worktree remove --force 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/ev-wt' && git worktree prune && echo 'worktree removed'
+worktree removed
+[exit code: 0]
+
+RESULT: the unmodified file at the base commit produces the SAME single
+build_backend import-not-found error and the SAME exit 1, at its own line 93
+(this block added 18 lines above it, moving it to 111). The diagnostic is
+pre-existing and untouched. It is RECORDED, not fixed: silencing it would
+require a mypy.ini change, which this row's halt conditions forbid beyond a
+single ignore_missing_imports override, and no override is needed because the
+file is not on any gate.
+
+Note the `cd` above is confined to its own runsh invocation, which runs in its
+own bash -c subshell. A directory change that leaked into later sections would
+make every following command resolve somewhere else while their RESULT lines
+went on describing output that never happened.
+
+
+12. PROOF THAT PREFLIGHT DOES NOT READ installer/**
+--------------------------------------------------------------------------------
+
+$ grep -n 'Run-Gate' scripts/preflight.ps1
+8:function Run-Gate ($Name, $ScriptBlock) {
+70:Run-Gate "Hashed Dependency Install" { uv pip install --python $venvPython --require-hashes -r backend/requirements.lock }
+73:Run-Gate "Ruff Linter" { & $venvPython -m ruff check backend/ }
+76:Run-Gate "Mypy Type Check" { & $venvPython -m mypy backend/ }
+79:Run-Gate "Pytest Unit Tests" { & $venvPython -m pytest backend/tests }
+82:Run-Gate ".NET Format Verify" { dotnet format frontend/AutomationAI.sln --verify-no-changes }
+85:Run-Gate ".NET Build" { dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true }
+88:Run-Gate ".NET Tests" { dotnet test frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true }
+[exit code: 0]
+
+$ grep -n 'installer' scripts/preflight.ps1
+[exit code: 1]
+
+$ grep -c 'installer' scripts/preflight.ps1
+0
+[exit code: 1]
+
+RESULT: every Run-Gate invocation in preflight.ps1 -- seven of them, the other
+two of section 13's nine "Gate Passed" lines being the inline SDK-band and
+interpreter assertions above them -- targets backend/ or
+frontend/AutomationAI.sln. And the search for "installer" across the WHOLE
+file exits 1 with empty output, the count printing 0: the passing result for
+an absence, stated so it cannot be misread. That second command is the one
+that settles it, because it does not depend on how the gates are counted.
+Therefore section 13's green preflight is evidence about the new test
+file and about nothing else this block changed. The edited file's only real
+exercise is CI's installer-manifest-build job, "Verify the packaged backend
+starts and serves".
+
+
+13. PREFLIGHT -- nine gates, captured earlier in this same session
+--------------------------------------------------------------------------------
+
+Captured at the commit under close, before the ledger entry was opened. This
+is the one section not re-run at assembly time; close-block.ps1 runs preflight
+again on its own account and will append its own result to this file.
+$ grep -E 'Gate Passed|Gate Failed|ALL PRE-FLIGHT|PREFLIGHT_EXITCODE|tests? (passed|failed)|Passed!' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/preflight.txt'
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Passed!  - Failed:     0, Passed:    83, Skipped:     0, Total:    83, Duration: 14 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT_EXITCODE=0
+[exit code: 0]
+
+RESULT: all nine gates report "Gate Passed", the run prints "ALL PRE-FLIGHT
+GATES PASSED SUCCESSFULLY!" and PREFLIGHT_EXITCODE=0 -- the exit code the
+wrapper appended to the log at the moment the run ended. No gate was weakened
+to achieve it: no pytest.mark.skip, no xfail, no noqa, no type: ignore and no
+deleted assertion was added anywhere in this block (section 6 proves 0 deleted
+lines in the edited file; section 9 proves only two files changed).
+
+
+14. LINE ENDINGS -- counted in bytes, because git diff cannot see this
+--------------------------------------------------------------------------------
+
+installer/verify_bundle.py is pure LF in the working copy while its neighbour
+installer/build_backend.py is CRLF, and core.autocrlf is true. git diff
+normalises line endings and would report nothing either way, so the only check
+that can answer is a byte count of the STORED blobs.
+$ git config --get core.autocrlf
+true
+[exit code: 0]
+
+$ 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/lineendings.py'
+BLOB  installer/verify_bundle.py @ base                    CR=0      LF=350
+BLOB  installer/verify_bundle.py @ fix                     CR=0      LF=453
+BLOB  backend/tests/test_verify_bundle_readiness.py @ fix  CR=0      LF=235
+WORK  installer/verify_bundle.py                           CR=0      LF=453
+WORK  installer/build_backend.py (control, untouched)      CR=161    LF=161
+[exit code: 0]
+
+RESULT: the stored blob of installer/verify_bundle.py is CR=0 / LF=453 after
+the change and was CR=0 / LF=350 before it; the new test file is CR=0 /
+LF=235. No file was converted between LF and CRLF by this block. The control
+line shows installer/build_backend.py, untouched here, sitting at CRLF in the
+working copy -- so the difference is a pre-existing property of the checkout,
+not something this block introduced.
+
+
+15. WHAT THIS BLOCK DID NOT DO
+--------------------------------------------------------------------------------
+
+Named and left, per the brief's out-of-scope section and CLAUDE.md's scope
+rule. None of these is claimed as done:
+
+  - installer/ was NOT added to preflight's lint, type and test gates. This is
+    the strongest candidate the block surfaced: four Python files ship in the
+    product's build path and have no local static check at all. It is a halt
+    condition for this row and needs its own, with its own cost -- ruff and
+    mypy over four previously-unchecked files will not come back clean first
+    time, as section 11's pre-existing mypy error already shows for one of
+    them.
+  - The module docstring's "The four assertions" was left saying four while
+    main() records six. Pre-existing drift, explicitly out of scope. The new
+    witness was APPENDED to that list as item 5 rather than inserted in causal
+    position, so the existing numbering is untouched and item 5 states where
+    in the sequence it fires.
+  - No SKIPPED result state was added to record(). After a readiness failure
+    the two HTTP assertions still run and still fail; the rung above them now
+    explains why. A third result state is a larger change to main()'s failure
+    accounting than this row authorises.
+  - The httpx-vs-urllib split between test_bootstrap_port.py and
+    verify_bundle.py is deliberate and documented, and stands.
+  - backend/**, frontend/** and lane L1 were not touched at all.
+  - DEF-38 (0017's resolve_external_binary / ensure_asset seams) remains
+    unowned and has no row. It is named by 0065, 0066, 0068 and 0069 in turn
+    as the strongest single argument against calling v1.0 complete.
+  - DEF-50, DEF-49, DEF-47, DEF-37; the data-directory retention policy
+    (0038 decision 4); 0064 decisions 4 and 5 -- all untouched.
+  - P8R-C and P8R-D both still ship spec:- and were not started.
+
+ONE DEVIATION FROM THE BRIEF, stated rather than buried. The brief specified
+three test cases; four were written. The fourth,
+test_main_records_six_results_and_keeps_the_five_that_existed, is a source-text
+check pinning exit criteria 3 and 4 -- that main() records six results, that
+all five pre-existing labels survive, that the wait runs before the first
+assertion request, and that no third-party import enters the file. It exists
+because those criteria otherwise have NO automated enforcement anywhere:
+preflight does not read installer/ (section 12), so a later session could add
+`import httpx` to that file and nothing in the repository would notice. A test
+under backend/tests IS read by preflight, which makes it the only available
+guard. It is reversible, adds no public contract, and the test that pins it is
+named here -- the section 6.4 bar. Recorded so the count of "three cases" in
+the brief and "four tests" in section 9 cannot be read as a discrepancy.
+
+A note on that fourth test, because it is the exact trap this repository has
+recorded before: its first draft asserted `"httpx" not in source`, which FAILS
+-- verify_bundle.py's own docstring discusses httpx and requests by name in
+order to refuse them. The assertion was anchored on the import statements
+instead. Its ordering assertion likewise had to be anchored inside main(),
+because searching the whole file matches the `def` and would have passed no
+matter where the call actually sat.
+
+
+16. DEF-53's REGISTER ENTRY
+--------------------------------------------------------------------------------
+
+$ 'C:/Users/maddv/Projects/R2-AI/.venv/Scripts/python.exe' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/dbe1aaf3-6811-45ff-bdcd-28cf19f28d51/scratchpad/def53check.py'
+Status 1 of 3: open, unowned.
+Status 2 of 3: open, owned by `P8R-E`.
+Status 3 of 3: closed at `P8R-E`.
+
+LIVE (last on the line): closed at `P8R-E`.
+cites the fix commit:    True
+cites the evidence file: True
+[exit code: 0]
+
+RESULT: the DEF-53 line now carries three Status values in order -- "open,
+unowned.", "open, owned by `P8R-E`." and "closed at `P8R-E`." -- and the LAST
+one on the line is the live one, which is this register's append convention.
+The closure was appended, not substituted, so the original diagnosis and the
+disposition both remain readable.
+
+
+17. WHAT REMAINS AFTER THIS FILE IS WRITTEN
+--------------------------------------------------------------------------------
+
+In order, and none of it is done at the moment this file is assembled:
+
+  1. Commit this evidence file together with the DEF-53 closure and
+     PROGRESS.md's proof pointer. The pointer is set by hand and LAST, because
+     setting it opens the reverse-drift window described in section 1.
+  2. close-block.ps1 -BlockId P8R-E. It opens the ledger entry BEFORE the push
+     (RC-3), pushes once, resolves the run id, runs exactly one blocking
+     gh run watch (RC-2), appends its own close stanza to this file citing the
+     head SHA, ticks the row, and commits the verdict LOCALLY and unpushed
+     (RC-4).
+  3. Then close P8R-B, whose substantive work has been on origin/main at
+     ca6995f since 2026-08-20 and whose tick is the only thing outstanding.
+     That is a second push and a second CI watch, each owing its own ledger
+     entry opened before it. Afterwards P8R-B push 1 is converted to CLEARED
+     (superseded) with its failure text intact, and P8R-B's - partial: line is
+     deleted from PROGRESS.md's Known-partial evidence allowlist.
+
+  The unpushed commits ahead of origin/main at that point were NOT pushed on
+  their own by this session. close-block.ps1's own halted ledger entry rules
+  that "a second push for any reason -- including a fix push after a red watch
+  -- is not this script's call to make"; pushing them alone would restart CI
+  against a tree where DEF-53 was still unfixed and re-red the same job.
+
+  CI is the only thing that truly exercises this change, and it gets ONE shot.
+
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P8R-E closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P8R-E
+- Appended (UTC):      2026-08-20T13:37:40Z
+- Close mode:          PUSH
+- Cited commit:        9cb0aaff1f979f0a4dc131c925dc75603b9b006b
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+272e8cc P8R-E: evidence, DEF-53 closed, proof pointer set
+148f3ea P8R-E: give verify_bundle.py a bounded readiness wait (DEF-53)
+11309e0 P8R-E: drop the row's stale "Ships spec:-" clause, which 387bb91 falsified
+387bb91 P8R-E: author the brief -- the race is structural, and the repo already fixed it twice
+0a9b880 P8R-B: adopt P8R-E for DEF-53, the operator's answer at the halt gate
+6b9541d P8R-B: HALT on a red watch - register DEF-53, block the row, exempt the evidence
+b41ef3e P8R-B: record the CI verdict (FAILURE) - LOCAL ONLY, do not push, per RC-4

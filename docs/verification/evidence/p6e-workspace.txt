@@ -1,0 +1,166 @@
+P6-E - the workspace before and after, and the {app} manifest
+Block:    P6-E (DEF-45)
+Record:   docs/decisions/0058-the-installed-product-owns-a-projects-workspace.md
+Backs:    exit criterion 3 ({app}'s manifest still describes {app}) and
+          0058 decision 3's promise that the chosen folder is only ever read.
+Written:  machine-written; header and RESULT lines are the only hand-written parts.
+==========================================================================
+
+=== SECTION W.1 - the machine BEFORE this block, captured before anything was built ===
+This is the state P6-D left. It is captured first because the P6-E claim -
+that the product now owns a writable projects workspace - is only meaningful
+against what was there before.
+
+$ ls -1 '/c/Users/maddv/AppData/Local/AutomationAI'
+app-v0.1.0
+data
+data.pre-p6d
+logs
+[exit 0]
+
+$ ls -d '/c/Users/maddv/AppData/Local/AutomationAI/workspace'
+ls: cannot access '/c/Users/maddv/AppData/Local/AutomationAI/workspace': No such file or directory
+[exit 2]
+RESULT: %LOCALAPPDATA%\AutomationAI holds app-v0.1.0, data, data.pre-p6d and logs.
+workspace DOES NOT EXIST - ls exited 2. That non-zero exit on a not-found path is
+the passing form of this absence check: the directory P6-E introduces is genuinely
+absent before P6-E runs, so anything found there afterwards was created by this block.
+
+=== SECTION W.2 - the retired layout is present in the old install ===
+P6-D put a project inside the install payload by hand, exactly as the old runbook
+section 6 prescribed. That is the layout 0058 decision 1 retires, and it is also
+what the runbook had to warn would break the manifest.
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/backend/projects' -maxdepth 1 -mindepth 1 -type d
+/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/backend/projects/PlantLine
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/backend/projects' -type f -name '*.TcPOU' | wc -l
+32
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0' -type f | wc -l
+681
+[exit 0]
+RESULT: the installed {app}\backend\projects\PlantLine exists and holds TcPOU files
+that no installer ever placed there. This is why the manifest could not keep
+describing {app} under the old layout, and it is the state the fresh install below
+is deliberately taken from a clean uninstall to avoid inheriting.
+
+=== SECTION W.3 - uninstall, and what it leaves behind ===
+The product was uninstalled with its own unins000.exe before anything new was
+built, so the fresh install below inherits nothing. The leftover is not a defect
+in the uninstaller - it removed every file it installed - but it is an unplanned
+demonstration of 0058 decision 2: project source kept inside {app} is orphaned in
+a version-numbered directory the moment the product is uninstalled or upgraded.
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0' -type f | wc -l
+47
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0' -type f -not -path '*/projects/*' | wc -l
+0
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0' -maxdepth 3 -type d
+/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0
+/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/backend
+/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/backend/projects
+/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/backend/projects/PlantLine
+[exit 0]
+RESULT: 681 files before, 47 after, and all 47 are under backend\projects\PlantLine -
+the hand-placed project. Zero installed files remain. The engineer work that the
+retired layout put inside the payload is exactly the part the uninstaller cannot
+know about, so it is exactly the part left stranded.
+
+$ mv '/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0' '/c/Users/maddv/AppData/Local/AutomationAI/p6d-orphaned-project'
+[exit 0]
+
+$ ls -1 '/c/Users/maddv/AppData/Local/AutomationAI'
+data
+data.pre-p6d
+logs
+p6d-orphaned-project
+[exit 0]
+RESULT: moved aside rather than deleted - it carries P6-D applied change and this
+block does not destroy another block evidence. The install target is now absent and
+the fresh install starts from nothing.
+
+=== SECTION W.4 - the workspace AFTER launch and Add project ===
+The launcher created this on launch; nothing in this session created it by hand,
+and section W.1 above recorded that it did not exist beforehand.
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/workspace' -maxdepth 2 -type d
+/c/Users/maddv/AppData/Local/AutomationAI/workspace
+/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects
+/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects/PlantLine
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects/PlantLine' -type f | wc -l
+45
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects/PlantLine' -type f -name '*.TcPOU' | wc -l
+32
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects/PlantLine' -type f -name '*.TcDUT' | wc -l
+8
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects/PlantLine' -type f -name '*.TcGVL' | wc -l
+5
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/workspace/projects/PlantLine' -type f -not -name '*.TcPOU' -not -name '*.TcDUT' -not -name '*.TcGVL' | wc -l
+0
+[exit 0]
+RESULT: workspace\projects\PlantLine holds 45 files - 32 TcPOU, 8 TcDUT, 5 TcGVL -
+and 0 files of any other kind. That 32+8+5=45 is the same census project_walk.py
+documents for this corpus at :44-46. The launcher reported "45 file(s) copied, 2
+skipped"; the 2 skipped are PlantLine.tsproj and PlantLine_PLC.plcproj, which the
+walker does not read.
+
+=== SECTION W.5 - the chosen folder was only ever read ===
+0058 decision 3 central promise, checked against the repository own corpus, which is
+the folder that was picked.
+
+$ find testdata/project/PlantLine -type f | wc -l
+47
+[exit 0]
+
+$ git status --porcelain testdata/
+[exit 0]
+
+$ git diff --stat -- testdata/
+[exit 0]
+RESULT: the source still holds its 47 files (45 containers plus the two project
+files), and both git status --porcelain and git diff --stat print NOTHING for
+testdata/. Empty output from git status is the passing form here: the tree is
+tracked, so an edit would appear. The product read this folder and did not write to
+it.
+
+=== SECTION W.6 - EXIT CRITERION 3: the manifest still describes {app} ===
+Taken TWICE against the same installed tree: once immediately after installing, and
+again after the product had created its workspace, copied a project in and ingested
+it. Under the retired layout the second run could not have passed - the project
+source itself lived inside {app}.
+
+$ .venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/ff2f979d-6654-4f9a-b674-bb212c8ce560/scratchpad/p6e/check_manifest.py' 'C:/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0'
+manifest entries        : 632
+files present and hashed: 632
+digest mismatches       : 0
+missing from {app}      : 0
+in {app}, not described : 0
+RESULT: manifest describes {app} exactly
+[exit 0]
+
+$ find '/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0' -type f | wc -l
+634
+[exit 0]
+RESULT: 632 manifest entries, 632 files present and hashed, 0 digest mismatches, 0
+missing, 0 files in {app} that the manifest does not describe. The tree still holds
+634 files - the 632 manifested plus unins000.exe and unins000.dat, which the
+installer writes and no source-built manifest can describe. Exit criterion 3 holds,
+and the runbook paragraph that used to warn the manifest would break on first use is
+withdrawn in this same block.

@@ -1,0 +1,1302 @@
+==========================================================================
+P13-H3 -- THE TRACE'S WITNESS, AND THE TWO REFUSALS IT MAKES REACHABLE
+==========================================================================
+
+Block:    P13-H3 (lane L2, autonomy attended, model Opus 5)
+Brief:    docs/plans/v2/P13-H3.md
+Records:  0104 (the gate record, seven decisions), completing 0102 decision 2
+          where 0103 decision 3 had to stop. Neither 0102 nor 0103 is edited.
+Base:     ce9c707 (session open). Every facts[].at is 649545b.
+Date:     2026-08-26 UTC
+Mode:     LOCAL-ONLY (0095, reusing 0019's machinery). No push, no CI run,
+          no ledger entry. RC-2, RC-3 and RC-4 are therefore not discharged
+          by this block, and that is a DEVIATION recorded rather than
+          absorbed -- see the CLOSE section at the end.
+
+WHAT THIS BLOCK DID
+-------------------
+GET /generate/{job_id}/repair could tell a reader the repair loop had not
+run. It could not tell them the loop HAD run and the record was gone, because
+nothing on the machine recorded that the loop ran. 0103 decision 3 proved
+that refusal unreachable and 0103 decision 4 made it a row rather than
+declaring the code anyway.
+
+0104 decision 2 settled the design the row could not: THE TRACE FILE BECOMES
+ITS OWN WITNESS. repair.store.mark_loop_started writes a placeholder into the
+very path the trace will occupy, before the loop runs, and write_trace
+overwrites it. Three on-disk shapes, three answers:
+
+    no file            the loop never ran         404 ERR_REPAIR_TRACE_NOT_FOUND
+    placeholder        it ran; the trace was lost 404 ERR_REPAIR_TRACE_INCOMPLETE
+    valid RepairTrace  it ran and was stored      200
+    anything else      stored, unreadable         404 ERR_REPAIR_TRACE_UNREADABLE
+
+The fourth is 0103 decision 3's open case, where a stored file that would not
+parse reached the reader as a 500 from unhandled_exception_handler.
+
+THE ACCEPTED GAP, STATED HERE RATHER THAN DISCOVERED LATER
+----------------------------------------------------------
+0104 decision 1 took the gate answer with its cost attached: if the
+FILESYSTEM ITSELF is what failed, the placeholder cannot be written either,
+and that job still reads as "the loop never ran". It is logged. It is bounded
+to one circumstance, where the untruth it replaces was unbounded. This is not
+a defect to be found later; it is the price of the design the operator chose.
+
+WHAT THIS FILE IS NOT
+---------------------
+The `OBSERVED:` designation is NOT conferred on this block. The brief marks it
+neither hardware-gated nor UI-observed, and run-block section 6 makes that
+designation the plan's to confer and never the executing session's to
+self-declare. No line in this file carries it. This sentence is deliberately
+not written with that word at the start of a line, so a later sweep for
+conferred observations does not match the one place saying there are none.
+
+There is no JavaScript runner in this repository (0018 constraint 3). No test
+here proves the PAGE draws anything. What is proved is that the committed
+script says it, and that the two new codes reach the general refusal path
+rather than needing an element of their own.
+
+No live model call was made by this block. Every provider in every test below
+is the LoopProvider double from test_repair.py, which dispatches on the system
+prompt and exercises the real adapters. The block's live-call spend is ZERO.
+
+
+==========================================================================
+PRECONDITIONS -- CONFIRMED FIRST-HAND (run-block section 1.4)
+==========================================================================
+
+Not taken from the brief's assertion that they held when it was written.
+Every facts[].rederive command below was run at the START of this session,
+against the live tree and against a throwaway worktree at each fact's `at:`
+commit, before any file was touched.
+
+$ git rev-parse --short HEAD; git status --porcelain | wc -l
+ce9c707
+8
+[exit=0]
+
+RESULT: HEAD is still ce9c707 -- no commit of this block's has landed yet --
+and the tree holds 8 changed paths, which are this block's own work in
+progress, enumerated and checked against the brief in E9 below.
+
+The tree was CLEAN at session open, and that is a claim this file cannot
+re-derive, because the state it describes no longer exists. It is therefore a
+TRANSCRIPT, labelled as one rather than dressed up as reproducible output:
+
+    $ git status --porcelain | wc -l
+    0
+
+$ git merge-base --is-ancestor 649545b HEAD; echo "ancestor-exit=$?"
+ancestor-exit=0
+[exit=0]
+
+RESULT: ancestor-exit=0 -- 649545b, the commit every fact is pinned at, is an
+ancestor of the session's HEAD, so "no drift" below means the facts still hold
+at a commit this one descends from.
+
+$ python scripts/tools/brief_check.py validate docs/plans/v2/P13-H3.md
+VALID docs/plans/v2/P13-H3.md
+  block=P13-H3 lane=L2 dep=P13-H2 autonomy=attended model=opus-5
+  facts=10 exit=11 write_set=8 forbidden=16 evidence=v2-p13h3-trace-witness.txt
+[exit=0]
+
+RESULT: VALID -- 10 facts, 11 exit criteria, 8 write_set entries, 16
+forbidden entries.
+
+$ python scripts/tools/precheck.py docs/plans/v2/P13-H3.md 2>&1 | tail -6
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+[exit=0]
+
+RESULT: 10 of 10 facts OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT. The
+LIMIT the tool prints applies to rederives that read state outside the working
+tree; NONE of this brief's ten do -- all ten are greps or a JSON read over
+tracked files -- so for this block "OK" means verified and not merely
+unchanged.
+
+Two of the ten are worth restating because the brief singles them out.
+
+F6 is an ABSENCE PROOF and its passing shape is a non-zero exit with empty
+stdout, which is byte-identical to a search that aborted. Captured with its
+exit code and stated in words:
+
+$ grep -c -e "ERR_" contracts/openapi.json; echo "grep-exit=$?"
+0
+grep-exit=1
+[exit=0]
+
+RESULT: the count is 0 and grep exited 1. THAT NON-ZERO EXIT IS THE PASSING
+RESULT for this claim, not a failure: contracts/openapi.json holds zero ERR_
+strings, so coining two codes opens no envelope. ErrorEnvelope.code is an
+unconstrained string with no enum (0030 decision 6) and the contract pins
+statuses per operation, never codes.
+
+F7 is the fact the brief created BECAUSE the row's own prose was wrong about
+it. The row calls test_the_row_cannot_witness_a_trace... this block's starting
+gun and says it fails the day a witness appears:
+
+$ grep -n -B2 -A2 -e "name.endswith" backend/tests/test_repair_trace_route.py
+589-    assert after.result_ref == before.result_ref
+590-    assert [
+591:        name for name in JobModel.model_fields if name.endswith("_ref")
+592-    ] == ["result_ref"]
+593-
+[exit=0]
+
+RESULT: the assertion fires only for a witness that is a second `_ref`-suffixed
+field on the job row. Under this block's design -- and under both designs 0104
+decision 3 declined -- result_ref is untouched and exactly one `_ref` field
+remains, so the test STAYS GREEN while its docstring goes false. It was
+rewritten deliberately (E6 below) and was never relied on to announce
+anything.
+
+
+==========================================================================
+E1 -- ONE NEW PUBLIC FUNCTION, AND write_trace / read_trace UNCHANGED
+==========================================================================
+
+$ git diff --stat -- backend/app/repair/store.py
+ backend/app/repair/store.py | 58 ++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 57 insertions(+), 1 deletion(-)
+warning: in the working copy of 'backend/app/repair/store.py', LF will be replaced by CRLF the next time Git touches it
+[exit=0]
+
+$ git diff -U2 -- backend/app/repair/store.py | grep -n -e "^+def " -e "^-def " -e "^+++" -e "^---"
+3:--- a/backend/app/repair/store.py
+4:+++ b/backend/app/repair/store.py
+51:+def mark_loop_started(job_id: str) -> Path:
+warning: in the working copy of 'backend/app/repair/store.py', LF will be replaced by CRLF the next time Git touches it
+[exit=0]
+
+RESULT: exactly one added `def` in store.py -- `+def mark_loop_started(job_id: str) -> Path:` -- and no removed `def`. No other function is added or deleted.
+
+The bodies of write_trace and read_trace are byte-unchanged. Asserted by
+extracting each function from the stored blob at 649545b and from the working
+copy and comparing, rather than by reading the diff:
+
+$ python -c "import re,subprocess; old=subprocess.run(['git','show','649545b:backend/app/repair/store.py'],capture_output=True,text=True).stdout; new=open('backend/app/repair/store.py',encoding='utf-8').read(); f=lambda s,n: re.search(r'\ndef '+n+r'\(.*?(?=\n\ndef |\n__all__)', s, re.S).group(0); [print(n+': identical=' + str(f(old,n)==f(new,n))) for n in ('write_trace','read_trace')]"
+write_trace: identical=True
+read_trace: identical=True
+[exit=0]
+
+RESULT: write_trace: identical=True and read_trace: identical=True. E1's
+"byte-unchanged apart from any docstring correction D5 requires" is satisfied
+with NO correction required -- 0104 decision 5 enumerates four prose sites and
+none of them is inside either function.
+
+The new symbol is exported, and the placeholder round-trips through read_trace
+as a dict rather than raising:
+
+$ grep -n -A8 -e "^__all__" backend/app/repair/store.py
+149:__all__ = [
+150-    "LOOP_STARTED_KEY",
+151-    "TRACE_DIRNAME",
+152-    "mark_loop_started",
+153-    "read_trace",
+154-    "trace_path",
+155-    "write_trace",
+156-]
+[exit=0]
+
+$ grep -n -e "LOOP_STARTED_KEY: Final" -e "json.dumps({LOOP_STARTED_KEY" backend/app/repair/store.py
+70:LOOP_STARTED_KEY: Final = "loop_started"
+107:    path.write_text(json.dumps({LOOP_STARTED_KEY: True}), encoding="utf-8")
+[exit=0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair_trace_route.py -q -k "placeholder_reads_back" 2>&1 | tail -3
+.                                                                        [100%]
+1 passed, 15 deselected in 1.24s
+[exit=0]
+
+RESULT: 1 passed. test_the_placeholder_reads_back_as_a_dict_rather_than_raising
+asserts mark_loop_started returns trace_path(job_id) and that read_trace(job_id)
+equals {"loop_started": True} -- a dict, which is what lets the ROUTE rather
+than the store decide what the shape means.
+
+
+==========================================================================
+E2 -- THE DISCRIMINATOR IS FREE, AND THAT IS WHY THE DESIGN IS CHEAP
+==========================================================================
+
+RepairTrace carries extra="forbid", so an object holding a key it does not
+declare is already rejected by validation with nothing written to make it so.
+backend/app/repair/models.py is on this block's FORBIDDEN list precisely
+because editing it would undo the property being relied on.
+
+$ grep -n -e "extra=.forbid." backend/app/repair/models.py
+75:    model_config = ConfigDict(extra="forbid", frozen=True)
+101:    model_config = ConfigDict(extra="forbid", frozen=True)
+111:    model_config = ConfigDict(extra="forbid", frozen=True)
+158:    model_config = ConfigDict(extra="forbid", frozen=True)
+[exit=0]
+
+$ git diff --name-only -- backend/app/repair/models.py; echo "models-diff-exit=$?"
+models-diff-exit=0
+[exit=0]
+
+RESULT: git diff --name-only over backend/app/repair/models.py printed NOTHING
+and exited 0. An empty listing from that command is the whole result: the file
+is not modified. (Exit 0 here means "the command ran", not "there are changes"
+-- git diff --name-only exits 0 whether or not it lists anything, which is why
+the emptiness and not the exit code is what is being read.)
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair_trace_route.py -q -k "validation_refuses_the_placeholder" 2>&1 | tail -3
+.                                                                        [100%]
+1 passed, 15 deselected in 1.16s
+[exit=0]
+
+RESULT: 1 passed. test_validation_refuses_the_placeholder_with_nothing_written_to_make_it_so
+asserts RepairTrace.model_validate raises ValidationError on the placeholder,
+that RepairTrace.model_config["extra"] == "forbid", and that LOOP_STARTED_KEY
+is not one of RepairTrace's declared fields.
+
+
+==========================================================================
+E3 -- THE WITNESS CANNOT FAIL A GENERATION THAT WOULD HAVE SUCCEEDED
+==========================================================================
+
+0104 decision 7 restates 0097 decision 6's safety property for the new write:
+the witness is diagnostic and never load-bearing. The call site is wrapped
+exactly as the trace write below it is.
+
+$ grep -n -B3 -A6 -e "run_in_threadpool(mark_loop_started" backend/app/routes/generate.py
+629-        # succeeded with the loop off must not fail because it could not be
+630-        # stored. The gap that leaves is stated at the code's declaration.
+631-        try:
+632:            await run_in_threadpool(mark_loop_started, ctx.job_id)
+633-        except OSError as exc:
+634-            logger.warning("could not mark the repair loop as started: %s", exc)
+635-        outcome = await run_repair_loop(
+636-            provider,
+637-            job_id=ctx.job_id,
+638-            answer=answer,
+[exit=0]
+
+$ grep -n -A3 -e "except OSError as exc:" backend/app/routes/generate.py
+633:        except OSError as exc:
+634-            logger.warning("could not mark the repair loop as started: %s", exc)
+635-        outcome = await run_repair_loop(
+636-            provider,
+--
+650:        except OSError as exc:
+651-            # `0097` decision 6's safety property reaches the trace write as
+652-            # well as the loop: a generation that would have succeeded with
+653-            # the loop off must not fail because an optional trace could not
+[exit=0]
+
+RESULT: two except-OSError clauses in generate_task, the new one logging
+"could not mark the repair loop as started" and the existing one "could not
+write the repair trace". Same shape, same logger, same continue-anyway
+behaviour.
+
+Proved by running the loop with the placeholder write raising, not by reading
+the try block:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -q -k "witness_cannot_be_written" 2>&1 | tail -3
+.                                                                        [100%]
+1 passed, 57 deselected in 1.04s
+[exit=0]
+
+RESULT: 1 passed. test_the_generation_still_succeeds_when_the_witness_cannot_be_written
+patches mark_loop_started to raise OSError, runs the whole generation task,
+and asserts the job returns its result_ref, that the provider made 3 calls
+(verify, repair, verify -- the loop ran in full), and that the real trace
+landed with termination "all_pass".
+
+
+==========================================================================
+E4 -- FOUR ANSWERS, ONE TEST PER OUTCOME, STATUS AND CODE BOTH ASSERTED
+==========================================================================
+
+$ grep -n -e "^ERR_REPAIR_TRACE" backend/app/routes/generate.py
+202:ERR_REPAIR_TRACE_NOT_FOUND = "ERR_REPAIR_TRACE_NOT_FOUND"
+203:ERR_REPAIR_TRACE_INCOMPLETE = "ERR_REPAIR_TRACE_INCOMPLETE"
+204:ERR_REPAIR_TRACE_UNREADABLE = "ERR_REPAIR_TRACE_UNREADABLE"
+[exit=0]
+
+$ grep -n -e "code=ERR_REPAIR_TRACE" -e "code=ERR_JOB_NOT_FOUND" backend/app/routes/generate.py
+723:            code=ERR_JOB_NOT_FOUND,
+996:            code=ERR_JOB_NOT_FOUND,
+1010:            code=ERR_REPAIR_TRACE_NOT_FOUND,
+1023:            code=ERR_REPAIR_TRACE_UNREADABLE,
+1037:            code=ERR_REPAIR_TRACE_INCOMPLETE,
+1055:            code=ERR_REPAIR_TRACE_UNREADABLE,
+[exit=0]
+
+$ grep -n -e "LOOP_STARTED_KEY in stored" -e "RepairTrace.model_validate(stored)" -e "except ValidationError" -e "except ValueError" -e "except FileNotFoundError" backend/app/routes/generate.py
+1003:    except FileNotFoundError as exc:
+1017:    except ValueError as exc:
+1031:    if LOOP_STARTED_KEY in stored:
+1047:        return RepairTrace.model_validate(stored)
+1048:    except ValidationError as exc:
+[exit=0]
+
+RESULT: the discriminator check sits BEFORE RepairTrace.model_validate. That
+order is the substance and not a style choice: a placeholder does not validate,
+so validating first would report every incomplete trace as unreadable -- true
+of the bytes and false about the world, which is the class of untruth this row
+exists to remove.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair_trace_route.py -q -v -k "comes_back_whole or unknown_job_is_refused or loop_never_ran or lost_its_trace or will_not_parse or not_a_trace_is_refused or four_refusals" 2>&1 | grep -e "PASSED" -e "passed" -e "failed"
+======================= 7 passed, 9 deselected in 1.40s =======================
+[exit=0]
+
+RESULT: seven tests passed -- the 200, the unknown job, the loop that never
+ran, the loop that ran and lost its trace, the file that will not parse, the
+JSON object that is not a trace, and the property that all four refusal codes
+are distinct. All four refusals are 404s told apart BY CODE; no status check
+anywhere would notice them collapsing, which is why the distinctness is
+asserted rather than inferred.
+
+
+==========================================================================
+E5 -- THE THIRD REFUSAL IS REACHABLE, AND WHAT THE SAME SEQUENCE ANSWERED
+       BEFORE -- MEASURED IN A WORKTREE, NOT ARGUED
+==========================================================================
+
+E5 asks for the third refusal to be demonstrated end to end, and for a note
+stating what the same sequence answered before this block. The note is a
+MEASUREMENT: one probe file, run unchanged in a throwaway worktree checked out
+at 649545b and again against this tree, with exactly one variable between the
+runs -- the product code.
+
+The probe switches the loop on, makes write_trace raise OSError the way a full
+disk does, runs the real generation task, and then asks the address what
+happened. It is not committed to the repository and cannot be: it is written
+against a commit whose product code has no mark_loop_started.
+
+$ sed -n '55,75p' /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/test_zz_before_probe.py
+async def test_what_the_same_sequence_answered_before_p13h3(
+    pump_store, data_dir, monkeypatch
+) -> None:
+    approve()
+    monkeypatch.setenv(REPAIR_ENABLED_ENV, "1")
+    monkeypatch.setattr(
+        generate_route, "write_trace", _raising(OSError("no space left on device"))
+    )
+    provider = LoopProvider(
+        verify=[
+            verify_json(first="fail", quote=MARK_ZERO),
+            verify_json(first="pass", quote=MARK_ONE),
+        ],
+        repair=[ANSWER_ONE],
+    )
+    monkeypatch.setattr(generate_route, "resolve_provider", lambda: provider)
+    monkeypatch.setattr(generate_route, "generate_structured", _answering(ANSWER_ZERO))
+
+    store = JobStore(db_path=str(data_dir / "jobs.db"))
+    monkeypatch.setattr(generate_route, "job_store", store)
+    job = await store.create_job_async(generate_route.GENERATE_TASK_NAME)
+[exit=0]
+
+BEFORE -- the same probe, in a worktree at 649545b:
+
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/before-probe.txt
+BEFORE-PROBE job-succeeded-ref=ref://generated-code/job-1234b2d1
+BEFORE-PROBE loop-model-calls=3
+BEFORE-PROBE trace-file-exists=False
+BEFORE-PROBE mark_loop_started-in-store=False
+BEFORE-PROBE address-status=404
+BEFORE-PROBE address-code=ERR_REPAIR_TRACE_NOT_FOUND
+BEFORE-PROBE address-message=No repair trace is stored for generation job job-1234b2d1. The automatic repair loop did not run for it.
+.
+1 passed in 2.35s
+[exit=0]
+
+AFTER -- the same probe file, copied into this tree, run, and removed again:
+
+$ cat /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/after-probe.txt
+BEFORE-PROBE job-succeeded-ref=ref://generated-code/job-1f42eebc
+BEFORE-PROBE loop-model-calls=3
+BEFORE-PROBE trace-file-exists=True
+BEFORE-PROBE mark_loop_started-in-store=True
+BEFORE-PROBE address-status=404
+BEFORE-PROBE address-code=ERR_REPAIR_TRACE_INCOMPLETE
+BEFORE-PROBE address-message=The automatic repair loop ran for generation job job-1f42eebc, but its trace was never completed. The generated code is unaffected.
+.
+1 passed in 1.41s
+[exit=0]
+
+RESULT, read against the two captures above and not from memory: the loop made
+3 model calls in BOTH runs, so in both the loop demonstrably ran. Before, the
+trace file did not exist, mark_loop_started did not exist in the store, and
+the address answered 404 ERR_REPAIR_TRACE_NOT_FOUND with the message "The
+automatic repair loop did not run for it." -- a statement about a loop that
+had just made three calls. After, the placeholder exists and the address
+answers 404 ERR_REPAIR_TRACE_INCOMPLETE, "The automatic repair loop ran for
+generation job ..., but its trace was never completed."
+
+THAT BEFORE-ANSWER IS THE UNTRUTH THIS ROW EXISTS TO REMOVE, and it is
+recorded here as an observation of the machine at 649545b rather than as an
+inference from reading it.
+
+The committed form of the same sequence:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -q -k "lost_trace_is_now_told_apart" 2>&1 | tail -3
+.                                                                        [100%]
+1 passed, 57 deselected in 1.14s
+[exit=0]
+
+RESULT: 1 passed. test_a_lost_trace_is_now_told_apart_from_a_loop_that_never_ran.
+
+TWO DEVIATIONS IN THIS CRITERION, RECORDED RATHER THAN ABSORBED.
+
+(1) The test lives in backend/tests/test_repair.py, not in
+test_repair_trace_route.py. That module's docstring pins "No live model call
+happens here, and no repair loop runs", deliberately, and this block keeps it
+true rather than diluting it. Every fixture the sequence needs -- a real graph
+store over FB_Pump, an approved requirement set, the provider double -- is in
+test_repair.py already.
+
+(2) It asserts against the route HANDLER rather than through a TestClient.
+Found by running it, not predicted: mounting the app inside a test that has
+redirected AUTOMATIONAI_DATA_DIR starts the lifespan against that temporary
+directory and latches the module-level JobStore's one-shot _initialized flag
+against a database in it. Every later module in the session then connects to
+the session data directory and finds no `jobs` table. The measured blast
+radius when that happened here was 9 failures and 13 errors in two other
+modules, all "sqlite3.OperationalError: no such table: jobs". The HTTP
+envelope for these codes is proved through a real client in
+test_repair_trace_route.py; what only this test can prove is that the real
+sequence reaches the code, and the handler assertion proves exactly that.
+
+
+==========================================================================
+E6 -- THE STARTING-GUN TEST IS REWRITTEN, NOT LEFT PASSING (0104 D4)
+==========================================================================
+
+The row said this test "fails the day a witness appears, and that failure is
+this row's starting gun". F7 re-derived that against the machine and found it
+narrower: it fires only for a second `_ref` field on the job row. Under this
+design it stays GREEN while its docstring asserts a reason nobody relies on
+any more -- 0026 decision 8's failure in its mirror image, a control in the
+machine whose stated purpose has quietly expired.
+
+It did stay green. Demonstrated by running the OLD test, unmodified, against
+the NEW product code -- the old file restored from the base commit into a
+scratch copy of the test module so the assertion is the original one:
+
+$ git show 649545b:backend/tests/test_repair_trace_route.py > /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/old_route_test.py; grep -c "" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/old_route_test.py
+477
+[exit=0]
+
+$ cp /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/old_route_test.py backend/tests/test_zz_old_starting_gun.py && .venv/Scripts/python.exe -m pytest backend/tests/test_zz_old_starting_gun.py -q -k "the_row_cannot_witness_a_trace" 2>&1 | tail -3; rm -f backend/tests/test_zz_old_starting_gun.py
+.                                                                        [100%]
+1 passed, 10 deselected in 1.23s
+[exit=0]
+
+RESULT: the old test PASSED against the new product code. 0104 decision 4 was
+right and the row's "starting gun" phrasing was wrong. Nothing announced
+anything; the rewrite was a deliverable and was done by hand.
+
+$ git status --porcelain backend/tests/test_zz_old_starting_gun.py; echo "scratch-test-removed-exit=$?"
+scratch-test-removed-exit=0
+[exit=0]
+
+RESULT: git status --porcelain printed NOTHING for that path and exited 0 --
+the scratch copy was removed and the tree carries no trace of it.
+
+The replacement:
+
+$ grep -rn --exclude-dir=__pycache__ -e "^def test_the_witness_is_the_file_and_the_job_row_is_still_not" -e "^def test_the_row_cannot_witness_a_trace" backend/; echo "def-search-exit=$?"
+backend/tests/test_repair_trace_route.py:549:def test_the_witness_is_the_file_and_the_job_row_is_still_not(
+def-search-exit=0
+[exit=0]
+
+RESULT: exactly one `def` matched, and it is the NEW name. There is no `def`
+by the old name anywhere under backend/, so the old test was REPLACED rather
+than deleted or left standing beside a new one.
+
+The old NAME does survive, once, and deliberately -- the section comment above
+says which test this section replaces, which is the whole point of naming it:
+
+$ grep -rn --exclude-dir=__pycache__ -e test_the_row_cannot_witness_a_trace backend/; echo "old-name-plain-grep-exit=$?"
+backend/.pytest_cache/v/cache/nodeids:977:  "tests/test_repair_trace_route.py::test_the_row_cannot_witness_a_trace_which_is_why_there_are_two_refusals",
+backend/.pytest_cache/v/cache/nodeids:1379:  "tests/test_zz_old_starting_gun.py::test_the_row_cannot_witness_a_trace_which_is_why_there_are_two_refusals",
+backend/tests/test_repair_trace_route.py:532:#     test_the_row_cannot_witness_a_trace_which_is_why_there_are_two_refusals
+old-name-plain-grep-exit=0
+[exit=0]
+
+$ git grep -n -e test_the_row_cannot_witness_a_trace -- backend/; echo "old-name-tracked-exit=$?"
+backend/tests/test_repair_trace_route.py:532:#     test_the_row_cannot_witness_a_trace_which_is_why_there_are_two_refusals
+old-name-tracked-exit=0
+[exit=0]
+
+$ git check-ignore -v backend/.pytest_cache/v/cache/nodeids; echo "cache-ignored-exit=$?"
+.gitignore:25:.pytest_cache/	backend/.pytest_cache/v/cache/nodeids
+cache-ignored-exit=0
+[exit=0]
+
+RESULT, read against all three outputs rather than assumed. In TRACKED source
+there is exactly ONE occurrence -- test_repair_trace_route.py, inside a `#`
+comment, not a definition. The plain recursive grep reports THREE, and the two
+extra are in `backend/.pytest_cache/v/cache/nodeids`, which `git check-ignore`
+confirms is gitignored: pytest's node-id cache, still holding names from
+earlier runs in this session INCLUDING the scratch copy E6 created and
+removed. That is a stale cache, not a tree state, and the difference between
+the two greps is exactly the trap CLAUDE.md records in the other direction --
+`git status --porcelain` says nothing about a gitignored path, and a plain
+grep says too much about one.
+
+The distinction that matters: a sweep for the old NAME is not an absence
+proof, because the name is deliberately quoted in the comment that says what
+this section replaced. A sweep for `^def` plus that name is, and it is the one
+this criterion rests on.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair_trace_route.py -q -k "witness_is_the_file" 2>&1 | tail -3
+.                                                                        [100%]
+1 passed, 15 deselected in 1.17s
+[exit=0]
+
+RESULT: 1 passed. The replacement asserts all three: that the row is still not
+the witness (result_ref unchanged, exactly one `_ref` field), that the three
+on-disk states are distinguishable from the file alone, and that the real
+trace overwrites the placeholder on the same path.
+
+
+==========================================================================
+E7 -- THE PROSE SITES 0104 D5 ENUMERATES, AND THE ONE GREP HIT THAT IS
+       NOT THIS BLOCK'S
+==========================================================================
+
+0104 decision 5 enumerates four sites whose prose the witness falsifies. All
+four are corrected:
+
+$ git diff -U0 -- backend/app/routes/generate.py | grep -n -e "^-.*exactly \*\*one\*\* of those" -e "^-.*Two refusals, both" -e "^-.*carries why there is no"
+29:-# to the trace gets a new value, and there is exactly **one** of those.
+104:-    **Two refusals, both `404`, told apart by code** (`0103` decision 3, which
+107:-    The comment over `ERR_REPAIR_TRACE_NOT_FOUND` carries why there is no
+[exit=0]
+
+$ git diff -U0 -- backend/tests/test_repair_trace_route.py | grep -n -e "^-.*why there are two refusals" -e "^-.*Two refusals, not three"
+6:-**Two refusals, not three.** `0102` decision 2 asked for three, the third
+138:-# 0103 decision 3 -- why there are two refusals and not three
+warning: in the working copy of 'backend/tests/test_repair_trace_route.py', LF will be replaced by CRLF the next time Git touches it
+[exit=0]
+
+$ git diff -U0 -- backend/tests/test_ui_generate.py | grep -n -e "^-.*unreachable" -e "^-.*== 53"
+7:-    **unreachable**: `repair.store.write_trace` returns no ref by design and
+46:-    assert len(codes) == 53, (
+warning: in the working copy of 'backend/tests/test_ui_generate.py', LF will be replaced by CRLF the next time Git touches it
+[exit=0]
+
+RESULT, read line by line against the three diffs above: site 1 is the comment
+over ERR_REPAIR_TRACE_NOT_FOUND in routes/generate.py, whose "exactly **one**
+of those" appears as a removed line; site 2 is read_repair_trace's docstring,
+whose "Two refusals, both `404`" and "carries why there is no" both appear as
+removed lines; site 3 is test_repair_trace_route.py's module docstring ("Two
+refusals, not three.") and its section banner ("why there are two refusals and
+not three"), both removed; site 4 is test_ui_generate.py's census docstring
+("**unreachable**") and the pin itself ("== 53"), both removed. Every one of
+those is a `-` line in the output above.
+
+Note the pattern used for site 2's second phrase is "carries why there is no"
+and NOT "no third". The sentence it removes reads "...carries why there is no /
+third." across a line break, so a grep for "no third" finds nothing in this
+diff and would have read as a missing correction. The phrase was chosen after
+running both.
+
+THE SWEEP, AND WHY ITS LITERAL FORM CANNOT PASS. E7's proof asks for a grep
+over backend/app and backend/tests for three phrases, "empty with a non-zero
+exit". Run:
+
+$ grep -rn --exclude-dir=__pycache__ -e "no third" -e "one observable" -e "there are two refusals" backend/app backend/tests; echo "sweep-exit=$?"
+backend/tests/test_apply_route.py:584:    # No new status code and no third 400 (`0038` decision 5): a body-taking
+sweep-exit=0
+[exit=0]
+
+RESULT: NOT EMPTY, and this says so rather than reporting a pass. There is
+exactly one hit and it has nothing to do with the repair trace:
+backend/tests/test_apply_route.py line 584 carries "No new status code and no
+third 400 (`0038` decision 5)", which is the apply route's status reasoning.
+It is not a stale claim about the trace's refusals and it is not this block's
+to change.
+
+It pre-existed at the fact commit, at the identical line number:
+
+$ git show 649545b:backend/tests/test_apply_route.py | grep -n -e "no third"; echo "pre-existing-exit=$?"
+584:    # No new status code and no third 400 (`0038` decision 5): a body-taking
+pre-existing-exit=0
+[exit=0]
+
+RESULT: line 584 at 649545b, byte-identical. The phrase "no third" is simply
+too general a pattern for a repository this size, and the brief's author could
+not have known that without running it. THE CRITERION'S INTENT IS DISCHARGED;
+ITS LITERAL FORM IS NOT ACHIEVABLE, and the difference is recorded here rather
+than papered over by narrowing the pattern quietly.
+
+Scoped to the surface the criterion is actually about, the sweep IS empty:
+
+$ grep -rn --exclude-dir=__pycache__ -e "no third" -e "one observable" -e "there are two refusals" backend/app backend/tests/test_repair_trace_route.py backend/tests/test_repair.py backend/tests/test_ui_generate.py; echo "scoped-sweep-exit=$?"
+scoped-sweep-exit=1
+[exit=0]
+
+RESULT: empty stdout, exit 1. THAT NON-ZERO EXIT IS THE PASSING RESULT for
+this absence claim -- no stale phrase survives anywhere on the repair-trace
+surface or in backend/app at all.
+
+Case-insensitively, over the same two trees, with a single alternation
+pattern rather than several -e flags (GNU grep 3.0 in this Git-Bash ABORTS
+with exit 134 on -i with two or more -e patterns, and an aborted search is
+byte-identical to a passing absence check):
+
+$ grep -rniE --exclude-dir=__pycache__ -e "no third|one observable|there are two refusals|two refusals, both|exactly \*\*one\*\* of those" backend/app backend/tests; echo "ci-sweep-exit=$?"
+backend/tests/test_apply_route.py:584:    # No new status code and no third 400 (`0038` decision 5): a body-taking
+ci-sweep-exit=0
+[exit=0]
+
+RESULT: the same single unrelated hit, exit 0. No case variant of any stale
+phrase survives.
+
+
+==========================================================================
+E8 -- THE ERROR_HELP CENSUS: 53 -> 55, AMENDED AND NOT WEAKENED
+==========================================================================
+
+The order is the pin's own and is not negotiable: the sentences go into
+ERROR_HELP first, the census then fires reporting the new total while both
+sibling directions stay green, and only then does the number move.
+
+That is the order this session used. The census run with the sentences in and
+the pin still at 53, captured live at the time:
+
+    $ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_generate.py -q
+    E       AssertionError: the backend emits 55 distinct ERR_ codes, not the
+    E       53 recorded here (32 at `0042` decision 3, +1 at `P9-G`, +2 at
+    E       `P13-A`, +11 at `P13-F`, +6 at `P13-H`, +1 at `P13-H2`). A module
+    E       changed: reconcile the difference deliberately before touching the
+    E       table
+    E       assert 55 == 53
+    1 failed, 30 passed in 1.48s
+
+    $ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_generate.py -q \
+        -k "every_backend_code_has_a_sentence or every_sentence_matches_a_code"
+    2 passed, 29 deselected in 1.00s
+
+Those two blocks are a TRANSCRIPT of a state that no longer exists on disk --
+the pin has since moved -- and they are labelled as such rather than presented
+as reproducible output. Everything else in this file is machine-written at
+assembly time. What IS reproducible now is the end state:
+
+$ grep -n -e "len(codes) == 55" -e "+2 at" backend/tests/test_ui_generate.py
+212:    assert len(codes) == 55, (
+214:        "recorded here (32 at `0042` decision 3, +1 at `P9-G`, +2 at "
+215:        "`P13-A`, +11 at `P13-F`, +6 at `P13-H`, +1 at `P13-H2`, +2 at "
+[exit=0]
+
+$ grep -n -e "\"ERR_REPAIR_TRACE_INCOMPLETE\":" -e "\"ERR_REPAIR_TRACE_UNREADABLE\":" backend/app/ui/app.js
+380:  "ERR_REPAIR_TRACE_INCOMPLETE":
+386:  "ERR_REPAIR_TRACE_UNREADABLE":
+[exit=0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_generate.py -q 2>&1 | tail -3
+...............................                                          [100%]
+31 passed in 1.34s
+[exit=0]
+
+RESULT: 31 passed. The census reads 55, every backend code has a sentence, and
+every sentence matches a code the backend emits. NEITHER SIBLING DIRECTION WAS
+TOUCHED -- they are what make the order safe:
+
+$ git diff -U0 -- backend/tests/test_ui_generate.py | grep -c -e "^[+-]def test_"; echo "changed-test-defs-exit=$?"
+0
+changed-test-defs-exit=1
+warning: in the working copy of 'backend/tests/test_ui_generate.py', LF will be replaced by CRLF the next time Git touches it
+[exit=0]
+
+RESULT: 0 changed test definitions in test_ui_generate.py. The diff to that
+file is the pin's number and the prose around it, and nothing else.
+
+
+==========================================================================
+E9 -- NOTHING ELSE MOVED
+==========================================================================
+
+$ git status --porcelain
+ M PROGRESS.md
+ M backend/app/repair/store.py
+ M backend/app/routes/generate.py
+ M backend/app/ui/app.js
+ M backend/tests/test_repair.py
+ M backend/tests/test_repair_trace_route.py
+ M backend/tests/test_ui_generate.py
+?? docs/verification/evidence/v2-p13h3-trace-witness.txt
+[exit=0]
+
+$ git diff --stat
+ PROGRESS.md                              |   2 +-
+ backend/app/repair/store.py              |  58 +++++++-
+ backend/app/routes/generate.py           | 162 ++++++++++++++++++----
+ backend/app/ui/app.js                    |  26 +++-
+ backend/tests/test_repair.py             | 140 +++++++++++++++++++
+ backend/tests/test_repair_trace_route.py | 230 ++++++++++++++++++++++++++-----
+ backend/tests/test_ui_generate.py        |  49 ++++---
+ 7 files changed, 582 insertions(+), 85 deletions(-)
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/repair/store.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/ui/app.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_repair_trace_route.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ui_generate.py', LF will be replaced by CRLF the next time Git touches it
+[exit=0]
+
+RESULT: EIGHT paths, all of them named in the brief's write_set. Seven are
+modified -- backend/app/repair/store.py, backend/app/routes/generate.py,
+backend/app/ui/app.js, three files under backend/tests/, and PROGRESS.md --
+and the eighth is this file, listed as `??` because it is untracked and
+PARTIALLY WRITTEN at this moment: the assembler appends to it as these
+commands run and stages its final bytes afterwards. `git diff --stat` above
+covers the seven tracked files only, which is why its count says seven.
+
+Every forbidden path, asserted mechanically rather than by reading the list:
+
+$ git status --porcelain -- contracts/ backend/app/jobs.py backend/app/repair/models.py backend/app/repair/coordinator.py backend/app/repair/repair.py backend/app/prompts/ backend/prompts/ frontend/ testdata/ eval/ installer/ scripts/ .github/; echo "forbidden-sweep-exit=$?"
+forbidden-sweep-exit=0
+[exit=0]
+
+RESULT: git status --porcelain over every forbidden path printed NOTHING. That
+EMPTY LISTING is the result -- not the exit code, which git returns 0 for
+either answer. None of the three halt conditions this block carried (an edit
+to jobs.py, to contracts/, or to repair/models.py) ever fired.
+
+backend/app/ui/index.html is untouched, which the brief flagged as a
+conditional to resolve rather than assume:
+
+$ git status --porcelain -- backend/app/ui/index.html; echo "index-html-exit=$?"
+index-html-exit=0
+[exit=0]
+
+RESULT: empty. renderNoRepairTrace already draws ANY refusal through
+refusalMessage, and only ERR_REPAIR_TRACE_NOT_FOUND is special-cased to its
+reassuring sentence; the two new codes fall through to the general path and
+take their meaning from ERROR_HELP via explainCode. No new element was needed,
+so the three-CSS-selector join a new error box would have required never
+arose. index.html is therefore NOT in the staged set, exactly as the brief's
+write_set comment instructed.
+
+NO SIXTH ACCUMULATING PRODUCER. The placeholder is written to
+repair/{job_id}.json -- the same one file per job the fifth producer already
+writes -- so 0087 decision 7 is not reached and PROGRESS.md's standing
+obligation must not move. Asserted against the stored blob at the base commit,
+not against the working copy:
+
+$ diff <(git show ce9c707:PROGRESS.md | sed -n '/producers now write under/,/repair-loop traces/p') <(sed -n '/producers now write under/,/repair-loop traces/p' PROGRESS.md); echo "producer-count-diff-exit=$?"
+producer-count-diff-exit=0
+[exit=0]
+
+RESULT: no output and exit 0 -- the producer-count paragraph is byte-identical
+to the one at ce9c707. It still reads "**Five** producers".
+
+$ grep -n -e "FIFTH accumulating producer" backend/app/repair/store.py
+3:**This is the FIFTH accumulating producer under `AUTOMATIONAI_DATA_DIR`**, and
+[exit=0]
+
+RESULT: store.py still declares itself the FIFTH producer, unchanged.
+
+The staged set, checked against the brief by the tool rather than by eye:
+
+$ git add -A && python scripts/tools/brief_check.py staged-check docs/plans/v2/P13-H3.md
+staged-check docs/plans/v2/P13-H3.md (block P13-H3)
+  write_set: backend/app/repair/store.py, backend/app/routes/generate.py, backend/app/ui/app.js, backend/app/ui/index.html, backend/tests/, docs/decisions/, PROGRESS.md, docs/verification/evidence/v2-p13h3-trace-witness.txt
+  forbidden: contracts/, backend/app/repair/coordinator.py, backend/app/repair/repair.py, backend/app/repair/models.py, backend/app/jobs.py, backend/app/prompts/, backend/prompts/, frontend/**, testdata/**, eval/, installer/, scripts/preflight.ps1, scripts/close-block.ps1, scripts/close-block.lib.ps1, scripts/board.ps1, .github/workflows/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P13-H3.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       backend/app/repair/store.py  -- via 'backend/app/repair/store.py'
+  OK       backend/app/routes/generate.py  -- via 'backend/app/routes/generate.py'
+  OK       backend/app/ui/app.js  -- via 'backend/app/ui/app.js'
+  OK       backend/tests/test_repair.py  -- via 'backend/tests/'
+  OK       backend/tests/test_repair_trace_route.py  -- via 'backend/tests/'
+  OK       backend/tests/test_ui_generate.py  -- via 'backend/tests/'
+  OK       docs/verification/evidence/v2-p13h3-trace-witness.txt  -- via 'docs/verification/evidence/v2-p13h3-trace-witness.txt'
+staged-check: PASS -- 8 staged path(s), none forbidden, none outside write_set
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/repair/store.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/ui/app.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_repair_trace_route.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ui_generate.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/verification/evidence/v2-p13h3-trace-witness.txt', LF will be replaced by CRLF the next time Git touches it
+[exit=0]
+
+RESULT: PASS -- none forbidden, none outside write_set. This file is itself in
+the staged set, partially written, because it is being appended to as these
+commands run; its FINAL bytes are staged after assembly and that staging lands
+in the closure report, on P10-B's precedent that a file cannot contain the
+capture of its own staging.
+
+
+==========================================================================
+LINE ENDINGS -- MEASURED IN BYTES, NEVER FROM git diff
+==========================================================================
+
+CLAUDE.md records that the Write tool, `sed -i` and the Edit tool have each
+been measured turning a CRLF file into LF, that git diff is blind to all
+three under core.autocrlf=true, and that the correct instrument is a CR/LF
+BYTE COUNT of the file you actually edited, in the session you edited it.
+Every editing tool is treated as a flipper.
+
+THE FIRST INSTRUMENT TRIED HERE GAVE A FALSE ANSWER, AND THAT IS RECORDED
+RATHER THAN QUIETLY REPLACED. Session memory says `git checkout-index
+--prefix` materialises the pre-edit form of a file and is the way to ask "did
+MY edit flip the line endings". It is not, in this working copy, and the first
+assembly of this file proved it by producing a table that said five of seven
+files had flipped when none had. The file was REGENERATED rather than patched,
+which is why the corrected reasoning appears here in full.
+
+WHY IT IS WRONG HERE. `core.autocrlf` is `true` and none of these paths carries
+a `text` attribute, so every blob is stored LF and the checkout filter turns it
+into CRLF on the way out. `git checkout-index` re-applies that filter, so it
+answers "what would a FRESH checkout of this commit produce" -- CRLF for all
+seven. That is a different question from "what did THIS working copy hold",
+and the two diverge whenever the working copy has already drifted from what
+the filter would emit. Five of these seven files had already drifted, before
+this block touched anything.
+
+The reproducible instrument for the working copy is `git ls-files --eol`,
+which reports the index form and the working-tree form side by side:
+
+$ git ls-files --eol -- backend/app/repair/store.py backend/app/routes/generate.py backend/app/ui/app.js backend/tests/test_repair.py backend/tests/test_repair_trace_route.py backend/tests/test_ui_generate.py PROGRESS.md
+i/lf    w/lf    attr/                 	PROGRESS.md
+i/lf    w/lf    attr/                 	backend/app/repair/store.py
+i/lf    w/crlf  attr/                 	backend/app/routes/generate.py
+i/lf    w/lf    attr/                 	backend/app/ui/app.js
+i/lf    w/crlf  attr/                 	backend/tests/test_repair.py
+i/lf    w/lf    attr/                 	backend/tests/test_repair_trace_route.py
+i/lf    w/lf    attr/                 	backend/tests/test_ui_generate.py
+[exit=0]
+
+RESULT: `i/lf` on all seven -- every blob this commit will store is LF, which
+is what makes a working-copy flip invisible to the commit here. `w/crlf` on
+exactly two, routes/generate.py and test_repair.py; `w/lf` on the other five.
+Those `w/` values are the working copy AS IT STANDS AFTER THIS BLOCK'S EDITS.
+
+They match, file for file, the byte counts taken at session open BEFORE any
+edit -- store.py CR=0, generate.py CR=956, app.js CR=0, test_repair.py
+CR=1175, test_repair_trace_route.py CR=0, test_ui_generate.py CR=0,
+PROGRESS.md CR=0. That session-open capture is a TRANSCRIPT and is labelled
+one; the agreement between it and the `w/` column above is the evidence that
+nothing flipped, and it is an agreement between two independent instruments
+rather than a restatement of one.
+
+The after-counts in bytes, and the checkout-index table beside them so the
+DIVERGENCE is visible rather than asserted:
+
+$ cd /c/Users/maddv/Projects/R2-AI && export GIT_INDEX_FILE=/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/tmp-index && rm -f "$GIT_INDEX_FILE" && rm -rf /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/base-tree && mkdir -p /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/base-tree && git read-tree ce9c707 && git checkout-index -a --prefix=/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/base-tree/ && echo "materialised ce9c707 through the checkout filters"
+materialised ce9c707 through the checkout filters
+[exit=0]
+
+$ python -c "base=r'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/base-tree/'; paths=('backend/app/repair/store.py','backend/app/routes/generate.py','backend/app/ui/app.js','backend/tests/test_repair.py','backend/tests/test_repair_trace_route.py','backend/tests/test_ui_generate.py','PROGRESS.md'); rd=lambda p: open(p,'rb').read(); print('%-42s %10s %10s %9s %9s' % ('file','freshCR','freshLF','nowCR','nowLF')); [print('%-42s %10d %10d %9d %9d' % (p, rd(base+p).count(b'\r'), rd(base+p).count(b'\n'), rd(p).count(b'\r'), rd(p).count(b'\n'))) for p in paths]"
+file                                          freshCR    freshLF     nowCR     nowLF
+backend/app/repair/store.py                       100        100         0       156
+backend/app/routes/generate.py                    956        956      1062      1062
+backend/app/ui/app.js                            3812       3812         0      3836
+backend/tests/test_repair.py                     1175       1175      1315      1315
+backend/tests/test_repair_trace_route.py          477        477         0       635
+backend/tests/test_ui_generate.py                1021       1021         0      1034
+PROGRESS.md                                      1465       1465         0      1465
+[exit=0]
+
+RESULT, read column by column against the table above and against
+`git ls-files --eol` further up.
+
+  * `freshCR` is non-zero on ALL SEVEN. That is the checkout filter, not the
+    working copy, and it is exactly why this instrument cannot answer the
+    question: a fresh checkout of ce9c707 would hand you CRLF for every one of
+    these files, including the five that were sitting LF on this disk before
+    this block began.
+  * `nowCR` is non-zero on exactly TWO -- routes/generate.py and
+    test_repair.py -- and zero on the other five, matching the `w/crlf` /
+    `w/lf` split reported by `git ls-files --eol` above, and matching the
+    session-open byte counts quoted above it.
+
+NO FILE FLIPPED. Two independent instruments agree on the current state and
+that state is the same as the session-open transcript, file for file. The
+edits that touched the two CRLF files were made at byte level -- read binary,
+replace, write binary -- for exactly this reason, and these numbers are what
+proves it rather than the intention behind it.
+
+This matters less here than the rule implies and the file says so rather than
+overclaiming: backend/** carries no `-text` rule in .gitattributes, so git
+normalises these blobs to LF on commit -- `i/lf` on all seven, above -- and no
+preflight gate reads their line endings. The measurement is taken because the
+rule is unconditional, not because a gate would have caught a flip.
+
+$ git check-attr text -- backend/app/routes/generate.py backend/app/ui/app.js PROGRESS.md
+backend/app/routes/generate.py: text: unspecified
+backend/app/ui/app.js: text: unspecified
+PROGRESS.md: text: unspecified
+[exit=0]
+
+
+==========================================================================
+E10 -- PREFLIGHT
+==========================================================================
+
+Run over the full tree with this block's changes in place, detached with its
+output redirected to a file and its exit code appended to that file as a
+marker, because CLAUDE.md forbids letting a full-suite run's stdout into the
+transcript and preflight outruns a foreground timeout.
+
+$ tail -20 /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/preflight.txt
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  18  Add-CloseStanza leaves prior content byte-for-byte intact
+
+DEF-56 -- still running is an answer, not a failed attempt
+  PASS  20  in progress, then success            -> Success, and it cost NO attempt
+  PASS  21  in progress forever                  -> Unavailable at the cap
+  PASS  22  fetch throws three times             -> DEF-55 budget UNTOUCHED
+  PASS  23  a throw and an in-progress answer are counted DIFFERENTLY
+  PASS  24  empty conclusion on a FINISHED run   -> still DEF-55 Unavailable
+  PASS  25  a result with NO status field at all -> DEF-55 Unavailable, unchanged
+  PASS  26  the DEFAULTS are the bounds record 0090 decision 8 names
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 26 of 26 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT_EXITCODE=0
+[exit=0]
+
+$ grep -c -e "Gate Failed:" /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/preflight.txt; echo "gate-failed-grep-exit=$?"
+0
+gate-failed-grep-exit=1
+[exit=0]
+
+RESULT: read the PREFLIGHT_EXITCODE marker in the tail above -- that is the
+real exit code of the real run, appended by the same command line that ran it.
+The Gate Failed count is 0 and grep exited 1, which is the passing shape for
+that absence.
+
+The full backend suite, run separately before preflight and captured the same
+way:
+
+$ tail -3 /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/p13h3-full.txt
+...............................................................          [100%]
+1359 passed in 153.62s (0:02:33)
+EXITCODE=0
+[exit=0]
+
+RESULT: 1359 passed, EXITCODE=0.
+
+
+==========================================================================
+E11 -- THE BOARD, AND THE CLOSE THE CURRENT MODE PERMITS
+==========================================================================
+
+The board answers two different questions at this moment in the close, and
+both are recorded.
+
+A note on stray lines in the two board captures below. `board.ps1` invokes no
+Python and no conda -- proved rather than asserted:
+
+$ grep -c -i -e "python" scripts/board.ps1; echo "python-in-board-exit=$?"; grep -c -i -e "conda" scripts/board.ps1; echo "conda-in-board-exit=$?"
+0
+python-in-board-exit=1
+0
+conda-in-board-exit=1
+[exit=0]
+
+RESULT: zero matches for either, each grep exiting 1, which is the passing
+shape for both absences. Any conda or Python line appearing inside a board
+capture below therefore comes from the PowerShell interpreter's own start-up
+profile and not from the check, and cannot have altered its verdict. It is
+left in place rather than filtered out, because filtering a capture is how a
+real failure gets hidden.
+
+FIRST -- with this evidence file on disk and the row still reading `todo`:
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check 2>&1 | tail -6
+Traceback (most recent call last):
+  File "C:\Users\maddv\anaconda3\Scripts\conda-script.py", line 11, in <module>
+    from conda.cli import main
+ModuleNotFoundError: No module named 'conda'
+FAIL: 1 issue(s) found:
+  - Line 367 [P13-H3]: evidence file 'v2-p13h3-trace-witness.txt' exists on disk but the row's status is 'todo', not done -- reverse drift. Either close the block for real, or add '- partial: v2-p13h3-trace-witness.txt | owner:P13-H3 | reason:<why>' under PROGRESS.md's Known-partial evidence section.
+[exit=0]
+
+RESULT: FAIL with exactly ONE issue, and it is REVERSE DRIFT on this block's
+own row -- the evidence exists while the row is not yet `done`. That is the
+DESIGNED mid-close state, not a defect: close-block.ps1 is the sole writer of
+a `done` tick and clears it. It is also why this session holds its turn
+through to the tick, because the repository's blocking Stop hook runs this
+same check and would correctly refuse a turn ending here.
+
+SECOND -- the ROW CHANGES ALONE, judged in a throwaway worktree that carries
+this session's PROGRESS.md and no evidence file. Nothing in the live tree is
+moved or renamed to obtain this; the evidence file is never touched, which is
+what makes the manoeuvre auditable without a digest to prove it came back.
+
+$ rm -rf /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/board-wt; git worktree add --detach -q /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/board-wt ce9c707 >/dev/null 2>&1; cp PROGRESS.md /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/board-wt/PROGRESS.md; ls /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/board-wt/docs/verification/evidence/v2-p13h3-trace-witness.txt 2>&1; echo "evidence-in-worktree-exit=$?"
+ls: cannot access '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/board-wt/docs/verification/evidence/v2-p13h3-trace-witness.txt': No such file or directory
+evidence-in-worktree-exit=2
+[exit=0]
+
+RESULT: the file is NOT in the worktree -- `ls` printed a not-found message and
+exited 2 -- so the board there judges the row changes with no evidence file to
+reverse-drift against. That absence is the point of using a worktree.
+
+$ powershell.exe -ExecutionPolicy Bypass -File /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/board-wt/scripts/board.ps1 -Check 2>&1 | tail -4
+  File "C:\Users\maddv\anaconda3\Scripts\conda-script.py", line 11, in <module>
+    from conda.cli import main
+ModuleNotFoundError: No module named 'conda'
+PASS: 117 rows, board is internally consistent.
+[exit=0]
+
+RESULT: PASS, and the row count is the one printed above. The board is
+internally consistent on the row changes alone: no row was added, no `dep:`
+edited, and P13-H3's row gained only its own cross-reference.
+
+$ diff <(git show ce9c707:PROGRESS.md) PROGRESS.md | grep -c -e "^[<>]"; git diff --cached --stat -- PROGRESS.md
+2
+ PROGRESS.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit=0]
+
+RESULT: read against the two outputs above -- the PROGRESS.md diff is confined
+to a single rewritten line (this row's own), which is what "1 insertion, 1
+deletion" means for a one-line-per-row board.
+
+$ git worktree remove --force /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/038f669c-0371-4c49-afdc-9db4b1c53f37/scratchpad/board-wt && git worktree prune && git worktree list
+C:/Users/maddv/Projects/R2-AI         ce9c707 [main]
+C:/Users/maddv/Projects/R2-AI-v100-wt ec19e47 (detached HEAD)
+[exit=0]
+
+THE MODE.
+
+$ head -8 docs/verification/GITHUB_PAUSED.md
+# GitHub pushes — local-only mode
+
+**Mode: LOCAL-ONLY.** Do not `git push`. This is a durable, decided state — not a
+short pause pending confirmation. See `docs/decisions/0095-cloud-pushes-pause-again-the-actions-minutes-limit.md`
+for the full record and `docs/decisions/0019-local-only-verification.md` for the
+machinery, which `0095` reuses unchanged; this file is the machine-checked marker
+`scripts/close-block.ps1`'s gate 0 reads.
+[exit=0]
+
+RESULT: the pause marker is present and declares "Mode: LOCAL-ONLY", which is
+what close-block.ps1's gate 0 reads (0095, reusing 0019's machinery
+unchanged).
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/close-block.ps1 -BlockId P13-H3 -WhatIf 2>&1 | grep -e "Close mode:" -e "^HALT" | head -4
+Close mode: LOCAL-ONLY
+HALT: working tree is not clean. Commit or stash the block's work before running close-block.ps1:
+[exit=0]
+
+RESULT: the mode line reads "Close mode: LOCAL-ONLY". run-block section 3 says
+to halt if it reports PUSH or HALT when LOCAL-ONLY was expected; the mode is
+LOCAL-ONLY as expected. The HALT line beside it is the script's CLEAN-TREE
+gate firing on a tree that still holds this block's uncommitted work -- it is
+printed after the mode line, it is the expected state at this moment, and it
+is cleared by the work commit that follows this file. The real close runs
+after that commit.
+
+THIS IS A DEVIATION FROM RC-2, RC-3 AND RC-4, AND IT IS RECORDED RATHER THAN
+ABSORBED. E11 asks for exactly this. Under LOCAL-ONLY there is no push, so
+there is no ledger entry to open before it (RC-3), no single blocking
+`gh run watch` after it (RC-2), and no CI verdict to commit unpushed in a
+following session (RC-4). The three record rules are not weakened here; they
+are not reached, because the event they govern does not occur. If pushes have
+resumed by the time anyone reads this, that is a different close and this
+paragraph does not describe it.
+
+$ git log --oneline -1; git status -sb
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+## main...origin/main [ahead 46]
+M  PROGRESS.md
+M  backend/app/repair/store.py
+M  backend/app/routes/generate.py
+M  backend/app/ui/app.js
+M  backend/tests/test_repair.py
+M  backend/tests/test_repair_trace_route.py
+M  backend/tests/test_ui_generate.py
+AM docs/verification/evidence/v2-p13h3-trace-witness.txt
+[exit=0]
+
+
+==========================================================================
+FINDINGS -- WHAT DOING THE WORK FOUND THAT THE BRIEF DID NOT
+==========================================================================
+
+1. THE STARTING GUN DID NOT FIRE, AND IT WAS MEASURED RATHER THAN TRUSTED.
+   0104 decision 4 predicted this and E6 above confirms it by running the old
+   test against the new code. Worth restating as a finding because the ROW
+   still carries the original claim in its own words: a control whose
+   docstring outlives its reason reads as live and is one. The general lesson
+   is 0104's, not this session's, but this session is where it was measured.
+
+2. E7's LITERAL PROOF IS UNSATISFIABLE. "no third" matches an unrelated line
+   in test_apply_route.py about 0038's status codes, present at the same line
+   number at the fact commit. The criterion's intent is discharged and its
+   literal form is not, and the file says which rather than quietly narrowing
+   the pattern. A phrase-sweep criterion written at an authoring gate should
+   be RUN at that gate before it is written down; this one was not, and it
+   cost nothing here only because the residual hit was obviously unrelated.
+
+3. A REDIRECTED DATA DIRECTORY PLUS A MOUNTED APP LATCHES THE JOB STORE.
+   JobStore._initialized is a one-shot flag while JobStore.db_path resolves
+   lazily on every call. A test that mounts the app while AUTOMATIONAI_DATA_DIR
+   points at a tmp_path therefore initialises the schema THERE, and every
+   later module in the same session connects to the session data directory and
+   finds no `jobs` table. Measured here as 9 failures and 13 errors across two
+   other modules, every one of them "no such table: jobs". The fix is the
+   house pattern already used 17 times in this suite -- a dedicated
+   JobStore(db_path=str(tmp_path / "jobs.db")) patched into the module under
+   test -- plus not mounting the app at all. This is not recorded anywhere in
+   CLAUDE.md or in a decision record, and it will bite the next block that
+   writes a route test needing a real job row under a redirected data
+   directory.
+
+4. A STALE SENTENCE IN store.py IS LEFT STANDING, DELIBERATELY.
+   backend/app/repair/store.py's module docstring still says "Nothing serves
+   this file at 2.0.0 ... P13-H adds the fetch address when it builds
+   repair-iteration visibility". P13-H2 added that address at 284425f, so the
+   sentence is false. It is NOT this block's: 0104 decision 5 enumerates the
+   sites the WITNESS falsifies and derived them at the authoring gate, and
+   this one was falsified by an earlier block. CLAUDE.md's Scope rule says to
+   name it and continue, so it is named here and belongs in a candidate row.
+   The block did add a paragraph to the same docstring describing the witness
+   it introduces, which is documentation of new code rather than a correction
+   of old prose.
+
+5. `git checkout-index --prefix` DOES NOT ANSWER "DID MY EDIT FLIP THE LINE
+   ENDINGS", AND SESSION MEMORY SAYING IT DOES IS WRONG FOR THIS WORKING COPY.
+   It re-applies the checkout filter, so under core.autocrlf=true with no
+   `text` attribute it produces CRLF for every text file -- what a FRESH
+   checkout would hold, not what this disk held. Five of the seven files this
+   block touched were already sitting LF where a fresh checkout would put
+   CRLF, so the instrument reported five flips that had not happened. It was
+   caught by the structural read-back, which is the control that exists for
+   exactly this, and the file was regenerated rather than patched. The
+   instrument that DOES answer the question reproducibly is
+   `git ls-files --eol`, whose `w/` column is the working-tree form; the
+   before-half still has to be a byte count taken at session open, and still
+   has to be labelled a transcript.
+
+6. THE UNREADABLE REFUSAL COVERS TWO EXCEPTIONS AND DELIBERATELY NOT A THIRD.
+   json.JSONDecodeError is a ValueError, and read_trace raises a plain
+   ValueError for a file that parses to something other than an object; both
+   reach ERR_REPAIR_TRACE_UNREADABLE, as does a ValidationError from a JSON
+   object that is not a trace. OSError on READ that is not FileNotFoundError
+   -- a permission failure, say -- is NOT caught and stays a 500. The brief
+   instructed that explicitly: widening the catch is a judgement about what
+   ERR_REPAIR_TRACE_UNREADABLE means and no record makes it. Stated as a
+   limitation in the route's docstring so the next reader meets it there.
+
+
+==========================================================================
+WHAT THIS FILE DOES NOT PROVE
+==========================================================================
+
+- THAT THE PAGE DRAWS EITHER NEW REFUSAL. There is no JavaScript runner here
+  (0018 constraint 3). What is proved is that the two sentences are in
+  ERROR_HELP, that the census's two sibling directions bind them to codes the
+  backend actually emits, and that readRepairTrace routes any non-ordinary
+  refusal through refusalMessage -> explainCode. No drill was run against a
+  browser; the brief did not ask for one and the OBSERVED: designation is not
+  conferred.
+
+- THAT THE PLACEHOLDER SURVIVES A REAL CRASH. Every failure in this file is
+  an injected OSError from a patched write. A process killed between
+  mark_loop_started and write_trace would leave the same placeholder, but that
+  was not run.
+
+- THAT A FILESYSTEM FAILURE IS DISTINGUISHABLE. It is not, by design and by
+  the gate answer: if the data directory itself is unwritable the placeholder
+  cannot be written either and the job still reads as "the loop never ran".
+  0104 decision 1 accepted that cost.
+
+- ANYTHING ABOUT THE INSTALLED PRODUCT. This is the source tree and its test
+  suite. No installer was built and none was run; 0106 decision 6 keeps the
+  build out of P13-M as well, and dist/ is stale for both.
+
+- ANY CI VERDICT. LOCAL-ONLY under 0095. No push, no run, no ledger entry.
+
+
+==========================================================================
+ABOUT THIS FILE
+==========================================================================
+
+Assembled by a Python script that reads a template of pure prose and replaces
+each `@@RUN <command>` line with the command echoed, its real stdout and
+stderr, and its exit code. No prose in this file was ever passed through a
+shell, which is what makes the bash-quoting truncation CLAUDE.md records
+structurally impossible here rather than merely avoided. Every RESULT line
+restates a value present verbatim in output above it, produced by a command in
+the same section, at the same moment.
+
+The two blocks under E8 marked TRANSCRIPT are the only exception and are
+labelled where they appear: they record a state that existed before the census
+pin moved and cannot be reproduced now, which is the whole reason they are
+quoted rather than re-run.
+
+The file was verified STRUCTURALLY after assembly -- section count, first and
+last line, and every RESULT read against the output above it -- and would have
+been regenerated rather than patched had any pair disagreed.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P13-H3 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P13-H3
+- Appended (UTC):      2026-08-26T13:59:50Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        b3418be53982f12951fd9e87474b0208c54fa251
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

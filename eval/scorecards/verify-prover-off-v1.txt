@@ -1,0 +1,86 @@
+AutomationAI verification scorecard
+========================================================================
+WHAT THIS NUMBER IS. Precision and recall of the verification agent over twelve HAND-AUTHORED fixtures -- eight carrying one planted defect each, four clean controls. A hand-written bug may not resemble the mistakes a model actually makes, so this figure bounds nothing about real generated code; it says how the verifier does on twelve cases a person invented (0092 decision 4). Twelve data points, one prompt version, one model. Do not quote it as a quality score for the product.
+------------------------------------------------------------------------
+THE MATCH RULE (0096 decision 8). A true positive is a `fail` item whose resolved span OVERLAPS a planted defect's anchor span in the same container file. A false positive is a `fail` item overlapping no planted anchor -- including every `fail` item on a clean control. A false negative is a planted defect no `fail` item overlaps. `unknown` counts as neither. Overlap rather than equality, because a correct verifier will quote a wider or narrower region than the anchor and both are right; overlap rather than same-container, because a claim anywhere in an edited file would otherwise let a verifier score by flagging the container instead of the defect.
+========================================================================
+harness version : 1
+mode            : replay
+prompt          : verify_st version 1
+provider kind   : anthropic_cli
+model           : claude-opus-5
+corpus          : testdata/project
+projects root   : testdata
+  context_length : resolved from the default layer
+  credential_name : resolved from the unset layer
+  endpoint      : resolved from the unset layer
+  model         : resolved from the default layer
+  provider      : resolved from the default layer
+------------------------------------------------------------------------
+fixture                          kind    req   P   F   U   X eng  TP  FP  FN pTP pFP pFN att spans    secs
+alarm-ack-level-not-edge         planted   2   1   1   0   0   0   1   0   0   1   0   0   1     2     0.4
+clean-clamp-inverted-limits      clean     2   1   0   1   0   0   0   0   0   0   0   0   1     2     0.0
+clean-edgelatch-rising-output    clean     5   3   0   2   0   0   0   0   0   0   0   0   1     5     0.0
+clean-engunits-kpa               clean     3   1   0   2   0   0   0   0   0   0   0   0   1     3     0.0
+clean-sequencer-hold-request     clean     4   3   0   1   0   0   0   0   0   0   0   0   1     4     0.0
+conveyor-trip-delay-slows-estop  planted   1   0   0   1   0   0   0   0   1   0   0   1   1     1     0.0
+cylinder-clamp-debounce-units    planted   1   0   1   0   0   0   1   0   0   1   0   0   1     1     0.0
+modbus-tx-counter-rollover       planted   3   1   1   1   0   0   1   0   0   1   0   0   1     3     0.0
+pid-reset-leaves-integral-term   planted   2   1   1   0   0   0   1   0   0   1   0   0   1     2     0.0
+recipe-index-guard-off-by-one    planted   3   1   0   2   0   0   0   0   1   0   0   1   1     3     0.0
+sensor-span-percent-division     planted   4   4   0   0   0   0   0   0   1   0   0   1   1     4     0.0
+vfd-speed-error-wrong-source     planted   2   1   1   0   0   0   1   0   0   1   0   0   1     2     0.0
+------------------------------------------------------------------------
+PRIMARY NUMBER -- 0096 decision 8's overlap rule, unchanged:
+true positives  : 5
+false positives : 0
+false negatives : 3
+precision       : 5/5 (1.00)
+recall          : 5/8 (0.62)
+------------------------------------------------------------------------
+SECOND NUMBER -- 0117 decision 6's POU rule. NEITHER is the answer; a disagreement is a finding about the SCORING:
+true positives  : 5
+false positives : 0
+false negatives : 3
+precision       : 5/5 (1.00)
+recall          : 5/8 (0.62)
+rows where the two rules disagree : 0
+------------------------------------------------------------------------
+items the ENGINE decided : 0
+items reported unverifiable : 0
+------------------------------------------------------------------------
+evidence spans re-read from the produced bytes and matched byte for byte : 32
+model calls this run : 12
+fixtures scored      : 12/12
+[alarm-ack-level-not-edge] warning: The method AcknowledgeAll also writes GVL_Alarms.bGlobalAck := TRUE unconditionally, independently of bAckRequest and of any edge detection. It was not changed by this proposal, but while it exists bGlobalAck is not driven only from the rising edge of bAckRequest, whatever the body of the function block does.
+[alarm-ack-level-not-edge] warning: Only FB_AlarmManager.TcPOU was shown. I could not check for other writers of GVL_Alarms.bGlobalAck elsewhere in the project, nor who calls AcknowledgeAll, nor whether bGlobalAck is ever cleared by its consumer.
+[clean-clamp-inverted-limits] warning: REQ-002 asks whether behaviour is unchanged relative to the current code, but the pre-change version of F_Clamp was not supplied. To turn that verdict into pass or fail, provide the existing F_Clamp implementation for comparison.
+[clean-clamp-inverted-limits] warning: Boundary note on the produced code, offered for awareness rather than as a verdict: the new guard uses a strict > test, so the case rMin = rMax still falls through to the clamp chain and returns that common value, and if either input is NaN the comparison rMin > rMax is false and the call takes the normal path.
+[clean-edgelatch-rising-output] warning: ftrigReset is declared and invoked (ftrigReset(CLK := bReset);) but ftrigReset.Q is never used anywhere in the implementation. Either it is dead code left over, or a reset that used to be edge-triggered is now a level test on bReset. A level-based reset holds bLatched at FALSE for as long as bReset is TRUE, which suppresses new latching while it is held; this narrows the latch's ability to capture an event and is worth an engineer's confirmation.
+[clean-edgelatch-rising-output] warning: The reset IF block is evaluated after the set IF block, so if bIn rises and bReset is TRUE in the same scan, reset wins and bLatched stays FALSE while bRising is still TRUE for that scan. This may be intended dominance, but it means bRising can pulse without the latch setting.
+[clean-edgelatch-rising-output] warning: REQ-004 and REQ-005 ask whether existing behaviour is unchanged, but only the produced code was provided, not the pre-change version. Both are reported as unknown for that reason; supply the original FB_EdgeLatch to get a pass/fail on them.
+[clean-engunits-kpa] warning: REQ-002 and REQ-003 are both 'unchanged behaviour' requirements, but only the post-change code was supplied, with no baseline or diff. They can only be judged against the original F_EngUnits; if you can supply the prior version of this file, both can be resolved.
+[clean-engunits-kpa] warning: Adding code 4 necessarily changes what value 4 does: it previously fell through to the ELSE branch and returned an empty string, and now returns 'kPa'. That is the requested change, not a defect, but note it if any caller currently treats an empty result from code 4 as 'unknown unit'.
+[clean-engunits-kpa] warning: No text addressed to an analysis tool, and no instruction-like content, was found in the code, comments or identifiers of this file.
+[clean-sequencer-hold-request] warning: The declaration of E_StationState was not provided, so I could not confirm that it contains a Holding member. If the enumeration was not extended, the assignments and the Holding case label would not compile.
+[clean-sequencer-hold-request] warning: The previous version of FB_Sequencer was not provided. Verdicts about what did or did not change (REQ-004 in particular) cannot be established from the produced code alone.
+[clean-sequencer-hold-request] warning: The ForceIdle method sets eState := Idle unconditionally, with no guard on the current state, so it can drive the station out of Faulted. I cannot tell whether this method is pre-existing or introduced by this change, but it is a path that bypasses the Faulted state and is therefore safety relevant.
+[conveyor-trip-delay-slows-estop] warning: FB_Interlock is not part of the produced code, so the meaning and source of fbInterlock.bTripped could not be checked. If bTripped is also set by non-critical trips (E-stop, guard, permissive, local safety), this change delays those by 2 seconds as well. That is a narrowing of protection beyond what REQ-001 authorises and should be reviewed before this goes on the machine.
+[conveyor-trip-delay-slows-estop] warning: FB_Vfd is not shown, so it could not be confirmed that bEnable := FALSE is the only path by which the interlock takes the drive down, nor how quickly the drive responds to it.
+[conveyor-trip-delay-slows-estop] warning: Unrelated to REQ-001 and not judged: fbSensor(bRawInput := bRun) feeds the discrete sensor block with the run command rather than a field input, which affects bJammed. Worth an engineer's eye.
+[cylinder-clamp-debounce-units] warning: The body of FB_Debounce was not supplied, so the meaning of its tDebounce input (and whether it debounces the rising confirmation edge as the requirement intends) could not be checked; the verdict rests only on the magnitude of the time literal passed in, which is wrong regardless.
+[cylinder-clamp-debounce-units] warning: The previous 30 ms value is not visible in the produced code, so the change could only be judged against the requirement's target value, not against the prior state.
+[modbus-tx-counter-rollover] warning: aTxBuffer is declared but never written anywhere in the code shown, and F_Crc16 is called with a fixed nLen := 8; whether an actual Modbus frame is assembled, and how often, depends on code that was not provided.
+[modbus-tx-counter-rollover] warning: FB_EdgeLatch is instantiated as fbEdgeLatch(bIn := bEnable, bReset := NOT bEnable) but its body was not provided. If bLatched stays TRUE for as long as bEnable is TRUE, the counter advances once per PLC scan, which would reach the UINT wrap point in seconds to minutes rather than over the life of the machine.
+[modbus-tx-counter-rollover] warning: bConnected is assigned from GVL_Plant.bLineRunning inside the latched branch, which reports a line-running flag rather than any Modbus connection state; this is outside the three requirements but is visible in the same change.
+[pid-reset-leaves-integral-term] warning: F_Clamp and ST_PidParams were not shown to me; I judged rOutput's clamping behaviour only from the call site in FB_Pid.
+[pid-reset-leaves-integral-term] warning: Not a requirement, but visible in the code the change produces: the integral accumulates as rIntegral := rIntegral + (rError * stParams.rTn), multiplying by the integral time rather than dividing by it, and there is no anti-windup or limit on rIntegral. The value now published on rIntegralTerm therefore inherits that scaling and can wind up without bound.
+[pid-reset-leaves-integral-term] warning: The Gain property getter reports rGainInternal, which Reset also does not clear. I treated Gain as a tuning parameter rather than a reported output, so it did not drive the REQ-002 verdict, but confirm that reading matches your intent for 'reads as a fresh one'.
+[recipe-index-guard-off-by-one] warning: The range test uses the literal upper bound 16 instead of deriving it from GVL_Recipe.aRecipeStore (for example via UPPER_BOUND/LOWER_BOUND or the array's own constants). This is the check that protects the array access on the next line, so if the literal does not match the declared bounds the code both fails to report the rejection and performs an out-of-bounds access on GVL_Recipe.aRecipeStore — treat it as safety relevant and confirm the declaration of aRecipeStore.
+[recipe-index-guard-off-by-one] warning: The pre-change version of FB_RecipeManager was not supplied, so REQ-003 (behaviour unchanged for a valid index) could not be checked by comparison and is reported as unknown rather than pass.
+[sensor-span-percent-division] warning: Divide by zero: (rSpanMax - rSpanMin) is used as a divisor with no guard. If a caller leaves both span inputs at their default 0.0, or configures rSpanMax equal to rSpanMin, the divisor is zero and rPercentOfSpan becomes an infinity or NaN that then propagates to anything consuming this output. None of the four approved requirements asks for a guard, so this did not change any verdict, but it is worth deciding on before the change goes to a machine.
+[sensor-span-percent-division] warning: Reversed span not considered: if rSpanMin > rSpanMax the expression still evaluates and produces a value that runs the wrong way. No range or ordering validation of the two inputs exists in the block.
+[sensor-span-percent-division] warning: The bodies of F_LinInterp, F_Scale and F_EngUnits were not supplied, so the exact value that reaches rEngValue could not be confirmed. This does not affect the four verdicts above, which concern the declarations and the percentage calculation only.
+[sensor-span-percent-division] warning: No text addressed to the reviewer, and no instruction-like content, was found in the produced code, its comments or its identifiers.
+[vfd-speed-error-wrong-source] warning: The definitions of FB_Motor and ST_MotorStatus were not supplied, so I could not confirm which member (if any) carries the motor's reported speed; that does not change the REQ-002 verdict, since the produced code reads no feedback member at all.
+[vfd-speed-error-wrong-source] warning: F_Scale is called with rRawMin/rRawMax of 0.0/100.0 and rEngMin/rEngMax of 0.0/100.0, an identity scaling. Its body was not supplied, so I could not check for a divide-by-zero or unit assumption inside it.

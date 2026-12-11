@@ -1,0 +1,373 @@
+# P1-D — incremental.py content-hash change detection
+
+## Header
+
+- **Block id:**            P1-D
+- **Written (UTC):**       assembled at base commit ba8faf20218d1faeba962d468aa29c455936f1c8 (committer date 2026-08-13T12:07:37-07:00)
+- **Model:**               claude-opus-5
+- **Governing authority:** .claude/skills/run-block/SKILL.md at 764719ffb50659ac19c25e98a0cd3b45e3318c91
+- **Governing brief:**     docs/plans/w5/W5-H-pagerank-incremental.md at 4d446ecdd7bd684d78eefe9ae9fd960f63a637f6
+- **Base commit:**         ba8faf20218d1faeba962d468aa29c455936f1c8
+- **Head commit:**         appended by close-block.ps1 in the CLOSE STANZA below
+- **Verification mode:**   LOCAL-ONLY (decision 0019)
+
+## §0 Scope — the brief and the board disagreed on their face
+
+W5-H-pagerank-incremental.md is a three-task brief. Task 2 (pagerank.py) is CUT
+by PROGRESS.md's `W5-H.b | cut | ... | pagerank - degree ordering is enough for
+v1 context selection`, and the brief carries no addendum saying so. P1-D's row
+scope is `incremental.py content-hash change detection; re-index-then-recompute
+proven` -- and that second clause is the brief's Task 2.4 bullet 4, which sits
+inside the cut task and, as written, calls pagerank.compute_scores.
+
+Taken to the operator at the run-block §1.2 gate rather than resolved in flight,
+with three options. The operator selected: deliver BOTH clauses without
+pagerank.py, by proving the Q6 branch through the store's frozen surface.
+
+That is sound because the Q6 branch is a property of the *cache*, not of any
+scoring algorithm. The mechanism, verified before the gate rather than assumed:
+
+  - store.py:765  index_file does `DELETE FROM nodes WHERE file = ?`, then
+                  re-upserts the file's nodes.
+  - schema.py:173 node_scores.node_id REFERENCES nodes(id) ON DELETE CASCADE.
+  - store.py:889  write_scores(scores, seed=None) is public and replaces the
+                  whole table.
+
+So a re-index drops the cache rows, and any caller can repopulate them. The
+test therefore drives write_scores directly. pagerank.py is untouched and
+W5-H.b stays cut; §6 below carries the diff proving it.
+
+Two sections of the brief were ignored as superseded, needing no decision:
+"Cline Task Boundaries" and "Model Execution & Switching Directive" describe the
+Plan/Act/Architect model retired by decision 0020. Task 3's push, RC-2 CI watch
+and RC-3 ledger instructions are superseded by decision 0019 (LOCAL-ONLY). The
+brief's evidence filename (m2-w5h-scoring.txt) is superseded by the row's
+`proof:ev:m2-p1d-incremental.txt`, which is what board.ps1 -Check reads.
+
+## §1 Environment
+
+$ ./.venv/Scripts/python.exe --version
+Python 3.11.15
+
+$ ./.venv/Scripts/python.exe -m ruff --version
+ruff 0.2.1
+
+$ ./.venv/Scripts/python.exe -m mypy --version
+mypy 1.8.0 (compiled: yes)
+
+$ ./.venv/Scripts/python.exe -m pytest --version
+pytest 8.0.0
+
+$ git --version
+git version 2.53.0.windows.3
+
+The .venv interpreter is used throughout, never a bare `python` on PATH
+(DEF-09). A bare `python -m pytest` was attempted once at the start of this
+block and failed with "No module named pytest", which is DEF-09's guard
+behaving exactly as intended; every command below uses ./.venv/Scripts/.
+
+## §2 Commands Executed
+
+In order:
+
+  C1  ./.venv/Scripts/python.exe -m pytest backend/tests/graph/test_incremental.py -q
+  C2  ./.venv/Scripts/python.exe -m ruff check backend/app/graph/incremental.py backend/tests/graph/test_incremental.py
+  C3  ./.venv/Scripts/python.exe -m mypy backend/app/graph/incremental.py backend/tests/graph/test_incremental.py
+  C4  ./.venv/Scripts/python.exe -m pytest backend/tests/graph -q
+  C5  bash negctl.sh   (negative control: mutate, observe red, restore, verify SHA-256)
+  C6  invariant sweeps (§6)
+  C7  git status --porcelain / git log --oneline / git status -sb (§9)
+
+## §3 Outputs
+
+### C1 — the new suite
+
+.........                                                                [100%]
+9 passed in 0.60s
+exit=0
+
+### C2 — ruff
+
+This repo's ruff prints NOTHING on success; the exit code is the verdict.
+
+exit=0
+
+### C3 — mypy
+
+Success: no issues found in 2 source files
+exit=0
+
+### C4 — the whole graph package (regression)
+
+.........                                                                [100%]
+153 passed in 5.72s
+exit=0
+
+### C5 — negative control, verbatim transcript
+
+Disable each composition property the suite claims to test; confirm it goes
+red; restore; prove the restore is byte-identical. A green suite proves nothing
+on its own -- this is what turns "9 tests added" into evidence.
+
+BASELINE sha256(incremental.py) = f09790a0132e29292bb0569f9171ff9d184dffb73a87771f7bef69e78e32b664
+BASELINE suite:
+9 passed in 0.51s
+
+--- A: disk-byte hashing disabled (constant hash) ---
+4 failed, 5 passed in 0.81s
+
+--- B: parser identity pinned to literals ---
+1 failed, 8 passed in 0.78s
+
+RESTORED sha256(incremental.py) = f09790a0132e29292bb0569f9171ff9d184dffb73a87771f7bef69e78e32b664
+RESULT: restore is byte-identical to baseline
+residual mutation markers still in the file (none expected):
+grep exit=1 -- 1 with empty output is the passing result
+green run after restore:
+9 passed in 0.50s
+
+**A third mutation was run and it exposed a defect in this block's own first
+draft.** Removing an empty-candidate short-circuit (`if not candidates: return
+[]`) from files_needing_reparse left the suite GREEN at 9/9, because
+store.changed_files([]) loops zero times and never reaches its SELECT -- so the
+test asserting the short-circuit could not distinguish the two implementations
+and was proving nothing. The branch and its hollow test were DELETED rather
+than shipped: V1_SLICE_MASTER_PLAN.md §6.4 admits an in-flight choice only when
+a test pins it, and no test could. The mutation is not repeated in the
+transcript above because the code it targeted no longer exists. Result A (4
+failed) and result B (1 failed) are load-bearing; B is a single test because
+only one case exercises a parser-version bump.
+
+## §4 CI
+
+No CI run. Decision 0019 puts this repository in LOCAL-ONLY mode: nothing is
+pushed, so no workflow is dispatched and no run id exists.
+
+- Run id:                  none - no push occurred (decision 0019)
+- Conclusion:              n/a
+- headSha:                 n/a
+- Job conclusions:         n/a
+
+This is not a missing verdict owed to PENDING_CI_RECORDS.md. Under 0019 no
+ledger entry is opened, because RC-2/RC-3 govern pushes and there is no push.
+
+## §5 Gate / Exit-Criterion Proofs
+
+| Requirement | Source | Proved by |
+|---|---|---|
+| New file -> NEW | brief 1.3 | C1 test_never_indexed_file_is_new |
+| Content changed -> CONTENT_CHANGED | brief 1.3 | C1 test_content_edited_on_disk_is_content_changed |
+| Parser version bumped, identical content -> PARSER_CHANGED | brief 1.2, 1.3 | C1 test_parser_version_bump_with_identical_content_is_parser_changed |
+| Both changed -> CONTENT_CHANGED (0015 Q13 precedence) | brief 1.3 | C1 test_content_and_parser_both_changed_reports_content_changed |
+| Unchanged -> absent from the result | brief 1.3 | C1 test_unchanged_file_is_absent_from_the_result |
+| Composition consumes changed_files, never re-derives it | brief 1.1 | C5 mutation A/B go red; incremental.py has no comparison logic |
+| Hash is over raw bytes, not decoded text | parsers/base.py content_hash_bytes | C1 test_line_ending_only_change_is_content_changed; C5 mutation A |
+| Parser identity read from the parser object | brief 1.1 | C1 test_index_state_echoes...; C5 mutation B |
+| re-index-then-recompute proven (P1-D row, 0016 Q6) | PROGRESS.md P1-D row | C1 test_reindex_drops_the_score_cache_and_a_recompute_restores_it |
+| ruff clean | preflight gate | C2 exit 0 |
+| mypy clean | preflight gate | C3 exit 0 |
+| No regression in the graph package | run-block §2 | C4 |
+
+The re-index test does not assume the cascade: it asserts the cache is present
+after write_scores, asserts files_needing_reparse ITSELF reports
+CONTENT_CHANGED after the edit (so this module decides the re-index), asserts
+top_scored_nodes is empty after re-indexing, asserts the file is then unchanged
+again, and finally asserts a second write_scores restores the entry. That is
+0016 Q6's "recomputes" branch end to end, and Q6's point that a cache miss is
+not an error.
+
+## §6 Invariants Held
+
+$ git status --porcelain    # the complete change set for this block
+ M backend/app/graph/incremental.py
+?? backend/tests/graph/test_incremental.py
+?? docs/verification/evidence/m2-p1d-incremental.txt
+exit=0
+
+$ git diff --stat -- backend/app/graph/pagerank.py backend/app/graph/store.py backend/app/graph/schema.py backend/app/graph/models.py backend/app/graph/builder.py
+exit=0 -- empty output is the passing result: none of these frozen/adjacent modules was touched
+
+$ git status --porcelain -- frontend/ contracts/ docs/decisions/
+exit=0 -- empty output is the passing result: frozen surfaces untouched
+
+# pagerank.py is still the untouched stub (W5-H.b remains cut)
+$ wc -l < backend/app/graph/pagerank.py
+15
+$ grep -c "^\(def \|class \)" backend/app/graph/pagerank.py
+0
+(15 lines and 0 top-level defs = the unchanged stub P1-D inherited)
+
+# 0016 Q7 halt condition: no scoring call wired into the ingest path
+$ grep -rn "compute_scores\|write_scores" backend/app/routes/ backend/app/graph/incremental.py
+exit=1 -- 1 with empty output is the passing result
+
+# 0016 Q11 halt condition: no schema change, no staleness column, no version bump
+$ git diff -- backend/app/graph/schema.py | head -5
+exit=0 -- empty output is the passing result
+
+# brief 2.2: no SQLite connection opened outside the store
+$ grep -n "sqlite3\|connect(" backend/app/graph/incremental.py
+exit=1 -- 1 with empty output is the passing result
+
+# no gate was weakened to get green
+$ grep -rn "pytest.mark.skip\|xfail\|# noqa\|# type: ignore" backend/app/graph/incremental.py backend/tests/graph/test_incremental.py
+exit=1 -- 1 with empty output is the passing result
+
+# lane L1 single-writer: no subagent or skill fan-out wrote backend/app/graph/**
+(procedural, not greppable: this session made every edit in backend/app/graph/ itself.
+ No Agent tool call, no /do, no workflow fan-out was used in this block.)
+
+## §7 Deviations
+
+Three, all recorded rather than silent. None departs from the brief's
+determinations; two are choices the brief left open and one is a scope
+reconciliation the operator made.
+
+1. **Scope.** The brief's Task 2 (pagerank.py) and Task 3's push/CI procedure
+   were not executed -- Task 2 is cut at W5-H.b and Task 3 is superseded by
+   decision 0019. The "re-index-then-recompute proven" clause of P1-D's row WAS
+   delivered, through the store's frozen surface instead of through
+   pagerank.compute_scores. Decided by the operator at the §1.2 gate; §0 above
+   records the options and the mechanism. test_pagerank.py, named in the
+   brief's Target Files table, is therefore not created.
+
+2. **An empty-candidate short-circuit was written, then deleted.** The negative
+   control (C5) showed no test could distinguish it from the delegating path.
+   §6.4 admits an in-flight choice only when a test pins it, so it was removed
+   rather than kept untested. The surviving behaviour is documented in
+   files_needing_reparse's docstring so the next reader does not re-add it.
+
+3. **No path guard was added, deliberately.** changed_files canonicalizes
+   separators but does not refuse an absolute path, so an absolute path would
+   match no indexed row and report NEW. The store's own refusal
+   (_check_repository_relative, store.py:311) is private to store.py and
+   index_file already enforces it at the write seam. CLAUDE.md lists path
+   guards among the safety-critical surfaces that halt and take a decision
+   record however reversible they look, and the failure mode here is a needless
+   re-parse rather than a wrong graph -- 0016 Q4 keeps re-parsing everything as
+   the correctness floor. So it is named and left to the ingest caller (P1-F)
+   rather than improvised in this block, and named in incremental.py's module
+   docstring where P1-F will see it. **This is a candidate for P1-F, not a
+   defect in P1-D.**
+
+## §8 OBSERVED: Lines
+
+Omitted. The governing brief does not designate P1-D as hardware-gated or
+UI-observed, so no OBSERVED: line is authorized (run-block §6). Nothing in this
+block required observation: every result above is a captured command exit.
+
+## §9 Record Hygiene
+
+$ git status --porcelain
+ M backend/app/graph/incremental.py
+?? backend/tests/graph/test_incremental.py
+?? docs/verification/evidence/m2-p1d-incremental.txt
+(exit=0)
+
+$ git log --oneline -5
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+
+$ git status -sb
+## main...origin/main [ahead 69]
+ M backend/app/graph/incremental.py
+?? backend/tests/graph/test_incremental.py
+?? docs/verification/evidence/m2-p1d-incremental.txt
+
+# This block working files (negative-control script, evidence builder,
+# test transcripts) live in the session scratchpad, outside the repo.
+# The pattern deliberately excludes the evidence filename itself, which
+# also contains "p1d" and IS meant to be in the tree.
+$ git status --porcelain | grep -c "negctl\|build-evidence\|p1d-tests\|p1d-graph-suite\|p1d-negative-control"
+0
+(0 = none of this block's scratchpad working files is in the working tree;
+ the scratchpad is outside the repo entirely, not merely gitignored)
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P1-D closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P1-D
+- Appended (UTC):      2026-08-13T19:35:17Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        b36dcc2f8caa1237c957391038ae703f37f7ebb7
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

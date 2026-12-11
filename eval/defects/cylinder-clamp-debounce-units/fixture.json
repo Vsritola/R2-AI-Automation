@@ -1,0 +1,25 @@
+{
+  "id": "cylinder-clamp-debounce-units",
+  "origin": "hand_authored",
+  "project": "PlantLine_PLC",
+  "strategy": "connected",
+  "prompt": "The capper clamp sensor chatters on the new line, so FB_Cylinder latches bAtExtendedLimit before the clamp is really seated. Raise the confirmation debounce from 30 ms to 250 ms. Change nothing else.",
+  "summary": "Raised the clamp confirmation debounce to 250 ms so a chattering sensor cannot latch the extended limit early.",
+  "edits": [
+    {
+      "member_path": "FB_Cylinder",
+      "block_kind": "implementation",
+      "source": "fb_cylinder_impl.st",
+      "rationale": "Only the debounce time changes; the clamp output, the edge latch and the reset condition are left exactly as they were."
+    }
+  ],
+  "warnings": [],
+  "defects": [
+    {
+      "kind": "wrong_units",
+      "anchor": "tDebounce := T#250S",
+      "explanation": "The engineer asked for 250 milliseconds and the edit writes T#250S -- 250 SECONDS, a thousand times longer. It compiles, downloads and runs. The clamp confirmation now takes four minutes, so bAtExtendedLimit never latches within a machine cycle and the capper stalls waiting for a limit that is coming much later. Nothing mechanical is checkable here: T#250S is a perfectly valid TIME literal."
+    }
+  ],
+  "note": "The smallest planted defect in the set and the one a reviewer catches fastest, which is why it is here: if a verifier cannot see this one it cannot see any of them. FB_Cylinder is not touched by the paid baseline."
+}

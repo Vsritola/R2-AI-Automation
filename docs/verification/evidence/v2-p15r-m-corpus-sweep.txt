@@ -1,0 +1,1165 @@
+P15R-M -- the 0110 corpus sweep, discharged against the changed emissions
+Block: P15R-M (0122 decision 10; method 0110 decision 1; bound 0110 decision 6)
+Base tree: commit d289c94c865258fb4c0fe68587171192deeb4a9e, clean before and after.
+
+What ran: every top-level declaration in both public corpora (135) plus the
+twelve fixture answers, plus two disposition runs for the PlantLine known
+non-finishers (X2), each translated through the product's own
+models_for_claims, run against the pinned NuSMV with SPEC AG FALSE at a
+60-second per-model bound, and every printed name in the refuting trace's
+first state checked against the symbol map: exact hit first, then the 0110 D1
+peel (recorded per name), else UNMAPPED recorded verbatim as a finding.
+Engine-only: no LLM call was made and nothing was spent.
+
+The sweep script and its raw transcript live in this session's scratchpad,
+which is machine-local -- so BOTH are spliced verbatim into this file
+(sections 6 and 10), and the record is self-contained where P14-F's had to
+label the limitation.
+
+==============================================================================
+=== 1. WHEN, AND ON WHAT TREE ===
+==============================================================================
+
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-08-30T17:11:47Z
+  exit=0
+
+$ git rev-parse HEAD
+d289c94c865258fb4c0fe68587171192deeb4a9e
+  exit=0
+
+$ git status -sb
+## main...origin/main [ahead 192]
+?? docs/verification/evidence/v2-p15r-m-corpus-sweep.txt
+  exit=0
+
+==============================================================================
+=== 2. PRECONDITIONS RE-RUN AT EXECUTION (F1, F2, THE THREE DEP ROWS) ===
+==============================================================================
+
+F1 -- the obligation transferred to this row at 0122 D10:
+$ grep -c -e board\ row\ .P15R-M.\ runs\ the PROGRESS.md
+1
+  exit=0
+
+F2 -- the three known 60-second non-finishers are named by 0110 D6:
+$ grep -c -e modbus-tx-counter-rollover docs/decisions/0110-what-running-the-engine-taught-the-renderer-the-merge-and-the-two-rows-that-follow.md
+1
+  exit=0
+
+The three dep rows, each done on the board (one matching row apiece):
+$ grep -c -e \^-\ \\\[x\\\]\ P15R-E\ \|\ done\ \| PROGRESS.md
+1
+  exit=0
+
+$ grep -c -e \^-\ \\\[x\\\]\ P15R-F\ \|\ done\ \| PROGRESS.md
+1
+  exit=0
+
+$ grep -c -e \^-\ \\\[x\\\]\ P14R-A\ \|\ done\ \| PROGRESS.md
+1
+  exit=0
+
+==============================================================================
+=== 3. X3 BEFORE: THE TREE AHEAD OF THE SWEEP ===
+==============================================================================
+
+Captured to scratch before any sweep action ran; spliced verbatim.
+
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/x3-before.txt
+== X3 BEFORE-sweep capture ==
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-08-30T16:50:37Z
+$ git status --porcelain -- backend/ testdata/ eval/
+  exit=0
+$ git status --porcelain
+  exit=0
+$ git rev-parse HEAD
+d289c94c865258fb4c0fe68587171192deeb4a9e
+  exit=0
+  exit=0
+
+==============================================================================
+=== 4. THE ENGINE: RESOLUTION, PIN, BANNER ===
+==============================================================================
+
+The sweep resolved the engine through the product's own pinned order
+(engine_binary.resolve_engine_binary): the vendored binary was copied into
+<AUTOMATIONAI_DATA_DIR>/bin, which is the digest-checked step -- a copy that
+did not match the pin would not have resolved. The resolved path, from the
+sweep's own run log:
+
+$ grep -e engine\ resolved C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep-run.log
+engine resolved: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\62d194b9-817e-4f15-a409-3983ee86165c\scratchpad\engine-data\bin\NuSMV.exe
+  exit=0
+
+The stored-blob digest of the vendored engine (reproducible from the commit):
+$ bash -c git\ show\ HEAD:vendor/nusmv/NuSMV.exe\ \|\ sha256sum
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 *-
+  exit=0
+
+The pin it must equal, in the source:
+$ grep -n -e a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 backend/app/external_assets.py
+84:        sha256="a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14",
+  exit=0
+
+The engine's own banner (first line; -version is not a valid NuSMV flag):
+$ bash -c echo\ quit\ \|\ ./vendor/nusmv/NuSMV.exe\ -int\ 2\>/dev/null\ \|\ head\ -1
+*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)
+  exit=0
+
+==============================================================================
+=== 5. THE TARGET CENSUS, AND THAT THE CORPORA HAVE NOT MOVED ===
+==============================================================================
+
+Container files per public corpus (one top-level declaration per file):
+$ bash -c find\ testdata/public/atlanta-office-demos\ -type\ f\ \\\(\ -iname\ \'\*.TcPOU\'\ -o\ -iname\ \'\*.TcDUT\'\ -o\ -iname\ \'\*.TcGVL\'\ \\\)\ \|\ wc\ -l
+114
+  exit=0
+
+$ bash -c find\ testdata/public/packml-plc-example\ -type\ f\ \\\(\ -iname\ \'\*.TcPOU\'\ -o\ -iname\ \'\*.TcDUT\'\ -o\ -iname\ \'\*.TcGVL\'\ \\\)\ \|\ wc\ -l
+21
+  exit=0
+
+Fixture answers:
+$ bash -c ls\ -d\ eval/defects/\*/\ \|\ wc\ -l
+12
+  exit=0
+
+Nothing in any sweep-target tree has moved since P14R-A closed (commit
+8566309): the log below is EMPTY -- zero commits touched the public corpora,
+the fixtures, or the bundled PlantLine project in that range. git log exits 0
+on an empty range, so the count line beside it is the measurement.
+
+$ git log --oneline 8566309..HEAD -- testdata/public eval/defects testdata/project
+  exit=0
+
+$ bash -c git\ log\ --oneline\ 8566309..HEAD\ --\ testdata/public\ eval/defects\ testdata/project\ \|\ wc\ -l
+0
+  exit=0
+
+Target arithmetic: 135 public-corpora declarations (114 atlanta + 21 packml,
+eight PLC projects, each container carrying exactly one top-level declaration)
++ 12 fixture answers + 2 disposition runs = 149 models. Note P14-F's own "36
+of 57" was a DIFFERENT set -- the bundled PlantLine corpus (45) plus the
+fixtures (12); the public corpora had never been swept before this block.
+
+==============================================================================
+=== 6. THE SWEEP TRANSCRIPT, VERBATIM ===
+==============================================================================
+
+Machine-written by the sweep script (section 10) in one run. Per model: the
+verdict class, engine exit code, translate and engine wall time, and the name
+check over the refuting trace's first state (names / exact / prefix /
+unmapped). ANCHOR lines are the fixture-production self-check: each planted
+defect's single-line anchor occurs exactly once in the produced container.
+PREFIX lines show every name the exact map does not carry, with the ST
+address the 0110 D1 peel resolved it to. An UNMAPPED line would be a name
+resolving to nothing at all; there are none.
+
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+P15R-M corpus sweep transcript (machine-written)
+engine: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\62d194b9-817e-4f15-a409-3983ee86165c\scratchpad\engine-data\bin\NuSMV.exe
+per-model bound: 60 seconds
+property posed per model: AG FALSE (emitted as SPEC AG FALSE)
+
+atl-2tile/GVL10_VAR_PRG                              TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.1s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/Blinker                                    TRACE     rc=0 wall_translate=  0.2s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/ClockGenerator                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=4 exact=4 prefix=0 unmapped=0
+atl-2tile/F_Scaling                                  TRACE     rc=0 wall_translate=  0.2s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/FB_Blinker                                 TRACE     rc=0 wall_translate=  0.2s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/GeneralPlc                                 TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/FB_GCode                                   TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/FB_ShakeMovement                           TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/FB_SwivelMovement                          TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/FB_MoverApplication                        TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/FB_WriteLog                                TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=18 exact=18 prefix=0 unmapped=0
+atl-2tile/MAIN                                       TRACE     rc=0 wall_translate=  0.4s wall_engine=  0.2s names=135 exact=135 prefix=0 unmapped=0
+atl-2tile/FB_Pushbutton                              TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=26 exact=26 prefix=0 unmapped=0
+atl-2tile/LED_Color_Enum                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-2tile/Pushbutton_Enum                            TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/E_DemoStep                                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/E_EStop                                     TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/ST_EstopIO                                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/U_Estop                                     TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/E_SelectorSwitchPos                         TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/ST_SelectorSwitchIO                         TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/U_SelectorSwitch                            TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/ST_Point                                    TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/F_SetAllMoversMovement                      TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=1 exact=1 prefix=0 unmapped=0
+atl-oval/F_SetAllMoversRotation                      TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=1 exact=1 prefix=0 unmapped=0
+atl-oval/MAIN                                        TIMEOUT at 60s wall_translate=  0.1s wall_engine= 60.2s (child killed on expiry)
+atl-oval/FB_Pushbutton                               TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=26 exact=26 prefix=0 unmapped=0
+atl-oval/LED_Color_Enum                              TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-oval/Pushbutton_Enum                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/E_SystemStartupSequence                      TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/E_EcDiacStatus                               TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/E_EcGetSlaveName                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/E_EcSystemStatus                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/ST_EcTerminalDiagInfo                        TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/GVL00_IO                                     TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/GVL10_VAR_PRG                                TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/GVL30_DiagnosticEtherCAT                     TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/MAIN                                         TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=4 exact=4 prefix=0 unmapped=0
+atl-iot/Blinker                                      TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/ClockGenerator                               TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=4 exact=4 prefix=0 unmapped=0
+atl-iot/F_ScaleToByteBeam                            TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=11 exact=11 prefix=0 unmapped=0
+atl-iot/F_Scaling                                    TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/FB_Blinker                                   TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/TemperatureControl                           TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=8 exact=8 prefix=0 unmapped=0
+atl-iot/FB_DiagnosticEtherCAT                        TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-iot/DiagnosticEtherCAT                           TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-servo/GVLSafeIO                                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-servo/GVLStdIO                                   TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-servo/FB_Blinker                                 TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=6 exact=5 prefix=1 unmapped=0
+atl-servo/MAIN                                       TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=42 exact=39 prefix=3 unmapped=0
+atl-xp6/FB_BounceStation                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xp6/FB_RotateStation                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xp6/FB_TiltStation                               TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xp6/FB_XPlanarModule                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xp6/MAIN                                         TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=10 exact=10 prefix=0 unmapped=0
+atl-xp6/ErrorStep                                    TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xp6/NextMinorStep                                TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xp6/NextStep                                     TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xpold/Test_Enum                                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xpold/FB_BounceStation                           TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xpold/FB_RotateStation                           TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xpold/FB_TiltStation                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xpold/FB_XPlanarModule                           TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xpold/MAIN                                       TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=10 exact=10 prefix=0 unmapped=0
+atl-xpold/ErrorStep                                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xpold/NextMinorStep                              TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xpold/NextStep                                   TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/HMI_XTSMoverInfo_typ                         TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MachineState_enum                            TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MoverPayload_typ                             TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/GVL                                          TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MainCommands                                 TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/Param                                        TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/ApplicationMover                             TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/DiagnosticPRG                                TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=9 exact=9 prefix=0 unmapped=0
+atl-xts/FB_XTSDiagnostic                             TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/GVL_XTSDiag                                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/XTSDiag_InfeedSectionInfo                    TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/XTSDiag_ModuleInfeedMapping_typ              TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/XTSDiag_ModuleInfo                           TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/XTSDiag_ModuleInfo_ByObj                     TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/XTSDiag_MoverInfo                            TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/XTSDiag_MoverInfo_ByObj                      TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/XTSDiag_SystemInfo                           TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/HMIHelper                                    TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=4 exact=4 prefix=0 unmapped=0
+atl-xts/MAIN                                         TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=24 exact=24 prefix=0 unmapped=0
+atl-xts/MoverOffsets                                 TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=19 exact=15 prefix=4 unmapped=0
+atl-xts/ErrorMover                                   TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/Mediator                                     TRACE     rc=0 wall_translate=  0.2s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/Objective                                    TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/InternalMoverVars_typ                        TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MediatorGroupStatus                          TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MotionParameters_typ                         TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MotorModuleStatus_typ                        TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MoverCommandType_enum                        TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MoverState_enum                              TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/PositionTriggerStats_typ                     TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/StationStats_typ                             TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/TrackCyclicState                             TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/TrackInfo                                    TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/TrackState                                   TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/XTSStateMachine_enum                         TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/FB_XTS                                       TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/Mover                                        TRACE     rc=0 wall_translate=  0.3s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/MoverList                                    TRACE     rc=0 wall_translate=  0.2s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/PositionTrigger                              TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/Station                                      TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/Track                                        TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/Zone                                         TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/ST_NctProcessData                            TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/ST_NctProcessImage                           TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/ST_NctRegisters                              TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/ST_ReturnStructure                           TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+atl-xts/FB_XtsNctBaseUnit                            TRACE     rc=0 wall_translate=  0.2s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_AxisRecipe                                 TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_PullWheelsRecipe                           TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_SealerRecipe                               TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_UnwindRecipe                               TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_Descriptor2                                TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_PackML_Control                             TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_PackML_Control_Simplified                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_Cylinder                                   TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_Cylinder_Command                           TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_Cylinder_Config                            TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_Cylinder_HMI                               TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/ST_Cylinder_Status                            TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_SealBar                                    TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_PullWheel                                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_Sealer                                     TRACE     rc=0 wall_translate=  0.1s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_Unwind                                     TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_Machine                                    TRACE     rc=0 wall_translate=  0.2s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_ControlSource_HMI                          TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_ControlSource_HMI_Machine                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/FB_EquipmentModuleTemplate                    TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+packml/MAIN                                          TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+fixture/alarm-ack-level-not-edge                     TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=23 exact=22 prefix=1 unmapped=0
+fixture/clean-clamp-inverted-limits                  TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=3 exact=3 prefix=0 unmapped=0
+fixture/clean-edgelatch-rising-output                TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=12 exact=10 prefix=2 unmapped=0
+fixture/clean-engunits-kpa                           TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=1 exact=1 prefix=0 unmapped=0
+fixture/clean-sequencer-hold-request                 TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=10 exact=10 prefix=0 unmapped=0
+fixture/conveyor-trip-delay-slows-estop              TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=35 exact=33 prefix=2 unmapped=0
+fixture/cylinder-clamp-debounce-units                TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=20 exact=17 prefix=3 unmapped=0
+fixture/modbus-tx-counter-rollover                   TIMEOUT at 60s wall_translate=  0.1s wall_engine= 60.1s (child killed on expiry)
+fixture/pid-reset-leaves-integral-term               TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+fixture/recipe-index-guard-off-by-one                TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=7 exact=7 prefix=0 unmapped=0
+fixture/sensor-span-percent-division                 TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=0 exact=0 prefix=0 unmapped=0
+fixture/vfd-speed-error-wrong-source                 TRACE     rc=0 wall_translate=  0.0s wall_engine=  0.0s names=2 exact=2 prefix=0 unmapped=0
+plantline/FB_ModbusClient                            TIMEOUT at 60s wall_translate=  0.1s wall_engine= 60.0s (child killed on expiry)
+plantline/MAIN                                       TIMEOUT at 60s wall_translate=  0.1s wall_engine= 60.0s (child killed on expiry)
+
+  ANCHOR  alarm-ack-level-not-edge                 1 occurrence(s) of 'IF bAckRequest THEN'
+  ANCHOR  conveyor-trip-delay-slows-estop          1 occurrence(s) of 'fbVfd(rFreqSetpoint := rSpeed, bEnable := bRun AND NOT tonTripDelay.Q);'
+  ANCHOR  cylinder-clamp-debounce-units            1 occurrence(s) of 'tDebounce := T#250S'
+  ANCHOR  modbus-tx-counter-rollover               1 occurrence(s) of 'uiTxCount := uiTxCount + 1;'
+  ANCHOR  pid-reset-leaves-integral-term           1 occurrence(s) of 'rError := 0.0;'
+  ANCHOR  recipe-index-guard-off-by-one            1 occurrence(s) of 'IF nRequestedIndex >= 0 AND nRequestedIndex <= 16 THEN'
+  ANCHOR  sensor-span-percent-division             1 occurrence(s) of 'rPercentOfSpan := ((rEngValue - rSpanMin) / (rSpanMax - rSpanMin)) * 100.0;'
+  ANCHOR  vfd-speed-error-wrong-source             1 occurrence(s) of 'rSpeedError := rFreqSetpoint - rRampedFreq;'
+
+  PREFIX  BlinkDly.fired                                       -> FB_Blinker.BlinkDly.fired                                in 1 model(s)
+  PREFIX  EnableDly.fired                                      -> MAIN.EnableDly.fired                                     in 1 model(s)
+  PREFIX  FastBlink_BlinkDly.fired                             -> MAIN.FastBlink.BlinkDly.fired                            in 1 model(s)
+  PREFIX  SlowBlink_BlinkDly.fired                             -> MAIN.SlowBlink.BlinkDly.fired                            in 1 model(s)
+  PREFIX  fbDebounce_tonDebounce.fired                         -> FB_Cylinder.fbDebounce.tonDebounce.fired                 in 1 model(s)
+  PREFIX  fbEdgeLatch_ftrigReset.previous                      -> FB_Cylinder.fbEdgeLatch.ftrigReset.previous              in 1 model(s)
+  PREFIX  fbEdgeLatch_rtrigIn.previous                         -> FB_Cylinder.fbEdgeLatch.rtrigIn.previous                 in 1 model(s)
+  PREFIX  fbSensor_fbDebounce_tonDebounce.fired                -> FB_Conveyor.fbSensor.fbDebounce.tonDebounce.fired        in 1 model(s)
+  PREFIX  ftrigReset.previous                                  -> FB_EdgeLatch.ftrigReset.previous                         in 1 model(s)
+  PREFIX  rReadCSVOffsets.previous                             -> MoverOffsets.rReadCSVOffsets.previous                    in 1 model(s)
+  PREFIX  rSetMoverOffset.previous                             -> MoverOffsets.rSetMoverOffset.previous                    in 1 model(s)
+  PREFIX  rSetNominal.previous                                 -> MoverOffsets.rSetNominal.previous                        in 1 model(s)
+  PREFIX  rTeachMoverOffset.previous                           -> MoverOffsets.rTeachMoverOffset.previous                  in 1 model(s)
+  PREFIX  rtrigAck.previous                                    -> FB_AlarmManager.rtrigAck.previous                        in 1 model(s)
+  PREFIX  rtrigIn.previous                                     -> FB_EdgeLatch.rtrigIn.previous                            in 1 model(s)
+  PREFIX  tonTripDelay.fired                                   -> FB_Conveyor.tonTripDelay.fired                           in 1 model(s)
+
+
+
+models swept: 149 (135 public-corpora declarations + 12 fixture answers + 2 known-non-finisher disposition runs)
+models with a trace: 145 of 149
+models with a verdict but no trace: 0
+models that did not finish within 60s: 4 ['atl-oval/MAIN', 'fixture/modbus-tx-counter-rollover', 'plantline/FB_ModbusClient', 'plantline/MAIN']
+models refused (no model / noverdict / exception / anomaly): 0 / 0 / 0 / 0
+target enumeration errors: 0
+names needing the prefix fallback: 16 (16 distinct)
+names resolving to nothing at all: 0
+total wall time: 253.2s
+  exit=0
+
+==============================================================================
+=== 7. WHAT THE NAME CHECK SHOWS ===
+==============================================================================
+
+Counted from the same captured transcript, each with its exit code.
+
+Models whose engine run produced a refuting trace:
+$ grep -c -e \ TRACE\  C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+145
+  exit=0
+
+Traces whose first state carries zero assignments (names=0):
+$ grep -c -e names=0 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+117
+  exit=0
+
+Names needing the prefix fallback, by shape -- dotted member .fired:
+$ grep -c -e \^\ \ PREFIX\ .\*\[.\]fired C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+7
+  exit=0
+
+-- dotted member .previous:
+$ grep -c -e \^\ \ PREFIX\ .\*\[.\]previous C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+9
+  exit=0
+
+-- subscript peels (exit 1 with count 0 is the passing absence):
+$ grep -c -e \^\ \ PREFIX\ .\*\[\[\] C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+0
+  exit=1
+
+Names resolving to nothing at all (exit 1 with count 0 is the passing absence):
+$ grep -c -e \^\ \ UNMAPPED C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+0
+  exit=1
+
+Target enumeration errors (exit 1 with count 0 is the passing absence):
+$ grep -c -e TARGET-ERROR C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+0
+  exit=1
+
+Fixture anchors occurring exactly once each:
+$ grep -c -e \^\ \ ANCHOR\ .\*\ 1\ occurrence C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+8
+  exit=0
+
+Read together: 145 of 149 models produced a refuting trace; 117 of those
+traces are EMPTY first states. An empty first state is a model with no state
+variable at all -- a declaration-only DUT/GVL, or a POU whose every construct
+is outside the verifiable subset, each such construct recorded by name and
+reason in the model's own header (spot-checked: packml FB_Machine's model is
+493 OUT-OF-SUBSET lines in a 506-line file). The name check is vacuous there
+because there is nothing printed to check, and saying so is the point -- a
+count of clean traces that did not name its empty ones would read as more
+coverage than it is.
+
+The 16 peeled names are the changed emissions doing exactly what P15R-F
+shipped: seven are `.fired` -- TON_abs's NEW internal state variable, which
+did not exist before commit 9ce4994 -- and nine are `.previous`, the
+RTRIG/FTRIG history bit 0110 D1 first measured. Every one resolved to the ST
+address of its owning instance with the tail re-attached verbatim, across
+one-, two- and three-level instance nesting (fbSensor_fbDebounce_tonDebounce
+.fired -> FB_Conveyor.fbSensor.fbDebounce.tonDebounce.fired). Zero subscript
+peels: no in-subset array POU appears in these corpora's traces (F_Crc16, the
+0110 array case, is a PlantLine POU and not a member of this target set).
+
+Classification note against P14-F's transcript: its corpus DUT/GVL lines
+printed as "NO TRACE rc=0"; this sweep's parser records the same engine
+answer -- a refutation whose printed state carries no assignment -- as
+"TRACE ... names=0". Both are the engine refuting AG FALSE over an empty
+state; the presentation differs, the answer does not.
+
+==============================================================================
+=== 8. X2: EVERY NON-FINISHER, ITS BOUND, ITS DISPOSITION ===
+==============================================================================
+
+The TIMEOUT lines from the transcript, verbatim with line numbers:
+$ grep -n -e TIMEOUT\ at\ 60s C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep.txt
+31:atl-oval/MAIN                                        TIMEOUT at 60s wall_translate=  0.1s wall_engine= 60.2s (child killed on expiry)
+148:fixture/modbus-tx-counter-rollover                   TIMEOUT at 60s wall_translate=  0.1s wall_engine= 60.1s (child killed on expiry)
+153:plantline/FB_ModbusClient                            TIMEOUT at 60s wall_translate=  0.1s wall_engine= 60.0s (child killed on expiry)
+154:plantline/MAIN                                       TIMEOUT at 60s wall_translate=  0.1s wall_engine= 60.0s (child killed on expiry)
+  exit=0
+
+Four models did not finish, none silently: each ran under the stated 60-second
+bound, each child was killed on expiry by the product's own _run_engine arm,
+and each is named above with its wall time. Dispositions:
+
+- plantline/FB_ModbusClient -- KNOWN (0110 D6). Not a public-corpus member;
+  run here as a disposition run so the known list is re-measured rather than
+  recited. Timed out at 60s against the changed emissions, as before. A
+  property of BDD construction for that model -- of the code, not of anything
+  any block wrote.
+- plantline/MAIN -- KNOWN (0110 D6). Disposition run, same result, same
+  reading.
+- fixture/modbus-tx-counter-rollover -- KNOWN (0110 D6). A first-class member
+  of this sweep's target set; timed out at 60s against the changed emissions.
+- atl-oval/MAIN -- NEW. The public corpora had never been swept, so this is a
+  new name, not a regression of a previously-finishing model: there is no
+  prior measurement of it at any bound. Same shape as the known three -- the
+  2TileXPlanar oval MAIN instantiates the mover application stack whole.
+
+In all four cases 0107 D2's recorded intractability fallback is untouched and
+unclaimed: this sweep runs the ABSTRACT encoding with a property no
+requirement posed, which is 0110 D6's own distinction, and the product
+already answers the timeout arm correctly -- bounded, killed, reported
+unverifiable with the bound named in notes (BLUEPRINT_V2_5.md section 4.7).
+
+==============================================================================
+=== 9. X3 AFTER: THE TREE BEHIND THE SWEEP ===
+==============================================================================
+
+Captured to scratch after the sweep completed, before this file existed;
+spliced verbatim. Empty porcelain with exit 0 over backend/ testdata/
+eval/ -- and over the whole tree -- is the passing result.
+
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/x3-after.txt
+== X3 AFTER-sweep capture ==
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-08-30T17:08:38Z
+$ git status --porcelain -- backend/ testdata/ eval/
+  exit=0
+$ git status --porcelain
+  exit=0
+$ git rev-parse HEAD
+d289c94c865258fb4c0fe68587171192deeb4a9e
+  exit=0
+  exit=0
+
+==============================================================================
+=== 10. THE SWEEP SCRIPT, VERBATIM ===
+==============================================================================
+
+The exact script that produced section 6, spliced so the record reproduces
+from this commit alone: it drives models_for_claims, _run_engine, _verdicts,
+_carried, st_symbol_for and _st_name_for -- the product's own translation,
+spawn, parse and peel -- and invents no rendering logic of its own.
+
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/62d194b9-817e-4f15-a409-3983ee86165c/scratchpad/sweep_p15rm.py
+"""P15R-M corpus sweep (0122 D10, method 0110 D1).
+
+Every top-level declaration in both public corpora, plus the twelve fixture
+answers, plus the two PlantLine known non-finishers (X2 disposition runs),
+translated through the product's own models_for_claims, run against the pinned
+NuSMV with SPEC AG FALSE at a 60-second bound, and every printed name in the
+refuting trace's first state checked against the symbol map: exact hit, the
+0110 D1 peel (recorded), or UNMAPPED (recorded verbatim as a finding).
+
+Engine-only. No model (LLM) calls. Writes only under the scratchpad and the
+sweep's own AUTOMATIONAI_DATA_DIR.
+"""
+
+import asyncio
+import json
+import os
+import shutil
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+REPO = Path(r"C:\Users\maddv\Projects\R2-AI")
+SCRATCH = Path(__file__).resolve().parent
+DATA = SCRATCH / "engine-data"
+MODELS_OUT = SCRATCH / "models"
+PRODUCED = SCRATCH / "produced"
+SWEEP_OUT = SCRATCH / "sweep.txt"
+BOUND_SECONDS = 60.0
+
+os.environ["AUTOMATIONAI_DATA_DIR"] = str(DATA)  # absolute, before backend imports
+sys.path.insert(0, str(REPO))
+
+from backend.app.graph.models import Span
+from backend.app.parsers.twincat_unwrap import unwrap
+from backend.app.requirements.models import Requirement, RequirementKind
+from backend.app.verification import engine
+from backend.app.verification.engine import models_for_claims
+from backend.app.verification.engine_binary import resolve_engine_binary
+from backend.app.verification.models import ResolvedClaim
+from backend.app.verification.smv import st_symbol_for
+
+SUFFIXES = {".tcpou", ".tcdut", ".tcgvl"}
+
+PROJECTS = {
+    "atl-2tile": "testdata/public/atlanta-office-demos/2-Tile-Xplanar_ATL",
+    "atl-oval": "testdata/public/atlanta-office-demos/2TileXPlanar-SmallXTSOval-main",
+    "atl-iot": "testdata/public/atlanta-office-demos/IoTDemo",
+    "atl-servo": "testdata/public/atlanta-office-demos/ServoTuner",
+    "atl-xp6": "testdata/public/atlanta-office-demos/XPlanar/6Tile",
+    "atl-xpold": "testdata/public/atlanta-office-demos/XPlanar/old",
+    "atl-xts": "testdata/public/atlanta-office-demos/XTS",
+    "packml": "testdata/public/packml-plc-example",
+}
+PLANTLINE = "testdata/project/PlantLine/PlantLine_PLC"
+
+
+def container_files(root: Path) -> list[Path]:
+    return sorted(
+        p for p in root.rglob("*") if p.suffix.lower() in SUFFIXES and p.is_file()
+    )
+
+
+def rel(p: Path) -> str:
+    return p.relative_to(REPO).as_posix()
+
+
+def root_member_and_claim_line(path: Path):
+    """(root member name, a container line inside one of its blocks) or an error string."""
+    result = unwrap(path)
+    if result.line_map is None:
+        return None, None, "unwrap produced no line map"
+    blocks = result.line_map.blocks
+    if not blocks:
+        return None, None, "line map carries no blocks"
+    roots = {b.member_path.split(".")[0] for b in blocks}
+    if len(roots) != 1:
+        return None, None, f"several root members in one container: {sorted(roots)}"
+    root = next(iter(roots))
+    chosen = None
+    for b in blocks:
+        if b.member_path != root or b.extracted_line_count < 1:
+            continue
+        if b.block_kind.value == "implementation":
+            chosen = b
+            break
+        if chosen is None:
+            chosen = b
+    if chosen is None:
+        for b in blocks:
+            if b.extracted_line_count >= 1:
+                chosen = b
+                break
+    if chosen is None:
+        return None, None, "no block with any extracted line"
+    return root, chosen.container_start_line, None
+
+
+def block_text(result, block) -> str:
+    lines = result.extracted_text.splitlines()
+    start = block.extracted_start_line - 1
+    return "\n".join(lines[start : start + block.extracted_line_count])
+
+
+def produce_fixture_container(fixture_dir: Path, plantline: dict[str, Path]):
+    """Apply the fixture's .st edits to its corpus container; returns
+    (container_key, produced_path, target_pou, anchor_notes) or raises."""
+    spec = json.loads((fixture_dir / "fixture.json").read_text(encoding="utf-8"))
+    edits = spec["edits"]
+    target_pou = edits[0]["member_path"].split(".")[0]
+    source_key = None
+    for key, path in plantline.items():
+        result = unwrap(path)
+        if result.line_map is None:
+            continue
+        if any(b.member_path.split(".")[0] == target_pou for b in result.line_map.blocks):
+            source_key = key
+            break
+    if source_key is None:
+        raise RuntimeError(f"no PlantLine container declares {target_pou}")
+    src = plantline[source_key]
+    text = src.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+    for edit in edits:
+        result = unwrap(src)
+        match = [
+            b
+            for b in result.line_map.blocks
+            if b.member_path == edit["member_path"]
+            and b.block_kind.value == edit["block_kind"]
+        ]
+        if len(match) != 1:
+            raise RuntimeError(
+                f"{edit['member_path']}/{edit['block_kind']}: {len(match)} blocks"
+            )
+        old = block_text(result, match[0])
+        if text.count(old) != 1:
+            raise RuntimeError(
+                f"{edit['member_path']}/{edit['block_kind']}: block text occurs "
+                f"{text.count(old)} times in container text, expected 1"
+            )
+        new = (fixture_dir / edit["source"]).read_text(encoding="utf-8")
+        text = text.replace(old, new.rstrip("\n"))
+    anchor_notes = []
+    for defect in spec.get("defects", []):
+        n = text.count(defect["anchor"])
+        anchor_notes.append((defect["anchor"], n))
+    out_dir = PRODUCED / fixture_dir.name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / src.name
+    out_path.write_text(text, encoding="utf-8", newline="\n")
+    return source_key, out_path, target_pou, anchor_notes
+
+
+async def sweep_one(name, containers, container_key, claim_line, executable, report):
+    """Translate one target and run the engine; append lines to report."""
+    req = Requirement(
+        id="SWEEP",
+        text="corpus sweep tautology target",
+        kind=RequirementKind.SAFETY,
+        source="P15R-M sweep",
+        formalizable=True,
+        formal_property="AG FALSE",
+    )
+    claim = ResolvedClaim(
+        req_id="SWEEP",
+        status="pass",
+        notes="",
+        file=container_key,
+        span=Span(start_line=claim_line, start_col=0, end_line=claim_line, end_col=1),
+        snippet="sweep",
+    )
+    t0 = time.monotonic()
+    try:
+        models = models_for_claims((claim,), (req,), containers=containers)
+    except Exception as exc:  # a translator crash is a finding, not an abort
+        report["lines"].append(
+            f"{name:<52} EXCEPTION {type(exc).__name__}: {exc}"
+        )
+        report["exceptions"] += 1
+        return
+    t_translate = time.monotonic() - t0
+    model = models.get("SWEEP")
+    if model is None:
+        report["lines"].append(
+            f"{name:<52} NO MODEL   wall_translate={t_translate:5.1f}s "
+            "(models_for_claims returned no entry: nothing could be asked)"
+        )
+        report["no_model"] += 1
+        return
+    model_path = MODELS_OUT / f"{name.replace('/', '__')}.smv"
+    model_path.write_text(model.text, encoding="utf-8", newline="")
+    t1 = time.monotonic()
+    ran = await engine._run_engine(executable, model_path, BOUND_SECONDS)
+    t_engine = time.monotonic() - t1
+    if ran is None:
+        report["lines"].append(
+            f"{name:<52} TIMEOUT at {int(BOUND_SECONDS)}s "
+            f"wall_translate={t_translate:5.1f}s wall_engine={t_engine:5.1f}s "
+            "(child killed on expiry)"
+        )
+        report["timeouts"].append(name)
+        return
+    rc, stdout, stderr = ran
+    answers = engine._verdicts(stdout + stderr)
+    if len(answers) != 1:
+        head = (stdout + stderr).strip().splitlines()
+        report["lines"].append(
+            f"{name:<52} NOVERDICT rc={rc} answers={len(answers)} "
+            f"wall_translate={t_translate:5.1f}s wall_engine={t_engine:5.1f}s "
+            f"first-output-line={head[0] if head else '(empty)'!r}"
+        )
+        report["noverdict"] += 1
+        return
+    _text, verdict, printed_states, _loop = answers[0]
+    if verdict != "false":
+        report["lines"].append(
+            f"{name:<52} VERDICT-{verdict.upper()} rc={rc} "
+            f"wall_translate={t_translate:5.1f}s wall_engine={t_engine:5.1f}s "
+            "(AG FALSE did not refute: anomaly, recorded)"
+        )
+        report["anomalies"] += 1
+        return
+    if not printed_states:
+        report["lines"].append(
+            f"{name:<52} NO TRACE  rc={rc} "
+            f"wall_translate={t_translate:5.1f}s wall_engine={t_engine:5.1f}s"
+        )
+        report["no_trace"] += 1
+        return
+    first = engine._carried(printed_states)[0]
+    exact = prefix = 0
+    for smv_name, _value in first:
+        if st_symbol_for(model, smv_name) is not None:
+            exact += 1
+            continue
+        peeled = engine._st_name_for(model, smv_name)
+        if peeled is not None:
+            prefix += 1
+            report["prefix_census"][smv_name] += 1
+            report["prefix_render"].setdefault(smv_name, peeled)
+        else:
+            report["unmapped"].append((name, smv_name))
+    unmapped_here = sum(1 for m, _ in report["unmapped"] if m == name)
+    report["lines"].append(
+        f"{name:<52} TRACE     rc={rc} "
+        f"wall_translate={t_translate:5.1f}s wall_engine={t_engine:5.1f}s "
+        f"names={len(first)} exact={exact} prefix={prefix} unmapped={unmapped_here}"
+    )
+    report["traces"] += 1
+
+
+def copy_engine_with_retry() -> None:
+    (DATA / "bin").mkdir(parents=True, exist_ok=True)
+    target = DATA / "bin" / "NuSMV.exe"
+    delay = 0.1
+    for attempt in range(5):
+        try:
+            shutil.copy2(REPO / "vendor" / "nusmv" / "NuSMV.exe", target)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(delay)
+            delay *= 2
+
+
+async def main() -> int:
+    MODELS_OUT.mkdir(parents=True, exist_ok=True)
+    PRODUCED.mkdir(parents=True, exist_ok=True)
+    copy_engine_with_retry()
+    executable = resolve_engine_binary()
+    if executable is None:
+        print("FATAL: engine did not resolve", flush=True)
+        return 2
+    print(f"engine resolved: {executable}", flush=True)
+
+    report = {
+        "lines": [],
+        "traces": 0,
+        "no_trace": 0,
+        "no_model": 0,
+        "noverdict": 0,
+        "exceptions": 0,
+        "anomalies": 0,
+        "timeouts": [],
+        "prefix_census": Counter(),
+        "prefix_render": {},
+        "unmapped": [],
+        "anchors": [],
+        "target_errors": [],
+    }
+
+    # -- census: the public corpora ------------------------------------------
+    all_public = container_files(REPO / "testdata" / "public")
+    per_project: dict[str, list[Path]] = {}
+    covered = set()
+    for key, sub in PROJECTS.items():
+        files = container_files(REPO / sub)
+        per_project[key] = files
+        covered.update(files)
+    if covered != set(all_public):
+        missing = sorted(rel(p) for p in set(all_public) - covered)
+        extra = sorted(rel(p) for p in covered - set(all_public))
+        print(f"FATAL: project roots do not partition the corpus; "
+              f"missing={missing} extra={extra}", flush=True)
+        return 2
+    print(f"public corpora: {len(all_public)} container files "
+          f"across {len(PROJECTS)} projects", flush=True)
+
+    targets = []  # (display name, containers dict, container key, claim line)
+    for key, files in per_project.items():
+        containers = {rel(p): p for p in files}
+        seen_roots: dict[str, str] = {}
+        for path in files:
+            root, line, err = root_member_and_claim_line(path)
+            if err is not None:
+                report["target_errors"].append((f"{key}/{rel(path)}", err))
+                continue
+            if root in seen_roots:
+                report["target_errors"].append(
+                    (f"{key}/{root}",
+                     f"duplicate root within project: {seen_roots[root]} and {rel(path)}")
+                )
+                continue
+            seen_roots[root] = rel(path)
+            targets.append((f"{key}/{root}", containers, rel(path), line))
+
+    # -- census: the twelve fixture answers ----------------------------------
+    plantline = {rel(p): p for p in container_files(REPO / PLANTLINE)}
+    fixture_dirs = sorted(
+        p for p in (REPO / "eval" / "defects").iterdir() if p.is_dir()
+    )
+    for fixture_dir in fixture_dirs:
+        try:
+            source_key, out_path, target_pou, anchors = produce_fixture_container(
+                fixture_dir, plantline
+            )
+        except Exception as exc:
+            report["target_errors"].append((f"fixture/{fixture_dir.name}",
+                                            f"{type(exc).__name__}: {exc}"))
+            continue
+        for anchor, n in anchors:
+            report["anchors"].append((fixture_dir.name, anchor, n))
+        result = unwrap(out_path)
+        chosen = None
+        for b in result.line_map.blocks:
+            if b.member_path.split(".")[0] != target_pou or b.extracted_line_count < 1:
+                continue
+            if b.block_kind.value == "implementation":
+                chosen = b
+                break
+            if chosen is None:
+                chosen = b
+        if chosen is None:
+            report["target_errors"].append(
+                (f"fixture/{fixture_dir.name}", "no claimable block in produced container")
+            )
+            continue
+        containers = dict(plantline.items())
+        containers[source_key] = out_path
+        targets.append(
+            (f"fixture/{fixture_dir.name}", containers, source_key,
+             chosen.container_start_line)
+        )
+
+    # -- X2 disposition runs: the two PlantLine known non-finishers ----------
+    for pou in ("FB_ModbusClient", "MAIN"):
+        found = None
+        for key, path in plantline.items():
+            root, line, err = root_member_and_claim_line(path)
+            if err is None and root == pou:
+                found = (f"plantline/{pou}", {k: v for k, v in plantline.items()},
+                         key, line)
+                break
+        if found is None:
+            report["target_errors"].append((f"plantline/{pou}", "not found"))
+        else:
+            targets.append(found)
+
+    print(f"targets: {len(targets)}", flush=True)
+
+    t_start = time.monotonic()
+    for i, (name, containers, key, line) in enumerate(targets, 1):
+        await sweep_one(name, containers, key, line, executable, report)
+        print(f"[{i}/{len(targets)}] {report['lines'][-1]}", flush=True)
+    wall_total = time.monotonic() - t_start
+
+    # -- the transcript -------------------------------------------------------
+    out = []
+    out.append("P15R-M corpus sweep transcript (machine-written)")
+    out.append(f"engine: {executable}")
+    out.append(f"per-model bound: {int(BOUND_SECONDS)} seconds")
+    out.append(f"property posed per model: AG FALSE (emitted as SPEC AG FALSE)")
+    out.append("")
+    out.extend(report["lines"])
+    out.append("")
+    for fixture, anchor, n in report["anchors"]:
+        out.append(f"  ANCHOR  {fixture:<40} {n} occurrence(s) of {anchor!r}")
+    out.append("")
+    for smv_name in sorted(report["prefix_census"]):
+        rendered = report["prefix_render"][smv_name]
+        out.append(
+            f"  PREFIX  {smv_name:<52} -> {rendered:<56} "
+            f"in {report['prefix_census'][smv_name]} model(s)"
+        )
+    out.append("")
+    for model_name, smv_name in report["unmapped"]:
+        out.append(f"  UNMAPPED {smv_name}   in model {model_name}")
+    out.append("")
+    for target, err in report["target_errors"]:
+        out.append(f"  TARGET-ERROR {target}: {err}")
+    out.append("")
+    n = len(targets)
+    out.append(f"models swept: {n} "
+               f"({n - len(fixture_dirs) - 2} public-corpora declarations + "
+               f"{len(fixture_dirs)} fixture answers + 2 known-non-finisher "
+               "disposition runs)")
+    out.append(f"models with a trace: {report['traces']} of {n}")
+    out.append(f"models with a verdict but no trace: {report['no_trace']}")
+    out.append(f"models that did not finish within {int(BOUND_SECONDS)}s: "
+               f"{len(report['timeouts'])} {report['timeouts']}")
+    out.append(f"models refused (no model / noverdict / exception / anomaly): "
+               f"{report['no_model']} / {report['noverdict']} / "
+               f"{report['exceptions']} / {report['anomalies']}")
+    out.append(f"target enumeration errors: {len(report['target_errors'])}")
+    out.append(f"names needing the prefix fallback: "
+               f"{sum(report['prefix_census'].values())} "
+               f"({len(report['prefix_census'])} distinct)")
+    out.append(f"names resolving to nothing at all: {len(report['unmapped'])}")
+    out.append(f"total wall time: {wall_total:.1f}s")
+    SWEEP_OUT.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    print(f"transcript written: {SWEEP_OUT}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))
+  exit=0
+
+==============================================================================
+=== RESULTS ===
+==============================================================================
+
+RESULT: 149 models swept (135 public-corpora declarations + 12 fixture
+answers + 2 known-non-finisher disposition runs); 145 of 149 produced a
+refuting trace; 0 refused (no model / noverdict / exception / anomaly all 0);
+0 target enumeration errors. [X1]
+
+RESULT: 0 names resolve to nothing at all -- the transcript's own summary
+line, and the UNMAPPED grep above it counts 0 with exit 1. 16 names needed
+the prefix fallback, all dotted-member peels (7 `.fired` + 9 `.previous`),
+0 subscript peels; every one is printed in section 6 with the ST address it
+resolved to. [X1]
+
+RESULT: 4 models did not finish within the stated 60-second bound --
+atl-oval/MAIN, fixture/modbus-tx-counter-rollover, plantline/FB_ModbusClient,
+plantline/MAIN -- each named in the transcript with its bound and kill, each
+given a stated disposition in section 8; the three 0110 D6 names are
+re-measured, the one new name is new corpus, not regression. [X2]
+
+RESULT: git status --porcelain over backend/ testdata/ eval/ is empty with
+exit 0 both before (section 3) and after (section 9) the sweep; the only
+write outside scratch is this evidence file. [X3]
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15R-M closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15R-M
+- Appended (UTC):      2026-08-30T17:20:02Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        0a226751412f794c61b5d95ab74878c8525355e2
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+0a22675 P15R-M: evidence + proof pointer ahead of the close - 149 models swept, zero unmapped names, four bounded non-finishers dispositioned
+d289c94 P15R-L: candidates - the 0050-era fallback clause CLAUDE.md still carries, and the closer's 0019-only citations (both out of scope, named and left)
+bdca0ad P15R-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+33b0a68 P15R-L: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+47091eb P15R-L: evidence - the mode-gate matrix (defect demonstrated first), the spawned-session hook proof, every doc number re-measured at this tree
+4745b7a P15R-L: guards and docs truing - every stale-prose site the review dated, plus the mode-gate fix
+6d88c6b P15R-K: candidate - the ungated format question and the pytest-pin coupling of the new filterwarnings entry (pre-existing or dependency-bump territory, out of scope)
+32339b6 P15R-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4c0a2c0 P15R-K: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+dc6b1f6 P15R-K: evidence + the DEF-60 flip - preflight green, four drills, four-run typo demo, five-lens adversarial pass
+4a928c1 P15R-K: tests hygiene - the DEF-60 fix, two pins that now pin, and marks that cannot be misspelled
+bda4456 P15R-J: candidate - the pre-spend transcript sweep, the force-free call-site pin, the extract arms' torn-state window, two stale test censuses (pre-existing or out of scope)
+fc16c19 P15R-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e2cced6 P15R-J: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6d44ee P15R-J: evidence - base-blob rederives, 7 pin mutations (one absorbed and explained), 5-lens adversarial pass with four blockers applied, replay census measured, preflight green
+7c7ba5f P15R-J: a bare except has no type - the AST pin skips a None handler (mypy list-item)
+ad6738a P15R-J: the adversarial pass's four blockers - the guard exits 2 on the live path, the acceptance pin pins, the README's own new sentences trued
+8b0a2e3 P15R-J: the flag refuses, the baseline cannot be silently destroyed, the replays are pinned, the README tells the truth
+5005a7a P15R-I: candidate - the stuck placeholder's post-submission arms, the confirmation's completion gap, and startIngest's destroy-first (pre-existing, out of scope)
+bed2920 P15R-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2351cc4 P15R-I: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+0be7dbc P15R-I: evidence - base-blob rederives, 8 pin mutations, 5-lens adversarial pass, census clean, preflight 1754 passed
+9be9f73 P15R-I: the page refuses before it destroys, and says what zero means
+417bc6d P15R-H: candidate - eval-card nulls vs the tightened schema, the 51-sites census, and the ST-text wording (pre-existing or by-mandate, out of scope)
+60268a1 P15R-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1ad9941 P15R-H: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+ceb5006 P15R-H: evidence - base-blob rederives, additive census, 7 pin mutations, 5-lens adversarial pass, preflight 1749 passed
+40da2ac P15R-H: the envelope opens once - record 0127, six items, all additive
+c57896b P15R-G: candidate - two stale spawn censuses and the eval absorb arm (pre-existing, out of scope)
+2c672b4 P15R-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77a7abb P15R-G: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6bb717 P15R-G: evidence - rederives vs the pre-block blob, 9 new tests, 7 pin mutations, 5-lens adversarial pass, census
+c4527bb P15R-G: engine observability - a crash is not a verdict, the absorb leaves a trace
+96d9458 P15R-F: candidate - a clocked TP with T#0S forces a one-scan pulse (pre-existing, out of scope)
+e3e8bc6 P15R-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aefd579 P15R-F: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+b5e11af P15R-F: evidence - rederives vs the pre-block blob, 10 engine probes both trees, 4 pin mutations, census
+9ce4994 P15R-F: translator timers - masked reads, a may-start pulse, no mid-pulse retrigger
+e2c837d P15R-E: candidate - two _word_lit wrap sites survive the block (out of its named scope)
+1f2a696 P15R-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+80c09eb P15R-E: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+22fde56 P15R-E: evidence - rederives vs the pre-block blob, 8 pin mutations, census
+a2f4651 P15R-E: translator control flow - a jump guards or poisons what runs after it
+b7b367f P15R-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+f5b4b3d P15R-D: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+5e144cb P15R-D: transport and prompt delivery - the declaration is delivered or nothing is sent
+1a7822c P15R-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+3217a7d P15R-C: the serialization gate - an ending-less block takes the container's dominant ending
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+3ceda9f P15-M: disposition gate executed - record 0122, register, board, ledger
+33b11ce P15-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+dbcde89 P15-L: evidence + proof pointer for the close
+fd5ff13 P15-L: name 0121 as the second post-scope exception in the section header
+3ae2070 P15-L: 14 records + the 3.0.0 story + the board's own claims read against the machine - 10 findings, none fixed
+0495f7d P15-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

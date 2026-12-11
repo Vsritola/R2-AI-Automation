@@ -1,0 +1,316 @@
+================================================================================
+ P9-A -- 0017's seams 3 and 4 built: resolve_external_binary and ensure_asset
+================================================================================
+
+ Block        : P9-A  (lane L4; one new backend module, one wired call site)
+ Brief        : docs/plans/v1-slice/P9-A.md
+ Authority    : record 0070 -- every design fork pre-settled at the operator's
+                gate 2026-08-20; DEF-38 (MILESTONE_2_MASTER_OUTLINE.md 1.3).
+ Base commit  : 90d2313 (P9-A adopted; brief, record, row, register update)
+ Fix commit   : 387285adba04d21e664f8000b673630278563482
+                (one commit: module, tests, wiring, blueprint rows 3-4 and
+                :151, DEF-38 register closure -- 0070 decision 5's shape)
+ Date         : 2026-08-20
+ Model        : Fable 5. V1_SLICE_MASTER_PLAN.md 11.2 routes lane L4 to
+                Sonnet; the operator chose to continue on this session's
+                model at the block gate. Exceeds the routing minimum -- the
+                same safe direction 0070 records for its own Opus authoring
+                deviation. Noted, not hidden.
+ Helpers      : solo. The delegation question WAS put at this session's gate
+                (options: solo / helper agents) and the operator chose solo,
+                the recommended option.
+ Designation  : the brief confers no hand-written observation designation
+                (run-block section 6); no OBSERVED line appears anywhere in
+                this file. Every claim below is command output.
+
+ WHAT THIS FILE PROVES
+   1. At the base commit the two seam identifiers appear in ZERO non-doc
+      tracked files (DEF-38's measurement, re-derived one last time), the
+      module and its test file do not exist, and provider.py resolves the
+      CLI with bare shutil.which.
+   2. The test file was RED before the module existed: collection died on
+      the import, captured at its own moment.
+   3. After the fix commit: 45 tests pass across the two affected files,
+      ruff and mypy are clean over backend/ under the gates' own
+      invocations.
+   4. DEF-38's measurement now REVERSES: the identifiers appear in exactly
+      the three code files the brief predicted, and nowhere else outside
+      docs.
+   5. The two edited governance docs kept their stored line-ending form
+      (pure LF, CR=0) -- byte-counted, not diffed, per CLAUDE.md's
+      line-ending rules.
+
+ WHAT THIS FILE DOES NOT PROVE
+   ensure_asset has NO LIVE CALLER in v1.0 (0070 decision 4: v1.0 downloads
+   nothing at runtime, seam 14). Its download branch is proven against
+   httpx.MockTransport, not against a network; no test here starts a
+   process, and nothing in this block changes how the resolved binary is
+   RUN -- _run_cli and its constraints are untouched.
+
+================================================================================
+ SECTION 1 - PRE-BLOCK STATE, ASKED OF THE BASE COMMIT (not the live tree)
+================================================================================
+ git ls-tree exits 0 whether or not the paths exist; EMPTY output is the
+ signal, and it means the module and its test file were absent at base.
+
+$ git log --oneline -1 90d2313
+90d2313 P9-A adopted: brief, record 0070, row, and DEF-38 register update
+EXIT=0
+
+$ git ls-tree --name-only 90d2313 -- backend/app/external_assets.py backend/tests/test_external_assets.py
+EXIT=0
+
+$ git show 90d2313:backend/app/llm/provider.py | grep -n "shutil.which(CLI_EXECUTABLE_NAME)"
+339:    found = shutil.which(CLI_EXECUTABLE_NAME)
+EXIT=0
+
+ The DEF-38 absence, re-derived against the base commit. git grep -c over
+ non-doc tracked files: a search that finds nothing exits 1 with empty
+ stdout -- that IS the passing result for an absence claim, stated here so
+ the record cannot be misread later.
+
+$ git grep -c -e resolve_external_binary 90d2313 -- ":(exclude)docs" ":(exclude)*.md" ":(exclude)*.txt"
+EXIT=1
+
+$ git grep -c -e ensure_asset 90d2313 -- ":(exclude)docs" ":(exclude)*.md" ":(exclude)*.txt"
+EXIT=1
+
+ RESULT: at 90d2313 the module and test file do not exist (empty ls-tree
+ above), provider.py:339 resolves the CLI with shutil.which, and both
+ identifier censuses exit 1 with empty output -- DEF-38's absence held to
+ the last moment before this block.
+
+================================================================================
+ SECTION 2 - THE RED RUN, CAPTURED AT ITS OWN MOMENT
+================================================================================
+ The command below reproduces, verbatim via cat, the scratch capture of
+ ./.venv/Scripts/python.exe -m pytest backend/tests/test_external_assets.py -q
+ run BEFORE backend/app/external_assets.py existed. It cannot be re-run
+ now -- the module exists -- so the capture is the record, and it is
+ machine-written pytest output, not prose.
+
+$ cat "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/b6b5dd2f-bef1-4b0b-9202-17b14037b8ca/scratchpad/p9a-red.txt"
+
+=================================== ERRORS ====================================
+_______________ ERROR collecting tests/test_external_assets.py ________________
+ImportError while importing test module 'C:\Users\maddv\Projects\R2-AI\backend\tests\test_external_assets.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+..\..\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\importlib\__init__.py:126: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+backend\tests\test_external_assets.py:26: in <module>
+    from backend.app import external_assets
+E   ImportError: cannot import name 'external_assets' from 'backend.app' (C:\Users\maddv\Projects\R2-AI\backend\..\backend\app\__init__.py)
+=========================== short test summary info ===========================
+ERROR backend\tests\test_external_assets.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.47s
+EXIT=0
+
+ RESULT: collection failed before the module existed -- the line
+ "ImportError: cannot import name 'external_assets'" appears verbatim
+ above. The red case is demonstrably red; additionally, the fingerprint
+ test carries an in-test assertion that its corrupted fixture's digest
+ differs from the pinned one, so that specific red case is measured inside
+ the test itself (brief Phase 1, the P8R-F lesson).
+
+================================================================================
+ SECTION 3 - GREEN: BOTH AFFECTED TEST FILES, AT THE FIX COMMIT
+================================================================================
+
+$ ./.venv/Scripts/python.exe -m pytest backend/tests/test_external_assets.py backend/tests/test_llm_provider.py -q
+.............................................                            [100%]
+45 passed in 0.51s
+EXIT=0
+
+ RESULT: 45 passed -- the 16 new tests in test_external_assets.py plus the
+ 29 in test_llm_provider.py, whose test_a_missing_cli_is_a_configuration_
+ error now monkeypatches backend.app.external_assets.shutil.which (the
+ brief's named mechanical consequence: the patch target moved with the
+ wiring, the assertion did not).
+
+================================================================================
+ SECTION 4 - RUFF AND MYPY, THE GATES' OWN INVOCATIONS
+================================================================================
+
+$ ./.venv/Scripts/python.exe -m ruff check backend/
+EXIT=0
+
+$ ./.venv/Scripts/python.exe -m mypy backend/
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:363: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 105 source files
+EXIT=0
+
+ RESULT: ruff exit 0 with NO findings printed -- this ruff (0.2.1) emits
+ nothing on a clean check, so empty output above EXIT=0 is the pass --
+ and mypy "Success: no issues found in 105 source files", exit 0. mypy is
+ run as "mypy backend/" -- the gate's actual scope, which covers tests --
+ not "mypy backend/app".
+
+================================================================================
+ SECTION 5 - DEF-38'S MEASUREMENT REVERSES AT THE FIX COMMIT
+================================================================================
+ Same census as Section 1, now against the committed tree (the files are
+ tracked, so no --untracked is needed; the pre-commit --untracked run
+ during the block returned the same counts).
+
+$ git grep -c -e resolve_external_binary -- ":(exclude)docs" ":(exclude)*.md" ":(exclude)*.txt"
+backend/app/external_assets.py:3
+backend/app/llm/provider.py:2
+backend/tests/test_external_assets.py:15
+EXIT=0
+
+$ git grep -c -e ensure_asset -- ":(exclude)docs" ":(exclude)*.md" ":(exclude)*.txt"
+backend/app/external_assets.py:5
+backend/tests/test_external_assets.py:14
+EXIT=0
+
+ RESULT: resolve_external_binary -- backend/app/external_assets.py:3,
+ backend/app/llm/provider.py:2, backend/tests/test_external_assets.py:15;
+ ensure_asset -- backend/app/external_assets.py:5,
+ backend/tests/test_external_assets.py:14. Exactly the three code files
+ the brief predicted, and no other non-doc file. provider.py names only
+ the resolver, which is correct: nothing wires ensure_asset, which has no
+ live caller in v1.0.
+
+================================================================================
+ SECTION 6 - LINE-ENDING INTEGRITY OF THE TWO EDITED GOVERNANCE DOCS
+================================================================================
+ Byte counts, never git diff (CLAUDE.md: git normalises line endings for
+ diffing, so the natural check is blind to a flip). The stored blob at the
+ base commit, then the working copy after this block's edits. tr keeps
+ only CR bytes; wc -c counts them. 0 and 0 means the edit flipped nothing.
+
+$ git show 90d2313:BLUEPRINT_V2_5.md | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ tr -d -c '\r' < BLUEPRINT_V2_5.md | wc -c
+0
+EXIT=0
+
+$ git show 90d2313:MILESTONE_2_MASTER_OUTLINE.md | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ tr -d -c '\r' < MILESTONE_2_MASTER_OUTLINE.md | wc -c
+0
+EXIT=0
+
+ RESULT: CR=0 at the base blob and CR=0 in the working copy after editing,
+ for both files -- all four counts above read 0. Both docs stay pure LF.
+
+================================================================================
+ SECTION 7 - THE FIX COMMIT
+================================================================================
+
+$ git rev-parse 387285adba04d21e664f8000b673630278563482^{commit}
+387285adba04d21e664f8000b673630278563482
+EXIT=0
+
+$ git log -1 --stat --format=medium 387285adba04d21e664f8000b673630278563482
+commit 387285adba04d21e664f8000b673630278563482
+Author: VincentR <vincentritola@gmail.com>
+Date:   Thu Aug 20 11:24:15 2026 -0700
+
+    P9-A: build 0017's seams 3 and 4, closing DEF-38
+    
+    One new module, backend/app/external_assets.py: resolve_external_binary
+    (bundled bin -> digest-pinned data-root cache -> PATH, 0070 decision 2)
+    and ensure_asset (bundled/cache/download, digest verified before an
+    atomic replace, 0070 decision 4). PINNED_ASSETS ships empty; an entry
+    takes a decision record.
+    
+    The one live call site, resolve_cli_executable, now routes through
+    seam 3 with the CLI's earlier steps provably vacuous - never bundled,
+    never pinned, a standing test asserting the absence - so PATH still
+    decides in practice (0070 decision 3, amending 0029 decision 3 with its
+    safety property intact). test_llm_provider.py's monkeypatch target moves
+    with the wiring, its assertion intact (the brief's named mechanical
+    consequence).
+    
+    Same commit, per 0070 decision 5: BLUEPRINT_V2_5.md:151 and section 17
+    rows 3-4 stop claiming the functions missing, and DEF-38's register line
+    gains its dated closure (last Status: closed).
+    
+    16 tests in backend/tests/test_external_assets.py, red-first: collection
+    ImportError captured before the module existed; 45 pass across both
+    affected files after; ruff and mypy clean over backend/.
+    
+    Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
+
+ BLUEPRINT_V2_5.md                     |   6 +-
+ MILESTONE_2_MASTER_OUTLINE.md         |   2 +-
+ backend/app/external_assets.py        | 225 ++++++++++++++++++++
+ backend/app/llm/provider.py           |  13 +-
+ backend/tests/test_external_assets.py | 379 ++++++++++++++++++++++++++++++++++
+ backend/tests/test_llm_provider.py    |   4 +-
+ 6 files changed, 620 insertions(+), 9 deletions(-)
+EXIT=0
+
+ RESULT: the fix commit is 387285adba04d21e664f8000b673630278563482 --
+ six files: the new module, the new test file, the wired provider, the
+ moved patch target, and the two governance docs 0070 decision 5 ordered
+ into the same commit.
+
+================================================================================
+ SECTION 8 - DECISIONS TAKEN IN FLIGHT, DEVIATIONS, AND WHAT WAS FOUND AND LEFT
+================================================================================
+
+ IN-FLIGHT under master plan 6.4 (reversible, no public contract, each
+ named with the test that pins it; none touches a safety-critical surface,
+ and none moves anything 0070 settled):
+
+ 1. A BUNDLED file whose digest mismatches in ensure_asset is treated as
+    absent (falls through), the same rule 0070 decision 2 sets for the
+    cache -- decision 4 says "digest-verified" without naming the mismatch
+    branch. No branch ever returns a mismatched file; later branches can
+    still satisfy the promise. Pinned by
+    test_a_mismatched_bundled_file_is_treated_as_absent.
+ 2. ensure_asset takes a keyword-only transport parameter, defaulted None
+    -- the exact test seam OpenAICompatibleProvider already established
+    (provider.py:197), so no test makes a network call. Pinned by the
+    three MockTransport tests.
+ 3. The candidate-name tuple (name, then name + ".exe") is deliberately
+    NOT gated on sys.platform, so the Linux CI leg exercises the same
+    candidate path Windows uses. The brief names the candidates and says
+    pin rather than assume; pinned by
+    test_the_exe_suffix_resolves_in_the_bundled_step and
+    test_the_exe_suffix_resolves_in_the_cache_step.
+
+ DEVIATIONS from the brief: none in scope or sequence. Model and helpers
+ are recorded in the header (operator-chosen at the gate, both).
+
+ FOUND AND LEFT (candidate, not this block's work): BLUEPRINT_V2_5.md:304
+ -- the section-17 preamble sentence "Thirteen hold; two do not." predates
+ this block and is now stale: rows 3 and 4 no longer read NOT IMPLEMENTED.
+ 0070 decision 5 scoped this block's blueprint edit to rows 3-4 and :151
+ and says no other blueprint line moves, and the brief's halt lines forbid
+ any edit beyond those; so the sentence stays as-is and is reported here
+ instead of fixed. The drift items the handoff already lists (verify_
+ bundle.py's docstring, outline section 5's Block column, the three
+ project_walk.py:46 citations, PROGRESS.md's BOM) were not touched either.
+
+================================================================================
+ END OF ASSEMBLED EVIDENCE -- the close stanza below this line, if present,
+ is appended by scripts/close-block.ps1, the sole writer of a done tick.
+================================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-A
+- Appended (UTC):      2026-08-20T18:48:23Z
+- Close mode:          PUSH
+- Cited commit:        a570f6bce5b30a2498a5b89e2975d097d34aaa67
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+2dc97ea P9-A: diagnose push 1's empty verdict - client network loss, run succeeded; convert entry CLEARED (superseded)
+a506b8e P9-A: record the CI verdict (FAILURE) - LOCAL ONLY, do not push, per RC-4

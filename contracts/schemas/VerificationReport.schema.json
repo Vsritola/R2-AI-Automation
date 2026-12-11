@@ -1,0 +1,130 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VerificationReport",
+  "type": "object",
+  "required": [
+    "job_id",
+    "items",
+    "summary"
+  ],
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "description": "Associated verification job ID"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["req_id", "status", "evidence", "notes"],
+        "properties": {
+          "req_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pass", "fail", "unknown", "unverifiable"]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["file", "span"],
+              "properties": {
+                "file": { "type": "string" },
+                "span": {
+                  "type": "object",
+                  "required": ["start_line", "start_col", "end_line", "end_col"],
+                  "properties": {
+                    "start_line": { "type": "integer" },
+                    "start_col": { "type": "integer" },
+                    "end_line": { "type": "integer" },
+                    "end_col": { "type": "integer" }
+                  }
+                },
+                "snippet": { "type": "string" }
+              }
+            }
+          },
+          "notes": {
+            "type": "string"
+          },
+          "producer": {
+            "type": "string",
+            "enum": ["agent", "engine"],
+            "default": "agent",
+            "description": "Which producer decided this item's status. Absent on a report stored before 3.0.0, and read as agent there, because every such report was agent-produced."
+          },
+          "counterexample": {
+            "type": "object",
+            "description": "The refuting run an engine produced. Present only when the engine refuted the property.",
+            "required": ["engine", "property", "states"],
+            "properties": {
+              "engine": {
+                "type": "string",
+                "description": "The engine that produced this trace, for example NuSMV 2.7.1. Provenance: a user-supplied drop-in is permitted beside the pinned binary."
+              },
+              "property": {
+                "type": "string",
+                "description": "The formal property text as it was posed, which is the requirement's stored ST text and is not necessarily what the requirement says now."
+              },
+              "states": {
+                "type": "array",
+                "description": "The refuting run, in order.",
+                "items": {
+                  "type": "object",
+                  "required": ["assignments"],
+                  "properties": {
+                    "assignments": {
+                      "type": "array",
+                      "description": "An array of pairs, never a map of symbol keys, so that every object here can be closed to unknown properties.",
+                      "items": {
+                        "type": "object",
+                        "required": ["symbol", "value"],
+                        "properties": {
+                          "symbol": { "type": "string" },
+                          "value": {
+                            "type": "string",
+                            "description": "The engine's own rendering of the value, not a typed reconstruction."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "loop_start": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Zero-based index into states from which the trace loops. Absent means a finite trace."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["total", "passed", "failed", "unknown", "unverifiable"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "unknown": { "type": "integer", "minimum": 0 },
+        "unverifiable": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "warnings": {
+      "type": "array",
+      "default": [],
+      "description": "The PROMPT-INJECTION REPORTING CHANNEL, on the report at last (decision 0127; finding P15F-01): verify_st.md tells the model to record here any text found in the code that was addressed to it, and this field is where a reviewing engineer reads it. Optional and defaulted, never required, so that every report stored before the field existed validates unchanged. Written to the report and never fed back to any model, the rule the repair trace's per-iteration copy of this channel already records: feeding it back would hand an attacker the loop.",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}

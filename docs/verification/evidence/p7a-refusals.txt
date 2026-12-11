@@ -1,0 +1,57 @@
+P7-A artifact 5 of 5 - the refusals, each driven through the running launcher
+==========================================================================
+
+Machine-written: each message below was read from the launcher window through UI
+Automation after the refusal fired, not transcribed.
+
+Four cases are driven here. A fifth refusal the code implements - the destination
+is missing, or is a file rather than a folder - is NOT driven, and the reason is
+structural rather than an omission: Microsoft.Win32.OpenFolderDialog only ever
+returns a folder that exists, so the launcher cannot hand that case to
+ProjectExport.Plan at all. It remains reachable in principle, between the picker
+returning and the plan being computed, and it is covered by
+ProjectExportTests.Plan_RefusesADestinationThatDoesNotExist and
+Plan_RefusesADestinationThatIsAFileNotAFolder. The same applies to the blank
+selection: Export project is disabled until a project is chosen, so the
+"No project was chosen" message cannot be reached by clicking. This is recorded
+here as a limitation of the drill rather than left for a later session to
+discover.
+
+The two containment cases are decided by ProjectImport.IsSameOrBeneath - the
+importer's existing helper, reused rather than reimplemented (0059 decision 4),
+because a second helper ships two subtly different answers to one question.
+
+=== SECTION 1 - the four refusals as driven ===
+
+
+===== CASE: refusal 1 - destination inside the workspace projects root =====
+destination given: C:\Users\maddv\AppData\Local\AutomationAI\workspace\projects\ExportTarget
+DRIVER: export button enabled=True
+----- RESULT BEGIN -----
+That destination is inside the product's own workspace. Choose a folder outside it - getting the project out of the workspace is the point.
+----- RESULT END -----
+
+===== CASE: refusal 2a - destination IS the project own folder =====
+destination given: C:\Users\maddv\AppData\Local\AutomationAI\workspace\projects\PlantLine
+DRIVER: export button enabled=True
+----- RESULT BEGIN -----
+That is the project's own folder inside the product's workspace. Choose the folder where you keep PlantLine in TwinCAT.
+----- RESULT END -----
+
+===== CASE: refusal 2b - destination is an ANCESTOR of the project folder =====
+destination given: C:\Users\maddv\AppData\Local\AutomationAI\workspace
+DRIVER: export button enabled=True
+----- RESULT BEGIN -----
+That folder contains the product's own copy of "PlantLine" (C:\Users\maddv\AppData\Local\AutomationAI\workspace\projects\PlantLine). Exporting into it would write over the product's own workspace. Choose a folder outside it.
+----- RESULT END -----
+
+===== CASE: refusal 4 - the selected project is no longer in the workspace =====
+destination given: C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\43bd3852-0058-400d-926c-a6136ca8a4c4\scratchpad\p7a-drill\EngineerFolder
+DRIVER: renamed away C:\Users\maddv\AppData\Local\AutomationAI\workspace\projects\PlantLine
+DRIVER: export button enabled=True
+----- RESULT BEGIN -----
+"PlantLine" is no longer in the workspace: C:\Users\maddv\AppData\Local\AutomationAI\workspace\projects\PlantLine
+----- RESULT END -----
+
+cleanup: ExportTarget removed = True
+PlantLine still present = True

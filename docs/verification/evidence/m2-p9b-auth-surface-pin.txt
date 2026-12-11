@@ -1,0 +1,310 @@
+================================================================================
+ P9-B -- the enumerating auth-surface pin built, closing DEF-49
+================================================================================
+
+ Block        : P9-B  (lane L4; one new test file, README bullet, register)
+ Brief        : docs/plans/v1-slice/P9-B.md
+ Authority    : record 0071 -- the reachability fork settled (decision 2),
+                the fourth URL recorded (decision 3), the pin design fixed
+                (decision 4); DEF-49 (MILESTONE_2_MASTER_OUTLINE.md 1.3).
+ Base commit  : 32ee283 (P9-B adopted; brief, record 0071 + its count
+                correction, rows P9-B/C/D)
+ Fix commit   : 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b
+                (one commit: test file, README bullet, DEF-49 register
+                closure)
+ Date         : 2026-08-20
+ Model        : Fable 5. V1_SLICE_MASTER_PLAN.md 11.2 routes lane L4 to
+                Sonnet; the operator chose this session's model at the gate
+                (0071 header). Exceeds the routing minimum -- the same safe
+                direction 0070 and P9-A recorded. Noted, not hidden.
+ Helpers      : solo. The delegation question WAS put at this session's
+                gate (43rd consecutive) and the operator chose solo, the
+                recommended option.
+ Designation  : the brief confers no hand-written observation designation
+                (run-block section 6); no OBSERVED line appears anywhere in
+                this file. Every claim below is command output.
+
+ WHAT THIS FILE PROVES
+   1. At the base commit the test file does not exist, README does not
+      name /docs/oauth2-redirect, and the register's DEF-49 entry carries
+      no closure -- the pre-block absences, asked of the commit.
+   2. The live route table holds 27 routes: 20 APIRoutes carrying
+      verify_bearer_token and 7 open entries across exactly the 7
+      allowlisted paths.
+   3. The pin was RED at its own moment: run once with
+      /docs/oauth2-redirect deliberately absent from the allowlist, the
+      coverage assertion failed NAMING that path (exit 1, captured).
+   4. GREEN after the full allowlist: 10 passed -- the 3 new structural
+      tests plus test_ipc_auth.py's 7 behavioural samples.
+   5. ruff and mypy are clean over backend/ under the gates' own
+      invocations, re-run live against the fix-commit tree.
+   6. The fix commit touches exactly 3 files, NONE under backend/app/ --
+      the zero-behaviour-change claim, derived from the diff.
+   7. The three edited/created files kept the stored line-ending form
+      (pure LF, CR=0) -- byte-counted, not diffed.
+
+ WHAT THIS FILE DOES NOT PROVE
+   Nothing here measures live HTTP behaviour; the pin is structural by
+   design (0071 decision 4) and the behavioural 401/200 samples remain
+   test_ipc_auth.py's job. Nothing here claims the surface SHOULD be this
+   set -- that choice is record 0071 decision 2's, taken at the operator
+   gate. The route walk proves the table as imported, not as served over a
+   socket; bootstrap.py's 127.0.0.1 bind is recorded in 0064 and is not
+   re-measured here.
+
+================================================================================
+ SECTION 1 - PRE-BLOCK STATE, ASKED OF THE BASE COMMIT (not the live tree)
+================================================================================
+ git ls-tree exits 0 whether or not the path exists; EMPTY output is the
+ signal, and it means the test file was absent at base. The two greps ask
+ the STORED base-commit blobs, not the working copy; a search that finds
+ nothing exits 1 with empty stdout -- that IS the passing result for an
+ absence claim, stated so the record cannot be misread later.
+
+$ git log --oneline -1 32ee283
+32ee283 0071: correct decision 4's allowlist key (path) and group counts (1/2/4)
+EXIT=0
+
+$ git ls-tree --name-only 32ee283 -- backend/tests/test_auth_surface.py
+EXIT=0
+
+$ git show 32ee283:README.md | grep -n oauth2-redirect
+EXIT=1
+
+$ git show 32ee283:MILESTONE_2_MASTER_OUTLINE.md | grep -n -e 'Closure (2026-08-20, block'
+EXIT=1
+
+ RESULT: at 32ee283 the test file does not exist (empty ls-tree, EXIT=0),
+ README.md contains no oauth2-redirect (grep EXIT=1, empty), and the
+ register contains no P9-B closure line (grep EXIT=1, empty).
+
+================================================================================
+ SECTION 2 - THE ROUTE TABLE, ENUMERATED LIVE AT THE FIX COMMIT
+================================================================================
+ The probe script is reproduced verbatim, then run. The tree is clean at
+ the fix commit (section 6 derives that), so this answers about the
+ committed code. PROTECTED means verify_bearer_token is among the route's
+ resolved dependencies, by identity.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9b-walk.py'
+"""Evidence probe: enumerate the route table with protection status (P9-B)."""
+
+from fastapi.routing import APIRoute
+
+from backend.app.auth import verify_bearer_token
+from backend.app.main import app
+
+for r in app.routes:
+    kind = type(r).__name__
+    path = getattr(r, "path", "<none>")
+    prot = isinstance(r, APIRoute) and any(
+        d.call is verify_bearer_token for d in r.dependant.dependencies
+    )
+    print(f"{kind:10s} {path:30s} {'PROTECTED' if prot else 'open'}")
+print("TOTAL_ROUTES", len(app.routes))
+EXIT=0
+
+$ PYTHONPATH='C:/Users/maddv/Projects/R2-AI' ./.venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9b-walk.py'
+Route      /openapi.json                  open
+Route      /docs                          open
+Route      /docs/oauth2-redirect          open
+Route      /redoc                         open
+APIRoute   /health                        open
+APIRoute   /settings                      PROTECTED
+APIRoute   /settings                      PROTECTED
+APIRoute   /ingest                        PROTECTED
+APIRoute   /graph/query                   PROTECTED
+APIRoute   /graph/subgraph                PROTECTED
+APIRoute   /source/window                 PROTECTED
+APIRoute   /context/preview               PROTECTED
+APIRoute   /generate                      PROTECTED
+APIRoute   /generate/{job_id}/result      PROTECTED
+APIRoute   /generate/{job_id}/diff        PROTECTED
+APIRoute   /generate/{job_id}/apply       PROTECTED
+APIRoute   /verify                        PROTECTED
+APIRoute   /repair                        PROTECTED
+APIRoute   /sitl/deploy                   PROTECTED
+APIRoute   /sitl/run                      PROTECTED
+APIRoute   /jobs/dummy                    PROTECTED
+APIRoute   /jobs/{job_id}                 PROTECTED
+APIRoute   /jobs/{job_id}/cancel          PROTECTED
+APIRoute   /shutdown                      PROTECTED
+APIRoute   /                              open
+APIRoute   /ui                            open
+Mount      /ui                            open
+TOTAL_ROUTES 27
+EXIT=0
+
+ RESULT: TOTAL_ROUTES 27. The 20 PROTECTED entries are exactly the 20
+ schema paths; the 7 open entries cover exactly 7 distinct paths -- /ui
+ (twice: route and mount), /, /health, /openapi.json, /docs,
+ /docs/oauth2-redirect, /redoc -- the allowlist, including the fourth
+ generated URL 0064's measured table missed (0071 decision 3).
+
+================================================================================
+ SECTION 3 - THE RED RUN, CAPTURED AT ITS OWN MOMENT
+================================================================================
+ The command below reproduces, verbatim via cat, the scratch capture of
+ ./.venv/Scripts/python.exe -m pytest backend/tests/test_auth_surface.py -q --tb=short
+ run when the allowlist deliberately omitted /docs/oauth2-redirect -- the
+ historical failure, replayed as the red case (0071 decision 4). It cannot
+ be re-run now -- the committed allowlist is complete -- so the capture is
+ the record. Its exit code at capture was 1 (pytest failure), recorded by
+ the capturing shell as EXIT=1 on its own line below the output.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9b-red-run.txt'
+﻿F..                                                                      [100%]
+================================== FAILURES ===================================
+________________ test_every_route_is_protected_or_allowlisted _________________
+backend\tests\test_auth_surface.py:60: in test_every_route_is_protected_or_allowlisted
+    assert uncovered == [], (
+E   AssertionError: route(s) answer without a token and are not allowlisted: ['/docs/oauth2-redirect'] -- opening a route is a decision (0071 decision 2), not a default
+E   assert ['/docs/oauth2-redirect'] == []
+E     
+E     Left contains one more item: '/docs/oauth2-redirect'
+E     Use -v to get more diff
+=========================== short test summary info ===========================
+FAILED backend\tests\test_auth_surface.py::test_every_route_is_protected_or_allowlisted
+1 failed, 2 passed in 1.06s
+EXIT=0
+
+ (The EXIT=0 above is cat's own exit code, reproducing the capture. The
+ captured run's exit code was 1, and the captured output itself shows
+ '1 failed, 2 passed' with the failure naming /docs/oauth2-redirect.)
+
+ RESULT: the coverage assertion failed naming exactly
+ '/docs/oauth2-redirect' -- the pin can fail, and fails by name, on the
+ exact URL whose omission from three documents is DEF-49's mechanism.
+
+================================================================================
+ SECTION 4 - THE GREEN RUN, CAPTURED AT ITS OWN MOMENT
+================================================================================
+ Same reproduction rule as section 3. The capture is of
+ ./.venv/Scripts/python.exe -m pytest backend/tests/test_auth_surface.py backend/tests/test_ipc_auth.py -q --tb=short
+ run after the full allowlist went in; its exit code at capture was 0.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9b-green-run.txt'
+﻿..........                                                               [100%]
+10 passed in 0.80s
+EXIT=0
+
+ RESULT: 10 passed -- 3 structural (coverage, no-stale-entry,
+ no-dead-entry) plus the 7 behavioural samples, coexisting.
+
+================================================================================
+ SECTION 5 - THE GATES' OWN INVOCATIONS, RE-RUN LIVE
+================================================================================
+ The tree is clean at the fix commit, so these answer about the committed
+ code. mypy backend/ (not backend/app) is the gate's actual scope -- it
+ covers backend/tests/, including the new file.
+
+$ ./.venv/Scripts/python.exe -m ruff check backend/
+EXIT=0
+
+$ ./.venv/Scripts/python.exe -m mypy backend/ | tail -n 1
+Success: no issues found in 106 source files
+EXIT=0
+
+ RESULT: ruff exits 0; mypy reports success over 106 source files.
+
+================================================================================
+ SECTION 6 - ZERO BEHAVIOUR CHANGE, DERIVED FROM THE DIFF
+================================================================================
+ The brief's halt line: a diff touching backend/app/** at all means the
+ block went wrong. First the full name-list of the fix commit, then the
+ same diff restricted to backend/app -- EMPTY output with EXIT=0 is the
+ passing result (git diff exits 0 regardless of match; emptiness is the
+ claim). git status is expected to show exactly ONE untracked path: this
+ evidence file itself, mid-assembly. Nothing else is loose, so the diff
+ IS the block's entire code footprint.
+
+$ git status --porcelain
+?? docs/verification/evidence/m2-p9b-auth-surface-pin.txt
+EXIT=0
+
+$ git diff --name-only 32ee283 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b
+MILESTONE_2_MASTER_OUTLINE.md
+README.md
+backend/tests/test_auth_surface.py
+EXIT=0
+
+$ git diff --name-only 32ee283 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b -- backend/app
+EXIT=0
+
+ RESULT: the fix commit touches exactly MILESTONE_2_MASTER_OUTLINE.md,
+ README.md and backend/tests/test_auth_surface.py; the backend/app
+ restriction returns nothing. No route, no auth code, no constructor
+ argument moved.
+
+================================================================================
+ SECTION 7 - THE RECORDS LANDED, ASKED OF THE FIX COMMIT'S STORED BLOBS
+================================================================================
+ Stored-blob line-ending counts follow the CLAUDE.md rule: count bytes,
+ never trust a diff. git show emits the stored form; CR=0 means pure LF
+ as stored. Then the register closure and README bullet are shown present
+ in the stored blobs.
+
+$ git show 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b:README.md | grep -c oauth2-redirect
+1
+EXIT=0
+
+$ git show 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b:MILESTONE_2_MASTER_OUTLINE.md | grep -n -e 'Closure (2026-08-20, block' | head -1 | cut -c 1-40
+85:- **DEF-49** (new, `P7R-C` 2026-08-19
+EXIT=0
+
+$ git show 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b:MILESTONE_2_MASTER_OUTLINE.md | grep -o -e 'Status: [*][*]closed[*][*]\.$' | tail -n 1
+Status: **closed**.
+EXIT=0
+
+$ git show 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b:README.md | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ git show 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b:MILESTONE_2_MASTER_OUTLINE.md | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ git show 6b2bb01bd5b4935ed6161725b0d4c8194a6d1a7b:backend/tests/test_auth_surface.py | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+ RESULT: README's stored blob names oauth2-redirect on 1 line (the
+ bullet; the paragraph below it says 'the fourth URL' without repeating
+ the path, and grep -c counts matching lines); the register's DEF-49 line
+ (line 85) carries the dated P9-B closure and now ends
+ 'Status: **closed**.'; all three stored blobs count CR=0 -- pure LF as
+ stored, the repository's form.
+
+================================================================================
+ SECTION 8 - VERDICT
+================================================================================
+ RESULT: DEF-49's two open halves are discharged. The reachability fork is
+ settled by record 0071 decision 2 (the generated URLs stay, by choice);
+ the enumerating pin exists, was red once by construction on the exact
+ historical omission (/docs/oauth2-redirect, section 3), and is green with
+ the full 7-path allowlist (section 4) over a 27-route table (section 2).
+ Gates clean (section 5); zero behaviour change (section 6); records
+ landed in stored form (section 7). The close stanza below this line is
+ appended by scripts/close-block.ps1, which owns the tick and the push.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-B closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-B
+- Appended (UTC):      2026-08-20T22:28:14Z
+- Close mode:          PUSH
+- Cited commit:        e887db0d528758756d30d821e3492dceabb99167
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+205971d P9-B: the evidence for the auth-surface pin, and the proof pointer
+6b2bb01 P9-B: build the enumerating auth-surface pin, closing DEF-49
+32ee283 0071: correct decision 4's allowlist key (path) and group counts (1/2/4)
+f5885c9 P9-B/C/D: adopt the product-defect endgame - record 0071, P9-B's brief, three rows
+14bf77d P9-A session: register DEF-55 - close-block records a failure verdict on an unfetchable conclusion
+b9eb8b4 P9-A: record the CI verdict - LOCAL ONLY, do not push, per RC-4

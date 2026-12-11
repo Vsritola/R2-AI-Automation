@@ -1,0 +1,239 @@
+================================================================================
+P6-D PHASE 3 -- what a target machine must provide
+Block: P6-D | Date: 2026-08-18
+================================================================================
+This is the phase that predicts the site visit. Each line is a fact about the
+INSTALLED product measured on the development machine -- which is exactly why
+the summary at the end distinguishes what ships from what this machine happens
+to have lying around.
+
+--- the full Phase 3 measurement
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/257da69f-663f-4093-928b-cbb310735ed1/scratchpad/p6d/phase3.txt
+================================================================================
+P6-D PHASE 3 -- what the INSTALLED product reaches for outside {app}
+================================================================================
+Every line here is a fact about what a target machine must provide.
+{app} = C:\Users\maddv\AppData\Local\AutomationAI\app-v0.1.0
+
+--- 3.1 EXECUTABLES INVOKED OUTSIDE {app}
+The generation leg above succeeded through AnthropicCliProvider, which reaches
+the CLI only through resolve_cli_executable() -> shutil.which("claude").
+A successful generation therefore PROVES that resolution succeeded. Where it
+resolved to is the finding:
+
+--- where 'claude' resolves on this machine
+$ powershell.exe -NoProfile -Command (Get-Command claude).Source
+C:\Users\maddv\.local\bin\claude.exe
+[exit=0]
+
+--- the PATH entry that supplies it
+$ powershell.exe -NoProfile -Command ($env:PATH -split ';') | Where-Object { $_ -like '*\.local\bin*' }
+C:\Users\maddv\.local\bin
+[exit=0]
+
+--- is that path inside {app}? (ABSENCE CLAIM: no output = it is NOT)
+$ bash -c powershell.exe -NoProfile -Command "(Get-Command claude).Source" | tr -d "\r" | grep -i "app-v0.1.0"
+[exit=1]
+
+--- is it a system location, or a per-user one?
+$ powershell.exe -NoProfile -Command $p=(Get-Command claude).Source; 'resolved   : '+$p; 'under USERPROFILE: '+($p.StartsWith($env:USERPROFILE)); 'under ProgramFiles: '+($p.StartsWith($env:ProgramFiles))
+resolved   : C:\Users\maddv\.local\bin\claude.exe
+under USERPROFILE: True
+under ProgramFiles: False
+[exit=0]
+
+--- the environment the CLI child is given (provider.py allowlist)
+$ sed -n 408,420p backend/app/llm/provider.py
+
+    The CLI needs its own credentials, which it manages itself and keeps in
+    the user profile - hence `USERPROFILE`/`HOME` and `APPDATA` - plus `PATH`
+    to find its own runtime and `SYSTEMROOT`, without which Windows sockets
+    fail to initialise.
+    """
+    keep = ("PATH", "SYSTEMROOT", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA")
+    return {name: os.environ[name] for name in keep if name in os.environ}
+
+
+def _neutral_working_directory() -> str:
+    """An empty, product-owned directory for the delegated CLI's cwd.
+
+[exit=0]
+
+--- 3.2 WAS A CREDENTIAL READ, AND FROM WHERE? (0057 Q2)
+
+--- no provider/credential/endpoint variables were set for this drill
+$ powershell.exe -NoProfile -Command foreach ($n in 'AUTOMATIONAI_LLM_PROVIDER','AUTOMATIONAI_LLM_CREDENTIAL','AUTOMATIONAI_LLM_ENDPOINT','AUTOMATIONAI_LLM_MODEL') { $n+' = ['+[Environment]::GetEnvironmentVariable($n,'User')+'] (User)  ['+[Environment]::GetEnvironmentVariable($n,'Machine')+'] (Machine)' }
+AUTOMATIONAI_LLM_PROVIDER = [] (User)  [] (Machine)
+AUTOMATIONAI_LLM_CREDENTIAL = [] (User)  [] (Machine)
+AUTOMATIONAI_LLM_ENDPOINT = [] (User)  [] (Machine)
+AUTOMATIONAI_LLM_MODEL = [] (User)  [] (Machine)
+[exit=0]
+
+--- the DPAPI credential store: does one exist at all? (ABSENCE CLAIM)
+$ bash -c ls -la "/c/Users/maddv/AppData/Local/AutomationAI/data/credentials" 2>&1; ls "/c/Users/maddv/AppData/Local/AutomationAI/data/"*.cred 2>&1
+ls: cannot access '/c/Users/maddv/AppData/Local/AutomationAI/data/credentials': No such file or directory
+ls: cannot access '/c/Users/maddv/AppData/Local/AutomationAI/data/*.cred': No such file or directory
+[exit=2]
+
+--- the CLI's own signed-in state lives OUTSIDE {app}, in the user profile
+$ bash -c ls -d "/c/Users/maddv/.claude" 2>&1; ls "/c/Users/maddv/.claude" 2>&1 | head -8
+/c/Users/maddv/.claude
+backups
+cache
+downloads
+plans
+plugins
+projects
+session-env
+sessions
+[exit=0]
+RESULT (0057 Q2): route taken was NONE OF THE THREE the brief listed. No
+credential was configured, stored or read by the product. DEFAULT_PROVIDER is
+anthropic_cli, which holds no key at all -- it delegates to a Claude CLI that is
+already signed in, and that CLI's session lives in the USER PROFILE, outside
+{app} and outside anything the installer lays down.
+What a clean target machine would have had instead: no claude.exe on PATH, and
+so resolve_cli_executable() would raise ProviderNotConfiguredError and the
+generation leg of this drill would not have run at all.
+
+--- 3.3 FILESYSTEM PATHS TOUCHED OUTSIDE {app}
+
+--- everything the product created under %LOCALAPPDATA%\AutomationAI
+$ bash -c find "/c/Users/maddv/AppData/Local/AutomationAI" -maxdepth 2 -not -path "*app-v0.1.0*" | sort
+/c/Users/maddv/AppData/Local/AutomationAI
+/c/Users/maddv/AppData/Local/AutomationAI/data
+/c/Users/maddv/AppData/Local/AutomationAI/data.pre-p6d
+/c/Users/maddv/AppData/Local/AutomationAI/data.pre-p6d/graph.db
+/c/Users/maddv/AppData/Local/AutomationAI/data.pre-p6d/jobs.db
+/c/Users/maddv/AppData/Local/AutomationAI/data/apply
+/c/Users/maddv/AppData/Local/AutomationAI/data/backups
+/c/Users/maddv/AppData/Local/AutomationAI/data/generated
+/c/Users/maddv/AppData/Local/AutomationAI/data/graph.db
+/c/Users/maddv/AppData/Local/AutomationAI/data/jobs.db
+/c/Users/maddv/AppData/Local/AutomationAI/data/jobs.db-shm
+/c/Users/maddv/AppData/Local/AutomationAI/data/jobs.db-wal
+/c/Users/maddv/AppData/Local/AutomationAI/data/llm
+/c/Users/maddv/AppData/Local/AutomationAI/logs
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-07-31.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-03.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-04.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-05.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-06.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-07.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-11.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-12.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-13.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-14.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-15.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-16.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-17.log
+/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log
+[exit=0]
+
+--- the backup the apply step wrote, outside {app}
+$ bash -c find "/c/Users/maddv/AppData/Local/AutomationAI/data" -type d -name "*541463a2*" -o -type f -path "*backup*" | head
+/c/Users/maddv/AppData/Local/AutomationAI/data/backups/job-541463a2
+/c/Users/maddv/AppData/Local/AutomationAI/data/backups/job-541463a2/FB_Interlock.bcabe803f2a8.TcPOU
+[exit=0]
+
+--- the launcher's own log location
+$ bash -c ls -l "/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log"
+-rw-r--r-- 1 maddv 197609 7132 Aug 18 08:01 /c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log
+[exit=0]
+
+--- 3.4 IS THE .NET RUNTIME SELF-CONTAINED OR FRAMEWORK-DEPENDENT?
+
+--- csproj settings
+$ grep -n SelfContained\|RuntimeIdentifier\|TargetFramework frontend/AutomationAI/AutomationAI.csproj
+5:    <TargetFramework>net8.0-windows</TargetFramework>
+11:    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+12:    <SelfContained>true</SelfContained>
+[exit=0]
+
+--- the runtime host shipped INSIDE {app}
+$ bash -c ls "/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/" | grep -E "^(hostfxr|hostpolicy|coreclr|clrjit)\.dll$"
+clrjit.dll
+coreclr.dll
+hostfxr.dll
+hostpolicy.dll
+[exit=0]
+
+--- count of framework assemblies shipped inside {app}
+$ bash -c ls "/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0/" | grep -c "^System\.\|^Microsoft\."
+196
+[exit=0]
+
+--- 3.5 WHAT THE PRODUCT ITSELF BINDS
+
+--- the installed backend's listening socket while the drill ran
+$ powershell.exe -NoProfile -Command Get-NetTCPConnection -State Listen -OwningProcess 32856 -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,State | Format-Table -AutoSize | Out-String
+
+LocalAddress LocalPort  State
+------------ ---------  -----
+127.0.0.1        61578 Listen
+
+
+
+[exit=0]
+
+--- the launcher reported the same address in its own window
+$ bash -c grep -o "port=[0-9]*" "/c/Users/maddv/AppData/Local/AutomationAI/logs/frontend-2026-08-18.log" | tail -2
+port=61387
+port=61578
+[exit=0]
+
+--- 3.6 SUMMARY: WHAT A TARGET MACHINE MUST PROVIDE
+Each line is a dependency measured above, not a guess.
+
+  1. .NET runtime .............. NOT REQUIRED. SelfContained=true; coreclr.dll,
+     hostfxr.dll, hostpolicy.dll and 196 framework assemblies ship inside {app}.
+     This is the one dependency the product genuinely does not have.
+  2. Python .................... NOT REQUIRED to RUN. The backend is a frozen
+     PyInstaller bundle. (It IS required to STORE an API key -- see 3.7.)
+  3. The 'claude' CLI on PATH .. REQUIRED for generation, and ABSENT on a clean
+     machine. Here it resolved to C:\Users\maddv\.local\bin\claude.exe, which is
+     under the USER PROFILE, is not under ProgramFiles, and is not inside {app}.
+     Nothing in the installer puts it there. This is DEF-38's unbuilt seam 3
+     behaving exactly as predicted, and it is the single most likely thing to
+     fail on the target machine.
+  4. A signed-in CLI session ... REQUIRED for generation. provider.py's own
+     docstring states the CLI "needs its own credentials, which it manages
+     itself and keeps in the user profile", and the allowlist passes
+     USERPROFILE/HOME/APPDATA/LOCALAPPDATA precisely so it can find them.
+     Nothing the installer lays down establishes that session.
+  5. Outbound network .......... REQUIRED for generation. STATED AS REASONING,
+     NOT AS MEASUREMENT: no packet capture was taken. The product's OWN socket
+     is localhost-only (3.5), but the delegated CLI is what contacts the model,
+     and a hosted model is not reachable without egress. A site that reads
+     "runs entirely on this machine" -- the launcher's own first line -- as
+     "needs no network" will be wrong about the generation leg specifically.
+  6. Writable %LOCALAPPDATA% ... REQUIRED. All mutable state lives at
+     %LOCALAPPDATA%\AutomationAI\{data,logs}, outside {app}: graph.db, jobs.db
+     (+ -wal/-shm), generated\, apply\, llm\, and backups\<job-id>\.
+  7. Write access INTO {app} ... REQUIRED, and this one is awkward. Ingest is
+     containment-gated to the backend's working directory ({app}\backend), so
+     the engineer's project must be copied INSIDE the install folder before it
+     can be ingested at all.
+
+--- 3.7 THE CREDENTIAL ROUTE, AND WHAT THE RUNBOOK ALREADY GETS RIGHT
+Stated carefully, because an earlier draft of this section overstated it.
+
+The runbook is NOT wrong about the default. Section 3's table already says, of
+AUTOMATIONAI_LLM_PROVIDER: "Left unset, the product uses anthropic_cli
+(generate.py:147) and tries to run the Claude CLI, which is not on this
+machine." That is exactly right, and it anticipates finding 3 above.
+
+What this drill adds is the confirmation and one correction of emphasis:
+  - CONFIRMED LIVE: an untouched install does take anthropic_cli. The launcher
+    window displayed "LLM provider: anthropic_cli (default)" and the generation
+    ran through the CLI with no credential of any kind configured.
+  - CORRECTION OF EMPHASIS: section 5 is titled "The API key - only if the
+    gateway requires one" and its 5.0/5.1 branches are the only credential
+    guidance in the file. Both belong to the openai_compatible transport. There
+    is no section describing what the DEFAULT transport needs, which is not a
+    key at all but (a) a claude executable on PATH and (b) an already-signed-in
+    CLI session, both living in the user profile and neither installed by the
+    installer nor establishable from the product's UI. A reader who follows
+    section 3's advice to select the gateway never needs it; a reader who
+    leaves the default in place finds nothing written for them.
+[exit=0]

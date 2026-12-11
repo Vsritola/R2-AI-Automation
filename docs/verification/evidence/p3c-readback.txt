@@ -1,0 +1,359 @@
+==============================================================================
+P3-C -- page-state readbacks backing the OBSERVED: lines
+==============================================================================
+
+Block:   P3-C (PROGRESS.md Phase 3), lane L2
+Brief:   docs/plans/v1-slice/P3-C.md @ 2ac5bcd
+Record:  docs/decisions/0042-the-prompt-box-and-the-error-sweep.md
+Date:    2026-08-15
+
+WHAT THIS FILE IS. There is no JS runner in this repository and 0018
+constraint 3 forbids adding one, so no test can prove what the page's script
+does at runtime. The brief conferred the OBSERVED: designation (run-block
+section 6) and enumerated this file as one of its backing artifacts.
+
+Each entry below is one javascript_tool call against the running page: the
+EXPRESSION exactly as it was sent, and the RESULT exactly as the harness
+returned it, including its JSON string escaping. Precedent: p3b2-readback.txt.
+Screenshots are deliberately not enumerated -- this harness cannot export one,
+proven at P3-A, P3-B and P3-B2.
+
+The probe backend ran on 127.0.0.1:8732 with AUTOMATIONAI_PROJECTS_DIR=testdata
+and a data directory under the session scratchpad. Its whole stdout/stderr is
+p3c-backend.txt. The session token was a throwaway value for this probe only
+and is redacted here and everywhere else; no readback result contains it.
+
+==============================================================================
+1. Ingest, and the graph the browse pane loaded from it
+==============================================================================
+
+Driven by: form_input into #token, then a real click on the "Ingest project"
+button at ref_3 (coordinates (90, 360)).
+
+EXPRESSION
+  JSON.stringify({jobStatus: document.getElementById("job-status").textContent,
+  jobError: document.getElementById("job-error").textContent, browseSummary:
+  document.getElementById("browse-summary").textContent})
+
+RESULT
+  "{\"jobStatus\":\"Job job-fdbf7942: succeeded (100%) - indexed 45 files\",
+  \"jobError\":\"\",\"browseSummary\":\"45 files, 50 units inside\"}"
+
+  The ingest journey still works after the poller was generalised. This is the
+  regression that mattered: pollJob was hardwired to these three elements and
+  now reaches them through the INGEST_JOB descriptor instead.
+
+==============================================================================
+2. Selecting a unit, and the scope control following the selection
+==============================================================================
+
+EXPRESSION
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#tree
+  .tree-row')); var hit = rows.filter(function(r){return
+  r.textContent.indexOf('FB_AlarmManager') !== -1;}); hit.length ?
+  (hit[0].click(), JSON.stringify({clicked: hit[0].textContent, id:
+  hit[0].getAttribute('data-node-id')})) : JSON.stringify({visibleRows:
+  rows.length, first: rows.slice(0,6).map(function(r){return r.textContent;})})
+
+RESULT
+  "{\"clicked\":\"FB_AlarmManager.TcPOUtestdata/project/PlantLine/PlantLine_PLC
+  /POUs/Controlfile\",\"id\":\"plc:file:3db676724f58ff61756648831c99ce5d\"}"
+
+EXPRESSION
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#tree
+  .tree-row')); var pou = rows.filter(function(r){return
+  r.textContent.indexOf('FB_AlarmManager') !== -1 &&
+  r.textContent.indexOf('pou') !== -1;}); pou.length ? (pou[0].click(),
+  JSON.stringify({clicked: pou[0].textContent, id:
+  pou[0].getAttribute('data-node-id'), selectionLabel:
+  document.getElementById('generate-selection').textContent})) :
+  JSON.stringify({rows: rows.map(function(r){return r.textContent;}).slice(0,12)})
+
+RESULT
+  "{\"clicked\":\"FB_AlarmManagerpou\",\"id\":\"plc:pou:b292107ab7a1e4909aa5250
+  6e016b451\",\"selectionLabel\":\"Selected: FB_AlarmManager\"}"
+
+  The clicks are dispatched on the real rows the page rendered and run the
+  page's own click handler. #generate-selection tracks the selection, so the
+  scope control is not chosen against a selection the reader has to scroll up
+  to remember.
+
+==============================================================================
+3. Generation 1 of 3 -- scope "Around my selection" (the default)
+==============================================================================
+
+EXPRESSION
+  var t = document.getElementById('prompt'); t.value = "Only acknowledge alarms
+  at or below the caller's severity, and report how many are left
+  outstanding."; t.dispatchEvent(new Event('change', {bubbles:true}));
+  document.getElementById('generate-run').click(); JSON.stringify({scope:
+  document.getElementById('generate-scope').value, status:
+  document.getElementById('generate-status').textContent, buttonDisabled:
+  document.getElementById('generate-run').disabled})
+
+RESULT
+  "{\"scope\":\"around\",\"status\":\"Submitting the request...\",
+  \"buttonDisabled\":true}"
+
+EXPRESSION
+  JSON.stringify({status:
+  document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent, bar:
+  document.getElementById('generate-progress-bar').style.width, aria:
+  document.getElementById('generate-progress-track').getAttribute('aria-valuenow'),
+  answerHead: document.getElementById('answer').textContent.slice(0,160)})
+
+RESULT
+  "{\"status\":\"Job job-b1722cf5: succeeded (100%) - Storing the generated
+  code\",\"error\":\"\",\"bar\":\"100%\",\"aria\":\"100\",\"answerHead\":
+  \"Acknowledge only alarms at or below the caller's severity, and report how
+  many were left outstanding.nOutstanding is assumed to be an existing output
+  of this bl\"}"
+
+  "Storing the generated code" is the fourth of the generation's four real
+  progress phases (generate.py:365). The bar and its aria-valuenow both moved,
+  so the progress element is not decoration.
+
+==============================================================================
+4. The answer view, read back in structure
+==============================================================================
+
+EXPRESSION
+  var pane = document.getElementById('answer'); JSON.stringify({summary:
+  pane.querySelector('.answer-summary').textContent, warnings:
+  Array.prototype.map.call(pane.querySelectorAll('.answer-warning'),
+  function(w){return w.textContent;}), edits:
+  Array.prototype.map.call(pane.querySelectorAll('.edit'), function(e){return
+  {member_path: e.querySelector('.edit-path').textContent, block_kind:
+  e.querySelector('.kind').textContent, rationale:
+  e.querySelector('.edit-rationale').textContent, codeFirstLine:
+  e.querySelector('.edit-code').textContent.split('\n')[0], codeLines:
+  e.querySelector('.edit-code').textContent.split('\n').length};})}, null, 1)
+
+RESULT
+  "{\n \"summary\": \"Acknowledge only alarms at or below the caller's
+  severity, and report how many were left outstanding.\",\n \"warnings\": [\n
+  \"nOutstanding is assumed to be an existing output of this block; if it is
+  not, add it to the declaration before applying.\"\n ],\n \"edits\": [\n  {\n
+  \"member_path\": \"FB_AlarmManager.AcknowledgeAll\",\n   \"block_kind\":
+  \"implementation\",\n   \"rationale\": \"The original loop acknowledged every
+  record unconditionally, which cleared critical alarms an operator had not
+  seen. The severity test bounds it, and the outstanding count gives the caller
+  something to latch on.\",\n   \"codeFirstLine\": \"nAcknowledged := 0;\",\n
+  \"codeLines\": 9\n  }\n ]\n}"
+
+  Exit criterion 1: summary, warnings, and every edit's member_path,
+  block_kind, rationale and code are all on screen. The code is shown in full
+  rather than behind a disclosure -- decided in flight; until P3-C2 adds the
+  comparison view this text is the only way to see what was produced.
+
+==============================================================================
+5. Generation 2 of 3 -- scope "My selection first"
+==============================================================================
+
+EXPRESSION
+  var s = document.getElementById('generate-scope'); s.value =
+  'selection-first'; s.dispatchEvent(new Event('change', {bubbles:true}));
+  document.getElementById('generate-run').click(); JSON.stringify({scope:
+  s.value, status: document.getElementById('generate-status').textContent})
+
+RESULT
+  "{\"scope\":\"selection-first\",\"status\":\"Submitting the request...\"}"
+
+EXPRESSION
+  JSON.stringify({scope: document.getElementById('generate-scope').value,
+  status: document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent, edits:
+  document.querySelectorAll('#answer .edit').length})
+
+RESULT
+  "{\"scope\":\"selection-first\",\"status\":\"Job job-5f0e8258: succeeded
+  (100%) - Storing the generated code\",\"error\":\"\",\"edits\":1}"
+
+==============================================================================
+6. Generation 3 of 3 -- scope "The whole project"
+==============================================================================
+
+EXPRESSION
+  var s = document.getElementById('generate-scope'); s.value = 'whole';
+  s.dispatchEvent(new Event('change', {bubbles:true}));
+  document.getElementById('generate-run').click(); JSON.stringify({scope:
+  s.value, status: document.getElementById('generate-status').textContent})
+
+RESULT
+  "{\"scope\":\"whole\",\"status\":\"Submitting the request...\"}"
+
+EXPRESSION
+  JSON.stringify({scope: document.getElementById('generate-scope').value,
+  status: document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent, edits:
+  document.querySelectorAll('#answer .edit').length})
+
+RESULT
+  "{\"scope\":\"whole\",\"status\":\"Job job-973e32a1: succeeded (100%) -
+  Storing the generated code\",\"error\":\"\",\"edits\":1}"
+
+  What those three choices actually SENT is not asserted here. It is read back
+  out of the backend's own job store in section E of m2-p3c-journey.txt, which
+  is the only place the claim can be settled.
+
+==============================================================================
+7. Refusal 1 -- the model endpoint unreachable
+==============================================================================
+
+The stand-in was stopped, leaving nothing listening on 127.0.0.1:8931.
+
+EXPRESSION
+  document.getElementById('generate-run').click(); JSON.stringify({status:
+  document.getElementById('generate-status').textContent})
+
+RESULT
+  "{\"status\":\"Submitting the request...\"}"
+
+EXPRESSION  (first read, while the provider was still retrying)
+  JSON.stringify({status:
+  document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent, errorShown:
+  document.getElementById('generate-error').classList.contains('shown')}, null, 1)
+
+RESULT
+  "{\n \"status\": \"Job job-70002c74: running (35%) - Asking the model\",\n
+  \"error\": \"\",\n \"errorShown\": false\n}"
+
+EXPRESSION  (same expression, after the job reached a terminal state)
+  JSON.stringify({status:
+  document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent, errorShown:
+  document.getElementById('generate-error').classList.contains('shown')}, null, 1)
+
+RESULT
+  "{\n \"status\": \"Job job-70002c74: failed (35%) - Asking the model\",\n
+  \"error\": \"The generation ended as failed. endpoint unreachable after 3
+  attempts: http://127.0.0.1:8931 (All connection attempts failed). The
+  configured model could not be reached, or it refused the request. Check that
+  the address in AUTOMATIONAI_LLM_ENDPOINT is running and reachable from this
+  machine, and that the key named by AUTOMATIONAI_LLM_CREDENTIAL is the one it
+  expects. Nothing was generated and nothing was changed.\",\n
+  \"errorShown\": true\n}"
+
+  SWEEP-A reached from a JOB ROW -- 0042 decision 4. The backend's own words
+  come first and carry the specific fact (which address); the page's sentence
+  follows and says what to do. ERR_GENERATE_PROVIDER_UNAVAILABLE.
+
+==============================================================================
+8. Refusal 2 -- the model answering prose instead of JSON
+==============================================================================
+
+The stand-in was restarted with --prose, returning a plausible English reply
+carrying no JSON object.
+
+EXPRESSION
+  JSON.stringify({status:
+  document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent}, null, 1)
+
+RESULT
+  "{\n \"status\": \"Job job-744086af: failed (35%) - Asking the model\",\n
+  \"error\": \"The generation ended as failed. the model did not return a valid
+  answer in 3 attempts; last validation error: no JSON object could be read
+  from the reply: Expecting value: line 1 column 1 (char 0). Return one JSON
+  object and nothing else. The model answered, but not in the shape this tool
+  requires, so the answer was rejected rather than half-understood. That is the
+  model replying badly, not a fault in your project. Ask again; if it keeps
+  happening, ask for a smaller change or configure a more capable model.\"\n}"
+
+  ERR_GENERATE_INVALID_ANSWER, and it says the model answered badly rather
+  than that the tool broke. That distinction is the whole reason
+  GenerateFailure exists (generate.py:191-202) and it is the third of the
+  three spot assertions in test_ui_generate.py.
+
+==============================================================================
+9. Refusal 3 -- nothing configured (and the finding it produced)
+==============================================================================
+
+The backend was restarted with AUTOMATIONAI_LLM_PROVIDER=openai_compatible and
+AUTOMATIONAI_LLM_ENDPOINT unset. The page was reloaded.
+
+EXPRESSION
+  var t = document.getElementById('prompt'); t.value = "Only acknowledge alarms
+  at or below the caller's severity."; var s =
+  document.getElementById('generate-scope'); s.value = 'whole';
+  document.getElementById('generate-run').click();
+  JSON.stringify({tokenRestored: document.getElementById('token').value.length
+  > 0, scope: s.value, selection:
+  document.getElementById('generate-selection').textContent, status:
+  document.getElementById('generate-status').textContent})
+
+RESULT
+  "{\"tokenRestored\":true,\"scope\":\"whole\",\"selection\":\"Nothing selected
+  in section 3.\",\"status\":\"Submitting the request...\"}"
+
+  Two things incidentally proven: the token survives a reload from
+  sessionStorage (0039 decision 2), and "The whole project" needs no selection.
+
+EXPRESSION
+  JSON.stringify({status:
+  document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent}, null, 1)
+
+RESULT
+  "{\n \"status\": \"Job job-8d152f16: failed (5%) - Resolving the configured
+  model\",\n \"error\": \"The generation ended as failed.
+  AUTOMATIONAI_LLM_PROVIDER='openai_compatible' needs an address: set
+  AUTOMATIONAI_LLM_ENDPOINT to the base URL of the OpenAI-compatible endpoint
+  to use. A local model, a hosted service and an aggregator are all this
+  transport, differing only in that URL and whether a key is attached. The job
+  failed without reporting a more specific reason than this. The backend's
+  console output is where the cause is written.\"\n}"
+
+  NOT the sentence this block wrote for ERR_GENERATE_NOT_CONFIGURED. The code
+  on the job row is ERR_JOB_FAILED. This is a backend defect, registered as
+  DEF-31 and analysed in section G of m2-p3c-journey.txt. The page is behaving
+  correctly: it reported the code it was given.
+
+==============================================================================
+10. The page refusing rather than widening the scope
+==============================================================================
+
+EXPRESSION
+  var s = document.getElementById('generate-scope'); s.value = 'around';
+  document.getElementById('generate-run').click(); JSON.stringify({scope:
+  s.value, selection:
+  document.getElementById('generate-selection').textContent, status:
+  document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent}, null, 1)
+
+RESULT
+  "{\n \"scope\": \"around\",\n \"selection\": \"Nothing selected in section
+  3.\",\n \"status\": \"Not started.\",\n \"error\": \"This scope needs
+  something selected. Pick a file or a unit in section 3, or choose The whole
+  project.\"\n}"
+
+  0042 decision 6: a scope needing a selection, with none made, refuses before
+  sending. Falling back to the whole project would send a much larger request
+  under a label that no longer described it.
+
+==============================================================================
+11. SWEEP-A reached from an HTTP envelope
+==============================================================================
+
+The token field was set to a wrong value for one request and restored
+immediately afterwards, in the same expression that read the result.
+
+EXPRESSION
+  var out = JSON.stringify({status:
+  document.getElementById('generate-status').textContent, error:
+  document.getElementById('generate-error').textContent}, null, 1);
+  document.getElementById('token').value = window.__keep; out
+
+RESULT
+  "{\n \"status\": \"Not started.\",\n \"error\": \"Invalid or missing session
+  bearer token. The backend refused the session token. Check that what you
+  pasted into the Session token field above matches AUTOMATIONAI_IPC_TOKEN
+  exactly, with no stray spaces at either end.\"\n}"
+
+  ERR_UNAUTHORIZED, dispatched by CODE from a 401 envelope. The wording P3-B
+  shipped for a refused token is preserved and is pinned by
+  test_ui_generate.py. Together with sections 7-9 this shows both halves of
+  0042 decision 4: the same table reached from an HTTP response and from a job
+  row.

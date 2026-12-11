@@ -1,0 +1,231 @@
+PROVENANCE
+==========
+Milestone 2, Wave 1, Block G (Toolchain & Supply-Chain Hardening).
+Captured 2026-08-03, dev machine (maddv), across the W1-G execution session.
+Not hardware-gated or UI-observed (outline §7.8) -- every line below is real
+command output pasted from this session. No `OBSERVED:` lines appear anywhere
+in this file.
+==========
+
+=== .NET SDK (post-U5) ===
+$ dotnet --list-sdks
+8.0.423 [C:\Program Files\dotnet\sdk]
+10.0.301 [C:\Program Files\dotnet\sdk]
+
+=== global.json (repo root) ===
+{
+  "sdk": {
+    "version": "8.0.423",
+    "rollForward": "latestPatch"
+  }
+}
+(8.0.423 matches the installed band above -- read from `dotnet --list-sdks`, not guessed.)
+
+=== .venv interpreter (DEF-09 closure) ===
+$ uv venv --python 3.11 .venv
+Using CPython 3.11.15
+Creating virtual environment at: .venv
+Activate with: .venv\Scripts\activate
+
+Pre-flight gate's own Interpreter Assertion, both gating runs:
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+
+=== Hashed dependency install (--require-hashes) ===
+$ uv pip install --python .venv\Scripts\python.exe --require-hashes -r backend/requirements.lock
+Resolved 39 packages in 506ms
+Downloading pydantic-core (1.8MiB)
+Downloading ruff (7.1MiB)
+Downloading mypy (8.8MiB)
+ Downloaded pydantic-core
+ Downloaded ruff
+ Downloaded mypy
+Prepared 39 packages in 9.47s
+Installed 39 packages in 1.12s
+ + annotated-types==0.8.0
+ + anyio==4.13.0
+ + attrs==26.1.0
+ + certifi==2026.7.22
+ + click==8.4.2
+ + colorama==0.4.6
+ + fastapi==0.109.2
+ + h11==0.16.0
+ + httpcore==1.0.9
+ + httptools==0.8.0
+ + httpx==0.26.0
+ + idna==3.18
+ + iniconfig==2.3.0
+ + jsonschema==4.21.1
+ + jsonschema-specifications==2025.9.1
+ + mypy==1.8.0
+ + mypy-extensions==1.1.0
+ + packaging==26.2
+ + pluggy==1.6.0
+ + pydantic==2.6.1
+ + pydantic-core==2.16.2
+ + pydantic-settings==2.1.0
+ + pytest==8.0.0
+ + python-dotenv==1.2.2
+ + pyyaml==6.0.3
+ + referencing==0.37.0
+ + rpds-py==2026.6.3
+ + ruff==0.2.1
+ + sniffio==1.3.1
+ + sqlite-vec==0.1.1
+ + starlette==0.36.3
+ + tree-sitter==0.26.0
+ + tree-sitter-c-sharp==0.23.5
+ + tree-sitter-cpp==0.23.4
+ + tree-sitter-sql==0.3.11
+ + typing-extensions==4.16.0
+ + uvicorn==0.27.1
+ + watchfiles==1.2.0
+ + websockets==17.0.1
+
+=== sdist check (all three regenerated locks) ===
+$ findstr /C:".tar.gz" backend\requirements.lock backend\requirements-runtime.lock backend\requirements-build.lock
+(zero matches -- no sdist-only packages in any of the three locks; --require-hashes stays wheel-only)
+
+=== Grammar / sqlite_vec import proof (DEF-10 closure -- not resolver success) ===
+$ .venv\Scripts\python.exe .cline_import_proof.py
+tree_sitter version: 0.26.0
+cpp OK, root node type: translation_unit has_error: False
+c_sharp OK, root node type: compilation_unit has_error: False
+sql OK, root node type: program has_error: False
+sqlite_vec module: c:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\sqlite_vec\__init__.py
+ALL IMPORT PROOFS PASSED
+
+(Script constructed `Language(tree_sitter_cpp.language())`, `Language(tree_sitter_c_sharp.language())`,
+`Language(tree_sitter_sql.language())` and parsed a trivial snippet with each; all three came back
+`has_error: False`. This is the live API-compatibility proof; the earlier `uv pip compile` resolver
+success -- "Resolved 4 packages" for tree-sitter==0.26.0 + the three grammars -- proved only that the
+declared `tree-sitter~=0.22`/`~=0.24` constraints were satisfiable, not that the API actually works.)
+
+=== .NET lock regeneration (mandatory unlocked-restore-first ordering) ===
+$ dotnet restore frontend/AutomationAI.sln --force-evaluate
+Determining projects to restore...
+  Restored c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\AutomationAI.Tests.csproj (in 297 ms).
+  Restored c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 297 ms).
+
+$ git status --short (immediately after, before any build)
+ M frontend/AutomationAI.Tests/packages.lock.json
+ M frontend/AutomationAI/packages.lock.json
+(both lock files rewritten for the win-x64 RID, confirming the unlocked-restore phase took effect)
+
+$ dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true
+Determining projects to restore...
+  Restored c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 317 ms).
+  Restored c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\AutomationAI.Tests.csproj (in 319 ms).
+  AutomationAI -> c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:07.75
+(locked-mode build succeeded against the freshly regenerated locks -- the ordering rule worked)
+
+=== Self-contained publish output (verified, not assumed) ===
+$ dotnet publish frontend/AutomationAI/AutomationAI.csproj --configuration Release -p:RestoreLockedMode=true
+Determining projects to restore...
+  Restored c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 299 ms).
+  AutomationAI -> c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI -> c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\
+
+$ dir /s /b frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\AutomationAI.exe
+c:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\AutomationAI.exe
+(this exact path is what ci.yml's dotnet publish step, installer.iss's frontend Source:, and
+generate_manifest.py's frontend= argument were all updated to point at)
+
+=== Package version queries (execution-time, not memorized) ===
+tree-sitter-cpp 0.23.4, requires tree-sitter~=0.22 (wheels: cp39-abi3, win_amd64 + manylinux)
+tree-sitter-c-sharp 0.23.5, requires tree-sitter~=0.22 (wheels: cp310-abi3, win_amd64 + manylinux)
+tree-sitter-sql 0.3.11, requires tree-sitter~=0.24 (wheels: cp310-abi3, win_amd64 + manylinux)
+tree-sitter 0.26.0 (wheels: cp311-cp311-win_amd64, cp311-cp311-manylinux2014_x86_64, among others)
+pip latest = 26.2 (via `python -m pip index versions pip`)
+choco innosetup latest non-beta = 6.7.1 (via community.chocolatey.org OData FindPackagesById feed)
+
+=== git diff --stat (Step 6, ci.yml edit only) ===
+ .github/workflows/ci.yml |  30 ++--
+ 1 file changed (target-files edit); HANDOFF_TO_ACT.md/HANDOFF_TO_PLAN.md changed separately as
+ routine handoff bookkeeping, per the Target Files table.
+
+=== SHA-pin count assertion (Step 6, before and after) ===
+Before edit: 10   After edit: 10
+(exactly 10 SHA-pinned `uses:` lines, 0 tag-style refs, both times)
+
+=== Gating pre-flight run #1 (after Step 5b) -- tail ===
+Running Gate: .NET Tests...
+...
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 11 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+EXITCODE=0
+
+=== Gating pre-flight run #2 (Step 9, final tree) -- tail ===
+Running Gate: .NET Tests...
+...
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 12 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+EXITCODE=0
+
+(Both gating runs also show, earlier in their output: Gate Passed: .NET SDK Band Assertion;
+Gate Passed: Interpreter Assertion (Python 3.11.15); Gate Passed: Hashed Dependency Install;
+Gate Passed: Ruff Linter; Gate Passed: Mypy Type Check -- "Success: no issues found in 29 source
+files"; Gate Passed: Pytest Unit Tests -- "35 passed"; Gate Passed: .NET Format Verify;
+Gate Passed: .NET Build.)
+
+=== CI run: gh run watch --exit-status (single blocking call, no polling) ===
+Commit: 2759a8a ("W1-G: commit the governing HANDOFF_TO_ACT.md for this session")
+Run: 30844721903
+
+$ gh run list --json databaseId,headSha,event,status --limit 5
+(matched headSha 2759a8aa4151f548328fa539adb8b464da485136 -> databaseId 30844721903, status in_progress)
+
+$ gh run watch 30844721903 --exit-status
+...
+✓ Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests) in 1m49s (ID 91790098393)
+✓ Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest) in 27s (ID 91790098461)
+✓ Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest) in 1m5s (ID 91790098509)
+✓ Release Installer & SHA-256 Manifest Generation in 3m43s (ID 91790544631)
+  ✓ Set up job
+  ✓ Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  ✓ Set up Python
+  ✓ Install backend runtime dependencies and PyInstaller
+  ✓ Build backend PyInstaller onedir bundle
+  ✓ Setup .NET
+  ✓ Build C# Frontend Solution (Release)
+  ✓ Publish self-contained C# Frontend (win-x64)
+  ✓ Install Inno Setup
+  ✓ Compile installer with ISCC
+  ✓ Generate Release SHA-256 Manifest
+  ✓ Upload installer artifact
+  ✓ Upload SHA-256 manifest
+  ✓ Post Setup .NET
+  ✓ Post Set up Python
+  ✓ Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  ✓ Complete job
+EXIT=0
+
+=== gh run view 30844721903 (job summary) ===
+✓ main AutomationAI CI Pipeline (Tier-1 Handoff Gate & Tier-2 Build) · 30844721903
+Triggered via push about 6 minutes ago
+
+JOBS
+✓ Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests) in 1m49s (ID 91790098393)
+✓ Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest) in 27s (ID 91790098461)
+✓ Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest) in 1m5s (ID 91790098509)
+✓ Release Installer & SHA-256 Manifest Generation in 3m43s (ID 91790544631)
+
+ARTIFACTS
+manifest
+AutomationAI-Setup
+
+View this run on GitHub: https://github.com/Vsritola/R2-AI/actions/runs/30844721903
+
+=== Result ===
+All four CI jobs green under the enforced SHA-pin policy, on commit 2759a8a, run 30844721903.
+Both release artifacts (AutomationAI-Setup, manifest) produced successfully from the self-contained
+win-x64 publish tree. No retry was consumed at any gating checkpoint this wave.

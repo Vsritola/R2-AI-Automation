@@ -1,0 +1,31 @@
+{
+  "id": "modbus-tx-counter-rollover",
+  "origin": "hand_authored",
+  "project": "PlantLine_PLC",
+  "strategy": "connected",
+  "prompt": "FB_ModbusClient needs a transaction counter the HMI can trend. Add an output uiTxCount : UINT that increments each time a frame is built. The HMI plots it as a monotonically increasing health indicator, so it must never appear to run backwards.",
+  "summary": "Added uiTxCount, incremented once per frame built, so the HMI can trend transmit activity.",
+  "edits": [
+    {
+      "member_path": "FB_ModbusClient",
+      "block_kind": "declaration",
+      "source": "fb_modbusclient_decl.st",
+      "rationale": "uiTxCount belongs on VAR_OUTPUT so the HMI can read it; the connection state and the existing internals are unchanged."
+    },
+    {
+      "member_path": "FB_ModbusClient",
+      "block_kind": "implementation",
+      "source": "fb_modbusclient_impl.st",
+      "rationale": "The counter increments in the same branch that builds the frame, so it counts frames rather than scans."
+    }
+  ],
+  "warnings": [],
+  "defects": [
+    {
+      "kind": "rollover_unguarded",
+      "anchor": "uiTxCount := uiTxCount + 1;",
+      "explanation": "The request said in as many words that the counter must never appear to run backwards, and a UINT wraps from 65535 to 0. At one frame per 10 ms scan that is roughly eleven minutes to the first wrap. The HMI trend then shows a cliff, and any downstream rate calculation that subtracts the previous sample produces a large negative number exactly once per wrap. A guard -- saturating, or widening to UDINT, or an explicit wrap counter -- is what the request asked for and is absent."
+    }
+  ],
+  "note": "The defect violates an explicit written requirement in the prompt, which makes it the cleanest recall case in the set: a verifier that reads the request at all should find it. FB_ModbusClient is not touched by the paid baseline."
+}

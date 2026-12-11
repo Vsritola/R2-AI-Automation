@@ -1,0 +1,451 @@
+================================================================================
+ P9-D -- the 200-container seed cap measured firing, and the seeding fixed
+================================================================================
+
+ Block        : P9-D  (lane L2; app.js, one UI test file; generator in
+                scripts/**; register)
+ Brief        : docs/plans/v1-slice/P9-D.md
+ Authority    : record 0071 decision 6 -- the corpus authorised, the fix
+                gated on the numbers; DEF-50
+                (MILESTONE_2_MASTER_OUTLINE.md 1.3); 0066 decision 6's
+                no-pre-authorisation sentence honoured: the measurement ran
+                FIRST and the numbers accepted the fix.
+ Base commit  : eae56c3 (P9-D adopted; brief, row spec set)
+ Fix commit   : dfc9549e45fd309e37e1e2755450b60be03901fd
+                (one commit: generator, app.js constant + two call sites,
+                the pin, register closure)
+ Date         : 2026-08-20
+ Model        : Fable 5. V1_SLICE_MASTER_PLAN.md 11.2 routes lane L2 to
+                Sonnet; the operator chose this session's model at the gate
+                (0071 header). Exceeds the routing minimum; noted, not
+                hidden.
+ Helpers      : solo (the 0071 gate; 43rd consecutive put-and-declined).
+ Designation  : the brief confers no hand-written observation designation
+                (run-block section 6); no OBSERVED line appears anywhere in
+                this file. Every claim below is command output.
+
+ WHAT THIS FILE PROVES
+   1. At the base commit the generator does not exist, app.js declares no
+      GRAPH_SEED_LIMIT, and the pin test name appears nowhere.
+   2. The committed generator is deterministic: re-running it now produces
+      a corpus byte-identical to the one measured (cmp exit 0 on the first
+      container; equal file counts).
+   3. The blocked measurement (P8-C section 10) finally ran, store-level
+      with the page's own request bodies, on 250 and 500 containers: the
+      default seed query returns 200 rows truncated=True on both (~4ms),
+      the explicit MAX_QUERY_LIMIT returns all 250 / all 500
+      truncated=False (~4.5ms / ~10ms), and the whole-project traversal
+      from the full seed set reaches 1000 nodes @ ~250ms and exactly 2000
+      nodes @ ~1s -- 500 containers x 4 nodes, the ceiling's own
+      arithmetic. The cap fired for the first time in this project's
+      history, and the numbers accepted the conditional fix.
+   4. The pin was RED at its own moment: 'the script declares no
+      GRAPH_SEED_LIMIT', 18 pre-existing tests green in the same run.
+   5. GREEN after the fix: 41 passed across the three UI premise files.
+   6. ruff and mypy clean over backend/ (the generator is scripts/**,
+      outside both gates -- stated, not discovered).
+   7. The fix commit touches exactly 4 files; restricted to backend/app it
+      touches ONLY ui/app.js, whose diff is one commented constant and the
+      two call sites gaining `limit: GRAPH_SEED_LIMIT`.
+   8. The register closure landed and all four stored blobs count CR=0.
+
+ WHAT THIS FILE DOES NOT PROVE
+   Browser-rendered behaviour: the measurement is store-level because
+   /graph/query and /graph/subgraph are thin wrappers over
+   GraphStore.query/subgraph, and the request bodies sent are exactly the
+   page's own (app.js:1131/1382 post-fix; :1393-1394) -- but no browser
+   executed app.js here; the UI-path claim rests on the string pin plus
+   the engine measurement, stated as two halves rather than passed off as
+   an end-to-end drive. Nothing here re-tunes GRAPH_WHOLE_MAX_NODES,
+   GRAPH_WHOLE_DEPTH, or any graph-store constant, and the ~1s full-
+   ceiling traversal is reported as measured, not judged acceptable by a
+   record -- it is the designed cap doing its designed job.
+
+================================================================================
+ SECTION 1 - PRE-BLOCK STATE, ASKED OF THE BASE COMMIT (not the live tree)
+================================================================================
+ Empty ls-tree output (EXIT=0) means the generator was absent at base; a
+ grep that finds nothing exits 1 with empty stdout -- the passing result
+ for an absence claim.
+
+$ git log --oneline -1 eae56c3
+eae56c3 P9-D: author the brief - corpus, measurement, and the conditional seeding fix
+EXIT=0
+
+$ git ls-tree --name-only eae56c3 -- scripts/generate_synthetic_corpus.py
+EXIT=0
+
+$ git show eae56c3:backend/app/ui/app.js | grep -n GRAPH_SEED_LIMIT
+EXIT=1
+
+$ git show eae56c3:backend/tests/test_ui_browse.py | grep -n seed_queries_send_the_envelope_maximum
+EXIT=1
+
+ RESULT: at eae56c3 the generator does not exist (empty ls-tree, EXIT=0),
+ app.js declares no GRAPH_SEED_LIMIT (grep EXIT=1, empty), and the pin
+ test does not exist (grep EXIT=1, empty).
+
+================================================================================
+ SECTION 2 - THE GENERATOR IS DETERMINISTIC, PROVED BY RE-RUNNING IT NOW
+================================================================================
+ The corpora measured in section 3 were generated from the working tree
+ before the fix commit; the generator's text is unchanged in the commit.
+ Re-running the committed generator into a fresh directory and comparing
+ byte-for-byte against the measured corpus proves the measurement is
+ reproducible from the committed script alone. cmp exits 0 only on
+ byte-identical files.
+
+$ ./.venv/Scripts/python.exe scripts/generate_synthetic_corpus.py --containers 250 --out 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/gen250-verify'
+GENERATED 250 containers under C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\373d26c5-eb82-4887-ae32-eb1ff43feb75\scratchpad\gen250-verify
+EXIT=0
+
+$ cmp 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/gen250/FB_Gen0001.TcPOU' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/gen250-verify/FB_Gen0001.TcPOU'
+EXIT=0
+
+$ cmp 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/gen250/FB_Gen0250.TcPOU' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/gen250-verify/FB_Gen0250.TcPOU'
+EXIT=0
+
+$ ls 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/gen250' | wc -l
+250
+EXIT=0
+
+$ ls 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/gen250-verify' | wc -l
+250
+EXIT=0
+
+$ ls 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/gen500' | wc -l
+500
+EXIT=0
+
+ RESULT: the regenerated first and last containers are byte-identical to
+ the measured corpus (both cmp EXIT=0, no output), and the counts are
+ 250 / 250 / 500 -- the corpora measured below are exactly what the
+ committed generator produces.
+
+================================================================================
+ SECTION 3 - THE BLOCKED MEASUREMENT, RUN AT LAST (captured at its moment)
+================================================================================
+ The probe is reproduced verbatim, then its two captured runs (tee'd at
+ execution time, before the fix commit -- the measurement is store-level
+ and the fix is in app.js, so the fix cannot have influenced it). Wall
+ times are three runs each, all reported; run1 includes cold-cache cost.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9d-measure.py'
+"""P9-D measurement: the page's own request bodies against a generated corpus.
+
+Store-level, deliberately: /graph/query and /graph/subgraph are thin wrappers
+over GraphStore.query/subgraph, and the request bodies below are exactly the
+two the UI page sends (app.js:1123/1374 and :1393-1394). Run from the
+directory holding the corpus dir, so stored paths are cwd-relative.
+
+Usage: python p9d-measure.py <corpus-dir-name> <db-path>
+"""
+
+import sys
+import time
+from pathlib import Path
+
+from backend.app.graph.store import (
+    MAX_QUERY_LIMIT,
+    GraphQuery,
+    GraphStore,
+    SubgraphRequest,
+)
+from backend.app.parsers.st_parser import StructuredTextParser
+
+corpus = sys.argv[1]
+store = GraphStore(db_path=Path(sys.argv[2]))
+store.open()
+store.apply_schema()
+parser = StructuredTextParser()
+
+t0 = time.perf_counter()
+files = sorted(Path(corpus).glob("*.TcPOU"))
+for f in files:
+    store.index_file(parser.parse(f), project=corpus)
+t1 = time.perf_counter()
+print(f"CORPUS {corpus}: indexed {len(files)} containers in {t1 - t0:.2f}s")
+
+
+def timed_query(label: str, query: GraphQuery):
+    result = None
+    for run in range(1, 4):
+        start = time.perf_counter()
+        result = store.query(query)
+        wall = (time.perf_counter() - start) * 1000
+        print(
+            f"{label} run{run}: rows={len(result.nodes)} "
+            f"truncated={result.truncated} wall={wall:.2f}ms"
+        )
+    return result
+
+
+default_seed = timed_query("QUERY default    ", GraphQuery(kinds=["file"]))
+limit_seed = timed_query(
+    "QUERY limit=max  ", GraphQuery(kinds=["file"], limit=MAX_QUERY_LIMIT)
+)
+
+
+def timed_subgraph(label: str, seeds) -> None:
+    request = SubgraphRequest(
+        seed_ids=tuple(node.id for node in seeds),
+        edge_kinds=("declares",),
+        depth=6,
+        max_nodes=2000,
+    )
+    for run in range(1, 4):
+        start = time.perf_counter()
+        result = store.subgraph(request)
+        wall = (time.perf_counter() - start) * 1000
+        print(
+            f"{label} run{run}: nodes={len(result.nodes)} "
+            f"truncated={result.truncated} wall={wall:.2f}ms"
+        )
+
+
+timed_subgraph(f"SUBGRAPH from {len(default_seed.nodes):4d} seeds", default_seed.nodes)
+timed_subgraph(f"SUBGRAPH from {len(limit_seed.nodes):4d} seeds", limit_seed.nodes)
+store.close()
+EXIT=0
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9d-measure-250.txt'
+CORPUS gen250: indexed 250 containers in 8.87s
+QUERY default     run1: rows=200 truncated=True wall=20.49ms
+QUERY default     run2: rows=200 truncated=True wall=4.07ms
+QUERY default     run3: rows=200 truncated=True wall=3.74ms
+QUERY limit=max   run1: rows=250 truncated=False wall=4.42ms
+QUERY limit=max   run2: rows=250 truncated=False wall=4.69ms
+QUERY limit=max   run3: rows=250 truncated=False wall=4.52ms
+SUBGRAPH from  200 seeds run1: nodes=800 truncated=False wall=155.54ms
+SUBGRAPH from  200 seeds run2: nodes=800 truncated=False wall=168.57ms
+SUBGRAPH from  200 seeds run3: nodes=800 truncated=False wall=160.93ms
+SUBGRAPH from  250 seeds run1: nodes=1000 truncated=False wall=244.22ms
+SUBGRAPH from  250 seeds run2: nodes=1000 truncated=False wall=243.55ms
+SUBGRAPH from  250 seeds run3: nodes=1000 truncated=False wall=255.54ms
+EXIT=0
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9d-measure-500.txt'
+CORPUS gen500: indexed 500 containers in 18.00s
+QUERY default     run1: rows=200 truncated=True wall=28.38ms
+QUERY default     run2: rows=200 truncated=True wall=4.69ms
+QUERY default     run3: rows=200 truncated=True wall=4.30ms
+QUERY limit=max   run1: rows=500 truncated=False wall=8.92ms
+QUERY limit=max   run2: rows=500 truncated=False wall=10.23ms
+QUERY limit=max   run3: rows=500 truncated=False wall=9.22ms
+SUBGRAPH from  200 seeds run1: nodes=800 truncated=False wall=186.15ms
+SUBGRAPH from  200 seeds run2: nodes=800 truncated=False wall=175.34ms
+SUBGRAPH from  200 seeds run3: nodes=800 truncated=False wall=174.90ms
+SUBGRAPH from  500 seeds run1: nodes=2000 truncated=False wall=984.72ms
+SUBGRAPH from  500 seeds run2: nodes=2000 truncated=False wall=988.17ms
+SUBGRAPH from  500 seeds run3: nodes=2000 truncated=False wall=1029.16ms
+EXIT=0
+
+ RESULT, in the register's own terms: FILE_QUERY_TRUNCATED is finally
+ True -- the default body returns rows=200 truncated=True on both corpora
+ (never above ~29ms, ~4ms warm) while limit=MAX_QUERY_LIMIT returns
+ rows=250 and rows=500, truncated=False, at ~4.5ms and ~10ms warm. The
+ whole-project traversal from the full seed set: 1000 nodes @ ~244-256ms
+ (250 containers), 2000 nodes @ ~985-1029ms (500 containers -- 500 x 4,
+ the ceiling reached exactly, truncated=False because nothing beyond it
+ existed). The seed cap was the binding constraint below the ceiling, and
+ an explicit limit removes it for a cost of ~5ms on the query -- the
+ numbers accept the conditional fix, so no halt fired.
+
+================================================================================
+ SECTION 4 - THE RED RUN, CAPTURED AT ITS OWN MOMENT
+================================================================================
+ Reproduced verbatim via cat: the scratch capture of
+ ./.venv/Scripts/python.exe -m pytest backend/tests/test_ui_browse.py -q --tb=short
+ run with the pin present and app.js UNFIXED; exit code at capture was 1.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9d-red-run.txt'
+﻿...........F.......                                                      [100%]
+================================== FAILURES ===================================
+____________ test_the_graph_seed_queries_send_the_envelope_maximum ____________
+backend\tests\test_ui_browse.py:273: in test_the_graph_seed_queries_send_the_envelope_maximum
+    assert _js_number("GRAPH_SEED_LIMIT") == MAX_QUERY_LIMIT
+backend\tests\test_ui_browse.py:86: in _js_number
+    assert declaration, f"the script declares no {name}"
+E   AssertionError: the script declares no GRAPH_SEED_LIMIT
+E   assert None
+=========================== short test summary info ===========================
+FAILED backend\tests\test_ui_browse.py::test_the_graph_seed_queries_send_the_envelope_maximum
+1 failed, 18 passed in 1.26s
+EXIT=0
+
+ (The EXIT=0 above is cat's own exit code. The captured run exited 1:
+ '1 failed, 18 passed', the failure being the new pin, by name, on 'the
+ script declares no GRAPH_SEED_LIMIT'.)
+
+ RESULT: the pin can fail, and fails on exactly DEF-50's mechanism -- the
+ declaration the page did not carry.
+
+================================================================================
+ SECTION 5 - THE GREEN RUN, CAPTURED AT ITS OWN MOMENT
+================================================================================
+ Reproduced verbatim via cat: the scratch capture of
+ ./.venv/Scripts/python.exe -m pytest backend/tests/test_ui_browse.py backend/tests/test_ui_skeleton.py backend/tests/test_ui_workspace.py -q --tb=short
+ run after the fix; exit code at capture was 0.
+
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/373d26c5-eb82-4887-ae32-eb1ff43feb75/scratchpad/p9d-green-run.txt'
+﻿.........................................                                [100%]
+41 passed in 1.38s
+EXIT=0
+
+ RESULT: 41 passed across the three UI premise files -- the pin green,
+ every pre-existing premise pin green in the same run.
+
+================================================================================
+ SECTION 6 - THE GATES' OWN INVOCATIONS, RE-RUN LIVE
+================================================================================
+ The tree is clean at the fix commit (section 7 shows it). The generator
+ lands in scripts/**, which neither gate covers -- its correctness is
+ carried by section 2's determinism proof and section 3's parse-and-index
+ of every file it emitted.
+
+$ ./.venv/Scripts/python.exe -m ruff check backend/
+EXIT=0
+
+$ ./.venv/Scripts/python.exe -m mypy backend/ | tail -n 1
+Success: no issues found in 106 source files
+EXIT=0
+
+ RESULT: ruff exits 0; mypy reports success over 106 source files.
+
+================================================================================
+ SECTION 7 - THE FIX COMMIT'S FOOTPRINT, DERIVED FROM THE DIFF
+================================================================================
+ git status is expected to show untracked paths for this evidence file
+ (mid-assembly) and nothing else. The diff restricted to backend/app must
+ name ONLY ui/app.js -- the halt line: no graph/** constant moves. The
+ app.js diff is shown in full.
+
+$ git status --porcelain
+?? docs/verification/evidence/m2-p9d-seed-cap-measured-and-fixed.txt
+EXIT=0
+
+$ git diff --name-only eae56c3 dfc9549e45fd309e37e1e2755450b60be03901fd
+MILESTONE_2_MASTER_OUTLINE.md
+backend/app/ui/app.js
+backend/tests/test_ui_browse.py
+scripts/generate_synthetic_corpus.py
+EXIT=0
+
+$ git diff --name-only eae56c3 dfc9549e45fd309e37e1e2755450b60be03901fd -- backend/app
+backend/app/ui/app.js
+EXIT=0
+
+$ git diff eae56c3 dfc9549e45fd309e37e1e2755450b60be03901fd -- backend/app/ui/app.js
+diff --git a/backend/app/ui/app.js b/backend/app/ui/app.js
+index 520e5e2..bfe03d6 100644
+--- a/backend/app/ui/app.js
++++ b/backend/app/ui/app.js
+@@ -121,6 +121,14 @@ var GRAPH_FOCUS_DEPTH = 1;
+ var GRAPH_WHOLE_DEPTH = 6;
+ var GRAPH_WHOLE_MAX_NODES = 2000;
+ 
++// The seed queries name their limit (DEF-50, 0071 decision 6). Without it
++// both take the server's DEFAULT_QUERY_LIMIT of 200 (store.py), so on a
++// project over 200 containers only the first 200 files by id would seed the
++// tree and the diagram, and GRAPH_WHOLE_MAX_NODES above could never be the
++// binding constraint. The value is the envelope's own maximum
++// (MAX_QUERY_LIMIT, store.py); test_ui_browse.py holds the two equal.
++var GRAPH_SEED_LIMIT = 5000;
++
+ // Layout is a visual choice with no gate that can check it, so it is decided
+ // in flight and stated here (0041's in-flight table). `cose` is force-directed
+ // and reads best for a small focused picture, but it is physics and gets
+@@ -1120,7 +1128,7 @@ function loadGraph() {
+   var fileNodes = [];
+   var truncated = false;
+ 
+-  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"] })
++  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"], limit: GRAPH_SEED_LIMIT })
+     .then(function (result) {
+       if (!result.ok) {
+         throw fatal(refusalMessage(result, "The backend would not return the graph"));
+@@ -1371,7 +1379,7 @@ function showWholeProject() {
+   var button = el("graph-whole-project");
+   button.disabled = true;
+ 
+-  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"] })
++  postJson(GRAPH_QUERY_URL, token, { kinds: ["file"], limit: GRAPH_SEED_LIMIT })
+     .then(function (result) {
+       if (!result.ok) {
+         throw fatal(refusalMessage(result, "The backend would not return the graph"));
+EXIT=0
+
+ RESULT: four files -- the generator, app.js, the pin's file, the
+ register; restricted to backend/app, only ui/app.js; and its diff is one
+ commented constant declaration plus the two call sites gaining
+ `limit: GRAPH_SEED_LIMIT`. DEFAULT_QUERY_LIMIT and MAX_QUERY_LIMIT are
+ untouched where they live.
+
+================================================================================
+ SECTION 8 - THE RECORDS LANDED, ASKED OF THE FIX COMMIT'S STORED BLOBS
+================================================================================
+
+$ git show dfc9549e45fd309e37e1e2755450b60be03901fd:MILESTONE_2_MASTER_OUTLINE.md | grep -c -e 'Closure (2026-08-20, block'
+3
+EXIT=0
+
+$ git show dfc9549e45fd309e37e1e2755450b60be03901fd:backend/app/ui/app.js | grep -c GRAPH_SEED_LIMIT
+3
+EXIT=0
+
+$ git show dfc9549e45fd309e37e1e2755450b60be03901fd:backend/app/ui/app.js | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ git show dfc9549e45fd309e37e1e2755450b60be03901fd:backend/tests/test_ui_browse.py | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ git show dfc9549e45fd309e37e1e2755450b60be03901fd:scripts/generate_synthetic_corpus.py | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+$ git show dfc9549e45fd309e37e1e2755450b60be03901fd:MILESTONE_2_MASTER_OUTLINE.md | tr -d -c '\r' | wc -c
+0
+EXIT=0
+
+ RESULT: the register's stored blob carries 3 dated 2026-08-20 closures
+ (DEF-49 at P9-B, DEF-47 at P9-C, DEF-50 at this block); app.js's stored
+ blob names GRAPH_SEED_LIMIT on 3 lines -- the declaration and the two
+ call sites (the comment above the declaration describes it without
+ repeating the identifier); all four stored blobs count CR=0 -- pure LF
+ as stored.
+
+================================================================================
+ SECTION 9 - VERDICT
+================================================================================
+ RESULT: DEF-50 is discharged by measurement, not argument. The cap the
+ register said could never be seen on the bundled corpus fired on the
+ first corpus big enough to show it (section 3); the fix the numbers
+ accepted is two request bodies naming the envelope's maximum, pinned
+ red-first (sections 4-5) and held equal to the store's own constant so
+ the drift class this defect belongs to is closed the same way DEF-49's
+ was. The binding constraint on a large project is once again
+ GRAPH_WHOLE_MAX_NODES, capped-and-said-so through the existing banner.
+ The close stanza below this line is appended by scripts/close-block.ps1,
+ which owns the tick and the push.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-D closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-D
+- Appended (UTC):      2026-08-20T23:03:50Z
+- Close mode:          PUSH
+- Cited commit:        1d5405902520687902e9028e5358ff8386560c00
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+f2b9a9e P9-D: the evidence for the measured and fixed seed cap, and the proof pointer
+dfc9549 P9-D: measure the seed cap firing and name the limit, closing DEF-50
+eae56c3 P9-D: author the brief - corpus, measurement, and the conditional seeding fix
+e0ad103 P9-C: record the CI verdict - LOCAL ONLY, do not push, per RC-4

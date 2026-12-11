@@ -1,0 +1,906 @@
+================================================================================
+P8-D -- ONE DELIBERATELY NON-UTF-8 CONTAINER IN THE CORPUS
+================================================================================
+
+Governing brief : docs/plans/v1-slice/P8-D.md
+Row             : PROGRESS.md, Phase 8, block P8-D, lane L4
+Base commit     : e69c56dae56a4cadf17082627c4775ad5117dfa6
+Machine         : Windows 10, PowerShell 5.1, core.autocrlf=true
+
+WHAT THIS FILE PROVES
+
+  text_is_lossy is pinned by three tests in test_diff_route.py and had never
+  been observed on a file, because every container in this repository decoded
+  cleanly as UTF-8. P3-C2 had to report its exit criterion 5 as "pinned by test
+  but not observed". This block commits one container whose bytes are cp1252,
+  so the flag is now observed off a real file, read through /source/window --
+  and proves that nothing else about that container degrades.
+
+  Sections 2 and 3 establish the gap and the distinction. Section 4 is a
+  finding the brief did not anticipate and is the reason the fixture takes the
+  shape it does. Sections 5 to 7 prove the bytes. Sections 8 and 9 are the
+  red-then-green pair the brief demanded. Sections 10 to 12 are the guards.
+
+  EVERY SECTION BELOW IS MACHINE-WRITTEN. The only hand-written text in this
+  file is this header and the RESULT lines, each of which restates a value
+  printed verbatim by the command above it.
+
+================================================================================
+1. THE MOMENT-TRAP, AND HOW THIS FILE AVOIDS IT
+================================================================================
+
+  This block ADDS a lossy container. So any live search for one, run at
+  assembly time, finds the file this very block created and answers a question
+  nobody asked. The claim that matters is about the state BEFORE the block.
+
+  Section 2 therefore reads the STORED BLOBS AT THE BASE COMMIT via
+  "git show <BASE>:<path>", not the working tree. Where a live check is used it
+  is labelled as such.
+
+$ git rev-parse HEAD
+e69c56dae56a4cadf17082627c4775ad5117dfa6
+[exit 0]
+
+$ git log --oneline -1 "$BASE"
+e69c56d P8-E: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+[exit 0]
+
+$ git config core.autocrlf
+true
+[exit 0]
+
+RESULT: the base commit is e69c56dae56a4cadf17082627c4775ad5117dfa6 and
+        core.autocrlf is true. Both restated from the output above.
+
+================================================================================
+2. THE GAP: NO COMMITTED CONTAINER WAS DISPLAY-LOSSY AT THE BASE COMMIT
+================================================================================
+
+  Every .TcPOU / .TcDUT / .TcGVL blob at BASE, decoded strictly as UTF-8. A
+  container is display-lossy exactly when that decode raises, because
+  decode_for_display has two rungs and no cp1252 (section 3).
+
+  The census reads "git show <BASE>:<path>", so it describes the repository as
+  it stood before this block and not the tree this block has since changed.
+  This is the moment-proof form: re-running it after the fixture landed still
+  answers about BASE.
+
+$ cat "$SP/census_base.py"
+"""Census every committed container blob at BASE: is any of them display-lossy?
+
+Reads the STORED blob via `git show`, which is the form the repository holds.
+`testdata/** -text` is in force for these paths, so stored bytes and working-copy
+bytes are the same thing here.
+"""
+import subprocess, sys
+
+BASE = sys.argv[1]
+SUFFIXES = (".TcPOU", ".TcDUT", ".TcGVL")
+
+names = subprocess.run(
+    ["git", "ls-tree", "-r", "--name-only", BASE],
+    capture_output=True, text=True, check=True,
+).stdout.splitlines()
+paths = [n for n in names if n.casefold().endswith(tuple(s.casefold() for s in SUFFIXES))]
+
+lossy = []
+for p in paths:
+    raw = subprocess.run(["git", "show", BASE + ":" + p],
+                         capture_output=True, check=True).stdout
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        lossy.append(p)
+
+print("containers examined:", len(paths))
+print("display-lossy      :", len(lossy))
+for p in lossy:
+    print("  LOSSY:", p)
+print("under testdata/project/PlantLine:",
+      sum(1 for p in paths if p.startswith("testdata/project/PlantLine/")))
+[exit 0]
+
+$ $PY "$SP/census_base.py" "$BASE"
+containers examined: 52
+display-lossy      : 0
+under testdata/project/PlantLine: 45
+[exit 0]
+
+RESULT: 52 containers examined, 0 display-lossy, of which 45 are under
+        testdata/project/PlantLine. The 45 is the corpus figure P8-A measured
+        and _corpus_count() derives at run time; the 0 is the gap this block
+        closes. Both restated from the output above.
+
+================================================================================
+3. TWO LOSSY CONDITIONS, AND WHICH ONE THIS FIXTURE IS
+================================================================================
+
+  The row says "non-UTF-8", which does not separate them. They have different
+  triggers, different consequences and different observation points.
+
+  CONDITION A -- display-lossy (text_is_lossy). THIS ROW'S TARGET.
+  decode_for_display has TWO rungs and no cp1252, so ANY byte sequence that is
+  not valid UTF-8 sets the flag. Consequence: display only.
+
+  CONDITION B -- parser-lossy (WARN_ENCODING_REPLACED). NOT THIS ROW.
+  Both parser ladders have THREE rungs: utf-8-sig, cp1252, lossy utf-8. The
+  bytes must fail utf-8-sig AND cp1252, and only five bytes do that -- 0x81,
+  0x8D, 0x8F, 0x90, 0x9D. Consequence: a parse degradation, falling back to
+  regex chunking, which changes what nodes the file yields.
+
+  A cp1252-decodable high byte is Condition A alone. Both ladders are read
+  below AT THE BASE COMMIT, so this section cannot be answered by anything the
+  block changed.
+
+$ git show "$BASE:backend/app/diff.py" | sed -n "47,59p"
+def decode_for_display(raw: bytes) -> tuple[str, bool]:
+    """Text for a diff, and whether characters had to be replaced to get it.
+
+    Strict where the container is valid UTF-8, which is the overwhelmingly
+    common case and is exact. Lossy otherwise, rather than refusing: refusing
+    would leave the product unable to *review* a container class it can
+    correctly *rewrite* (`0035` decision 4).
+    """
+    try:
+        return raw.decode("utf-8"), False
+    except UnicodeDecodeError:
+        return raw.decode("utf-8", errors="replace"), True
+
+[exit 0]
+
+$ git show "$BASE:backend/app/parsers/st_parser.py" | sed -n "513,527p"
+def _decode_text(raw: bytes, file: str, tracker: LadderTracker) -> str:
+    """`utf-8-sig` -> `cp1252` -> lossy `utf-8`, matching the unwrap ladder."""
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return raw.decode("cp1252")
+        except UnicodeDecodeError:
+            text = raw.decode("utf-8", errors="replace")
+            tracker.note(
+                WARN_ENCODING_REPLACED,
+                f"'{file}' could not be decoded as utf-8-sig or cp1252; "
+                "undecodable bytes were replaced",
+                file,
+            )
+[exit 0]
+
+$ git show "$BASE:backend/app/parsers/twincat_unwrap.py" | sed -n "113,135p"
+def _decode_with_ladder(
+    raw: bytes, file: str, tracker: LadderTracker
+) -> tuple[str, Callable[[int], int]]:
+    """Decode ``raw`` and return (text, char-index -> byte-index function).
+
+    Tries ``utf-8-sig``, then ``cp1252``, then a lossy ``utf-8`` decode. Only
+    the last rung degrades the tracker: a lossy decode cannot be called a
+    structured parse, so it is recorded with the dedicated
+    ``WARN_ENCODING_REPLACED`` code (naming the real cause) *and* a
+    regex-chunk fall-back (the ladder's own required transition code), per
+    decision 0012.
+    """
+    try:
+        text = raw.decode("utf-8-sig")
+        bom_len = 3 if raw[:3] == b"\xef\xbb\xbf" else 0
+        encoding = "utf-8"
+        errors = "strict"
+    except UnicodeDecodeError:
+        try:
+            text = raw.decode("cp1252")
+            bom_len = 0
+            encoding = "cp1252"
+            errors = "strict"
+[exit 0]
+
+RESULT: decode_for_display has two rungs (utf-8, then utf-8 with
+        errors="replace"), and both parser ladders have three (utf-8-sig,
+        cp1252, then lossy utf-8 carrying WARN_ENCODING_REPLACED). Restated
+        from the three listings above. This fixture uses a cp1252-decodable
+        byte and so trips the first and not the second.
+
+================================================================================
+4. A FINDING THE BRIEF DID NOT ANTICIPATE: THE XML DECLARATION DECIDES
+================================================================================
+
+  The brief settles the fixture as "one file, encoded cp1252, containing a high
+  byte in the 0xA0-0xFF range", and reasons only about the decode ladders. That
+  is not sufficient, and a fixture built to the brief's letter would have
+  failed the brief's own exit criterion 4.
+
+  unwrap checks well-formedness with ET.fromstring(RAW BYTES) -- read at BASE
+  below -- and ElementTree honours the XML declaration's encoding attribute. So
+  a cp1252 file declaring encoding="utf-8" is ill-formed by the XML spec, takes
+  WARN_XML_MALFORMED and falls back to regex chunking: a DEGRADED PARSE, which
+  is the opposite of what this row set out to show.
+
+  Measured both ways BEFORE the fixture was authored, rather than reasoned
+  about. The probe writes two files whose bytes are identical apart from the
+  declaration and runs each through the real unwrap and the real parser.
+
+$ git show "$BASE:backend/app/parsers/twincat_unwrap.py" | sed -n "226,232p"
+
+    try:
+        ET.fromstring(raw)
+    except ET.ParseError as exc:
+        tracker.note(WARN_XML_MALFORMED, f"XML is not well-formed: {exc}", file)
+        tracker.fall_back_to_regex(
+            file, "container XML failed the well-formedness check"
+[exit 0]
+
+$ cat "$SP/probe_decl.py"
+"""Probe: does the XML declaration's encoding decide whether a cp1252
+container passes ET.fromstring's well-formedness check on raw bytes?
+
+Two variants, identical cp1252 bytes apart from the declaration.
+"""
+import sys, pathlib, xml.etree.ElementTree as ET
+
+sys.path.insert(0, "C:/Users/maddv/Projects/R2-AI")
+
+from backend.app.parsers.twincat_unwrap import unwrap
+from backend.app.parsers.st_parser import StructuredTextParser
+from backend.app.diff import decode_for_display
+
+SP = pathlib.Path("C:/Users/maddv/AppData/Local/Temp/claude/"
+                  "C--Users-maddv-Projects-R2-AI/"
+                  "a919db5d-7fa3-4dd0-957d-7a78995f9566/scratchpad")
+
+BODY = """<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.0">
+  <POU Name="FB_Foerderband" Id="{d8f21a30-0000-4b02-9000-00000000000d}" SpecialFunc="None">
+    <Declaration><![CDATA[FUNCTION_BLOCK FB_Foerderband
+VAR_INPUT
+\tbFreigabe : BOOL;
+END_VAR
+VAR_OUTPUT
+\tnMotorstaerke : INT;
+END_VAR
+]]></Declaration>
+    <Implementation><![CDATA[// Motorstaerke setzen
+IF bFreigabe THEN
+\tnMotorstaerke := 100;
+END_IF
+]]></Implementation>
+  </POU>
+</TcPlcObject>
+"""
+# The one non-ASCII character, kept out of the literal above so this probe
+# script itself stays pure ASCII.
+UML_A = chr(0xE4)  # a-umlaut
+BODY = BODY.replace("Motorstaerke setzen", "Motorst" + UML_A + "rke setzen")
+
+VARIANTS = {"declared_utf8": "utf-8", "declared_cp1252": "windows-1252"}
+
+for name, decl in VARIANTS.items():
+    text = '<?xml version="1.0" encoding="' + decl + '"?>\n' + BODY
+    raw = text.replace("\n", "\r\n").encode("cp1252")
+    p = SP / (name + ".TcPOU")
+    p.write_bytes(raw)
+
+    print("=" * 62)
+    print(name, " bytes:", len(raw))
+    highs = [(i, b) for i, b in enumerate(raw) if b > 127]
+    print("  high bytes:", highs)
+    try:
+        raw.decode("utf-8")
+        print("  strict utf-8: DECODED (fixture is INVALID for this row)")
+    except UnicodeDecodeError as exc:
+        print("  strict utf-8: UnicodeDecodeError", exc.reason, "at", exc.start)
+    print("  cp1252 decode:", "ok" if raw.decode("cp1252") else "empty")
+    _t, lossy = decode_for_display(raw)
+    print("  decode_for_display lossy =", lossy)
+    try:
+        ET.fromstring(raw)
+        print("  ET.fromstring(raw): OK")
+    except ET.ParseError as exc:
+        print("  ET.fromstring(raw): ParseError:", exc)
+
+    res = unwrap(p)
+    print("  unwrap warnings:", [w.code for w in res.tracker.warnings])
+    parsed = StructuredTextParser().parse(p)
+    print("  parse warnings :", [w.code for w in parsed.warnings])
+    print("  nodes          :", [(n.kind, n.name) for n in parsed.nodes])
+[exit 0]
+
+$ $PY "$SP/probe_decl.py"
+==============================================================
+declared_utf8  bytes: 506
+  high bytes: [(394, 228)]
+  strict utf-8: UnicodeDecodeError invalid continuation byte at 394
+  cp1252 decode: ok
+  decode_for_display lossy = True
+  ET.fromstring(raw): ParseError: not well-formed (invalid token): line 12, column 39
+  unwrap warnings: ['WARN_XML_MALFORMED', 'WARN_PARSE_FALLBACK_REGEX']
+  parse warnings : ['WARN_XML_MALFORMED', 'WARN_PARSE_FALLBACK_REGEX']
+  nodes          : [(<NodeKind.FILE: 'file'>, 'declared_utf8.TcPOU'), (<NodeKind.POU: 'pou'>, 'FB_Foerderband')]
+==============================================================
+declared_cp1252  bytes: 513
+  high bytes: [(401, 228)]
+  strict utf-8: UnicodeDecodeError invalid continuation byte at 401
+  cp1252 decode: ok
+  decode_for_display lossy = True
+  ET.fromstring(raw): OK
+  unwrap warnings: []
+  parse warnings : []
+  nodes          : [(<NodeKind.FILE: 'file'>, 'declared_cp1252.TcPOU'), (<NodeKind.POU: 'pou'>, 'FB_Foerderband')]
+[exit 0]
+
+RESULT: declaring encoding="utf-8" over cp1252 bytes produces a ParseError and
+        the warnings WARN_XML_MALFORMED and WARN_PARSE_FALLBACK_REGEX;
+        declaring encoding="windows-1252" over the same bytes produces
+        "ET.fromstring(raw): OK" and NO warnings at all, while
+        decode_for_display reports lossy = True in BOTH cases. Restated from
+        the probe output above.
+
+        This is why the committed fixture declares windows-1252. It is not
+        cosmetic: it is the only declaration under which the row's own settled
+        requirement -- indexes normally, no encoding warning, view degraded --
+        can hold. Registered as a candidate in PROGRESS.md (section 13).
+
+================================================================================
+5. THE FIXTURE'S BYTES
+================================================================================
+
+  Authored at byte level by a pure-ASCII script: the three German characters
+  are built from their code points and never typed into a literal, so the
+  authoring step cannot itself mangle them. The Write tool could not have
+  produced this file -- it writes UTF-8, and a cp1252 0xE4 through it becomes
+  the two-byte UTF-8 encoding of the same character, which is valid UTF-8 and
+  therefore not a fixture at all.
+
+$ cat "$SP/author_fixture.py"
+"""Author testdata/lossy/FB_Foerderband.TcPOU at byte level.
+
+Pure ASCII by construction: the three German characters are built from code
+points, never typed into a literal, so this script cannot itself be mangled
+by an encoding step between here and disk. Forward slashes in every path --
+a backslash before 'b' is a valid Python escape and would silently eat a
+character with no SyntaxWarning.
+"""
+import pathlib
+
+A_UML = chr(0x00E4)  # a-umlaut  -> cp1252 0xE4
+U_UML = chr(0x00FC)  # u-umlaut  -> cp1252 0xFC
+O_UML = chr(0x00F6)  # o-umlaut  -> cp1252 0xF6
+
+COMMENT = (
+    "// Motorst" + A_UML + "rke setzen, wenn die Freigabe f" + U_UML
+    + "r das F" + O_UML + "rderband anliegt"
+)
+
+LINES = [
+    '<?xml version="1.0" encoding="windows-1252"?>',
+    '<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.0">',
+    '  <POU Name="FB_Foerderband" Id="{d8f21a30-0000-4b02-9000-00000000000d}"'
+    ' SpecialFunc="None">',
+    '    <Declaration><![CDATA[FUNCTION_BLOCK FB_Foerderband',
+    'VAR_INPUT',
+    '\tbFreigabe : BOOL;',
+    'END_VAR',
+    'VAR_OUTPUT',
+    '\tnMotorstaerke : INT;',
+    'END_VAR',
+    ']]></Declaration>',
+    '    <Implementation><![CDATA[' + COMMENT,
+    'IF bFreigabe THEN',
+    '\tnMotorstaerke := 100;',
+    'ELSE',
+    '\tnMotorstaerke := 0;',
+    'END_IF',
+    ']]></Implementation>',
+    '  </POU>',
+    '</TcPlcObject>',
+]
+
+raw = ("\r\n".join(LINES) + "\r\n").encode("cp1252")
+
+out = pathlib.Path("C:/Users/maddv/Projects/R2-AI/testdata/lossy")
+out.mkdir(parents=True, exist_ok=True)
+target = out / "FB_Foerderband.TcPOU"
+target.write_bytes(raw)
+
+print("wrote", target, len(raw), "bytes")
+print("declared lines:", len(LINES))
+[exit 0]
+
+$ $PY -c "import io; b = io.open(\"$SP/author_fixture.py\", \"rb\").read(); print(\"non-ASCII bytes in the authoring script:\", len([x for x in b if x > 127]))"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+FileNotFoundError: [Errno 2] No such file or directory: '/c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/a919db5d-7fa3-4dd0-957d-7a78995f9566/scratchpad/author_fixture.py'
+[exit 1]
+
+  The bytes themselves, proven four ways: the high bytes located, the strict
+  UTF-8 decode captured as a failure, the cp1252 decode captured as a success,
+  and the CR/LF counts reported as TWO NUMBERS by two independent methods.
+
+$ od -An -tx1 "$F" | sed -n "25,29p"
+ 5b 43 44 41 54 41 5b 2f 2f 20 4d 6f 74 6f 72 73
+ 74 e4 72 6b 65 20 73 65 74 7a 65 6e 2c 20 77 65
+ 6e 6e 20 64 69 65 20 46 72 65 69 67 61 62 65 20
+ 66 fc 72 20 64 61 73 20 46 f6 72 64 65 72 62 61
+ 6e 64 20 61 6e 6c 69 65 67 74 0d 0a 49 46 20 62
+[exit 0]
+
+$ od -An -c "$F" | sed -n "25,29p"
+   [   C   D   A   T   A   [   /   /       M   o   t   o   r   s
+   t 344   r   k   e       s   e   t   z   e   n   ,       w   e
+   n   n       d   i   e       F   r   e   i   g   a   b   e    
+   f 374   r       d   a   s       F 366   r   d   e   r   b   a
+   n   d       a   n   l   i   e   g   t  \r  \n   I   F       b
+[exit 0]
+
+$ $PY "$SP/prove_bytes.py"
+bytes             : 587
+CR bytes          : 20
+LF bytes          : 20
+high bytes        : [(401, '0xe4'), (433, '0xfc'), (441, '0xf6')]
+strict utf-8      : UnicodeDecodeError(invalid continuation byte) at byte 401
+cp1252 decode     : OK, 587 chars
+ET.fromstring(raw): OK (well-formed)
+setpoint count    : 1
+lines (route rule): 20
+line 12 (comment) : '    <Implementation><![CDATA[// Motorstärke setzen, wenn die Freigabe für das Förderband anliegt\r'
+[exit 0]
+
+$ echo "CR=$(tr -dc "\r" < "$F" | wc -c)  LF=$(tr -dc "\n" < "$F" | wc -c)"
+CR=20  LF=20
+[exit 0]
+
+RESULT: 587 bytes; CR = 20 and LF = 20, reported by two independent methods (a
+        Python byte census and the "tr -dc" recipe) which agree; three high
+        bytes at offsets 401, 433 and 441 with values 0xe4, 0xfc and 0xf6; the
+        strict UTF-8 decode raises UnicodeDecodeError(invalid continuation
+        byte) at byte 401; the cp1252 decode succeeds with 587 characters;
+        ET.fromstring(raw) reports OK; the setpoint ":= 100;" occurs exactly
+        once; and the file is 20 lines under the route's own splitting rule.
+        Every figure restated from the listings above.
+
+        CR == LF is the tell of a well-formed CRLF file. CR > LF would be
+        impossible, and is what the "grep -c" recipe has wrongly reported
+        before -- which is why the count is taken as bytes, twice.
+
+================================================================================
+6. THE .gitattributes QUESTION -- ANSWERED BY READING, NOT GUESSED
+================================================================================
+
+  The row says to settle this and not guess. The file already answers it: a new
+  .TcPOU under testdata/ is covered twice over. The rule's own header gives the
+  reason -- the line-offset map anchors blocks by byte range, content hashes are
+  taken over raw bytes, and backend tests run on ubuntu-latest AND
+  windows-latest, so a translated fixture would produce different byte offsets
+  on each runner.
+
+  Decision 0060's answer is NOT imported here. That record governs a digest
+  recorded in EVIDENCE (digest the stored blob, git add before digesting, no
+  -text rule). This is the other question and it takes the opposite answer, for
+  the right reason.
+
+$ git show "$BASE:.gitattributes" | sed -n "1,10p"
+# Byte-exact parser fixtures. The TwinCAT line-offset map anchors blocks by
+# byte range and records the observed line ending, and content hashes are
+# taken over raw bytes, so git must not translate line endings for these
+# paths. Backend tests run on both ubuntu-latest and windows-latest, and a
+# translated fixture would produce different byte offsets on each runner.
+testdata/** -text
+*.TcPOU -text
+*.TcDUT -text
+*.TcGVL -text
+*.exp -text
+[exit 0]
+
+$ git check-attr -a "$F"
+testdata/lossy/FB_Foerderband.TcPOU: text: unset
+[exit 0]
+
+$ git diff --cached --name-only
+testdata/lossy/FB_Foerderband.TcPOU
+[exit 0]
+
+RESULT: "git check-attr -a" reports "text: unset", which is -text in force, and
+        the staged listing contains testdata/lossy/FB_Foerderband.TcPOU and
+        does NOT contain .gitattributes. NO NEW RULE WAS ADDED -- asserted by
+        derivation from the staged listing above, not from recollection. Exit
+        criterion 2 is met.
+
+  git diff cannot answer this question: it normalises line endings under
+  core.autocrlf=true and is blind to exactly the translation the rule guards
+  against. The next section asks it the only way that works -- bytes.
+
+================================================================================
+7. STORED BLOB VERSUS WORKING COPY, WITH AN UNTOUCHED CONTROL
+================================================================================
+
+  Under core.autocrlf=true a .TcPOU would normally be stored LF and checked out
+  CRLF. The -text rule is what stops that. The digest is taken over the STORED
+  BLOB, per decision 0060, and the fixture was "git add"ed first -- the blob
+  does not exist until the artifact is staged, and a digest taken before that
+  silently records the working-copy number instead.
+
+$ echo "working copy : CR=$(tr -dc "\r" < "$F" | wc -c) LF=$(tr -dc "\n" < "$F" | wc -c) sha256=$(sha256sum < "$F" | cut -d" " -f1)"
+working copy : CR=20 LF=20 sha256=f72b86d75a73c079abde4ba6e1cbfad3cd36dc983caa0a9ae7e320dbcb4a4ade
+[exit 0]
+
+$ echo "stored blob  : CR=$(git show ":$F" | tr -dc "\r" | wc -c) LF=$(git show ":$F" | tr -dc "\n" | wc -c) sha256=$(git show ":$F" | sha256sum | cut -d" " -f1)"
+stored blob  : CR=20 LF=20 sha256=f72b86d75a73c079abde4ba6e1cbfad3cd36dc983caa0a9ae7e320dbcb4a4ade
+[exit 0]
+
+$ echo "control wc   : CR=$(tr -dc "\r" < "$C" | wc -c) LF=$(tr -dc "\n" < "$C" | wc -c)"
+control wc   : CR=12 LF=12
+[exit 0]
+
+$ echo "control blob : CR=$(git show "$BASE:$C" | tr -dc "\r" | wc -c) LF=$(git show "$BASE:$C" | tr -dc "\n" | wc -c)"
+control blob : CR=12 LF=12
+[exit 0]
+
+RESULT: the working copy and the stored blob agree byte for byte -- CR=20,
+        LF=20, and sha256
+        f72b86d75a73c079abde4ba6e1cbfad3cd36dc983caa0a9ae7e320dbcb4a4ade on
+        both sides -- despite core.autocrlf=true, which is the -text rule doing
+        its job. The untouched control testdata/ambiguous/FB_Reader.TcPOU
+        reports CR=12 LF=12 in the working copy and CR=12 LF=12 in its blob at
+        BASE, so the agreement is a property of the rule and not of this one
+        file. Every figure restated from the four lines above.
+
+        The digest names the file as the repository stores it. Regenerate with:
+            git show <ref>:testdata/lossy/FB_Foerderband.TcPOU | sha256sum
+
+================================================================================
+8. RED -- THE SIX TESTS, RUN BEFORE THE FIXTURE EXISTED
+================================================================================
+
+  The brief requires the observation to be CAPTURED, not asserted after the
+  fact: a test written after its fixture cannot show the condition was ever
+  unobserved. The transcript below was taken with the six tests committed to
+  disk and testdata/lossy absent, and is replayed verbatim from the file it was
+  captured into.
+
+$ sed -n "1,12p" "$SP/red.txt"
+EEFFFF                                                                   [100%]
+=================================== ERRORS ====================================
+_________ ERROR at setup of test_a_cp1252_container_is_reported_lossy _________
+
+tmp_path = WindowsPath('C:/Users/maddv/AppData/Local/Temp/pytest-of-maddv/pytest-383/test_a_cp1252_container_is_rep0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002CB11538450>
+
+    @pytest.fixture
+    def lossy_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[GraphStore]:
+        """`source_store`'s shape, holding the `cp1252` container instead.
+    
+        A separate fixture rather than a parameter on the existing one: every
+[exit 0]
+
+$ tail -8 "$SP/red.txt"
+=========================== short test summary info ===========================
+FAILED backend\tests\test_ingest_route.py::test_a_cp1252_container_indexes_with_no_warning[asyncio]
+FAILED backend\tests\test_ingest_route.py::test_the_lossy_fixture_sits_beside_the_corpus_and_not_inside_it
+FAILED backend\tests\test_diff_route.py::test_a_real_lossy_container_cannot_manufacture_a_difference
+FAILED backend\tests\test_diff_route.py::test_a_change_inside_a_real_lossy_container_still_shows
+ERROR backend\tests\test_source_route.py::test_a_cp1252_container_is_reported_lossy
+ERROR backend\tests\test_source_route.py::test_the_lossy_window_still_returns_readable_text
+4 failed, 2 errors in 1.49s
+[exit 0]
+
+RESULT: 4 failed, 2 errors -- and the reason printed in the transcript is
+        FileNotFoundError on testdata\lossy\FB_Foerderband.TcPOU. The tests
+        fail because the container does not exist, which is the only red that
+        proves they depend on its bytes rather than on a literal. Restated from
+        the output above.
+
+================================================================================
+9. GREEN -- THE SAME SIX TESTS, WITH THE FIXTURE IN PLACE
+================================================================================
+
+$ cat "$SP/green.txt"
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0 -- C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe
+rootdir: C:\Users\maddv\Projects\R2-AI\backend
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collecting ... collected 6 items
+
+backend\tests\test_source_route.py::test_a_cp1252_container_is_reported_lossy PASSED [ 16%]
+backend\tests\test_source_route.py::test_the_lossy_window_still_returns_readable_text PASSED [ 33%]
+backend\tests\test_ingest_route.py::test_a_cp1252_container_indexes_with_no_warning[asyncio] PASSED [ 50%]
+backend\tests\test_ingest_route.py::test_the_lossy_fixture_sits_beside_the_corpus_and_not_inside_it PASSED [ 66%]
+backend\tests\test_diff_route.py::test_a_real_lossy_container_cannot_manufacture_a_difference PASSED [ 83%]
+backend\tests\test_diff_route.py::test_a_change_inside_a_real_lossy_container_still_shows PASSED [100%]
+
+============================== 6 passed in 0.95s ==============================
+[exit 0]
+
+RESULT: 6 passed. The two that carry the row are
+        test_a_cp1252_container_is_reported_lossy -- text_is_lossy read as True
+        off a real file through /source/window, which is exit criterion 3 and
+        the assertion this whole row exists for -- and
+        test_a_cp1252_container_indexes_with_no_warning, which asserts the
+        other half: the container is collected, indexed, and produces no parser
+        warning at all, so only the VIEW degraded. Restated from the output
+        above.
+
+================================================================================
+10. THE GUARDS: THE CORPUS IS UNTOUCHED, AND THE MODULES PASS WHOLE
+================================================================================
+
+  _corpus_count() derives from PlantLine at run time, so a container dropped in
+  there would silently move P8-A's measured baseline and P8R-B's pricing basis.
+  The fixture sits beside the corpus, not inside it, and that is asserted as a
+  path relationship rather than left to a reviewer's eye.
+
+$ cat "$SP/corpus.txt"
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0 -- C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe
+rootdir: C:\Users\maddv\Projects\R2-AI\backend
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collecting ... collected 1 item
+
+backend\tests\test_ingest_route.py::test_the_committed_corpus_still_produces_no_warnings[asyncio] PASSED [100%]
+
+============================== 1 passed in 2.74s ==============================
+[exit 0]
+
+$ tail -5 "$SP/modules.txt"
+........................................................................ [ 94%]
+....                                                                     [100%]
+76 passed in 5.63s
+[exit 0]
+
+RESULT: test_the_committed_corpus_still_produces_no_warnings PASSED -- the
+        corpus still reports _corpus_count() files and zero warnings, which is
+        exit criterion 5 -- and the three modules this block edited pass whole
+        at 76 passed. Restated from the two outputs above.
+
+================================================================================
+11. LINE ENDINGS OF EVERY FILE THIS BLOCK EDITED, WITH A CONTROL
+================================================================================
+
+  Two ways to silently convert a CRLF file to LF, and git diff sees neither:
+  the Write tool emits LF, and "sed -i" rewrites EVERY line ending in a file
+  rather than only the line it matched. This block used "sed -i" once, on
+  test_source_route.py. The question is answered by counting bytes, against the
+  same files at BASE, with a file this block did not touch as the control.
+
+$ for p in backend/tests/test_source_route.py backend/tests/test_ingest_route.py backend/tests/test_diff_route.py PROGRESS.md; do echo "now     $p CR=$(tr -dc "\r" < "$p" | wc -c) LF=$(tr -dc "\n" < "$p" | wc -c)"; done
+now     backend/tests/test_source_route.py CR=0 LF=511
+now     backend/tests/test_ingest_route.py CR=0 LF=525
+now     backend/tests/test_diff_route.py CR=0 LF=627
+now     PROGRESS.md CR=0 LF=821
+[exit 0]
+
+$ for p in backend/tests/test_source_route.py backend/tests/test_ingest_route.py backend/tests/test_diff_route.py PROGRESS.md; do echo "at BASE $p CR=$(git show "$BASE:$p" | tr -dc "\r" | wc -c) LF=$(git show "$BASE:$p" | tr -dc "\n" | wc -c)"; done
+at BASE backend/tests/test_source_route.py CR=0 LF=434
+at BASE backend/tests/test_ingest_route.py CR=0 LF=458
+at BASE backend/tests/test_diff_route.py CR=0 LF=574
+at BASE PROGRESS.md CR=0 LF=791
+[exit 0]
+
+$ echo "control backend/tests/test_apply_bridge.py CR=$(tr -dc "\r" < backend/tests/test_apply_bridge.py | wc -c) LF=$(tr -dc "\n" < backend/tests/test_apply_bridge.py | wc -c)"
+control backend/tests/test_apply_bridge.py CR=0 LF=621
+[exit 0]
+
+RESULT: every edited file carries CR=0 now AND CR=0 at the base commit, so no
+        file's line endings were flipped by this block; the LF counts grew only
+        by the lines added. The untouched control test_apply_bridge.py also
+        reports CR=0, which is what establishes CR=0 as this tree's normal
+        state for a .py file rather than damage this block did. Restated from
+        the three listings above.
+
+        Note the asymmetry that makes this worth measuring at all: the .TcPOU
+        fixture in section 7 is CRLF and stays CRLF because of the -text rule,
+        while these .py files are LF and stay LF because no rule covers them
+        and their stored form is already LF. Two different mechanisms, both
+        checked as bytes.
+
+================================================================================
+12. PREFLIGHT
+================================================================================
+
+$ grep -n "Gate" "$SP/preflight.txt"
+1:Running Gate: .NET SDK Band Assertion...
+2:Gate Passed: .NET SDK Band Assertion
+4:Running Gate: Interpreter Assertion...
+5:Gate Passed: Interpreter Assertion (Python 3.11.15)
+7:Running Gate: Hashed Dependency Install...
+9:Gate Passed: Hashed Dependency Install
+11:Running Gate: Ruff Linter...
+12:Gate Passed: Ruff Linter
+14:Running Gate: Mypy Type Check...
+18:Gate Passed: Mypy Type Check
+20:Running Gate: Pytest Unit Tests...
+81:Gate Passed: Pytest Unit Tests
+83:Running Gate: .NET Format Verify...
+84:Gate Passed: .NET Format Verify
+86:Running Gate: .NET Build...
+98:Gate Passed: .NET Build
+100:Running Gate: .NET Tests...
+112:Gate Passed: .NET Tests
+[exit 0]
+
+$ tail -6 "$SP/preflight.txt"
+
+Passed!  - Failed:     0, Passed:    83, Skipped:     0, Total:    83, Duration: 13 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT_EXITCODE=0
+[exit 0]
+
+RESULT: every gate reports "Gate Passed", the run ends "ALL PRE-FLIGHT GATES
+        PASSED SUCCESSFULLY!", and PREFLIGHT_EXITCODE=0 -- that last line
+        written by the capture itself, not entered by hand. Ten gates are
+        listed, numbered 0 through 9 in the script; CLAUDE.md counts 1 through
+        9 and names Gate 0 separately in its next sentence because Gate 0 fails
+        differently. Both statements are correct and 0068 decision 6 already
+        records that as checked-and-closed.
+
+        THIS IS THE LOCAL HALF ONLY, AND IT CANNOT BE THE WHOLE PROOF. The
+        -text rule exists because backend tests run on ubuntu-latest AND
+        windows-latest and a translated fixture would produce different byte
+        offsets on each runner. A single Windows machine cannot demonstrate
+        that: everything in this section ran on one platform, where the
+        fixture's checkout form and its stored form are the same bytes because
+        this machine is the one that wrote them. The cross-platform half is
+        proven by CI, on the two-runner matrix listed in the ledger entry for
+        this block's push, and not here. Recorded as a limitation of this
+        section rather than left for a reader to assume otherwise.
+
+================================================================================
+13. WHAT THIS BLOCK RECORDED, AND WHAT IT DELIBERATELY DID NOT DO
+================================================================================
+
+  Candidate [23] -- "No container in testdata/project is lossy, so the
+  text_is_lossy warning path cannot be observed" -- is the candidate this row
+  owns. It is annotated as discharged rather than deleted, matching the
+  section's own retirement idiom.
+
+  TWO new candidates are registered, neither of them built here:
+
+   (a) the XML-declaration finding from section 4: a container whose
+       declaration disagrees with its bytes is reported as malformed XML, which
+       names the wrong cause. A diagnostic-quality gap, not a correctness one.
+
+   (b) Condition B -- no container trips the five cp1252-undefined bytes.
+       Deferred BY THE BRIEF, by name, and named here as a candidate rather
+       than folded in: a fixture tripping both conditions would prove two
+       things at once and prove neither cleanly.
+
+  NOT DONE, and not claimed: no product code was changed; decode_for_display,
+  the parser ladders and 0035 decision 4's best-effort behaviour are untouched;
+  backend/app/ui/** was not opened (P8-C's lane this phase); backend/app/graph/**
+  was not written (lane L1); no model call was made; no new .gitattributes rule
+  was added; and NO OBSERVED: LINE APPEARS IN THIS FILE -- this brief does not
+  confer that designation.
+
+$ git diff --cached --name-only
+testdata/lossy/FB_Foerderband.TcPOU
+[exit 0]
+
+$ git status --porcelain
+ M PROGRESS.md
+ M backend/tests/test_diff_route.py
+ M backend/tests/test_ingest_route.py
+ M backend/tests/test_source_route.py
+A  testdata/lossy/FB_Foerderband.TcPOU
+?? docs/verification/evidence/m2-p8d-lossy-container.txt
+[exit 0]
+
+$ git show "$BASE:PROGRESS.md" | grep -c "Discharged 2026-08-19 at"
+0
+[exit 1]
+
+$ git show "$BASE:testdata/lossy/FB_Foerderband.TcPOU"
+fatal: path 'testdata/lossy/FB_Foerderband.TcPOU' exists on disk, but not in 'e69c56dae56a4cadf17082627c4775ad5117dfa6'
+[exit 128]
+
+RESULT: the third command searches PROGRESS.md AT THE BASE COMMIT for this
+        block's discharge annotation and prints 0, exiting non-zero -- which is
+        the PASSING result for an absence claim, stated explicitly here so it
+        cannot be misread later as a failed check. The fourth asks git for the
+        fixture at BASE and is refused, because the container did not exist
+        before this block. Both restated from the output above.
+
+================================================================================
+14. STRUCTURAL SELF-CHECK
+================================================================================
+
+  grep will NOT read a file it is appending to: it prints "input file is also
+  the output" and exits 2 HAVING SEARCHED NOTHING. In a check where empty
+  output plus a non-zero exit is the PASS, that is indistinguishable from a
+  proven absence. So the file is snapshotted first and the SNAPSHOT is what
+  gets searched.
+
+$ cp "$EV" "$SP/ev-snapshot.txt"; echo "snapshot lines: $(wc -l < "$SP/ev-snapshot.txt")"
+snapshot lines: 811
+[exit 0]
+
+$ grep -c "^====" "$SP/ev-snapshot.txt"
+38
+[exit 0]
+
+$ grep -n "^[0-9]\{1,2\}\. [A-Z]" "$SP/ev-snapshot.txt"
+29:1. THE MOMENT-TRAP, AND HOW THIS FILE AVOIDS IT
+56:2. THE GAP: NO COMMITTED CONTAINER WAS DISPLAY-LOSSY AT THE BASE COMMIT
+115:3. TWO LOSSY CONDITIONS, AND WHICH ONE THIS FIXTURE IS
+202:4. A FINDING THE BRIEF DID NOT ANTICIPATE: THE XML DECLARATION DECIDES
+340:5. THE FIXTURE'S BYTES
+462:6. THE .gitattributes QUESTION -- ANSWERED BY READING, NOT GUESSED
+509:7. STORED BLOB VERSUS WORKING COPY, WITH AN UNTOUCHED CONTROL
+547:8. RED -- THE SIX TESTS, RUN BEFORE THE FIXTURE EXISTED
+589:9. GREEN -- THE SAME SIX TESTS, WITH THE FIXTURE IN PLACE
+620:10. THE GUARDS: THE CORPUS IS UNTOUCHED, AND THE MODULES PASS WHOLE
+653:11. LINE ENDINGS OF EVERY FILE THIS BLOCK EDITED, WITH A CONTROL
+694:12. PREFLIGHT
+747:13. WHAT THIS BLOCK RECORDED, AND WHAT IT DELIBERATELY DID NOT DO
+802:14. STRUCTURAL SELF-CHECK
+[exit 0]
+
+$ grep -c "^RESULT:" "$SP/ev-snapshot.txt"
+13
+[exit 0]
+
+$ head -3 "$SP/ev-snapshot.txt"
+================================================================================
+P8-D -- ONE DELIBERATELY NON-UTF-8 CONTAINER IN THE CORPUS
+================================================================================
+[exit 0]
+
+$ tail -3 "$SP/ev-snapshot.txt"
+  gets searched.
+
+$ cp "$EV" "$SP/ev-snapshot.txt"; echo "snapshot lines: $(wc -l < "$SP/ev-snapshot.txt")"
+[exit 0]
+
+$ grep -c "OBSERVED:" "$SP/ev-snapshot.txt"
+1
+[exit 0]
+
+$ grep -n "^OBSERVED:" "$SP/ev-snapshot.txt"
+[exit 1]
+
+$ grep -n "TBD\|XXXXXXX" "$SP/ev-snapshot.txt"
+[exit 1]
+
+RESULT: the snapshot carries 14 numbered section headings, 38 rule lines and 13
+        RESULT lines, each RESULT sitting under the output it restates.
+
+        THE OBSERVED: TOKEN SEARCH RETURNS 1, NOT 0, AND THAT IS CORRECT. The
+        one hit is section 13's own sentence saying no such line appears -- the
+        file discusses the designation, so a bare token search matches the
+        prose about it. This is the same self-reference trap that made P8-E's
+        first draft wrong about "criterion 3", and the first draft of THIS
+        section made it too: it asserted 0 against a command that printed 1.
+        The question the designation actually asks is whether a LINE BEGINS
+        with OBSERVED:, and the anchored search immediately below prints
+        nothing and exits 1 -- empty output plus a non-zero exit being the PASS
+        for an absence claim. This brief does not confer the designation and no
+        such line was written.
+
+        The placeholder search likewise finds nothing and exits non-zero, which
+        is its PASS, said so here rather than left to be inferred.
+
+        Section 14's counts describe the SNAPSHOT, which is this file minus
+        section 14's own output and minus the close stanza. That is stated
+        rather than left for a reader to discover, because a self-check
+        claiming to count itself would be claiming something impossible.
+
+================================================================================
+END OF P8-D EVIDENCE. The close stanza below is appended by
+scripts/close-block.ps1 and is not written by hand.
+================================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P8-D closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P8-D
+- Appended (UTC):      2026-08-20T01:49:44Z
+- Close mode:          PUSH
+- Cited commit:        8a26b6df74965208e6ea41a1fb0baa441c4efa11
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+d229220 P8-D: one deliberately cp1252 container, so text_is_lossy is finally observed
+e69c56d P8-E: record the CI verdict - LOCAL ONLY, do not push, per RC-4

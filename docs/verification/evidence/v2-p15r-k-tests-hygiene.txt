@@ -1,0 +1,1219 @@
+================================================================================
+P15R-K -- tests hygiene: DEF-60 closed, two pins that pin something, and marks
+that cannot be misspelled
+================================================================================
+Block:        P15R-K (lane L4, autonomy: ping, brief docs/plans/v2/P15R-K.md)
+Date:         2026-08-30
+Base commit:  bda44569361dc156a780209ca09e35a04a54b58c (pre-block HEAD)
+Fix commit:   4a928c199857fcaedabd0b7e74b1a71b7efa32a4
+Records:      0122 D1 (the fix-wave carve), 0117 D9 (the two harness call
+              sites), MILESTONE_2_MASTER_OUTLINE.md line 96 (the DEF-60
+              register entry and its owner line)
+Machine-written: every block below is piped command output captured by this
+assembler at assembly time, except where a block is explicitly labelled as an
+embedded artifact from earlier in the same session (its file named beside it).
+
+=== 1. PRECONDITIONS: F1-F3 re-derived against the PRE-BLOCK state ===
+
+The brief's rederive commands were run live at session start against the
+working tree at bda4456 (pre-edit) and matched. Because this block has since
+edited the very files they grep, the assembly-time form below asks the
+pre-block BLOB, not the working tree -- a live re-run at assembly time would
+answer about the wrong moment.
+
+$ grep -n -e tmp_path_factory.mktemp C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/099d4639-2a62-46cb-a4c9-c03d211c19be/scratchpad/f1-blob.py
+1096:    root = tmp_path_factory.mktemp("engine-data")
+[exit=0] (F1: module-scoped fixture mktemp present at base)
+
+$ grep -n -e __defaults__ is None C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/099d4639-2a62-46cb-a4c9-c03d211c19be/scratchpad/f2-blob.py
+2010:    assert loop_module.run_repair_loop.__defaults__ is None
+[exit=0] (F2: vacuous __defaults__ pin present at base)
+
+$ grep -c -e strict-markers C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/099d4639-2a62-46cb-a4c9-c03d211c19be/scratchpad/f3-blob.toml
+0
+[exit=1] (F3: no strict-markers at base (count 0, exit 1 = the passing shape))
+
+RESULT: F1 hit (the mktemp line), F2 hit (the vacuous pin), F3 count 0 at
+exit 1 -- all three facts held at the base commit, as they did at session
+start. The brief's read_set line numbers had drifted (files grew in earlier
+15R blocks); the mechanisms its facts describe were present unchanged.
+
+=== 2. THE DIFF: the fix commit, whole ===
+
+$ git show 4a928c199857fcaedabd0b7e74b1a71b7efa32a4 --stat --format=commit %H%n%s
+commit 4a928c199857fcaedabd0b7e74b1a71b7efa32a4
+P15R-K: tests hygiene - the DEF-60 fix, two pins that now pin, and marks that cannot be misspelled
+
+ backend/pyproject.toml           |   8 +++
+ backend/tests/test_engine_run.py | 141 ++++++++++++++++++++++++++++++++++++---
+ backend/tests/test_eval_task.py  |   4 +-
+ backend/tests/test_repair.py     |  18 ++++-
+ 4 files changed, 158 insertions(+), 13 deletions(-)
+[exit=0] (fix commit stat)
+
+$ git show 4a928c199857fcaedabd0b7e74b1a71b7efa32a4 --format=
+diff --git a/backend/pyproject.toml b/backend/pyproject.toml
+index c3d1cf4..d3ebf53 100644
+--- a/backend/pyproject.toml
++++ b/backend/pyproject.toml
+@@ -32,6 +32,14 @@ dev = [
+ 
+ [tool.pytest.ini_options]
+ pythonpath = ["..", "."]
++# P15R-K (P15J-04): a typo'd mark must be a loud failure, never a silent skip.
++# --strict-markers turns an unknown mark (the `asyncio`-for-`anyio` trap) into
++# a collection error; the filterwarnings entry turns an async test that no
++# plugin picked up -- pytest would otherwise warn and skip it -- into a failure.
++addopts = "--strict-markers"
++filterwarnings = [
++    "error::pytest.PytestUnhandledCoroutineWarning",
++]
+ 
+ # mypy config lives in mypy.ini at the repository root, not here — see that
+ # file's header comments for why a [tool.mypy] table in this file would be
+diff --git a/backend/tests/test_engine_run.py b/backend/tests/test_engine_run.py
+index ad7aa6d..8293296 100644
+--- a/backend/tests/test_engine_run.py
++++ b/backend/tests/test_engine_run.py
+@@ -30,7 +30,8 @@ import inspect
+ import json
+ import shutil
+ import sys
+-from collections.abc import Iterator
++import time
++from collections.abc import Callable, Iterator
+ from pathlib import Path
+ 
+ import pytest
+@@ -1083,6 +1084,51 @@ def defect_model(
+     )
+ 
+ 
++#: `DEF-60`'s bounded backoff: five attempts, 0.1 s doubling toward 1.6 s, so
++#: the worst case waits ~1.5 s and then raises the real error. AV/indexer
++#: contention on a freshly written executable clears in well under a second;
++#: anything that survives five attempts is a genuine filesystem fault and must
++#: stay loud -- a swallowed retry would convert it into a slow pass.
++_ENGINE_WRITE_ATTEMPTS = 5
++_ENGINE_WRITE_FIRST_BACKOFF_SECONDS = 0.1
++
++
++def _retry_engine_write(
++    write: Callable[[], object],
++    *,
++    sleep: Callable[[float], object] = time.sleep,
++) -> None:
++    """Run one write against an engine copy, retrying `PermissionError`.
++
++    `DEF-60`: on Windows, a virus scanner or the search indexer reading a
++    freshly written `.exe` holds it briefly, and a write that loses that race
++    fails with `PermissionError: [Errno 13]` -- intermittently, and only here,
++    where the suite rewrites a real executable in place. The retry is bounded
++    and re-raises, never swallows: after the last attempt the real error
++    propagates, and only `PermissionError` -- the `DEF-60` shape -- is retried
++    at all. `sleep` is injectable so the pin below can assert the schedule
++    without paying it in wall time.
++    """
++    delay = _ENGINE_WRITE_FIRST_BACKOFF_SECONDS
++    for attempt in range(_ENGINE_WRITE_ATTEMPTS):
++        try:
++            write()
++            return
++        except PermissionError:
++            if attempt == _ENGINE_WRITE_ATTEMPTS - 1:
++                raise
++            sleep(delay)
++            delay *= 2
++
++
++def _copy_engine_into(root: Path) -> None:
++    """One engine copy under `root/bin`, through the `DEF-60` retry."""
++    (root / "bin").mkdir()
++    _retry_engine_write(
++        lambda: shutil.copy2(VENDORED_ENGINE, root / "bin" / "NuSMV.exe")
++    )
++
++
+ @pytest.fixture(scope="module")
+ def pinned_engine_root(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+     """The pinned engine where `resolve_external_binary` looks for it.
+@@ -1092,10 +1138,16 @@ def pinned_engine_root(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Pat
+     product find it exercises the pin rather than bypassing it: a file whose
+     SHA-256 did not match `PINNED_ASSETS["NuSMV"]` would simply not resolve and
+     every test below would report the engine absent.
++
++    Module-scoped on purpose, and `DEF-60` is why that stays: the binary is
++    ~7 MB and every fresh copy is a fresh scan target for the AV/indexer
++    contention the register names. The tests that only *run* the engine share
++    this one copy; the one test that *writes* the binary gets its own
++    function-scoped copy (`tamper_engine`) so a lost race can never leave the
++    shared copy tampered for the rest of the module.
+     """
+     root = tmp_path_factory.mktemp("engine-data")
+-    (root / "bin").mkdir()
+-    shutil.copy2(VENDORED_ENGINE, root / "bin" / "NuSMV.exe")
++    _copy_engine_into(root)
+     yield root
+ 
+ 
+@@ -1107,26 +1159,97 @@ def pinned_engine(
+     return pinned_engine_root
+ 
+ 
++@pytest.fixture
++def tamper_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
++    """A function-scoped engine copy for the one test that rewrites it.
++
++    `DEF-60`'s fix, exactly as the register's owner line names it: the tamper
++    test mutates the binary it resolves, so it tampers a private copy rather
++    than the module-scoped one every other engine test runs. The redirect goes
++    through `monkeypatch.setenv`, so it is scoped to the test and resolution
++    still travels the real `resolve_engine_binary` seam.
++    """
++    _copy_engine_into(tmp_path)
++    monkeypatch.setenv("AUTOMATIONAI_DATA_DIR", str(tmp_path))
++    return tmp_path
++
++
++def test_the_engine_write_retry_is_bounded_and_reraises() -> None:
++    """The `DEF-60` retry pinned at runtime, not by provoking a scanner.
++
++    The live trigger is nondeterministic AV/indexer contention that no CI leg
++    can produce on demand, so the pin injects the identical `PermissionError`
++    instead (the `DEF-59` precedent: never a skip). Three claims: a fault that
++    clears mid-budget is retried through to success on the recorded backoff
++    schedule, a fault that outlives the budget re-raises after the whole
++    schedule -- the retry must never convert a real filesystem fault into a
++    slow pass -- and a fault that is not the `DEF-60` shape propagates on the
++    first attempt with no retry at all. The schedule is asserted through the
++    injected `sleep`, because the backoff is the load-bearing half of the fix:
++    five zero-delay retries would lose every race the register describes.
++    """
++    attempts: list[int] = []
++    cleared_sleeps: list[float] = []
++
++    def clears_on_third() -> None:
++        attempts.append(1)
++        if len(attempts) < 3:
++            raise PermissionError(13, "held by a scanner")
++
++    _retry_engine_write(clears_on_third, sleep=cleared_sleeps.append)
++    assert len(attempts) == 3
++    assert cleared_sleeps == [0.1, 0.2]
++
++    persistent: list[int] = []
++    exhausted_sleeps: list[float] = []
++
++    def never_clears() -> None:
++        persistent.append(1)
++        raise PermissionError(13, "a genuine fault, not contention")
++
++    with pytest.raises(PermissionError):
++        _retry_engine_write(never_clears, sleep=exhausted_sleeps.append)
++    assert len(persistent) == _ENGINE_WRITE_ATTEMPTS
++    assert exhausted_sleeps == [0.1, 0.2, 0.4, 0.8]
++
++    other_faults: list[int] = []
++    other_sleeps: list[float] = []
++
++    def not_the_def60_shape() -> None:
++        other_faults.append(1)
++        raise OSError(22, "EINVAL, not contention; must not be retried")
++
++    with pytest.raises(OSError):
++        _retry_engine_write(not_the_def60_shape, sleep=other_sleeps.append)
++    assert len(other_faults) == 1
++    assert other_sleeps == []
++
++
+ @windows_engine
+ def test_the_engine_resolves_only_through_the_pinned_digest(
+-    pinned_engine: Path,
++    tamper_engine: Path,
+ ) -> None:
+     """The seam admits the copy because its digest matches the pin, and refuses
+     it the moment a byte changes -- `0070` decision 2's *"a swap after
+-    `ensure_asset` ran must not win"*, asserted at this block's own caller."""
++    `ensure_asset` ran must not win"*, asserted at this block's own caller.
++
++    Runs against its own function-scoped copy (`DEF-60`): the writes below are
++    the only ones the suite makes to an executable, and both go through the
++    bounded `PermissionError` retry.
++    """
+     from backend.app.verification.engine_binary import resolve_engine_binary
+ 
+     resolved = resolve_engine_binary()
+     assert resolved is not None
+-    assert Path(resolved).parent == pinned_engine / "bin"
++    assert Path(resolved).parent == tamper_engine / "bin"
+ 
+-    tampered = pinned_engine / "bin" / "NuSMV.exe"
++    tampered = tamper_engine / "bin" / "NuSMV.exe"
+     original = tampered.read_bytes()
+     try:
+-        tampered.write_bytes(original + b"\x00")
++        _retry_engine_write(lambda: tampered.write_bytes(original + b"\x00"))
+         assert resolve_engine_binary() is None
+     finally:
+-        tampered.write_bytes(original)
++        _retry_engine_write(lambda: tampered.write_bytes(original))
+ 
+ 
+ @windows_engine
+diff --git a/backend/tests/test_eval_task.py b/backend/tests/test_eval_task.py
+index fe6e8b7..056bc0b 100644
+--- a/backend/tests/test_eval_task.py
++++ b/backend/tests/test_eval_task.py
+@@ -170,6 +170,8 @@ def test_empty_directory_is_an_error_not_an_empty_run(tmp_path: Path) -> None:
+ 
+ def test_duplicate_ids_are_refused(tmp_path: Path) -> None:
+     for name in ("a.json", "b.json"):
+-        (tmp_path / name).write_text(dump_task(EvalTask.model_validate(MINIMAL)))
++        (tmp_path / name).write_text(
++            dump_task(EvalTask.model_validate(MINIMAL)), encoding="utf-8"
++        )
+     with pytest.raises(ValueError, match="unique"):
+         load_tasks(tmp_path)
+diff --git a/backend/tests/test_repair.py b/backend/tests/test_repair.py
+index f79a301..ce17e9e 100644
+--- a/backend/tests/test_repair.py
++++ b/backend/tests/test_repair.py
+@@ -1940,7 +1940,12 @@ def test_omitting_prove_passes_none_at_both_harness_call_sites() -> None:
+             with contextlib.suppress(_StopTheLoop, Exception):
+                 asyncio.run(drive())
+ 
+-    assert seen, "neither call site was reached; the drive above is broken"
++    assert len(seen) == 2, (
++        f"{len(seen)} of the two call sites `0117` decision 9 names were "
++        "reached; a pin covering one of two call sites covers neither, and "
++        "the broad suppress above means a drive that broke en route was "
++        "swallowed silently (`P15J-02`)"
++    )
+     assert all(value is None for value in seen), (
+         f"a harness call site defaulted to a prover: {seen}"
+     )
+@@ -2006,9 +2011,16 @@ def test_the_loop_module_does_not_reach_the_wall_clock_in_a_test() -> None:
+     `run_repair_loop` takes its clock as an argument precisely so the deadline
+     can be asserted without waiting 900 seconds for it, and `time.monotonic` is
+     the default only because the product has no better one to offer.
++
++    Re-pinned at `P15R-K` (`P15J-01`): the old form asserted `__defaults__ is
++    None`, which is true of *any* signature whose parameters are keyword-only
++    -- it pinned nothing. The keyword-only defaults live in `__kwdefaults__`,
++    so that is where the pin looks: `clock` exists as a substitutable
++    parameter, and its default is `time.monotonic` itself.
+     """
+-    assert loop_module.run_repair_loop.__defaults__ is None
+-    assert time.monotonic is not None
++    kwdefaults = loop_module.run_repair_loop.__kwdefaults__
++    assert kwdefaults is not None
++    assert kwdefaults["clock"] is time.monotonic
+ 
+ 
+ def test_the_verify_and_repair_agents_are_told_apart_by_their_prompts() -> None:
+[exit=0] (fix commit patch)
+
+=== 3. X1 -- the DEF-60 fix, and its runtime pin drilled ===
+
+The reworked code is in section 2's patch: tamper_engine (function-scoped
+copy), _retry_engine_write (bounded five-attempt PermissionError-only retry,
+0.1 s doubling backoff, injectable sleeper), _copy_engine_into, and the
+tamper test moved onto its private copy with both writes routed through the
+retry. The module-scoped pinned_engine_root stays shared by the five run-only
+tests DELIBERATELY: a fresh 7 MB copy per test is a fresh AV/indexer scan
+target -- the very mechanism DEF-60 names.
+
+test_the_engine_write_retry_is_bounded_and_reraises is the runtime pin for
+the retry, and it is also this block's section-6.4 pin for the in-flight
+retry constants (_ENGINE_WRITE_ATTEMPTS=5, first backoff 0.1 s): the exit
+claims name the reworked fixture/test, and this test is what makes the retry
+falsifiable rather than decorative. The live trigger (AV/indexer contention)
+cannot be produced on demand on any CI leg, so the pin injects the identical
+PermissionError (the DEF-59 precedent: never a skip) and asserts the whole
+backoff schedule through the injected sleeper.
+
+Green run of both engine-side tests at the fix commit's tree:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_engine_run.py::test_the_engine_write_retry_is_bounded_and_reraises backend/tests/test_engine_run.py::test_the_engine_resolves_only_through_the_pinned_digest -q
+..                                                                       [100%]
+2 passed in 0.51s
+[exit=0] (X1 green)
+
+--- 3a. Mutation drill C1: backoff schedule deleted (the mutation the naive
+pin survived in this block's adversarial review) ---
+
+$ sha256sum backend/tests/test_engine_run.py
+5c4de017550efa171936261fdbcf2192b7f65d966845ead0e33faa2212f1bfe0 *backend/tests/test_engine_run.py
+[exit=0] (pre-drill digest)
+
+[mutation C1 applied]
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_engine_run.py::test_the_engine_write_retry_is_bounded_and_reraises -q --no-header -x --tb=line
+F                                                                        [100%]
+================================== FAILURES ===================================
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_engine_run.py:1200: assert [0.1, 0.1] == [0.1, 0.2]
+=========================== short test summary info ===========================
+FAILED backend\tests\test_engine_run.py::test_the_engine_write_retry_is_bounded_and_reraises
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 0.48s
+[exit=1] (C1 mutated run (expect FAIL))
+
+$ sha256sum backend/tests/test_engine_run.py
+5c4de017550efa171936261fdbcf2192b7f65d966845ead0e33faa2212f1bfe0 *backend/tests/test_engine_run.py
+[exit=0] (C1 restored digest (must equal pre-drill))
+
+$ git status --porcelain backend/tests/test_engine_run.py
+[exit=0] (C1 restored status vs index (empty = clean))
+
+--- 3b. Mutation drill C2: catch broadened to OSError (the other surviving
+mutation the review measured) ---
+
+[mutation C2 applied]
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_engine_run.py::test_the_engine_write_retry_is_bounded_and_reraises -q --no-header -x --tb=line
+F                                                                        [100%]
+================================== FAILURES ===================================
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_engine_run.py:1224: assert 5 == 1
+=========================== short test summary info ===========================
+FAILED backend\tests\test_engine_run.py::test_the_engine_write_retry_is_bounded_and_reraises
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed in 0.47s
+[exit=1] (C2 mutated run (expect FAIL))
+
+$ sha256sum backend/tests/test_engine_run.py
+5c4de017550efa171936261fdbcf2192b7f65d966845ead0e33faa2212f1bfe0 *backend/tests/test_engine_run.py
+[exit=0] (C2 restored digest (must equal pre-drill))
+
+$ git status --porcelain backend/tests/test_engine_run.py
+[exit=0] (C2 restored status vs index (empty = clean))
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_engine_run.py::test_the_engine_write_retry_is_bounded_and_reraises -q --no-header
+.                                                                        [100%]
+1 passed in 0.47s
+[exit=0] (C2 post-restore green)
+
+RESULT: both mutations FAIL the pin and both restores are byte-identical
+(same SHA-256 as pre-drill) with a clean status. Earlier naive-pin drills in
+this same session (before the adversarial strengthening) showed a swallowed
+final raise also fails the pin; the strengthened form additionally kills the
+flat-backoff and broadened-catch mutants the review's own drill measured as
+SURVIVING against the naive form.
+
+=== 4. X2 -- the two re-pins, mutation-drilled against the product ===
+
+Both edits are in section 2's patch. Drills below mutate the pinned product
+surface in scratch, run the re-pinned test, and restore byte-identically;
+the mutated files are backend/app/repair/coordinator.py and
+backend/eval/repair.py -- both forbidden WRITE surfaces for this block's
+diff, mutated here only as restored-by-digest scratch, never staged, never
+committed (the established mutate-the-pin discipline).
+
+--- 4a. Drill A (P15J-01): the clock default changed out from under the pin ---
+
+$ sha256sum backend/app/repair/coordinator.py
+ec3e7079397fbf09f5e0fff698c6c0b21419fe299ea65bfa1c50182c531889c5 *backend/app/repair/coordinator.py
+[exit=0] (pre-drill digest)
+
+[mutation A applied]
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -k test_the_loop_module_does_not_reach_the_wall_clock_in_a_test -q --no-header --tb=line
+F                                                                        [100%]
+================================== FAILURES ===================================
+C:\Users\maddv\Projects\R2-AI\backend\tests\test_repair.py:2023: assert <built-in function time> is <built-in function monotonic>
+=========================== short test summary info ===========================
+FAILED backend\tests\test_repair.py::test_the_loop_module_does_not_reach_the_wall_clock_in_a_test
+1 failed, 77 deselected in 0.87s
+[exit=1] (A mutated run (expect FAIL))
+
+$ .venv/Scripts/python.exe -c from backend.app.repair import coordinator; print('old pin (__defaults__ is None):', coordinator.run_repair_loop.__defaults__ is None); print('actual __kwdefaults__[clock]:', coordinator.run_repair_loop.__kwdefaults__['clock'])
+old pin (__defaults__ is None): True
+actual __kwdefaults__[clock]: <built-in function time>
+[exit=0] (A vacuousness demo: the OLD pin's assertion is still True under the mutation)
+
+$ sha256sum backend/app/repair/coordinator.py
+ec3e7079397fbf09f5e0fff698c6c0b21419fe299ea65bfa1c50182c531889c5 *backend/app/repair/coordinator.py
+[exit=0] (A restored digest (must equal pre-drill))
+
+$ git status --porcelain backend/app/repair/coordinator.py
+[exit=0] (A restored status vs index (empty = clean))
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -k test_the_loop_module_does_not_reach_the_wall_clock_in_a_test -q --no-header
+.                                                                        [100%]
+1 passed, 77 deselected in 0.86s
+[exit=0] (A post-restore green)
+
+RESULT: the mutated default fails the re-pinned test while the OLD form's
+assertion (__defaults__ is None) evaluates True against the same mutation --
+the vacuousness P15J-01 claimed, demonstrated directly.
+
+--- 4b. Drill B (P15J-02): one call site broken en route ---
+
+$ sha256sum backend/eval/repair.py
+3892bd714dd87f7a6728d9fc9308c305308f4fa2010e25dab7093a5a784c9202 *backend/eval/repair.py
+[exit=0] (pre-drill digest)
+
+[mutation B applied]
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -k test_omitting_prove_passes_none_at_both_harness_call_sites -q --no-header --tb=long
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_omitting_prove_passes_none_at_both_harness_call_sites __________
+
+    def test_omitting_prove_passes_none_at_both_harness_call_sites() -> None:
+        """`E9`. The DEFAULT, proved by driving it rather than by reading it.
+    
+        `0117` decision 9 adds an optional prover and does not overturn `0115`
+        decision 4: *"absent, they pass `None` exactly as today, so every existing
+        card and every existing test keeps its meaning."* That is a claim about
+        what the loop RECEIVES, and this is the only form of check that can make
+        it -- the call sites now pass a variable, so no amount of AST walking can
+        tell a `None` default from a prover.
+    
+        Strictly stronger than the syntax check it replaces: a wrong default -- a
+        prover built unconditionally, or `prove=True` slipping into a signature --
+        passes every syntactic assertion and fails here.
+    
+        Both harness call sites are driven, because `0117` decision 9 names both
+        and the mutation drill's lesson was that a pin covering one of two call
+        sites covers neither.
+        """
+        seen: list[object] = []
+    
+        async def spy(provider: object, **kwargs: object) -> object:
+            seen.append(kwargs["prove"])
+            raise _StopTheLoop
+    
+        with mock.patch("backend.eval.repair.run_repair_loop", spy):
+            for drive in (
+                lambda: eval_repair.score_answer(
+                    row_id="x",
+                    reply=_DRIVEABLE_REPLY,
+                    request="r",
+                    project="p",
+                    clean_control=False,
+                    requirements=(),
+                    provider=mock.MagicMock(calls=0),
+                    store=mock.MagicMock(),
+                    workspace=Path("ws"),
+                    scratch=Path("scratch"),
+                ),
+                lambda: eval_repair.drive_and_check_spans(
+                    row_id="x",
+                    reply=_DRIVEABLE_REPLY,
+                    request="r",
+                    project="p",
+                    requirements=(),
+                    provider=mock.MagicMock(calls=0),
+                    store=mock.MagicMock(),
+                    workspace=Path("ws"),
+                ),
+            ):
+                with contextlib.suppress(_StopTheLoop, Exception):
+                    asyncio.run(drive())
+    
+>       assert len(seen) == 2, (
+            f"{len(seen)} of the two call sites `0117` decision 9 names were "
+            "reached; a pin covering one of two call sites covers neither, and "
+            "the broad suppress above means a drive that broke en route was "
+            "swallowed silently (`P15J-02`)"
+        )
+E       AssertionError: 1 of the two call sites `0117` decision 9 names were reached; a pin covering one of two call sites covers neither, and the broad suppress above means a drive that broke en route was swallowed silently (`P15J-02`)
+E       assert 1 == 2
+E        +  where 1 = len([None])
+
+backend\tests\test_repair.py:1943: AssertionError
+=========================== short test summary info ===========================
+FAILED backend\tests\test_repair.py::test_omitting_prove_passes_none_at_both_harness_call_sites
+1 failed, 77 deselected in 1.17s
+[exit=1] (B mutated run (expect FAIL: seen == [None], len 1 of 2))
+
+$ sha256sum backend/eval/repair.py
+3892bd714dd87f7a6728d9fc9308c305308f4fa2010e25dab7093a5a784c9202 *backend/eval/repair.py
+[exit=0] (B restored digest (must equal pre-drill))
+
+$ git status --porcelain backend/eval/repair.py
+[exit=0] (B restored status vs index (empty = clean))
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_repair.py -k test_omitting_prove_passes_none_at_both_harness_call_sites -q --no-header
+.                                                                        [100%]
+1 passed, 77 deselected in 0.87s
+[exit=0] (B post-restore green)
+
+RESULT: with one drive broken en route, the spy saw exactly one entry
+([None]) -- non-empty, so the OLD assertion (`assert seen`) would have
+PASSED over it; the new len(seen) == 2 fails and names the swallowed drive.
+That is precisely the P15J-02 hole, demonstrated and closed. 0117 decision
+9's two call sites are the two the test drives (score_answer and
+drive_and_check_spans; the companion AST pin in the same file separately
+asserts the file has exactly those two call sites).
+
+=== 5. X3 -- strict markers and the coroutine-warning error ===
+
+The pyproject diff is in section 2's patch. The deliberate-typo demonstration
+below is re-run LIVE at assembly time against the committed config: two
+scratch test files are created, four runs made (each shape under the new
+config and under the old config reproduced via --override-ini), and the
+files deleted -- nothing is staged.
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_p15rk_scratch_typo_mark.py -q --no-header
+
+=================================== ERRORS ====================================
+___________ ERROR collecting tests/test_p15rk_scratch_typo_mark.py ____________
+'asyncio' not found in `markers` configuration option
+=========================== short test summary info ===========================
+ERROR backend\tests\test_p15rk_scratch_typo_mark.py - Failed: 'asyncio' not f...
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.33s
+[exit=2] (RUN A: typo'd mark, NEW config (expect collection ERROR, exit 2))
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_p15rk_scratch_typo_mark.py -q --no-header -o addopts= -o filterwarnings=
+s                                                                        [100%]
+============================== warnings summary ===============================
+backend\tests\test_p15rk_scratch_typo_mark.py:6
+  C:\Users\maddv\Projects\R2-AI\backend\tests\test_p15rk_scratch_typo_mark.py:6: PytestUnknownMarkWarning: Unknown pytest.mark.asyncio - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.asyncio
+
+tests/test_p15rk_scratch_typo_mark.py::test_a_typoed_mark_must_be_loud
+  C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\_pytest\python.py:182: PytestUnhandledCoroutineWarning: async def functions are not natively supported and have been skipped.
+  You need to install a suitable plugin for your async framework, for example:
+    - anyio
+    - pytest-asyncio
+    - pytest-tornasync
+    - pytest-trio
+    - pytest-twisted
+    warnings.warn(PytestUnhandledCoroutineWarning(msg.format(nodeid)))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 skipped, 2 warnings in 0.10s
+[exit=0] (RUN B: typo'd mark, OLD config via --override-ini (expect exit 0, silent skip))
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_p15rk_scratch_unmarked.py -q --no-header --tb=no
+F                                                                        [100%]
+=========================== short test summary info ===========================
+FAILED backend\tests\test_p15rk_scratch_unmarked.py::test_an_unmarked_async_test_must_be_loud
+1 failed in 0.11s
+[exit=1] (RUN C: unmarked async, NEW config (expect FAIL, exit 1))
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_p15rk_scratch_unmarked.py -q --no-header -o addopts= -o filterwarnings=
+s                                                                        [100%]
+============================== warnings summary ===============================
+tests/test_p15rk_scratch_unmarked.py::test_an_unmarked_async_test_must_be_loud
+  C:\Users\maddv\Projects\R2-AI\.venv\Lib\site-packages\_pytest\python.py:182: PytestUnhandledCoroutineWarning: async def functions are not natively supported and have been skipped.
+  You need to install a suitable plugin for your async framework, for example:
+    - anyio
+    - pytest-asyncio
+    - pytest-tornasync
+    - pytest-trio
+    - pytest-twisted
+    warnings.warn(PytestUnhandledCoroutineWarning(msg.format(nodeid)))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 skipped, 1 warning in 0.11s
+[exit=0] (RUN D: unmarked async, OLD config via --override-ini (expect exit 0, silent skip))
+
+$ ls backend/tests/test_p15rk_scratch_typo_mark.py backend/tests/test_p15rk_scratch_unmarked.py
+ls: cannot access 'backend/tests/test_p15rk_scratch_typo_mark.py': No such file or directory
+ls: cannot access 'backend/tests/test_p15rk_scratch_unmarked.py': No such file or directory
+[exit=2] (scratch files removed (non-zero exit + no output = gone))
+
+RESULT: both silent shapes (exit 0, "1 skipped") under the old config become
+loud under the committed one -- a typo'd mark is a collection error (exit 2,
+"'asyncio' not found in `markers` configuration option") and an unmarked
+async test a failure (exit 1, PytestUnhandledCoroutineWarning raised as
+error). The anyio-trap class this repo's memory records is closed at the
+config level.
+
+--- 5a. The marks census, measured at THIS block's own tree ---
+
+The brief's X3 parenthetical cites "131/131 attached" -- that was the P15-J
+census at 56147ff and is DATED: the suite has since grown. Measured now:
+
+$ sort C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/099d4639-2a62-46cb-a4c9-c03d211c19be/scratchpad/marks-raw.txt
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.anyio
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.parametrize
+pytest.mark.skipif
+pytest.mark.skipif
+pytest.mark.skipif
+pytest.mark.skipif
+pytest.mark.skipif
+pytest.mark.skipif
+pytest.mark.skipif
+[exit=0] (distinct marks in use (census))
+
+$ bash -c sort 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/099d4639-2a62-46cb-a4c9-c03d211c19be/scratchpad/marks-raw.txt' | uniq -c | sort -rn
+     89 pytest.mark.anyio
+     72 pytest.mark.parametrize
+      7 pytest.mark.skipif
+[exit=0] (census: count per distinct mark)
+
+$ bash -c grep -rho --include=*.py -e 'async def test_' backend/tests | wc -l
+153
+[exit=0] (raw 'async def test_' occurrences (a floor for async tests; parametrize multiplies items))
+
+$ grep -rln --include=*.py -e ^pytestmark = pytest.mark.anyio backend/tests
+backend/tests/test_executor_queue.py
+backend/tests/test_executor_recovery.py
+backend/tests/test_formalize.py
+backend/tests/test_llm_cli_transport.py
+backend/tests/test_llm_provider.py
+backend/tests/test_requirements.py
+backend/tests/test_structured_output.py
+[exit=0] (module-level pytestmark files)
+
+$ bash -c .venv/Scripts/python.exe -m pytest backend/tests --collect-only -q 2>&1 | tail -2
+
+1774 tests collected in 1.41s
+[exit=0] (collection under the committed config (must be error-free))
+
+Only anyio (plugin-registered), parametrize and skipif (builtins) are in
+use; collection under --strict-markers is error-free; and the suite-green
+runs below prove zero unmarked async tests, because an unmarked one now
+FAILS. The census numbers above answer about this block's own moment.
+
+=== 6. THE SUITE, BEFORE AND AFTER -- no hidden skip was masking a red ===
+
+Before-leg: full suite run at session start against the pre-edit working
+tree (content = base commit bda4456 for all four files; pytest's collection
+-- and so every module import -- completed before this session's first edit,
+derived from the run's own progress display predating the edits). Embedded
+artifact: p15rk-baseline-suite.txt (this session's scratchpad).
+
+$ tail -3 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/099d4639-2a62-46cb-a4c9-c03d211c19be/scratchpad/p15rk-baseline-suite.txt
+........................................................................ [ 97%]
+.............................................                            [100%]
+1773 passed in 151.24s (0:02:31)
+[exit=0] (before-leg tail)
+
+After-leg: full suite run against the exact tree committed as 4a928c1
+(run started after the final edit landed; no file changed between that run
+and the commit). Embedded artifact: p15rk-after-suite-final2.txt.
+
+$ tail -3 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/099d4639-2a62-46cb-a4c9-c03d211c19be/scratchpad/p15rk-after-suite-final2.txt
+........................................................................ [ 97%]
+..............................................                           [100%]
+1774 passed in 135.39s (0:02:15)
+[exit=0] (after-leg tail)
+
+RESULT: 1773 passed / 0 skipped / exit 0 before; 1774 passed / 0 skipped /
+exit 0 after. The one-test growth is the new retry pin; every other test
+kept its outcome under the strengthened gate, so no silent skip had been
+masking a red. (An intermediate full run also passed, 1774/0, against a
+since-reverted ruff-format variant of the tree; it is not cited as evidence,
+recorded here only so the session's run count is honest.)
+
+=== 7. X4 -- the one unpinned write_text ===
+
+The one-line change is in section 2's patch (test_eval_task.py: the
+duplicate-ids fixture write gains encoding="utf-8"). Confirmed the module's
+only file-write:
+
+$ grep -n -e write_text backend/tests/test_eval_task.py
+173:        (tmp_path / name).write_text(
+[exit=0] (file-write census of test_eval_task.py (write_text))
+
+$ grep -n -e open( backend/tests/test_eval_task.py
+[exit=1] (file-write census of test_eval_task.py (open( absent; exit 1 + empty = passing absence))
+
+=== 8. ADVERSARIAL REVIEW -- five lenses, what they found, what was applied ===
+
+A five-lens adversarial workflow (brief-conformance, mechanism, pin-strength,
+gate-hardening, governance; workflow run wf_1d9d9d4c-62f, five agents, all
+completed) reviewed the pre-commit diff. Outcomes:
+
+- BLOCKER (governance): the brief's X1 parenthetical "(pre-approved at 0122
+  D6)" is a false citation -- 0122 Decision 6 registers DEF-61/DEF-62 and
+  carries no DEF-60 sentence. The flip's actual authority: 0122 Decision 1's
+  carve row (line 66) naming P15R-K as DEF-60's owner, the register entry's
+  own owner line ("Status: open, owned by P15R-K -- function-scoped copy for
+  the tamper test plus a bounded PermissionError retry with short backoff"),
+  and the operator-approved board row ("flips DEF-60 to closed on green
+  runs, per 0122"). APPLIED: the register flip below cites those, never D6;
+  the citation imprecision is recorded here and in the closure report.
+- SHOULD-FIX (pin-strength): the naive retry pin survived two mutations --
+  backoff deleted (flat, zero-delay-equivalent) and catch broadened to
+  OSError -- and paid 1.8 s of real sleep per suite run. APPLIED before the
+  fix commit: _retry_engine_write takes an injectable sleeper defaulting to
+  time.sleep; the pin asserts the whole schedule ([0.1, 0.2, 0.4, 0.8]) and
+  that a non-PermissionError fault propagates on the first attempt with no
+  sleeps. Section 3's drills show both former survivors now FAIL, and the
+  pin's own runtime dropped from ~2.5 s to ~0.5 s.
+- SHOULD-FIX (governance): RC-1 for the register flip -- the Status line
+  must cite block id + fix commit SHA, so the fix had to be committed before
+  the flip was authored. Honored: sections 2 and 9.
+- NOTES recorded, not acted on (with reasons): the len(seen)==2 entries
+  carry no provenance (single mutations are caught in both directions today,
+  and the companion AST pin catches call-site removal; strengthening beyond
+  the dispositioned fix is scope); the docstring phrase about "the one place
+  the suite writes an executable" was narrowed to "rewrites a real
+  executable in place" (test_engine_binary.py writes single-shot impostor
+  bytes, outside the contention class); the freshly written exe's read side
+  (read_bytes, the resolver's digest hash) is unretried -- matching the
+  register, whose observed failure was the tamper WRITE; the filterwarnings
+  entry is version-coupled to pytest 8.0.0 (both failure directions on a
+  future bump are loud: 8.4+ makes it redundant, a removed class name errors
+  at startup); the retry pin test is the section-6.4 pin for the in-flight
+  retry constants (named in section 3).
+
+=== 9. PREFLIGHT AND THE REGISTER FLIP ===
+
+Preflight (all ten gates) at the fix commit, run detached with output to
+p15rk-preflight.txt; its tail and exit code:
+
+$ tail -15 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/099d4639-2a62-46cb-a4c9-c03d211c19be/scratchpad/p15rk-preflight.txt
+  PASS  20  in progress, then success            -> Success, and it cost NO attempt
+  PASS  21  in progress forever                  -> Unavailable at the cap
+  PASS  22  fetch throws three times             -> DEF-55 budget UNTOUCHED
+  PASS  23  a throw and an in-progress answer are counted DIFFERENTLY
+  PASS  24  empty conclusion on a FINISHED run   -> still DEF-55 Unavailable
+  PASS  25  a result with NO status field at all -> DEF-55 Unavailable, unchanged
+  PASS  26  the DEFAULTS are the bounds record 0090 decision 8 names
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 26 of 26 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+[exit=0] (preflight tail)
+
+The DEF-60 register flip (applied only after the green preflight above; the
+working-tree diff of MILESTONE_2_MASTER_OUTLINE.md at assembly time):
+
+$ bash -c git diff MILESTONE_2_MASTER_OUTLINE.md | head -40
+warning: in the working copy of 'MILESTONE_2_MASTER_OUTLINE.md', LF will be replaced by CRLF the next time Git touches it
+diff --git a/MILESTONE_2_MASTER_OUTLINE.md b/MILESTONE_2_MASTER_OUTLINE.md
+index ea482ea..c76fac1 100644
+--- a/MILESTONE_2_MASTER_OUTLINE.md
++++ b/MILESTONE_2_MASTER_OUTLINE.md
+@@ -93,7 +93,7 @@ Two findings surfaced during W1-G verification, deliberately **not** fixed in th
+ - **DEF-57** (new, `P9-H` 2026-08-21, product/ingest) — **the installed product stamps every `GraphNode.project` with a folder name, because its own Add project step does not copy the file the parser needs in order to read the real one.** `collect_source_files` (`backend/app/graph/project_walk.py:156`) copies only the suffixes in `_SUFFIXES_FOLDED`, so `.tsproj` and `.plcproj` never reach the workspace — the launcher reports it in as many words, *"45 file(s) copied, 2 skipped"*, and the two skipped are `PlantLine.tsproj` and `PlantLine_PLC/PlantLine_PLC.plcproj`. `_derive_project` (`backend/app/parsers/st_parser.py:481`) resolves the name as *"Nearest ancestor `*.plcproj`, else nearest `*.tsproj`, else parent name"*, so with neither present it falls through to `fallback = start.name`. **Measured on the running installed build rather than reasoned:** the same 45 containers are stamped `PlantLine_PLC` (95 nodes) when ingested from the repository and `Control`/`Devices`/`DUTs`/`GVLs`/`Comms`/`Stations`/`Functions`/`POUs` (95 nodes) when ingested through the product, both sets live in the same store; and the page tells the engineer their single solution *"holds more than one PLC project (Comms, Control, DUTs, Devices, Functions, GVLs, POUs, PlantLine_PLC, Stations)"*. **User-facing consequence:** `GenerateRequest.project` filters on the stamped value, so the value that *works* is a folder name — this drill's generation carried `project="Devices"` and was accepted — while the launcher instructs the user to *"Type PlantLine into the page's project field"*, which `P9-G`'s guard correctly refuses. The guard is right; the names it is guarding are wrong. The product does **not** guess: it refuses and directs the user to select a file first, which is `DEF-34`'s principle holding. **Why no gate saw it:** every test ingests `testdata/project/PlantLine` directly, which carries both files, and nothing anywhere ingests a workspace copy that Add project produced — `DEF-43`/`DEF-44`/`DEF-45`/`DEF-46`'s shape exactly, a check that does not execute the artifact proving nothing about it. **Deliberately not fixed here:** `P9-H` fixes nothing by its own brief's halt line, and the repair is a fork — copy the two project files into the workspace, or record the stamped name at ingest instead of re-deriving it — that touches lane `L1` and the identity ladder folded into `derive_node_id`, so it takes a record and a row of its own. Evidence: `docs/verification/evidence/m2-p9h-shipping-drill.txt`. Status: **open**; raised at `P9-H`, unowned. **Owned by `P9-H2` from 2026-08-21**, adopted by record `0076` at `P9-H`'s close gate: both halves are fixed in one row — the import copies the two project files (`0058` decision 3 requirement 3's own *"plus whatever a project needs to be coherent"*, implemented for the first time) and the fallback becomes the ingest root with a per-file `WARN_PROJECT_NOT_DERIVED`. The proof is a test that runs the real import then the real ingest — **nothing anywhere ingests a workspace copy that Add project produced**, which is why every gate stayed green — plus a bounded re-drive of the installed product. `P9-I` may not declare v1.0 complete while this stands open (`0076` decision 9). Status: **open, owned by `P9-H2`**. **Closed at `P9-H2`, 2026-08-21, both halves, proven on the rebuilt artifact.** **Half one, the import:** `ProjectImport` gained a second list `ProjectFileSuffixes` (`.tsproj`, `.plcproj`) and `Plan` copies a file whose extension is in **either** list — `0058` decision 3 requirement 3's own *"plus whatever a project needs to be coherent"* implemented for the first time, not a new rule. `ProjectExport.Enumerate` is deliberately unchanged and still moves containers only (`0076` decision 4): a project file is an input the product never modifies, and exporting one would overwrite the engineer's own descriptor with a stale copy. **Half two, the parser:** `StructuredTextParser.__init__` takes an optional `project_root`, `project_walk.py:247` passes the walked directory, `_derive_project` returns `(name, derived)` so its caller knows which rung answered, and the fallback is the ingest root with a per-file `WARN_PROJECT_NOT_DERIVED`. `Parser.parse`'s protocol signature is untouched. `StructuredTextParser.version` `1.1.0` → `1.2.0`, owed by that property's index-invalidation contract. **Red first, and the red is the whole point:** `backend/tests/test_workspace_project_name.py` ingests a workspace-shaped tree — the gap nothing in this repository had ever covered — and before the fix it reported `stamped_projects` of **eight** folder names, `('Comms', 'Control', 'DUTs', 'Devices', 'Functions', 'GVLs', 'POUs', 'Stations')`. **Eight, not nine:** `P9-H` counted nine on the installed product because that store also held a *second, earlier* ingest of the same corpus from the repository, which contributed the real `PlantLine_PLC`; a clean store holds only the eight container-holding folder names. The C# half was red at `WorkspaceProjectsTests.Copy_TakesTheProjectFilesSoTheNameCanBeDerived`, which runs the real `ProjectImport.Copy` over the real committed corpus. **Two existing tests were re-aimed, neither weakened:** `Copy_TakesTheContainersAndReportsWhatItSkipped` traded its assertion that the `.tsproj` is *skipped* for a positive assertion that it is *copied*, and `ProjectExportTests.Plan_EnumeratesExactlyWhatTheImporterWouldCopy` gained a second limb so the deliberate divergence is pinned rather than merely allowed. **Re-drive of the installed product** (`0076` decision 7), built from `requirements-runtime.lock` + `requirements-build.lock` in a throwaway venv, never `.venv`: 96-file backend bundle, 566-file install, launcher reported ***"Added \"PlantLine\": 47 file(s) copied, 0 skipped"*** against `P9-H`'s 45 and 2; the workspace copy is byte-identical to the corpus in all 47 files; `GET /ingest/PlantLine/findings` returned `stamped_projects` of exactly `("PlantLine_PLC",)` with **no** `WARN_PROJECT_NOT_DERIVED`; and `resolveGraphProject()` returned `{project: "PlantLine_PLC"}` with **nothing selected**, the page carrying no multi-project refusal anywhere. Evidence: `docs/verification/evidence/m2-p9h2-def57-project-name.txt`. Status: **closed at `P9-H2`**.
+ - **DEF-58** (new, `P9-H2` 2026-08-21, UI/observability) — **`WARN_PROJECT_NOT_DERIVED` is written where no engineer can read it: `GET /ingest/{project}/findings` has no caller in the page.** `0076` decision 6 justifies emitting the warning on the grounds that *"`P9-G2` built the reader and the address that make it visible … so the warning has somewhere to be seen the moment it is written"*. Derived first-hand at `P9-H2`: `grep -n findings backend/app/ui/app.js` and the same over `backend/app/ui/index.html` both return **no match**, so the address is reachable only by a caller holding the session token and issuing its own HTTP request — which the drill had to do with `curl`. **The endpoint is not at fault and `0075` decision 6 promised no page control**; it specified *"a new read-only address"* and delivered exactly that. The gap is that the warning's audience is an engineer and its only reader is an API client. **Scope, not severity, is why this was not fixed here:** `P9-H2`'s brief names a write set of `project_walk.py`, `st_parser.py`, `backend/tests/**`, `CONTEXT.md` and two `frontend/**` files under `0076` decision 3's bounded unfreeze; `backend/app/ui/**` is in none of them, and `CLAUDE.md`'s scope rule says name it and continue. **Same shape as `DEF-52`'s surfacing half**, which `P8R-D` closed by having the page call an endpoint that had been correct and uncalled since `P2-B` — the fix there was the asking, and it is the asking here too. Candidate fix, named but not built: render `warnings` and `stamped_projects` into section 2 after an ingest reports success, where the engineer is already looking. Status: **open, unowned.** **Fixed and closed (2026-08-21, block `P9-H3`, operator-directed at `P9-I`'s §1.1 gate — no brief; this entry carries the scope, the `P2R-A`/`P2R-B` shape).** `P9-I`'s precondition check found this entry, the completion question returned to the operator unprejudiced per `0074` decision 6, and the answer was fix-first, in-session. The fix is the candidate fix, and the asking is the whole of it: `INGEST_JOB.onSucceeded` now calls `loadIngestFindings(job)`, which derives the walked directory's name from the job's own `result_ref` — the value `ingest_task` returns, whose last segment is the key `warnings_for_project` reads back — carries the declared path `/ingest/{project}/findings` **verbatim** so `test_ui_workspace.py`'s fetch-target census resolves it against the application's own route table, and renders the stamped PLC project names plus **every** warning (`code`, `file`, `line`, `message` — never a first-N slice) into a new `<p id="ingest-findings" role="status">` in section 2, where the engineer is already looking. The call is independent by construction — its own promise chain, its own catch, writing its one element and nothing else — so a bug in an informational display cannot cost an ingest, `P8R-D`'s rule pinned the same way; and `startIngest` clears the line before submitting, because a stale "no warnings" beside a fresh ingest is `DEF-34`'s shape. Five pins in `backend/tests/test_ui_ingest_findings.py`, run **red first** against the unfixed page (5 failed, exit 1) then green; the eight UI and findings-route modules pass 120 together. What this does NOT prove, stated as `P8R-D` stated it: no JS runner exists here, so the pins prove the page ASKS for the findings and SAYS the answer; they never prove it SHOWS it. Evidence `docs/verification/evidence/m2-p9h3-ingest-findings-visible.txt`. Status: **closed by `P9-H3`.**
+ - **DEF-59** (new, `P13-N` 2026-08-24, product/ingest) — **`collect_source_files` crashes with `FileNotFoundError` on a path beyond the Windows 260-character limit instead of degrading.** The walk is `project_dir.rglob("*")` (`backend/app/graph/project_walk.py:163`), and on Windows `pathlib`'s traversal of a >260-char path raises `FileNotFoundError` outright — the exception escapes, so **one deep path aborts the entire ingest with no warning recorded**, where blueprint §6's ladder calls for "tolerated and preserved" degradation. Measured at the `P13-N` gate rather than reasoned, against the primary candidate's full upstream clone (`AtlantaOfficeDemos` vendors Beckhoff library blobs at depth): the walker crashed where the same sweep's two adjacent traps were also caught — `git clone` needs `core.longpaths=true` to materialise such a tree at all, and `git show <pin>:<path>` stats the worktree and dies on the same paths where `git cat-file blob` succeeds (all three recorded by `0093` decision 7). **Nothing committed can retrigger it:** `0093` decision 5's vendor rule extracts a shallow tree precisely because of this — the vendored corpus's longest repo-relative path is 157 characters, asserted at extraction — so the defect is reachable only by pointing an ingest at an un-vendored deep tree. **Deliberately not fixed here:** `backend/app/graph/**` is lane L1 and `P13-N`'s brief forbids every byte of it; the crash is a finding with a name, never this block's diff. Candidate fix, named but not built: wrap the walk's iteration per-entry, emit a per-path warning on `OSError`, and let the ladder degrade instead of abort — it touches the L1 walker and takes its own row. Evidence: `docs/verification/evidence/v2-p13n-public-corpus.txt`. Status: **open, unowned.** **Owned by `P13-P` from 2026-08-24**, created by `0094` decision 9 at the Phase 13 continuation gate on the operator's answer, and placed before `P13-L` with that row depending on it -- the acceptance drill runs on the installed product against a real Beckhoff project vendoring library blobs at depth, which is precisely this crash's trigger, so running it first would measure the bug rather than the tool. **Closed at `P13-P`, 2026-08-25; fix at `d299f8e1811f809e5ce753ff3011e049f62eee08`.** **The candidate fix named above does not work as written, and that was measured rather than argued -- a later reader must not reinstate it.** *"Wrap the walk's iteration per-entry"* reads as catching `OSError` around `next()` on `rglob`'s generator; **a generator that raises is closed**, so the following `next()` reports `StopIteration` rather than the next value. The wrap therefore does not cost one path, it silently **truncates** the walk at the fault and returns a short list that looks like success -- strictly worse than the crash it replaces, because the crash at least announced itself. Measured on a four-container tree with one poisoned directory: the per-entry wrap returned **2** of the 3 readable containers and reported 1 skip, losing `d.TcPOU` in a healthy sibling directory it never reached, where the shipped fix returned all **3**. **What shipped:** `rglob` is replaced by `os.walk(project_dir, onerror=...)`, whose hook is handed the failing directory and whose walk *continues*; a second handler catches `OSError` around the per-entry `is_file()`, for an entry whose directory scanned but which cannot itself be stat-ed. **The `DegradationStage` tension `0093` decision 7 left open is resolved and recorded** (`P13-P` exit criterion E3, in-flight under master plan section 6.4): `ParserWarning` requires a stage, that enum is closed by its own docstring -- *"no fourth rung and no unknown"* -- and a path that could not be **walked** reached none of them, so no value is literally true and **adding a rung was a halt condition, not an option**. `CHUNK_INDEX` is recorded as the ladder's **floor**, not as a claim that chunk-level indexing happened; the semantics are carried by the new code `WARN_WALK_PATH_UNREADABLE`, which is the column `idx_ingest_warnings_file_code` indexes and the one a consumer filters on. `builder.py` stamps `STRUCTURED` on its two non-degradation warnings, but those name files that genuinely reached the structured rung, and borrowing it here would claim full fidelity for a file that yielded none. **`collect_source_files` keeps its signature** (E4), so the three callers with nowhere to put a warning -- `backend/tests/test_ingest_route.py`, `backend/tests/test_public_corpus.py` and `backend/tools/measure_project.py` -- did not move; the ingest path calls the new `walk_source_files` and persists what it returns through `append_warnings` **unchanged**. **The containment guard is untouched and that is proven by hash, not by reading a diff** (E6): `resolve_projects_root`, `resolve_project_dir` and `ProjectPathRejectedError` are byte-identical to `9ee0b6c`. **A second, quieter face of the same defect is closed with it:** an unreadable project *root* used to report *"no source files"* with zero warnings, indistinguishable from an empty project; `_persist_walk_only` now persists that skip too. **Recorded and deliberately not fixed:** these warnings name paths `index_file` never ran for, so phase 1's per-file `DELETE FROM ingest_warnings WHERE file = ?` cannot reap them and a re-ingest of the same project appends a **duplicate** row -- the reaper lives in `store.py`, which this block is forbidden to touch, so it is filed as a `PROGRESS.md` candidate rather than improvised here. **The trigger still cannot be committed** (F6/F7): it is the *absolute* path length, and this machine refuses to create one at all -- `mkdir` failed with `FileNotFoundError` at 258 characters -- so the tests build the trigger at runtime and fall back to injecting the identical `OSError`, never to being skipped, which is what keeps the handler covered on `ubuntu-latest` as well as `windows-latest`. Evidence: `docs/verification/evidence/v2-p13p-walker-longpath.txt`. Status: **closed at `P13-P`.**
+-- **DEF-60** (new, `P14-F2` 2026-08-28, tooling/test) — **`test_engine_run.py::test_the_engine_resolves_only_through_the_pinned_digest` fails intermittently on Windows with `PermissionError: [Errno 13]` while writing `NuSMV.exe` into its pytest temp directory, and a red preflight blocks a close.** It fired once inside `close-block.ps1`'s preflight at `P14-F2` (`1 failed, 1573 passed`) and once on the immediate re-run, then **passed on every subsequent run of the same command against the same tree** — 29 of 29 twice in the main tree, and 29 of 29 in a throwaway worktree at the pre-block commit `506c614`. The same preflight had exited 0 **twice** earlier in that session on the same tree. **It is not caused by the block that found it**, and that was derived rather than assumed: `P14-F2` carries a proved zero diff over `backend/app/verification/` and over `test_engine_run.py`, printed in section 9 of its evidence. **The likely mechanism, named as a hypothesis and NOT as a measurement:** the module runs the real pinned engine as a child process in several tests and then rewrites the same `.exe` in a later one; Windows can hold an image lock briefly after a child exits, and a virus scanner reading a freshly written executable does the same. No stale `NuSMV` process was running when it was checked, so a leaked handle from *this* session's own runs is ruled out and the lock holder is unidentified. **Deliberately not fixed at `P14-F2`:** `backend/app/verification/**` and the engine tests are `forbidden` to that block, so a retry or a unique-temp-path change there would have been an in-flight widening of a block that had already halted once. Candidate fix, named but not built: give each test its own temp copy of the binary, or retry the write on `PermissionError` with a short backoff — it touches the engine tests and takes its own row. **What a later session must not conclude:** a single red preflight naming this test is not evidence that the tree is broken; re-run it before diagnosing anything, and record both outcomes. Evidence: `docs/verification/evidence/v2-p14f2-verification-settings.txt` (section 10 records the passing preflight; the failure is recorded here because it happened between that capture and the close). Status: **open, unowned.** **Update (2026-08-29, `P15-M`, record `0122`): diagnosed from reading** (ledger entries `P15F-14` and `P15J-09` in `docs/verification/review-p15/FINDINGS.md`): the child-image-lock hypothesis is contradicted by the module's own test order — the one test that writes `NuSMV.exe` is the FIRST `@windows_engine` test in definition order, so no child process had ever executed that file when the writes happen; the AV/indexer arm leads. The failed write was the tamper write, not the restore write — had the restore failed, the shared module-scoped copy would have stayed tampered and every later engine test would have errored `EngineUnavailable` against the register's own `1 failed, 1573 passed`. The sharing mechanism is the module-scoped `pinned_engine_root` fixture (one shared binary copy). Status: **open, owned by `P15R-K`** — function-scoped copy for the tamper test plus a bounded `PermissionError` retry with short backoff; touches `test_engine_run.py` only.
++- **DEF-60** (new, `P14-F2` 2026-08-28, tooling/test) — **`test_engine_run.py::test_the_engine_resolves_only_through_the_pinned_digest` fails intermittently on Windows with `PermissionError: [Errno 13]` while writing `NuSMV.exe` into its pytest temp directory, and a red preflight blocks a close.** It fired once inside `close-block.ps1`'s preflight at `P14-F2` (`1 failed, 1573 passed`) and once on the immediate re-run, then **passed on every subsequent run of the same command against the same tree** — 29 of 29 twice in the main tree, and 29 of 29 in a throwaway worktree at the pre-block commit `506c614`. The same preflight had exited 0 **twice** earlier in that session on the same tree. **It is not caused by the block that found it**, and that was derived rather than assumed: `P14-F2` carries a proved zero diff over `backend/app/verification/` and over `test_engine_run.py`, printed in section 9 of its evidence. **The likely mechanism, named as a hypothesis and NOT as a measurement:** the module runs the real pinned engine as a child process in several tests and then rewrites the same `.exe` in a later one; Windows can hold an image lock briefly after a child exits, and a virus scanner reading a freshly written executable does the same. No stale `NuSMV` process was running when it was checked, so a leaked handle from *this* session's own runs is ruled out and the lock holder is unidentified. **Deliberately not fixed at `P14-F2`:** `backend/app/verification/**` and the engine tests are `forbidden` to that block, so a retry or a unique-temp-path change there would have been an in-flight widening of a block that had already halted once. Candidate fix, named but not built: give each test its own temp copy of the binary, or retry the write on `PermissionError` with a short backoff — it touches the engine tests and takes its own row. **What a later session must not conclude:** a single red preflight naming this test is not evidence that the tree is broken; re-run it before diagnosing anything, and record both outcomes. Evidence: `docs/verification/evidence/v2-p14f2-verification-settings.txt` (section 10 records the passing preflight; the failure is recorded here because it happened between that capture and the close). Status: **open, unowned.** **Update (2026-08-29, `P15-M`, record `0122`): diagnosed from reading** (ledger entries `P15F-14` and `P15J-09` in `docs/verification/review-p15/FINDINGS.md`): the child-image-lock hypothesis is contradicted by the module's own test order — the one test that writes `NuSMV.exe` is the FIRST `@windows_engine` test in definition order, so no child process had ever executed that file when the writes happen; the AV/indexer arm leads. The failed write was the tamper write, not the restore write — had the restore failed, the shared module-scoped copy would have stayed tampered and every later engine test would have errored `EngineUnavailable` against the register's own `1 failed, 1573 passed`. The sharing mechanism is the module-scoped `pinned_engine_root` fixture (one shared binary copy). Status: **open, owned by `P15R-K`** — function-scoped copy for the tamper test plus a bounded `PermissionError` retry with short backoff; touches `test_engine_run.py` only. **Update (2026-08-30, `P15R-K`): fixed exactly as the owner line names.** The tamper test runs against its own function-scoped copy (`tamper_engine`), so a lost write race can never leave the shared module copy tampered for the rest of the module; every engine-copy write — both fixtures' `copy2` and the tamper test's two `write_bytes` — goes through `_retry_engine_write`: five attempts, 0.1 s doubling backoff, re-raise after the budget, nothing but `PermissionError` retried. Pinned at runtime by injected `PermissionError` through an injectable sleeper (`test_the_engine_write_retry_is_bounded_and_reraises` asserts the whole schedule and the catch's narrowness), because the live trigger cannot be produced on demand on any CI leg; the schedule and catch pins were added after a mutation drill showed the naive pin surviving both a deleted backoff and a broadened catch. Full suite green twice at the fix (1774 passed, 0 skipped, exit 0) and preflight green (all ten gates, exit 0). One citation corrected in passing: the block's brief wrote *"pre-approved at `0122` D6"*, but D6 registers `DEF-61`/`DEF-62` and carries no `DEF-60` sentence — the closing authority is `0122` decision 1's carve row naming `P15R-K` as this defect's owner, this entry's own owner line above, and the operator-approved board row (*"flips DEF-60 to closed on green runs, per `0122`"*). The standing warning above survives the fix: a single red preflight naming an engine test is still re-run-first territory. Closed at `P15R-K`, 2026-08-30; fix at `4a928c199857fcaedabd0b7e74b1a71b7efa32a4`. Status: **closed at `P15R-K`.**
+ - **DEF-61** (new, `P15-M` 2026-08-29, product) — **the context read boundary has no staleness check: a file edited after ingest yields excerpts sliced by stale spans, shown on the page and sent to the model as "the node's own source".** The store keeps a per-file `content_hash` (`store.py:110`) consulted only by incremental re-ingest; nothing on the preview or generation path compares it (`sources.py:147-185`). Bounded downstream — the apply gate's stale-map refusals keep a wrong write from landing — so the cost is generation, verification and repair budget spent against text that is not the code, with nothing on the page saying so. Fix direction: compare `content_hash` at the read boundary; exclude or warn on mismatch. Registered deferral, ledger `P15D-06`, record `0122` decision 6. Status: **open, unowned.**
+ - **DEF-62** (new, `P15-M` 2026-08-29, product) — **`subgraph` never counts seed nodes against `max_nodes`, so the cap that exists so a traversal cannot return the whole graph is bypassable by seeding — and a large seed set crashes the read instead of truncating.** `visited` is initialised to every existing seed id before the capacity arithmetic starts (`store.py:1276`); `SubgraphRequest.seed_ids` has `min_length=1` and no upper bound. `_existing_seed_ids` chunks its IN-list at 500, but `_expand_frontier`, `_fetch_nodes_by_id` and `_fetch_edges_among` build unchunked IN-lists over the same unbounded set, so a seed set in the tens of thousands raises `sqlite3.OperationalError: too many SQL variables`, wrapped as a 500 where the model promises a capped result. Fix direction: count seeds against capacity or bound `seed_ids`, and chunk the three unchunked helpers as `_existing_seed_ids` already is. Registered deferral, ledger `P15A-03`, record `0122` decision 6. Status: **open, unowned.**
+ 
+[exit=0] (register flip diff)
+
+=== 10. INTEGRITY NOTES, DEVIATIONS, CANDIDATES ===
+
+Line endings (the rule: byte-count the file you actually edited, in the
+session you edited it):
+
+$ .venv/Scripts/python.exe -c 
+for f in ('backend/tests/test_engine_run.py','backend/tests/test_repair.py','backend/tests/test_eval_task.py','backend/pyproject.toml','MILESTONE_2_MASTER_OUTLINE.md'):
+    data = open(f,'rb').read()
+    print(f, 'CR=%d' % data.count(b'\r'), 'LF=%d' % data.count(b'\n'))
+
+backend/tests/test_engine_run.py CR=1541 LF=1541
+backend/tests/test_repair.py CR=2174 LF=2174
+backend/tests/test_eval_task.py CR=177 LF=177
+backend/pyproject.toml CR=48 LF=48
+MILESTONE_2_MASTER_OUTLINE.md CR=0 LF=587
+[exit=0] (byte census of the four committed files (working copies))
+
+Pre-edit censuses taken at session start: test_engine_run.py CR=0/LF=1418,
+test_repair.py CR=0/LF=2162, test_eval_task.py CR=0/LF=175, pyproject.toml
+CR=40/LF=40, MILESTONE CR=0/LF=587. What actually happened to the working
+copies, measured rather than assumed: mid-block, a ruff-format pass was
+REVERTED via git checkout -- of the three test files (see candidates below),
+and that checkout regenerated all three as CRLF working copies (git's
+autocrlf smudge) where they had been LF on disk; the block's edits were then
+re-applied on the CRLF base and the Edit tool PRESERVED CRLF (measured -- it
+flipped nothing this session, on either the CRLF test files or CRLF
+pyproject.toml, per the treat-every-editing-tool-as-a-flipper rule). The
+committed BLOBS are LF regardless: backend/** carries no -text rule, so the
+clean filter normalizes on commit and no gate reads working-copy endings.
+The same smudge story applies to the two files the earlier in-session
+mutation drills touched and restored with git checkout --
+(backend/app/repair/coordinator.py and backend/eval/repair.py, both
+untouched by this block's diff): content proven identical -- the stored-blob
+digest equals the pre-drill working-copy digest for both, git status clean
+-- with LF-to-CRLF working-copy regeneration as the cosmetic side effect.
+The assembly-time drills above restore by byte-copy instead, so those
+files' working copies are byte-identical to pre-drill (digests printed
+beside each restore). This section's own first assembly run caught the
+narrative that used to stand here ("the test files stayed LF") as false --
+the CRLF-blind LF needle of drill C1 counted zero -- and the file was
+regenerated whole rather than patched, per the evidence rules.
+
+Deviations from the brief:
+1. X1's "(pre-approved at 0122 D6)" resolves to no D6 sentence; the flip
+   proceeded on 0122 D1 + the register owner line + the board row (section
+   8). Everything the brief DIRECTS is unchanged; only its citation was
+   imprecise.
+2. X3's "131/131 attached" census restated as dated (P15-J, at 56147ff);
+   this block's own census is in section 5a and the binding proof is the
+   loud-failure demo plus the 1774/0 suite runs.
+3. The retry pin gained an injectable sleeper and a third claim (catch
+   narrowness) beyond the naive form implied by X1's wording -- a
+   strengthening from the adversarial review, inside the write_set, pinned
+   by its own drills (section 3).
+
+Candidates named for PROGRESS.md (out of this block's scope, left undone):
+1. backend/tests (at least the three files this block touched) is not
+   ruff-format-canonical, and NO gate anywhere runs ruff format --check
+   (preflight and CI both run ruff check only). A formatter pass this block
+   started was REVERTED as unnamed churn (~200 lines outside the brief).
+2. The register's DEF-60 standing warning stays true after the fix: a
+   single red preflight naming an engine test is re-run-first territory.
+
+=== END ===
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15R-K closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15R-K
+- Appended (UTC):      2026-08-30T15:59:47Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        4c0a2c0c7f7f7059e888f9ce0cd0810c83821752
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+4c0a2c0 P15R-K: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+dc6b1f6 P15R-K: evidence + the DEF-60 flip - preflight green, four drills, four-run typo demo, five-lens adversarial pass
+4a928c1 P15R-K: tests hygiene - the DEF-60 fix, two pins that now pin, and marks that cannot be misspelled
+bda4456 P15R-J: candidate - the pre-spend transcript sweep, the force-free call-site pin, the extract arms' torn-state window, two stale test censuses (pre-existing or out of scope)
+fc16c19 P15R-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e2cced6 P15R-J: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6d44ee P15R-J: evidence - base-blob rederives, 7 pin mutations (one absorbed and explained), 5-lens adversarial pass with four blockers applied, replay census measured, preflight green
+7c7ba5f P15R-J: a bare except has no type - the AST pin skips a None handler (mypy list-item)
+ad6738a P15R-J: the adversarial pass's four blockers - the guard exits 2 on the live path, the acceptance pin pins, the README's own new sentences trued
+8b0a2e3 P15R-J: the flag refuses, the baseline cannot be silently destroyed, the replays are pinned, the README tells the truth
+5005a7a P15R-I: candidate - the stuck placeholder's post-submission arms, the confirmation's completion gap, and startIngest's destroy-first (pre-existing, out of scope)
+bed2920 P15R-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2351cc4 P15R-I: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+0be7dbc P15R-I: evidence - base-blob rederives, 8 pin mutations, 5-lens adversarial pass, census clean, preflight 1754 passed
+9be9f73 P15R-I: the page refuses before it destroys, and says what zero means
+417bc6d P15R-H: candidate - eval-card nulls vs the tightened schema, the 51-sites census, and the ST-text wording (pre-existing or by-mandate, out of scope)
+60268a1 P15R-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1ad9941 P15R-H: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+ceb5006 P15R-H: evidence - base-blob rederives, additive census, 7 pin mutations, 5-lens adversarial pass, preflight 1749 passed
+40da2ac P15R-H: the envelope opens once - record 0127, six items, all additive
+c57896b P15R-G: candidate - two stale spawn censuses and the eval absorb arm (pre-existing, out of scope)
+2c672b4 P15R-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77a7abb P15R-G: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6bb717 P15R-G: evidence - rederives vs the pre-block blob, 9 new tests, 7 pin mutations, 5-lens adversarial pass, census
+c4527bb P15R-G: engine observability - a crash is not a verdict, the absorb leaves a trace
+96d9458 P15R-F: candidate - a clocked TP with T#0S forces a one-scan pulse (pre-existing, out of scope)
+e3e8bc6 P15R-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aefd579 P15R-F: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+b5e11af P15R-F: evidence - rederives vs the pre-block blob, 10 engine probes both trees, 4 pin mutations, census
+9ce4994 P15R-F: translator timers - masked reads, a may-start pulse, no mid-pulse retrigger
+e2c837d P15R-E: candidate - two _word_lit wrap sites survive the block (out of its named scope)
+1f2a696 P15R-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+80c09eb P15R-E: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+22fde56 P15R-E: evidence - rederives vs the pre-block blob, 8 pin mutations, census
+a2f4651 P15R-E: translator control flow - a jump guards or poisons what runs after it
+b7b367f P15R-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+f5b4b3d P15R-D: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+5e144cb P15R-D: transport and prompt delivery - the declaration is delivered or nothing is sent
+1a7822c P15R-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+3217a7d P15R-C: the serialization gate - an ending-less block takes the container's dominant ending
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+3ceda9f P15-M: disposition gate executed - record 0122, register, board, ledger
+33b11ce P15-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+dbcde89 P15-L: evidence + proof pointer for the close
+fd5ff13 P15-L: name 0121 as the second post-scope exception in the section header
+3ae2070 P15-L: 14 records + the 3.0.0 story + the board's own claims read against the machine - 10 findings, none fixed
+0495f7d P15-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

@@ -1,0 +1,1866 @@
+P14-B -- SHIP NuSMV: ONE BINARY, ONE PIN, ONE RESOLVER, AND THE FOLDER THE CODE
+ALREADY LOOKS IN
+
+Block:      P14-B
+Brief:      docs/plans/v2/P14-B.md, authored 2026-08-27 at 28451a0
+Records:    0107 D4 (authorises the pin), 0070 D2/D3/D4, 0017 (V1-DESCOPE-09),
+            0055 D6, 0060, 0041, 0095 D1, 0080 D2/D3/D5, 0085 D2/D3
+Base:       c0607af5911ee408da6a8d9358cab05f35221244
+Autonomy:   attended
+Mode:       LOCAL-ONLY (0095 D1)
+
+Machine-written. Every command below was run by the assembler that produced this
+file; each is printed with its own output and its own exit code. The only
+hand-written content is prose and RESULT lines, and a RESULT restates a value
+that appears verbatim in the output directly above it.
+
+##### SECTION 1 -- WHAT THIS BLOCK IS, AND WHAT IT REFUSED TO DO
+
+PINNED_ASSETS was built empty at P9-A and stayed empty through eleven blocks.
+0070 decision 2 made an entry in it a change to what the product is permitted to
+execute, and therefore a thing that takes a decision record. 0107 decision 4 is
+that record. This block adds the first entry.
+
+Four things land together, and the point is that they land TOGETHER:
+
+  1. vendor/nusmv/NuSMV.exe, tracked, so a verification result is reproducible
+     from a commit rather than from one operator's disk.
+  2. The pin -- one PINNED_ASSETS entry, keyed by the bare name, url=None.
+  3. backend/app/verification/engine_binary.py, the resolver. It RESOLVES. It
+     never runs anything.
+  4. The LGPL v2.1 text, because the upstream archive carries none and this is
+     the first commit in the chain that redistributes the binary.
+
+WHAT IT REFUSED TO DO, each named rather than left to be inferred:
+
+  - It did not edit external_assets.py's resolution functions. The gate answered
+    that the code does not move (D-2); those functions are the seam that decides
+    what the product may execute, and editing one is a run-block section 5 halt
+    however small it looks. Section 6 reads the diff hunk by hunk.
+  - It did not touch installer.iss. F5 says none is needed and the diff is
+    empty; a diff there would have meant drift toward the install path the gate
+    declined.
+  - It did not run the engine through the product. Section 11 executes the
+    INSTALLED FILE as a packaging check, outside the product. P14-F wires it in.
+  - It shipped no ensure_asset caller. url=None plus no caller is the
+    machine-enforced half of V1-DESCOPE-09; a live ensure_asset caller would
+    re-open the one path that clause closes.
+  - It added no wire surface. No route, no contract, no API_VERSION move.
+  - It edited no decision record and no blueprint line. Section 13 hands the two
+    lines this commit falsifies to P14-K instead.
+
+##### SECTION 2 -- PRECONDITIONS RE-DERIVED FIRST-HAND (F1..F13)
+
+run-block section 1.4: confirm the block's preconditions first-hand rather than
+taking the brief's word that they held when it was written. Every facts[].rederive
+command from docs/plans/v2/P14-B.md, re-run here.
+--- F1: PINNED_ASSETS was empty, and this block is what fills it ---
+$ git show c0607af:backend/app/external_assets.py | grep -n -e "PINNED_ASSETS: Mapping"
+63:PINNED_ASSETS: Mapping[str, PinnedAsset] = {}
+[exit=0]
+
+--- F2: the runtime payload is ONE file; ltl2smv.exe is not part of it ---
+$ A="$P13K/NuSMV-2.7.1-win64"; mkdir -p "$T/solo" && cp "$A/bin/NuSMV.exe" "$T/solo/" && printf "MODULE main\nVAR\n  a : boolean;\nASSIGN\n  init(a) := FALSE;\n  next(a) := TRUE;\nLTLSPEC G (a -> F !a)\n" > "$T/p.smv" && (cd "$T/solo" && ./NuSMV.exe "$T/p.smv" | grep -e "LTL Counterexample"; echo "ltl-solo-exit=${PIPESTATUS[0]}"; ./NuSMV.exe -bmc "$T/p.smv" | grep -e "BMC Counterexample"; echo "bmc-solo-exit=${PIPESTATUS[0]}"); grep -a -c -e ltl2smv "$A/bin/NuSMV.exe"
+Trace Description: LTL Counterexample 
+ltl-solo-exit=0
+Trace Description: BMC Counterexample 
+bmc-solo-exit=0
+6
+[exit=0]
+
+--- F2 cross-check: the archive census, computed structurally rather than by counting listing lines ---
+$ "$BV" -c "
+import zipfile
+z=zipfile.ZipFile(r\"$P13K/NuSMV-2.7.1-win64.zip\")
+files=[i for i in z.infolist() if not i.is_dir()]
+print(\"entries=%d dirs=%d files=%d\" % (len(z.namelist()), len(z.namelist())-len(files), len(files)))
+print(\"uncompressed_total=%d\" % sum(i.file_size for i in files))
+tops={}
+for i in files:
+    t=i.filename.split(\"/\")[1] if i.filename.count(\"/\")>=1 else \"(root)\"
+    a=tops.setdefault(t,[0,0]); a[0]+=1; a[1]+=i.file_size
+for k,v in sorted(tops.items()): print(\"top=%-10s files=%-5d bytes=%d\" % (k,v[0],v[1]))
+"
+entries=587 dirs=102 files=485
+uncompressed_total=23309735
+top=bin        files=2     bytes=13957574
+top=include    files=469   bytes=3309381
+top=lib        files=14    bytes=6042780
+[exit=0]
+
+--- F3: the digests, and P13-K's recorded number ---
+$ sha256sum "$P13K/NuSMV-2.7.1-win64.zip" "$P13K/NuSMV-2.7.1-win64/bin/NuSMV.exe"
+9f191fe0b2c24ca5ed2c111895a4e6c0d91dce951a1a72f538ebe4171e6f1461 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/cce03d73-2f33-4b11-8947-6e11283d8dcb/scratchpad/nusmv/NuSMV-2.7.1-win64.zip
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/cce03d73-2f33-4b11-8947-6e11283d8dcb/scratchpad/nusmv/NuSMV-2.7.1-win64/bin/NuSMV.exe
+[exit=0]
+
+$ stat -c "%s %n" "$P13K/NuSMV-2.7.1-win64/bin/NuSMV.exe"
+7270485 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/cce03d73-2f33-4b11-8947-6e11283d8dcb/scratchpad/nusmv/NuSMV-2.7.1-win64/bin/NuSMV.exe
+[exit=0]
+
+$ grep -n -e a0aef81aabf1d686 docs/verification/evidence/v2-p13k-smv-spike.txt
+182:a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 */c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/cce03d73-2f33-4b11-8947-6e11283d8dcb/scratchpad/nusmv/NuSMV-2.7.1-win64/bin/NuSMV.exe
+403:NuSMV.exe      : a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+[exit=0]
+
+--- F4: the written rule and the code point at two different folders ---
+$ grep -n -e "def _bundled_root" -A 8 backend/app/external_assets.py
+92:def _bundled_root() -> Path | None:
+93-    # Present only when running frozen: the read-only, hash-manifested
+94-    # install payload's `bin/`. A dev checkout has no bundled payload, so
+95-    # step 1 misses by absence (`0070` decision 2). This is the backend's
+96-    # only frozen-detection site.
+97-    if getattr(sys, "frozen", False):
+98-        return Path(sys.executable).parent / "bin"
+99-    return None
+100-
+[exit=0]
+
+$ grep -n -e DestDir installer/installer.iss
+27:Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Excludes: "backend\*"
+28:Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs
+[exit=0]
+
+$ grep -n -e "V1-DESCOPE-09" docs/decisions/0017-bit9-descope.md
+47:| `V1-DESCOPE-09` | Verification-engine binaries confined to a whitelisted `app-<semver>\bin\`; "never download, extract, or generate an engine binary at runtime" | §9.2 | v2 — see seams 3 and 4 |
+[exit=0]
+
+--- F5: the installer needs no change at all ---
+$ sed -n "26,29p" installer/installer.iss
+[Files]
+Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Excludes: "backend\*"
+Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs
+
+[exit=0]
+
+$ grep -n -e "def hash_directory" -A 8 installer/generate_manifest.py
+28:def hash_directory(target_dir: Path) -> dict[str, str]:
+29-    """Return a mapping of relative file path to SHA-256 digest for every file in target_dir."""
+30-    section: dict[str, str] = {}
+31-    for file in sorted(target_dir.rglob("*")):
+32-        if file.is_file():
+33-            rel_path = file.relative_to(target_dir).as_posix()
+34-            section[rel_path] = calculate_sha256(file)
+35-    return section
+36-
+[exit=0]
+
+$ grep -n -e Excludes installer/installer.iss
+27:Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs; Excludes: "backend\*"
+[exit=0]
+
+$ grep -o -e "recursesubdirs" installer/installer.iss | wc -l
+2
+[exit=0]
+
+--- F6: the staged copy is gitignored; the vendored copy is not ---
+$ git check-ignore -v backend/dist/AutomationAIBackend/bin/NuSMV.exe; echo "staged-ignored-exit=$?"
+.gitignore:12:dist/	backend/dist/AutomationAIBackend/bin/NuSMV.exe
+staged-ignored-exit=0
+[exit=0]
+
+$ git check-ignore -v vendor/nusmv/NuSMV.exe; echo "vendor-ignored-exit=$?   # 1 = NOT ignored, the passing result"
+vendor-ignored-exit=1   # 1 = NOT ignored, the passing result
+[exit=0]
+
+--- F7: clean_previous_build() rmtrees dist at the head of every build ---
+$ grep -n -e "def clean_previous_build" -A 6 installer/build_backend.py
+128:def clean_previous_build() -> None:
+129-    """Remove any prior build/dist output so each build starts from a known state."""
+130-    for stale_dir in (DIST_DIR, BUILD_DIR):
+131-        if stale_dir.exists():
+132-            shutil.rmtree(stale_dir)
+133-
+134-
+[exit=0]
+
+$ git show c0607af:installer/build_backend.py | grep -n -e "DATA_DIRS = " -A 4
+87:DATA_DIRS = [
+88-    (REPO_ROOT / "backend" / "app" / "ui", "ui"),
+89-    (REPO_ROOT / "backend" / "prompts", "backend/prompts"),
+90-]
+91-
+[exit=0]
+
+--- F8: the pin key is the bare name ---
+$ grep -n -e "def _candidate_names" -A 8 backend/app/external_assets.py
+108:def _candidate_names(name: str) -> tuple[str, ...]:
+109-    # Windows resolves `name` or `name + ".exe"`; `shutil.which` handles
+110-    # PATHEXT itself in step 3. The tuple is deliberately not gated on
+111-    # sys.platform so the Linux CI leg exercises the same candidate path.
+112-    if name.lower().endswith(".exe"):
+113-        return (name,)
+114-    return (name, name + ".exe")
+115-
+116-
+[exit=0]
+
+$ grep -n -e "stays the bare" backend/tests/test_external_assets.py
+195:    The `PINNED_ASSETS` key stays the bare `name` - the pin belongs to the
+[exit=0]
+
+--- F9: ensure_asset does NOT expand .exe where resolve_external_binary does ---
+$ grep -n -e "bundled / name" -e "_cache_root() / name" backend/app/external_assets.py
+182:        found = bundled / name
+186:    destination = _cache_root() / name
+[exit=0]
+
+--- F10: the archive carries no licence text of any kind ---
+$ "$BV" -m zipfile -l "$P13K/NuSMV-2.7.1-win64.zip" > "$T/zl.txt"; grep -c . "$T/zl.txt"
+588
+[exit=0]
+
+$ grep -i -E "licen|copying|notice|readme|author|news|changelog" "$T/zl.txt"; echo "licence-grep-exit=$?   # 1 = NO licence text anywhere in the archive, the finding"
+licence-grep-exit=1   # 1 = NO licence text anywhere in the archive, the finding
+[exit=0]
+
+$ grep -a -c -e "Lesser General Public" "$P13K/NuSMV-2.7.1-win64/bin/NuSMV.exe"; echo "binary-licence-string-exit=$?   # 1 = the BINARY carries no licence string either"
+0
+binary-licence-string-exit=1   # 1 = the BINARY carries no licence string either
+[exit=0]
+
+$ git show c0607af:THIRD-PARTY-NOTICES | grep -n -e "shipped in bin"
+90:    Usage: Formal verification engine binary shipped in bin/ directory.
+[exit=0]
+
+--- F11: resolve_external_binary already had a caller, with its first two steps vacuous ---
+$ grep -n -e "resolve_external_binary" backend/app/llm/provider.py
+336:    Resolved through seam 3's `resolve_external_binary`, whose inputs are
+344:    found = external_assets.resolve_external_binary(CLI_EXECUTABLE_NAME)
+[exit=0]
+
+$ grep -n -e "def test_the_cli_is_never_pinned" -A 10 backend/tests/test_external_assets.py
+164:def test_the_cli_is_never_pinned() -> None:
+165-    """`0070` decision 3's standing guard, asserted against the real table.
+166-
+167-    The CLI routes through seam 3 with its earlier steps provably vacuous:
+168-    never bundled, never pinned, so PATH still decides in practice and
+169-    `0029` decision 3's safety property survives the amendment. Adding the
+170-    CLI to `PINNED_ASSETS` takes a decision record; this test is what makes
+171-    that constraint outlive the session that wrote it.
+172-    """
+173-    assert CLI_EXECUTABLE_NAME not in PINNED_ASSETS
+174-
+[exit=0]
+
+--- F12: a local installer build is available; CI cannot witness anything ---
+$ ls "/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; echo "iscc-exit=$?"
+/c/Program Files (x86)/Inno Setup 6/ISCC.exe
+iscc-exit=0
+[exit=0]
+
+$ ls frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish | wc -l
+260
+[exit=0]
+
+$ grep -n -e "Mode: LOCAL-ONLY" docs/verification/GITHUB_PAUSED.md
+3:**Mode: LOCAL-ONLY.** Do not `git push`. This is a durable, decided state — not a
+29:1. `close-block.ps1` reads the `Mode: LOCAL-ONLY` marker above and closes blocks
+[exit=0]
+
+--- F13: the installer's AppId already owns a LIVE uninstall entry ---
+$ grep -n -e AppId installer/installer.iss
+6:AppId={{D1A2B3C4-E5F6-7890-1234-56789ABCDEF0}
+[exit=0]
+
+$ ls -d "/c/Users/maddv/AppData/Local/AutomationAI"/*
+/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0
+/c/Users/maddv/AppData/Local/AutomationAI/app-v1.0.0
+/c/Users/maddv/AppData/Local/AutomationAI/data
+/c/Users/maddv/AppData/Local/AutomationAI/logs
+/c/Users/maddv/AppData/Local/AutomationAI/workspace
+[exit=0]
+
+$ powershell.exe -NoProfile -Command "Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Select-Object -ExpandProperty PSChildName" | grep -e D1A2B3C4; echo "appid-registered-exit=$?   # 0 = the entry EXISTS and E6 rung 2 must not use this AppId"
+{D1A2B3C4-E5F6-7890-1234-56789ABCDEF0}_is1
+appid-registered-exit=0   # 0 = the entry EXISTS and E6 rung 2 must not use this AppId
+[exit=0]
+
+RESULT: all thirteen facts hold. F1 is read at the BASE commit c0607af rather
+than in the live tree, because this block is what changes it -- asking the live
+tree would answer about the wrong moment. F2's probe returned a correct LTL
+counterexample and a correct BMC counterexample from NuSMV.exe alone in an
+otherwise empty directory, exit 0 both, and the binary contains 6 occurrences of
+the string ltl2smv; ltl2smv.exe is therefore not part of the runtime payload.
+F3's two digests are identical to P13-K's, so the bytes did not move. F13 is
+live: the entry {D1A2B3C4-E5F6-7890-1234-56789ABCDEF0}_is1 exists today, which
+is why section 11 compiles a copy under a different AppId.
+
+ONE RECONCILIATION, stated rather than buried. F10's rederive counts LINES in a
+`python -m zipfile -l` listing and gets 588, while the claim says 485 entries.
+Both are right and they count different things: the listing has one header line
+plus one line per entry, and the entries are 485 files and 102 directories --
+588 = 1 + 485 + 102. The structural census run beside it prints files=485 and
+uncompressed_total=23309735, matching F2 exactly. The load-bearing half of F10
+is the licence absence, and that is the grep's exit 1 with empty output.
+
+##### SECTION 3 -- E1: THE PIN -- ONE ENTRY, THE BARE NAME, AND url=None PINNED BY A NAMED TEST
+
+$ grep -n -e "PINNED_ASSETS" -A 6 backend/app/external_assets.py
+9:  a SHA-256 match against a code-pinned `PINNED_ASSETS` entry, computed at
+10-  resolve time.
+11-- `ensure_asset(name, sha256, url)` - for anything downloaded (`0017:86`,
+12-  shape settled by `0070` decision 4): writes only under the data root,
+13-  verifies the pinned digest before an atomic replace, and has a bundled
+14-  branch. No live caller in v1.0 - the product downloads nothing at
+15-  runtime (seam 14); this is the required shape for the first asset.
+--
+50:    """One entry in `PINNED_ASSETS`: the digest an asset must hash to, and
+51-    the optional URL `ensure_asset` may fetch it from."""
+52-
+53-    sha256: str
+54-    url: str | None
+55-
+56-
+--
+82:PINNED_ASSETS: Mapping[str, PinnedAsset] = {
+83-    "NuSMV": PinnedAsset(
+84-        sha256="a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14",
+85-        url=None,
+86-    ),
+87-}
+88-
+--
+133:    resolves only if `name` has a `PINNED_ASSETS` entry and the file's
+134-    SHA-256, computed at resolve time, matches it - a swap after
+135-    `ensure_asset` ran must not win (`0070` decision 2).
+136-    """
+137-    bundled = _bundled_root()
+138-    if bundled is not None:
+139-        for candidate in _candidate_names(name):
+--
+144:    pinned = PINNED_ASSETS.get(name)
+145-    if pinned is not None:
+146-        cache = _cache_root()
+147-        for candidate in _candidate_names(name):
+148-            found = cache / candidate
+149-            if found.is_file() and _sha256_of(found) == pinned.sha256.lower():
+150-                return str(found)
+--
+243:    "PINNED_ASSETS",
+244-    "AssetUnavailableError",
+245-    "AssetVerificationError",
+246-    "PinnedAsset",
+247-    "ensure_asset",
+248-    "resolve_external_binary",
+249-]
+[exit=0]
+
+$ .venv/Scripts/python.exe -c "
+from backend.app.external_assets import PINNED_ASSETS
+print(\"keys   =\", list(PINNED_ASSETS))
+print(\"sha256 =\", PINNED_ASSETS[\"NuSMV\"].sha256)
+print(\"url    =\", PINNED_ASSETS[\"NuSMV\"].url)
+"
+keys   = ['NuSMV']
+sha256 = a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+url    = None
+[exit=0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_external_assets.py -q 2>&1 | tail -3
+...................                                                      [100%]
+19 passed in 0.60s
+[exit=0]
+
+$ grep -n -e "def test_the_engine_pin_carries_no_download_url" -e "def test_the_pin_table_holds_exactly_the_engine" -e "def test_no_module_under_backend_app_calls_ensure_asset" backend/tests/test_external_assets.py
+392:def test_the_pin_table_holds_exactly_the_engine() -> None:
+410:def test_the_engine_pin_carries_no_download_url() -> None:
+429:def test_no_module_under_backend_app_calls_ensure_asset() -> None:
+[exit=0]
+
+RESULT: PINNED_ASSETS holds exactly one key, "NuSMV"; its sha256 is
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 and its url is
+None. Three named tests hold it: test_the_pin_table_holds_exactly_the_engine
+asserts the EXACT key set rather than membership, so a second engine or the CLI
+cannot arrive unnoticed; test_the_engine_pin_carries_no_download_url asserts
+url is None for this entry and for every entry; and
+test_no_module_under_backend_app_calls_ensure_asset walks backend/app for a
+caller. A later session cannot add a download URL without deleting a named
+assertion, which is a never-weaken-a-gate violation rather than an edit.
+
+test_the_cli_is_never_pinned STOPPED PASSING VACUOUSLY at this commit. From P9-A
+until now it held because the table was {} and every membership test was true by
+emptiness. It was not weakened to accommodate a non-empty table; it was left
+exactly as written, and it now means something.
+
+##### SECTION 4 -- E2 AND E3: THE VENDORED BYTES, THE STORED BLOB, AND THE -text RULE
+
+0060: a digest names the file as the REPOSITORY stores it, not as a working copy
+holds it, and the blob does not exist until the artifact is staged. So the file
+is staged first and the blob is digested after. core.autocrlf is true here, and
+without a -text rule a fresh Windows clone could check the payload out
+translated and change the very number the code pins.
+$ git add vendor/nusmv/NuSMV.exe vendor/nusmv/LGPL-2.1.txt vendor/nusmv/README.md .gitattributes
+[exit=0]
+
+$ echo "stored-blob  vendor/nusmv/NuSMV.exe : $(git show :vendor/nusmv/NuSMV.exe | sha256sum | cut -d" " -f1)"
+stored-blob  vendor/nusmv/NuSMV.exe : a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+[exit=0]
+
+$ echo "working-copy vendor/nusmv/NuSMV.exe : $(sha256sum vendor/nusmv/NuSMV.exe | cut -d" " -f1)"
+working-copy vendor/nusmv/NuSMV.exe : a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+[exit=0]
+
+$ grep -n -e a0aef81 backend/app/external_assets.py
+84:        sha256="a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14",
+[exit=0]
+
+$ grep -o -e "a0aef81[0-9a-f]*" docs/verification/evidence/v2-p13k-smv-spike.txt | head -1
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+[exit=0]
+
+$ grep -n -e "vendor/nusmv" .gitattributes
+47:vendor/nusmv/** -text
+[exit=0]
+
+$ git ls-files --eol vendor/nusmv/
+i/lf    w/lf    attr/-text            	vendor/nusmv/LGPL-2.1.txt
+i/-text w/-text attr/-text            	vendor/nusmv/NuSMV.exe
+i/lf    w/lf    attr/-text            	vendor/nusmv/README.md
+[exit=0]
+
+$ git check-attr text -- vendor/nusmv/NuSMV.exe vendor/nusmv/LGPL-2.1.txt vendor/nusmv/README.md
+vendor/nusmv/NuSMV.exe: text: unset
+vendor/nusmv/LGPL-2.1.txt: text: unset
+vendor/nusmv/README.md: text: unset
+[exit=0]
+
+$ "$BV" -c "
+import pathlib,subprocess
+for p in [\"vendor/nusmv/NuSMV.exe\",\"vendor/nusmv/LGPL-2.1.txt\",\"vendor/nusmv/README.md\"]:
+    w=pathlib.Path(p).read_bytes()
+    b=subprocess.run([\"git\",\"show\",\":\"+p],capture_output=True).stdout
+    print(\"%-26s WORK bytes=%-8d CR=%-6d LF=%-6d | BLOB bytes=%-8d CR=%-6d LF=%-6d | identical=%s\"
+          % (p,len(w),w.count(b\"\\r\"),w.count(b\"\\n\"),len(b),b.count(b\"\\r\"),b.count(b\"\\n\"),w==b))
+"
+vendor/nusmv/NuSMV.exe     WORK bytes=7270485  CR=21419  LF=23228  | BLOB bytes=7270485  CR=21419  LF=23228  | identical=True
+vendor/nusmv/LGPL-2.1.txt  WORK bytes=26419    CR=0      LF=501    | BLOB bytes=26419    CR=0      LF=501    | identical=True
+vendor/nusmv/README.md     WORK bytes=9184     CR=0      LF=181    | BLOB bytes=9184     CR=0      LF=181    | identical=True
+[exit=0]
+
+RESULT: three numbers, one value. The stored blob, the working copy and P13-K's
+recorded digest are all
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14, and that is
+the literal in PINNED_ASSETS. `git ls-files --eol` reports attr/-text for all
+three vendored files and `git check-attr` reports `text: unset`, so the rule is
+written AND reaches the files -- both halves, because a rule that matches
+nothing reads exactly like a rule that works. The byte census prints the working
+copy and the stored blob side by side and they are byte-identical, including
+NuSMV.exe's incidental CR=21419 / LF=23228, which are binary content and not
+line endings. This is a BYTE COUNT, never a git diff: git normalises line
+endings for diffing under core.autocrlf=true and is blind to exactly this
+question.
+
+##### SECTION 5 -- E8 AND E9: THE LICENCE SHIPS WITH THE BINARY, AND nuXmv DOES NOT SHIP
+
+F10 makes this the first commit in the chain that redistributes an LGPL v2.1
+binary: the archive carries no licence text in any of its 485 entries and the
+binary contains no licence string, so shipping it bare would be a compliance
+defect this block itself created. The brief's halt condition was explicit --
+ship nothing rather than ship it bare.
+
+The text did not have to be fetched. It was sourced from copies already on this
+machine, and it is not trusted because of where one of them sat: six
+byte-identical copies shipped by four unrelated upstream projects agree
+byte-for-byte, and that agreement is the corroboration.
+$ ls -la vendor/nusmv/
+total 7148
+drwxr-xr-x 1 maddv 197609       0 Aug 27 05:42 .
+drwxr-xr-x 1 maddv 197609       0 Aug 27 05:39 ..
+-rw-r--r-- 1 maddv 197609   26419 Aug 27 05:39 LGPL-2.1.txt
+-rwxr-xr-x 1 maddv 197609 7270485 Aug 27 05:39 NuSMV.exe
+-rw-r--r-- 1 maddv 197609    9184 Aug 27 05:42 README.md
+[exit=0]
+
+$ sha256sum vendor/nusmv/LGPL-2.1.txt
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 *vendor/nusmv/LGPL-2.1.txt
+[exit=0]
+
+$ head -2 vendor/nusmv/LGPL-2.1.txt
+                  GNU LESSER GENERAL PUBLIC LICENSE
+                       Version 2.1, February 1999
+[exit=0]
+
+$ tail -1 vendor/nusmv/LGPL-2.1.txt
+That's all there is to it!
+[exit=0]
+
+$ "$BV" -c "
+import pathlib
+d=pathlib.Path(\"vendor/nusmv/LGPL-2.1.txt\").read_bytes()
+print(\"bytes=%d CR=%d LF=%d non-ascii=%d\" % (len(d),d.count(b\"\\r\"),d.count(b\"\\n\"),sum(1 for b in d if b>127)))
+"
+bytes=26419 CR=0 LF=501 non-ascii=0
+[exit=0]
+
+--- the six-copy cross-check: independent projects, one digest ---
+$ for f in "/c/Program Files/Git/mingw64/share/licenses/gettext-runtime/intl/COPYING.LIB" "/c/Program Files/Git/mingw64/share/licenses/gettext-runtime/libasprintf/COPYING.LIB" "/c/Program Files/Git/mingw64/share/licenses/libiconv/COPYING.LIB" "/c/Program Files/Git/mingw64/share/licenses/libiconv/libcharset/COPYING.LIB" "/c/Program Files/Git/mingw64/share/licenses/libtasn1/COPYING.LESSERv2" "/c/Program Files/Git/mingw64/share/licenses/xz/COPYING.LGPLv2.1"; do sha256sum "$f"; done
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 */c/Program Files/Git/mingw64/share/licenses/gettext-runtime/intl/COPYING.LIB
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 */c/Program Files/Git/mingw64/share/licenses/gettext-runtime/libasprintf/COPYING.LIB
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 */c/Program Files/Git/mingw64/share/licenses/libiconv/COPYING.LIB
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 */c/Program Files/Git/mingw64/share/licenses/libiconv/libcharset/COPYING.LIB
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 */c/Program Files/Git/mingw64/share/licenses/libtasn1/COPYING.LESSERv2
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 */c/Program Files/Git/mingw64/share/licenses/xz/COPYING.LGPLv2.1
+[exit=0]
+
+$ sha256sum "/c/Program Files/Git/mingw64/share/licenses/xz/COPYING.LGPLv2.1" | cut -d" " -f1; sha256sum vendor/nusmv/LGPL-2.1.txt | cut -d" " -f1
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95
+[exit=0]
+
+--- the engine names itself, and names what is linked into it ---
+$ (cd "$T/solo" && ./NuSMV.exe "$T/p.smv" 2>&1) | sed -n "1,15p"
+*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)
+*** Enabled addons are: compass
+*** For more information on NuSMV see <http://nusmv.fbk.eu>
+*** or email to <nusmv-users@list.fbk.eu>.
+*** Please report bugs to <Please report bugs to <nusmv-users@fbk.eu>>
+
+*** Copyright (c) 2010-2025, Fondazione Bruno Kessler
+
+*** This version of NuSMV is linked to the CUDD library version 2.4.1
+*** Copyright (c) 1995-2004, Regents of the University of Colorado
+
+*** This version of NuSMV is linked to the MiniSat SAT solver. 
+*** See http://minisat.se/MiniSat.html
+*** Copyright (c) 2003-2006, Niklas Een, Niklas Sorensson
+*** Copyright (c) 2007-2010, Niklas Sorensson
+[exit=0]
+
+--- THIRD-PARTY-NOTICES entry 14, trued up ---
+$ git diff THIRD-PARTY-NOTICES | head -70
+diff --git a/THIRD-PARTY-NOTICES b/THIRD-PARTY-NOTICES
+index dace73b..d5ae361 100644
+--- a/THIRD-PARTY-NOTICES
++++ b/THIRD-PARTY-NOTICES
+@@ -85,9 +85,44 @@ Build/installer tooling:
+ 
+ Runtime/toolchain:
+ 
+-14. NuSMV
++14. NuSMV 2.7.1
+     License: LGPL v2.1
+-    Usage: Formal verification engine binary shipped in bin/ directory.
++    Source: NuSMV-2.7.1-win64.zip, SHA-256
++      9f191fe0b2c24ca5ed2c111895a4e6c0d91dce951a1a72f538ebe4171e6f1461
++    Usage: Formal verification engine. Vendored into the repository at
++    vendor/nusmv/NuSMV.exe (block P14-B, decision 0107 decision 4) and staged
++    by installer/build_backend.py into the installed payload at
++    {app}\backend\bin\NuSMV.exe, where the Inno Setup SHA-256 manifest covers
++    it under the backend label as bin/NuSMV.exe. Redistributed as an unmodified
++    binary: nothing here patches, recompiles or links against it, and nothing
++    fetches it at runtime -- its PINNED_ASSETS entry carries url=None, which is
++    what makes V1-DESCOPE-09's "never download ... an engine binary at runtime"
++    a property of the machine rather than a promise.
++    Binary SHA-256:
++      a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
++      (reproduce: git show <ref>:vendor/nusmv/NuSMV.exe | sha256sum)
++    Licence text: vendor/nusmv/LGPL-2.1.txt, SHA-256
++      20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95
++      (reproduce: git show <ref>:vendor/nusmv/LGPL-2.1.txt | sha256sum)
++      The upstream archive carries NO licence text in any of its 485 entries and
++      the binary contains no licence string, so unlike entry 17 this copy could
++      not be taken from the package itself. vendor/nusmv/README.md records where
++      it came from and the six-copy byte-identical cross-check that corroborates
++      it. It is staged into bin/ beside the binary, so the installed product
++      carries its own licence rather than pointing at one.
++    Statically linked upstream, per the engine's own startup banner: CUDD 2.4.1
++    (Regents of the University of Colorado, 1995-2004) and the MiniSat SAT
++    solver (Niklas Een and Niklas Sorensson, 2003-2010). Both are inside the
++    single NuSMV.exe as distributed; neither is separately shipped, separately
++    linked, or buildable from anything in this repository.
++
++    nuXmv is NOT shipped and is NOT fetched. It stays an optional,
++    user-supplied drop-in placed by hand into the same bin\ directory
++    (BLUEPRINT_V2_5.md line 152, decision 0107 decision 4), because it is not
++    redistributable for commercial use without an enterprise agreement with
++    Fondazione Bruno Kessler. Stated precisely, because the drop-in wording can
++    be read as more than was built: nothing in this repository resolves, prefers
++    or falls back to that name. See vendor/nusmv/README.md.
+ 
+ 15. Python & Standard Libraries
+     License: Python Software Foundation License
+@@ -162,8 +197,11 @@ licence fence decision 0093 decision 6 records):
+ 
+ Copyleft flags:
+ 
+-- NuSMV (LGPL v2.1): weak copyleft; used as an unmodified external binary
+-  invoked at arm's length, not statically linked into any shipped assembly.
++- NuSMV (LGPL v2.1): weak copyleft; an unmodified external binary, not linked
++  into any assembly this repository builds. Vendored and shipped since P14-B
++  (entry 14 above) -- before that commit the entry claimed a shipped binary
++  that did not exist. It is not yet invoked: P14-B ships a resolver only, and
++  the arm's-length subprocess call arrives at P14-F.
+ - PyInstaller (GPL-2.0-with-bootloader-exception): the exception is the
+   reason this is safe to ship; see entry 9 above.
+ - certifi (MPL-2.0): weak, file-level copyleft. Consumed unmodified as an
+[exit=0]
+
+--- E9: nuXmv named as the drop-in, and nothing nuXmv tracked ---
+$ grep -n -i -e nuxmv vendor/nusmv/README.md
+124:## nuXmv is NOT shipped, and nothing here fetches it
+126:`nuXmv` is a successor engine that reads the same `.smv` input. `BLUEPRINT_V2_5.md`
+132:`nuXmv.exe` into the installed `bin\` directory by hand -- the same directory
+135:repository resolves, prefers or falls back to the name `nuXmv`.**
+[exit=0]
+
+$ grep -n -i -e nuxmv THIRD-PARTY-NOTICES
+119:    nuXmv is NOT shipped and is NOT fetched. It stays an optional,
+[exit=0]
+
+$ git ls-files | grep -i -e nuxmv; echo "nuxmv-tracked-exit=$?   # 1 = nothing tracked, the passing result"
+nuxmv-tracked-exit=1   # 1 = nothing tracked, the passing result
+[exit=0]
+
+RESULT: vendor/nusmv/LGPL-2.1.txt is the GNU Lesser General Public License
+Version 2.1, February 1999 -- 26419 bytes, LF-only, pure ASCII, hashing to
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95. Six copies
+shipped by gettext-runtime (twice), libiconv (twice), libtasn1 and xz all hash
+to that same value, and so does the vendored copy. vendor/nusmv/README.md records
+the provenance: the archive, both digests, the upstream distribution taken from
+the engine's own banner, and what was left out of the 485-file archive and why.
+THIRD-PARTY-NOTICES entry 14 now names the shipped paths, both digests with
+their reproduce commands, and the two libraries the engine's banner declares are
+linked into it -- CUDD 2.4.1 and MiniSat.
+
+E9: nuXmv is named in both documents as the user-supplied drop-in, is not
+redistributable for commercial use without an enterprise agreement, and is not
+fetched by anything here. `git ls-files | grep -i nuxmv` returns nothing and
+exits 1 -- a non-zero exit with empty stdout IS the passing result for an
+absence check, and is said so explicitly here so it cannot be misread later.
+
+A CORRECTION MADE IN FLIGHT, recorded because the wrong version was written
+first. The README's first draft said a dropped-in nuXmv.exe would be found by
+the resolver. That is FALSE: resolve_engine_binary() resolves the pinned name
+NuSMV, and a file under a different name is never reached. 0107 decision 4 gives
+this block the job of documenting the drop-in PATH, not of selecting the engine.
+Both documents now say so in as many words, so the next block does not inherit a
+capability nobody built.
+
+##### SECTION 6 -- E12: external_assets.py MOVED BY THE PIN LITERAL AND ITS COMMENT ONLY
+
+The halt condition, restated: any hunk in this file outside the PINNED_ASSETS
+literal and its comment is a HALT, not something to explain. Its functions are
+the seam that decides what the product may execute, and run-block section 5 and
+0070 decision 2 put them behind a decision record however small an edit looks.
+The guard against the obvious failure is that W5-F's undetermined question was
+literally "may I add a read-only method", which reads as reversible and low-risk.
+$ git diff -U0 backend/app/external_assets.py | grep -e "^@@"
+warning: in the working copy of 'backend/app/external_assets.py', LF will be replaced by CRLF the next time Git touches it
+@@ -57,3 +57,3 @@ class PinnedAsset:
+@@ -63 +63,25 @@ class PinnedAsset:
+[exit=0]
+
+$ git diff backend/app/external_assets.py
+warning: in the working copy of 'backend/app/external_assets.py', LF will be replaced by CRLF the next time Git touches it
+diff --git a/backend/app/external_assets.py b/backend/app/external_assets.py
+index d1bba46..ca10141 100644
+--- a/backend/app/external_assets.py
++++ b/backend/app/external_assets.py
+@@ -54,13 +54,37 @@ class PinnedAsset:
+     url: str | None
+ 
+ 
+-# Empty in v1.0, and it lives in code, not in writable state. An entry here
+-# is a change to what the product will execute and takes a decision record
+-# (`0070` decision 2) - it is not section 6.4 in-flight latitude. The CLI
++# This table lives in code, not in writable state. An entry here is a change
++# to what the product will execute and takes a decision record (`0070`
++# decision 2) - it is not section 6.4 in-flight latitude. The CLI
+ # (`provider.py`'s `CLI_EXECUTABLE_NAME`) must never appear (`0070`
+ # decision 3); `backend/tests/test_external_assets.py` asserts that absence
+ # as a standing test.
+-PINNED_ASSETS: Mapping[str, PinnedAsset] = {}
++#
++# Empty from `P9-A` until `P14-B`, which added the one entry below under
++# `0107` decision 4 - the record `0070` decision 2 requires. Until then both
++# earlier steps of `resolve_external_binary` were provably vacuous for the
++# only caller there was, so this is also the commit at which they start
++# deciding anything.
++#
++# The key is the BARE name, never the filename. `_candidate_names` below
++# adds the `.exe`; the pin belongs to the asset, not to the name a platform
++# gives its file. The digest is the stored blob of `vendor/nusmv/NuSMV.exe`
++# (`git show <ref>:vendor/nusmv/NuSMV.exe | sha256sum`), whose provenance and
++# licence are recorded in `vendor/nusmv/README.md`.
++#
++# `url=None` is not an omission. It is `V1-DESCOPE-09` - `0017:47`, "never
++# download, extract, or generate an engine binary at runtime" - enforced by
++# the machine rather than promised by prose: with no URL, `ensure_asset`
++# raises `AssetUnavailableError` instead of reaching the network. A test
++# named for that property pins it, so no later session can add a URL here
++# without deleting an assertion.
++PINNED_ASSETS: Mapping[str, PinnedAsset] = {
++    "NuSMV": PinnedAsset(
++        sha256="a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14",
++        url=None,
++    ),
++}
+ 
+ _READ_CHUNK_BYTES = 1024 * 1024
+ 
+[exit=0]
+
+$ for f in _bundled_root _cache_root _candidate_names _sha256_of resolve_external_binary ensure_asset _download_and_verify; do printf "%-26s HEAD:%s  WORKTREE:%s\n" "$f" "$(git show c0607af:backend/app/external_assets.py | grep -c -e "^def $f")" "$(grep -c -e "^def $f" backend/app/external_assets.py)"; done
+_bundled_root              HEAD:1  WORKTREE:1
+_cache_root                HEAD:1  WORKTREE:1
+_candidate_names           HEAD:1  WORKTREE:1
+_sha256_of                 HEAD:1  WORKTREE:1
+resolve_external_binary    HEAD:1  WORKTREE:1
+ensure_asset               HEAD:1  WORKTREE:1
+_download_and_verify       HEAD:1  WORKTREE:1
+[exit=0]
+
+$ git show c0607af:backend/app/external_assets.py | sed -n "64,225p" > "$T/ea-head-tail.txt"; sed -n "88,249p" backend/app/external_assets.py > "$T/ea-work-tail.txt"; diff "$T/ea-head-tail.txt" "$T/ea-work-tail.txt"; echo "function-body-diff-exit=$?   # 0 = every line below the literal is UNCHANGED"
+function-body-diff-exit=0   # 0 = every line below the literal is UNCHANGED
+[exit=0]
+
+RESULT: two hunks, both inside the comment block and the literal, at lines 57-63
+of the base file. The seven functions are all still present and all still
+exactly one definition each. The decisive check is the last one: everything from
+the line after the PINNED_ASSETS literal to the end of the file is diffed
+against the same region at c0607af and comes back IDENTICAL, exit 0. That is a
+stronger statement than reading hunk headers, because a hunk header proves where
+a change was reported and this proves where a change was not.
+
+##### SECTION 7 -- E7: THE CALLER SHIPS, RESOLVES, AND RUNS NOTHING
+
+$ ls -la backend/app/verification/engine_binary.py
+-rw-r--r-- 1 maddv 197609 3818 Aug 27 05:45 backend/app/verification/engine_binary.py
+[exit=0]
+
+$ grep -n -e "^ENGINE_PIN_NAME" -e "^def resolve_engine_binary" -e "^from" -e "^import" backend/app/verification/engine_binary.py
+38:from __future__ import annotations
+40:from backend.app import external_assets
+53:ENGINE_PIN_NAME = "NuSMV"
+56:def resolve_engine_binary() -> str | None:
+[exit=0]
+
+$ grep -n -e subprocess backend/app/verification/engine_binary.py; echo "subprocess-grep-exit=$?   # 1 = absent, the passing result"
+subprocess-grep-exit=1   # 1 = absent, the passing result
+[exit=0]
+
+$ grep -n -E "^[[:space:]]*(import|from)[[:space:]]+(subprocess|os|shutil|multiprocessing)\b" backend/app/verification/engine_binary.py; echo "anchored-import-grep-exit=$?   # 1 = no process starter imported, the passing result"
+anchored-import-grep-exit=1   # 1 = no process starter imported, the passing result
+[exit=0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_engine_binary.py -q 2>&1 | tail -3
+.........                                                                [100%]
+9 passed in 0.58s
+[exit=0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_engine_binary.py -q --collect-only 2>&1 | grep -e "::test_" | sed -e "s/^.*:://"
+test_the_vendored_engine_matches_the_pin
+test_the_licence_text_ships_with_the_binary
+test_the_vendored_directory_is_exempt_from_line_ending_translation
+test_the_pin_name_is_the_bare_asset_name
+test_the_module_resolves_and_never_runs
+test_the_bundled_payload_wins_over_a_digest_valid_cache_copy
+test_a_cache_copy_whose_digest_is_not_the_pin_is_refused
+test_a_cache_copy_whose_digest_is_the_pin_resolves
+test_a_miss_everywhere_returns_none
+[exit=0]
+
+RESULT: engine_binary.py exposes ENGINE_PIN_NAME and resolve_engine_binary and
+imports nothing but external_assets. Both greps for a process starter return
+nothing and exit 1, which is the passing result. Nine tests pass, covering E7's
+three required cases and six more:
+
+  (a) test_the_bundled_payload_wins_over_a_digest_valid_cache_copy -- under a
+      monkeypatched sys.frozen the executable's bin sibling wins. Deliberately an
+      ORDERING proof and not an absence one: the cache candidate is the REAL
+      vendored engine and does hash to the pin, while the bundled file is junk
+      that could not pass a digest check, and the junk still wins. That is the
+      documented order and the reason the bundled step leans on the installer's
+      SHA-256 manifest instead of a digest.
+  (b) test_a_cache_copy_whose_digest_is_not_the_pin_is_refused -- the digest is
+      computed at RESOLVE time, so a swap after caching does not win. The refusal
+      is a fall-through, not an exception.
+  (c) test_a_cache_copy_whose_digest_is_the_pin_resolves -- the same step with
+      the real engine against the real pin. The pair is what makes either
+      meaningful: alone, (b)'s None could mean "the gate works" or "the cache
+      step is dead code", and nothing would tell them apart.
+
+Plus test_the_vendored_engine_matches_the_pin, which is the assertion the whole
+arrangement rests on -- a vendored file and a pin that drift apart do not fail
+loudly, they make the engine unresolvable and fall silently through to PATH.
+
+A FAILURE WORTH RECORDING, because it is the trap this repository already knows
+by another name. The first form of test_the_module_resolves_and_never_runs
+searched the module's source for the bare token "subprocess" and FAILED -- on
+the module's own docstring, which was busy promising not to import it. Same
+shape as the token census a document's own prose corrupted at P14-A. Fixed in
+both directions: the prose no longer spells the token (so E7's literal grep above
+legitimately exits 1), and the test is anchored on import statements, which is
+the assertion that was meant all along.
+
+##### SECTION 8 -- E4: THE STAGED BUNDLE CARRIES THE ENGINE
+
+D-3: staging lives inside installer/build_backend.py, beside DATA_DIRS and after
+PyInstaller returns. Two reasons, and the second is the one no session had
+written down. F7's reason: clean_previous_build() rmtrees backend/dist at the
+head of every build, so an engine copied in by hand survives until the next
+rebuild and then silently does not. The second: --add-data could not have put it
+in the right place anyway. PyInstaller resolves an --add-data destination
+relative to _internal/, but _bundled_root() computes
+Path(sys.executable).parent / "bin" -- the bundle ROOT's bin/, one level above
+_internal/. An --add-data entry would ship the engine into a folder nothing
+looks in and the build would still exit 0, which is the exact trap DATA_DIRS'
+own comment is written around.
+$ git diff installer/build_backend.py
+diff --git a/installer/build_backend.py b/installer/build_backend.py
+index 256c3db..44df515 100644
+--- a/installer/build_backend.py
++++ b/installer/build_backend.py
+@@ -90,6 +90,41 @@ DATA_DIRS = [
+ ]
+ 
+ 
++# The formal-verification engine, and the licence it is redistributed under.
++# `P14-B`, authorised by decision `0107` decision 4.
++#
++# Staged by COPY after PyInstaller returns, NOT through --add-data, and the
++# distinction is the same one DATA_DIRS above is written around. --add-data
++# destinations resolve relative to `_internal/`, but the code that looks for
++# these files -- `_bundled_root()` in backend/app/external_assets.py -- computes
++# `Path(sys.executable).parent / "bin"`, which is the bundle ROOT's `bin/`, one
++# level ABOVE `_internal/`. An --add-data entry would ship the engine into a
++# folder nothing looks in, and the build would still exit 0. That is the trap
++# DATA_DIRS names: a correct declaration aimed at the wrong destination.
++#
++# It is a build step rather than something a human runs because
++# clean_previous_build() below rmtrees backend/dist at the head of EVERY build.
++# An engine copied in by hand survives until the next rebuild and then silently
++# does not -- and 'silently' is the whole problem: the bundle still builds, the
++# installer still compiles, and the product simply cannot find its engine.
++#
++# Nothing downstream needs changing to carry these along. installer.iss already
++# installs ..\backend\dist\AutomationAIBackend\* into {app}\backend with
++# recursesubdirs, so they land at {app}\backend\bin\ with no [Files] line added,
++# and generate_manifest.py hashes the whole tree under the `backend` label, so
++# the engine appears in manifest.json as bin/NuSMV.exe -- inside the SHA-256
++# manifest, which is V1-DESCOPE-09's confinement half.
++#
++# The licence travels WITH the binary rather than staying behind in the
++# repository. The upstream archive carries no licence text in any of its 485
++# entries, so vendor/nusmv/LGPL-2.1.txt is the only copy there is, and an
++# installed product without it would be redistributing an LGPL v2.1 binary bare.
++VENDOR_BINARIES = [
++    (REPO_ROOT / "vendor" / "nusmv" / "NuSMV.exe", "bin/NuSMV.exe"),
++    (REPO_ROOT / "vendor" / "nusmv" / "LGPL-2.1.txt", "bin/LGPL-2.1.txt"),
++]
++
++
+ def clean_previous_build() -> None:
+     """Remove any prior build/dist output so each build starts from a known state."""
+     for stale_dir in (DIST_DIR, BUILD_DIR):
+@@ -138,6 +173,33 @@ def run_pyinstaller() -> None:
+         )
+ 
+ 
++def stage_vendor_binaries() -> None:
++    """Copy VENDOR_BINARIES into the built bundle, at the paths the code reads.
++
++    Runs after PyInstaller and before the bundle is declared good. A missing
++    source is fatal rather than skipped: the alternative is an installer that
++    compiles cleanly and ships a product whose engine is simply absent, which is
++    the failure shape `DEF-43` cost a milestone to find.
++    """
++    bundle_dir = DIST_DIR / BUNDLE_NAME
++    if not bundle_dir.is_dir():
++        raise SystemExit(
++            f"Expected PyInstaller output directory not found: {bundle_dir}. "
++            "Nothing can be staged into it."
++        )
++    for source, relative in VENDOR_BINARIES:
++        if not source.is_file():
++            raise SystemExit(
++                f"Vendored payload not found: {source}. The bundle would build "
++                "successfully without it and the product would find no engine "
++                "at runtime, so the build stops here instead."
++            )
++        destination = bundle_dir / relative
++        destination.parent.mkdir(parents=True, exist_ok=True)
++        shutil.copy2(source, destination)
++        print(f"Staged {source} -> {destination}")
++
++
+ def verify_bundle_exists() -> Path:
+     """Confirm the expected executable was produced and return its path."""
+     bundle_dir = DIST_DIR / BUNDLE_NAME
+@@ -154,6 +216,7 @@ def verify_bundle_exists() -> Path:
+ def main() -> None:
+     clean_previous_build()
+     run_pyinstaller()
++    stage_vendor_binaries()
+     verify_bundle_exists()
+ 
+ 
+[exit=0]
+
+$ ls -la backend/dist/AutomationAIBackend/bin/
+total 7132
+drwxr-xr-x 1 maddv 197609       0 Aug 27 05:49 .
+drwxr-xr-x 1 maddv 197609       0 Aug 27 05:49 ..
+-rw-r--r-- 1 maddv 197609   26419 Aug 27 05:39 LGPL-2.1.txt
+-rwxr-xr-x 1 maddv 197609 7270485 Aug 27 05:39 NuSMV.exe
+[exit=0]
+
+$ sha256sum backend/dist/AutomationAIBackend/bin/NuSMV.exe backend/dist/AutomationAIBackend/bin/LGPL-2.1.txt
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 *backend/dist/AutomationAIBackend/bin/NuSMV.exe
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 *backend/dist/AutomationAIBackend/bin/LGPL-2.1.txt
+[exit=0]
+
+$ ls backend/dist/AutomationAIBackend/AutomationAIBackend.exe; echo "bundle-exe-exit=$?"
+backend/dist/AutomationAIBackend/AutomationAIBackend.exe
+bundle-exe-exit=0
+[exit=0]
+
+$ find backend/dist/AutomationAIBackend -type f | wc -l
+101
+[exit=0]
+
+$ git check-ignore -v backend/dist/AutomationAIBackend/bin/NuSMV.exe; echo "check-ignore-exit=$?   # 0 = IGNORED, so git status --porcelain proves NOTHING about this path"
+.gitignore:12:dist/	backend/dist/AutomationAIBackend/bin/NuSMV.exe
+check-ignore-exit=0   # 0 = IGNORED, so git status --porcelain proves NOTHING about this path
+[exit=0]
+
+$ git status --porcelain backend/dist/ ; echo "porcelain-on-an-ignored-path=EMPTY-BY-CONSTRUCTION"
+porcelain-on-an-ignored-path=EMPTY-BY-CONSTRUCTION
+[exit=0]
+
+--- the build's own transcript, tail ---
+$ tail -4 "$T/build-backend.log"
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\4992483b-6a9e-4862-914b-c17a187401d4\scratchpad\buildvenv\Scripts\python.exe -m PyInstaller --onedir --noconfirm --clean --name AutomationAIBackend --distpath C:\Users\maddv\Projects\R2-AI\backend\dist --workpath C:\Users\maddv\Projects\R2-AI\backend\build --specpath C:\Users\maddv\Projects\R2-AI\backend\build --paths C:\Users\maddv\Projects\R2-AI --hidden-import uvicorn.logging --hidden-import uvicorn.loops --hidden-import uvicorn.loops.auto --hidden-import uvicorn.protocols --hidden-import uvicorn.protocols.http --hidden-import uvicorn.protocols.http.auto --hidden-import uvicorn.protocols.websockets --hidden-import uvicorn.protocols.websockets.auto --hidden-import uvicorn.lifespan --hidden-import uvicorn.lifespan.on --add-data C:\Users\maddv\Projects\R2-AI\backend\app\ui;ui --add-data C:\Users\maddv\Projects\R2-AI\backend\prompts;backend/prompts C:\Users\maddv\Projects\R2-AI\backend\app\main.py
+Staged C:\Users\maddv\Projects\R2-AI\vendor\nusmv\NuSMV.exe -> C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\bin\NuSMV.exe
+Staged C:\Users\maddv\Projects\R2-AI\vendor\nusmv\LGPL-2.1.txt -> C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\bin\LGPL-2.1.txt
+Backend bundle built successfully: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+[exit=0]
+
+--- the shipped-file assertion added to verify_bundle.py, on 0055 D6 rung ordering ---
+$ git diff installer/verify_bundle.py
+warning: in the working copy of 'installer/verify_bundle.py', LF will be replaced by CRLF the next time Git touches it
+diff --git a/installer/verify_bundle.py b/installer/verify_bundle.py
+index 18cc2fc..a43ac23 100644
+--- a/installer/verify_bundle.py
++++ b/installer/verify_bundle.py
+@@ -100,6 +100,14 @@ VERIFY_TOKEN = "verify-bundle-local-check-token"
+ PROMPT_TEMPLATE_FILENAME = "generate_st.md"
+ UI_INDEX_FILENAME = "index.html"
+ 
++# The verification engine `build_backend.py` stages into the bundle's `bin/`
++# (`P14-B`, decision `0107` decision 4). It gets a shipped-file assertion and
++# nothing more: this script must not execute it. The engine is not reached by any
++# request the backend serves yet -- `P14-F` wires it -- so there is no process
++# assertion that could witness it, and running a third-party binary here would be
++# testing NuSMV rather than testing the bundle.
++ENGINE_FILENAME = "NuSMV.exe"
++
+ 
+ class CheckFailure(Exception):
+     """An assertion this script exists to make did not hold."""
+@@ -357,6 +365,7 @@ def main() -> int:
+     for label, filename in (
+         ("ui/ shipped in bundle", UI_INDEX_FILENAME),
+         ("prompts/ shipped in bundle", PROMPT_TEMPLATE_FILENAME),
++        ("NuSMV engine shipped in bundle", ENGINE_FILENAME),
+     ):
+         found = find_in_bundle(bundle_dir, filename)
+         if found:
+[exit=0]
+
+RESULT: after ONE run of installer/build_backend.py and nothing by hand,
+backend/dist/AutomationAIBackend/bin/NuSMV.exe exists and hashes to
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14, with
+LGPL-2.1.txt beside it at 20e50fe7...5d95. The build's own stdout shows the two
+Staged lines. The claim is made with a filesystem check and a LABELLED
+git check-ignore, never with git status: check-ignore exits 0 on this path, which
+means porcelain is blind to it by construction, and the empty porcelain printed
+above is shown precisely so nobody later reads it as evidence of anything.
+
+verify_bundle.py gains one shipped-file assertion, placed in the existing
+shipped-file loop that runs ABOVE the process assertions. 0055 decision 6's rung
+ordering: a file that never made it into the bundle must be reported as a
+missing file, not as a serving failure that libels an assertion which is in fact
+fine. It gets a shipped-file assertion and no process assertion, because
+executing a third-party binary there would be testing NuSMV rather than testing
+the bundle, and nothing the backend serves reaches the engine until P14-F.
+
+##### SECTION 9 -- E5: THE MANIFEST CARRIES bin/NuSMV.exe UNDER LABEL backend, AND ONLY THERE
+
+$ "$BV" installer/generate_manifest.py frontend=frontend/AutomationAI/bin/Release/net8.0-windows/win-x64/publish backend=backend/dist/AutomationAIBackend
+Hashed 468 file(s) under label 'frontend' (frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish).
+Hashed 101 file(s) under label 'backend' (backend\dist\AutomationAIBackend).
+Manifest written to installer\manifest.json
+[exit=0]
+
+$ grep -o -e "bin/NuSMV.exe[^,]*" installer/manifest.json
+bin/NuSMV.exe": "a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14"
+[exit=0]
+
+$ grep -c -o -e "NuSMV" installer/manifest.json
+1
+[exit=0]
+
+$ "$BV" -c "
+import json,sys
+sys.path.insert(0,\"installer\")
+from generate_manifest import find_label_overlaps
+m=json.load(open(\"installer/manifest.json\"))
+for label,files in m.items():
+    hits=sorted(k for k in files if \"NuSMV\" in k or \"LGPL\" in k)
+    print(\"label=%-9s files=%-5d engine keys=%s\" % (label,len(files),hits))
+    for h in hits: print(\"    %s = %s\" % (h, files[h]))
+print(\"overlaps=%d\" % len(find_label_overlaps(m)))
+"
+label=frontend  files=468   engine keys=[]
+label=backend   files=101   engine keys=['bin/LGPL-2.1.txt', 'bin/NuSMV.exe']
+    bin/LGPL-2.1.txt = 20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95
+    bin/NuSMV.exe = a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+overlaps=0
+[exit=0]
+
+$ git check-ignore -v installer/manifest.json; echo "manifest-ignored-exit=$?   # 0 = the manifest is gitignored and is NOT part of this commit"
+.gitignore:54:installer/manifest.json	installer/manifest.json
+manifest-ignored-exit=0   # 0 = the manifest is gitignored and is NOT part of this commit
+[exit=0]
+
+RESULT: the manifest carries exactly one key matching NuSMV --
+backend -> bin/NuSMV.exe = a0aef81a...b8c14 -- with bin/LGPL-2.1.txt beside it,
+and the frontend label carries neither. find_label_overlaps reports 0. No
+[Files] line was added to installer.iss, no third manifest label was created,
+and nothing had to change to make this happen: the existing recursesubdirs flag
+already carries a bin\ subdirectory along, and Excludes: "backend\*" keeps the
+frontend label out of that destination. That is D-2's narrowness demonstrated
+rather than asserted -- the answer that touches no safety surface also turned
+out to be the answer that touches no installer file.
+
+The manifest itself is gitignored and is not part of this commit; it is
+regenerated by the build. Labelled, per the same rule as F6.
+
+##### SECTION 10 -- E6 RUNG 1: ISCC COMPILES THE REAL .iss UNCHANGED, AND A CONTROL MAKES THE GROWTH A MEASURED NUMBER
+
+E6 asks for the setup's byte size before and after, so the payload growth is
+measured rather than inferred. Taken literally that is a comparison against
+whatever file is sitting in installer/Output/ -- and the stat below says exactly
+what that is by the time this section runs: an earlier WITH-ENGINE compile made
+during this same session. A before/after against that is degenerate. The
+genuinely pre-block artifact it replaced was compiled on 2026-08-26 from a
+DIFFERENT backend bundle, so a comparison against that one would not have
+isolated the engine either.
+
+The honest fix is a CONTROL: a scratchpad copy of the .iss identical except that
+the backend [Files] line excludes bin\*, compiled against the SAME bundle in the
+SAME session. The difference between the two is then exactly the engine's
+contribution and nothing else.
+
+Both scratchpad .iss copies below live in installer/ only while they compile,
+because Inno resolves a relative [Files] Source against the SCRIPT's directory
+and adding SourceDir would be a third change. They are deleted in this same
+section and their absence is proven.
+$ stat -c "%s %y %n" installer/Output/AutomationAI-Setup.exe
+71132461 2026-08-27 06:13:31.248144500 -0700 installer/Output/AutomationAI-Setup.exe
+[exit=0]
+
+--- the control: same bundle, engine excluded ---
+$ python "$T/make_control_iss.py"
+applied: AppId
+applied: OutputBaseFilename
+applied: backend [Files] excludes bin
+dst bytes=1320 CR=32 LF=32
+[exit=0]
+
+$ diff installer/installer.iss installer/installer-p14b-control.iss; echo "control-diff-exit=$?   # 1 = the three intended differences, shown above"
+6c6
+< AppId={{D1A2B3C4-E5F6-7890-1234-56789ABCDEF0}
+---
+> AppId={{2F8D6A15-9B47-4C03-8E5D-1A6F2B9C4E70}
+19c19
+< OutputBaseFilename=AutomationAI-Setup
+---
+> OutputBaseFilename=AutomationAI-Setup-P14B-control
+28c28
+< Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs
+---
+> Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs; Excludes: "bin\*"
+control-diff-exit=1   # 1 = the three intended differences, shown above
+[exit=0]
+
+$ "$ISCC" installer/installer-p14b-control.iss > "$T/iscc-control.log" 2>&1; echo "iscc-control-exit=$?"; tail -3 "$T/iscc-control.log"
+iscc-control-exit=0
+
+Successful compile (37.047 sec). Resulting Setup program filename is:
+C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup-P14B-control.exe
+[exit=0]
+
+$ grep -e "NuSMV" -e "LGPL-2.1" "$T/iscc-control.log"; echo "control-engine-grep-exit=$?   # 1 = the engine is ABSENT from the control, as intended"
+control-engine-grep-exit=1   # 1 = the engine is ABSENT from the control, as intended
+[exit=0]
+
+--- the real thing: installer/installer.iss, UNCHANGED ---
+$ git diff --stat installer/installer.iss; git status --porcelain installer/installer.iss; echo "iss-unchanged=EMPTY-ABOVE-MEANS-NO-DIFF"
+iss-unchanged=EMPTY-ABOVE-MEANS-NO-DIFF
+[exit=0]
+
+$ "$ISCC" installer/installer.iss > "$T/iscc-rung1.log" 2>&1; echo "iscc-rung1-exit=$?"; tail -3 "$T/iscc-rung1.log"
+iscc-rung1-exit=0
+
+Successful compile (39.140 sec). Resulting Setup program filename is:
+C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup.exe
+[exit=0]
+
+$ grep -e "Compressing.*NuSMV" -e "Compressing.*LGPL-2.1" "$T/iscc-rung1.log"
+   Compressing: C:\Users\maddv\Projects\R2-AI\installer\..\backend\dist\AutomationAIBackend\bin\LGPL-2.1.txt
+   Compressing: C:\Users\maddv\Projects\R2-AI\installer\..\backend\dist\AutomationAIBackend\bin\NuSMV.exe
+[exit=0]
+
+--- the measured growth ---
+$ "$BV" -c "
+import os
+a=os.path.getsize(\"installer/Output/AutomationAI-Setup-P14B-control.exe\")
+b=os.path.getsize(\"installer/Output/AutomationAI-Setup.exe\")
+print(\"control (engine excluded) : %d\" % a)
+print(\"real    (engine included) : %d\" % b)
+print(\"growth                    : %d bytes (%.2f MB compressed)\" % (b-a,(b-a)/1048576.0))
+print(\"uncompressed payload      : %d bytes (NuSMV.exe 7270485 + LGPL-2.1.txt 26419)\" % (7270485+26419))
+"
+control (engine excluded) : 68732645
+real    (engine included) : 71132461
+growth                    : 2399816 bytes (2.29 MB compressed)
+uncompressed payload      : 7296904 bytes (NuSMV.exe 7270485 + LGPL-2.1.txt 26419)
+[exit=0]
+
+$ rm -f installer/installer-p14b-control.iss; ls installer/*.iss
+installer/installer.iss
+[exit=0]
+
+$ git status --porcelain installer/ ; echo "installer-porcelain-above: only the two tracked .py edits may appear"
+ M installer/build_backend.py
+ M installer/verify_bundle.py
+installer-porcelain-above: only the two tracked .py edits may appear
+[exit=0]
+
+RESULT: ISCC compiled installer/installer.iss UNCHANGED, exit 0, and its
+Compressing: lines name backend\dist\AutomationAIBackend\bin\NuSMV.exe and
+bin\LGPL-2.1.txt. The halt condition on a diff in installer.iss did not fire:
+git diff --stat and git status --porcelain are both empty for that path.
+
+The growth is a measured number, not an inference: 71132461 - 68732645 =
+2399816 bytes, 2.29 MB, added to the compressed setup by a 7296904-byte
+uncompressed payload. The control setup contains no NuSMV entry at all -- the
+grep over its compile log exits 1 with no output, which is the passing result.
+
+The scratchpad .iss is deleted and installer/ holds only installer.iss again.
+
+ONE LIMITATION, LABELLED. The genuinely pre-block artifact -- the setup as it
+stood before this session compiled anything -- measured 68732819 bytes with an
+mtime of 2026-08-26 05:13:33. It was observed in this session before the first
+compile overwrote it, and it is NOT reproducible from this file, because the file
+it described no longer exists. It is recorded as an observation, not as a claim,
+and it is not load-bearing: the control above supersedes it. It happens to sit
+within 174 bytes of the control, which is consistent with that earlier build
+having carried no engine either -- but that is an observation about two numbers,
+not a statement about what that build contained.
+
+##### SECTION 11 -- E6 RUNG 2: INSTALLED, EXECUTED WHERE IT LANDED, UNINSTALLED -- AND THE OPERATOR'S REGISTRY UNTOUCHED
+
+0055 decision 6: a packaging check that does not EXECUTE the artifact proves
+nothing. So the compiled installer is actually installed, and the engine is
+actually run from where the installer put it.
+
+F13 is why this rung compiles a copy rather than running the real setup. The
+real AppId {D1A2B3C4-E5F6-7890-1234-56789ABCDEF0} already owns a LIVE uninstall
+entry pointing at the operator's installed product at
+%LOCALAPPDATA%\AutomationAI\app-v1.0.0. A /VERYSILENT /DIR install under that
+AppId would REPOINT that entry at a throwaway directory and leave the real
+installation with files and no uninstaller. That is not tidiness; it is the
+difference between a test and an accident. The copy differs in exactly two
+lines: AppId and OutputBaseFilename.
+--- the operator's live entry, BEFORE anything is installed ---
+$ powershell.exe -NoProfile -Command "Get-ItemProperty \"HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D1A2B3C4-E5F6-7890-1234-56789ABCDEF0}_is1\" | Select-Object DisplayName,DisplayVersion,InstallLocation,UninstallString | Format-List" > "$T/appid-before.txt" 2>&1; cat "$T/appid-before.txt"
+
+
+DisplayName     : AutomationAI version 1.0.0
+DisplayVersion  : 1.0.0
+InstallLocation : C:\Users\maddv\AppData\Local\AutomationAI\app-v1.0.0\
+UninstallString : "C:\Users\maddv\AppData\Local\AutomationAI\app-v1.0.0\unins000.exe"
+
+
+
+[exit=0]
+
+--- the throwaway .iss: exactly two lines differ ---
+$ python "$T/make_throwaway_iss.py"
+C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\4992483b-6a9e-4862-914b-c17a187401d4\scratchpad\make_throwaway_iss.py:9: SyntaxWarning: invalid escape sequence '\A'
+  pointing at %LOCALAPPDATA%\AutomationAI\app-v1.0.0, and a /VERYSILENT /DIR
+applied: AppId
+applied: OutputBaseFilename
+src bytes=1288 CR=32 LF=32
+dst bytes=1303 CR=32 LF=32
+line count identical: True
+[exit=0]
+
+$ diff installer/installer.iss installer/installer-p14b-throwaway.iss; echo "throwaway-diff-exit=$?   # 1 = the two intended differences, shown above"
+6c6
+< AppId={{D1A2B3C4-E5F6-7890-1234-56789ABCDEF0}
+---
+> AppId={{7C4E1B92-3D6A-4F81-9E20-5A8B1D0C7F34}
+19c19
+< OutputBaseFilename=AutomationAI-Setup
+---
+> OutputBaseFilename=AutomationAI-Setup-P14B-throwaway
+throwaway-diff-exit=1   # 1 = the two intended differences, shown above
+[exit=0]
+
+$ diff installer/installer.iss installer/installer-p14b-throwaway.iss | grep -c -e "^[<>]"
+4
+[exit=0]
+
+$ "$ISCC" installer/installer-p14b-throwaway.iss > "$T/iscc-rung2.log" 2>&1; echo "iscc-rung2-exit=$?"; tail -3 "$T/iscc-rung2.log"
+iscc-rung2-exit=0
+
+Successful compile (35.578 sec). Resulting Setup program filename is:
+C:\Users\maddv\Projects\R2-AI\installer\Output\AutomationAI-Setup-P14B-throwaway.exe
+[exit=0]
+
+$ grep -e "Compressing.*NuSMV" "$T/iscc-rung2.log"
+   Compressing: C:\Users\maddv\Projects\R2-AI\installer\..\backend\dist\AutomationAIBackend\bin\NuSMV.exe
+[exit=0]
+
+$ rm -f installer/installer-p14b-throwaway.iss; ls installer/*.iss
+installer/installer.iss
+[exit=0]
+
+--- the silent install ---
+$ rm -rf "$INSTPOSIX"; powershell.exe -NoProfile -Command "\$p = Start-Process -FilePath \"$REPO/installer/Output/AutomationAI-Setup-P14B-throwaway.exe\" -ArgumentList \"/VERYSILENT\",\"/SUPPRESSMSGBOXES\",\"/NORESTART\",\"/DIR=$INSTDIR\" -Wait -PassThru; Write-Output (\"install-exit=\" + \$p.ExitCode)"
+install-exit=0
+[exit=0]
+
+$ ls -la "$INSTPOSIX/backend/bin/"
+total 7132
+drwxr-xr-x 1 maddv 197609       0 Aug 27 06:18 .
+drwxr-xr-x 1 maddv 197609       0 Aug 27 06:18 ..
+-rw-r--r-- 1 maddv 197609   26419 Aug 27 05:39 LGPL-2.1.txt
+-rwxr-xr-x 1 maddv 197609 7270485 Aug 27 05:39 NuSMV.exe
+[exit=0]
+
+$ sha256sum "$INSTPOSIX/backend/bin/NuSMV.exe" "$INSTPOSIX/backend/bin/LGPL-2.1.txt"
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/4992483b-6a9e-4862-914b-c17a187401d4/scratchpad/installtest/backend/bin/NuSMV.exe
+20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95 *C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/4992483b-6a9e-4862-914b-c17a187401d4/scratchpad/installtest/backend/bin/LGPL-2.1.txt
+[exit=0]
+
+$ "$BV" -c "
+import json,hashlib,pathlib
+m=json.load(open(\"installer/manifest.json\"))
+d=hashlib.sha256(pathlib.Path(r\"$INSTPOSIX/backend/bin/NuSMV.exe\").read_bytes()).hexdigest()
+print(\"installed file  :\", d)
+print(\"manifest backend:\", m[\"backend\"][\"bin/NuSMV.exe\"])
+print(\"pinned in code  :\", __import__(\"re\").search(r\"[0-9a-f]{64}\", open(\"backend/app/external_assets.py\").read()).group(0))
+print(\"all three agree :\", d == m[\"backend\"][\"bin/NuSMV.exe\"])
+"
+installed file  : a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+manifest backend: a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+pinned in code  : a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+all three agree : True
+[exit=0]
+
+--- THE ENGINE, EXECUTED WHERE THE INSTALLER PUT IT ---
+$ "$INSTPOSIX/backend/bin/NuSMV.exe" "$T/p.smv" > "$T/installed-engine-run.txt" 2>&1; echo "installed-engine-exit=$?"; head -1 "$T/installed-engine-run.txt"
+installed-engine-exit=0
+*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)
+[exit=0]
+
+$ grep -e "LTL Counterexample" "$T/installed-engine-run.txt"; echo "installed-counterexample-exit=$?"
+Trace Description: LTL Counterexample 
+installed-counterexample-exit=0
+[exit=0]
+
+--- both AppIds coexist: the throwaway did not take the real one over ---
+$ powershell.exe -NoProfile -Command "Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Select-Object -ExpandProperty PSChildName" | grep -e "D1A2B3C4" -e "7C4E1B92"
+{7C4E1B92-3D6A-4F81-9E20-5A8B1D0C7F34}_is1
+{D1A2B3C4-E5F6-7890-1234-56789ABCDEF0}_is1
+[exit=0]
+
+$ powershell.exe -NoProfile -Command "Get-ItemProperty \"HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C4E1B92-3D6A-4F81-9E20-5A8B1D0C7F34}_is1\" | Select-Object DisplayName,InstallLocation | Format-List"
+
+
+DisplayName     : AutomationAI version 2.0.0
+InstallLocation : C:\Users\maddv\AppData\Local\Temp\claude\C--Users-maddv-Projects-R2-AI\4992483b-6a9e-4862-914b-c17a18
+                  7401d4\scratchpad\installtest\
+
+
+
+[exit=0]
+
+--- uninstall the throwaway ---
+$ powershell.exe -NoProfile -Command "\$p = Start-Process -FilePath \"$INSTDIR\\unins000.exe\" -ArgumentList \"/VERYSILENT\",\"/SUPPRESSMSGBOXES\",\"/NORESTART\" -Wait -PassThru; Write-Output (\"uninstall-exit=\" + \$p.ExitCode)"
+uninstall-exit=0
+[exit=0]
+
+$ powershell.exe -NoProfile -Command "Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Select-Object -ExpandProperty PSChildName" | grep -e "7C4E1B92"; echo "throwaway-appid-exit=$?   # 1 = ABSENT, the passing result"
+throwaway-appid-exit=1   # 1 = ABSENT, the passing result
+[exit=0]
+
+$ test -d "$INSTPOSIX"; echo "throwaway-dir-still-present-exit=$?   # 1 = the directory is GONE, the passing result"
+throwaway-dir-still-present-exit=1   # 1 = the directory is GONE, the passing result
+[exit=0]
+
+--- THE OPERATOR'S ENTRY, RE-READ AFTER THE WHOLE RUNG ---
+$ powershell.exe -NoProfile -Command "Get-ItemProperty \"HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D1A2B3C4-E5F6-7890-1234-56789ABCDEF0}_is1\" | Select-Object DisplayName,DisplayVersion,InstallLocation,UninstallString | Format-List" > "$T/appid-after.txt" 2>&1; cat "$T/appid-after.txt"
+
+
+DisplayName     : AutomationAI version 1.0.0
+DisplayVersion  : 1.0.0
+InstallLocation : C:\Users\maddv\AppData\Local\AutomationAI\app-v1.0.0\
+UninstallString : "C:\Users\maddv\AppData\Local\AutomationAI\app-v1.0.0\unins000.exe"
+
+
+
+[exit=0]
+
+$ diff "$T/appid-before.txt" "$T/appid-after.txt"; echo "appid-diff-exit=$?   # 0 = IDENTICAL: the operator installation was not touched"
+appid-diff-exit=0   # 0 = IDENTICAL: the operator installation was not touched
+[exit=0]
+
+$ ls -d "/c/Users/maddv/AppData/Local/AutomationAI"/*
+/c/Users/maddv/AppData/Local/AutomationAI/app-v0.1.0
+/c/Users/maddv/AppData/Local/AutomationAI/app-v1.0.0
+/c/Users/maddv/AppData/Local/AutomationAI/data
+/c/Users/maddv/AppData/Local/AutomationAI/logs
+/c/Users/maddv/AppData/Local/AutomationAI/workspace
+[exit=0]
+
+RESULT: OBSERVED end to end, none of it inferred.
+
+  - The throwaway .iss differs from installer.iss in exactly 2 lines (4 diff
+    lines, two pairs): AppId and OutputBaseFilename. Nothing else.
+  - ISCC compiled it, exit 0, Compressing: naming bin\NuSMV.exe.
+  - The silent install returned exit 0 and put the engine at
+    <dir>\backend\bin\NuSMV.exe -- which is {app}\backend\bin, the folder
+    _bundled_root() computes when frozen. D-2, demonstrated.
+  - The installed file, the manifest entry and the literal in
+    backend/app/external_assets.py are ONE digest:
+    a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14.
+  - THAT FILE, executed where it landed, printed
+    "*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)" and
+    returned a correct LTL counterexample, exit 0.
+  - Both AppIds were present at once, proving the throwaway took its own
+    registration rather than the real one.
+  - The uninstall returned exit 0, the throwaway AppId is gone (grep exit 1,
+    the passing result), and the directory is gone (test -d exit 1, likewise).
+  - The operator's entry re-read after the whole rung diffs IDENTICAL against
+    the reading taken before it, exit 0, still pointing at
+    C:\Users\maddv\AppData\Local\AutomationAI\app-v1.0.0\, and all five real
+    trees under %LOCALAPPDATA%\AutomationAI are still in place.
+
+This rung is what makes the block's central claim an observation rather than a
+chain of plausible steps. Every earlier section proves a file is in a place; this
+one proves the installer puts it where the code looks, and that the thing it puts
+there runs.
+
+##### SECTION 12 -- E10: V1-DESCOPE-09 DISCHARGED, BOTH HALVES SHOWN
+
+$ sed -n "47p" docs/decisions/0017-bit9-descope.md
+| `V1-DESCOPE-09` | Verification-engine binaries confined to a whitelisted `app-<semver>\bin\`; "never download, extract, or generate an engine binary at runtime" | §9.2 | v2 — see seams 3 and 4 |
+[exit=0]
+
+--- half one: CONFINED to a hash-manifested directory inside the install root ---
+$ "$BV" -c "
+import json
+m=json.load(open(\"installer/manifest.json\"))
+print(\"manifest label backend, key bin/NuSMV.exe ->\", m[\"backend\"][\"bin/NuSMV.exe\"])
+print(\"manifest label backend, key bin/LGPL-2.1.txt ->\", m[\"backend\"][\"bin/LGPL-2.1.txt\"])
+"
+manifest label backend, key bin/NuSMV.exe -> a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+manifest label backend, key bin/LGPL-2.1.txt -> 20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95
+[exit=0]
+
+$ grep -n -e "def _bundled_root" -A 8 -e "def _cache_root" -A 4 backend/app/external_assets.py | grep -e "bin" -e "resolve_data_dir"
+94-    # install payload's `bin/`. A dev checkout has no bundled payload, so
+103-    # Seam 1: all writable state derives from `resolve_data_dir()`
+105-    return resolve_data_dir() / "bin"
+[exit=0]
+
+--- half two: NO RUNTIME FETCH ---
+$ .venv/Scripts/python.exe -c "
+from backend.app.external_assets import PINNED_ASSETS
+print(\"every pin url:\", {k: v.url for k, v in PINNED_ASSETS.items()})
+"
+every pin url: {'NuSMV': None}
+[exit=0]
+
+$ grep -rn -e "ensure_asset" --include=*.py backend/app/
+backend/app/external_assets.py:11:- `ensure_asset(name, sha256, url)` - for anything downloaded (`0017:86`,
+backend/app/external_assets.py:51:    the optional URL `ensure_asset` may fetch it from."""
+backend/app/external_assets.py:78:# the machine rather than promised by prose: with no URL, `ensure_asset`
+backend/app/external_assets.py:135:    `ensure_asset` ran must not win (`0070` decision 2).
+backend/app/external_assets.py:155:def ensure_asset(
+backend/app/external_assets.py:247:    "ensure_asset",
+[exit=0]
+
+$ grep -rln -e "ensure_asset" --include=*.py backend/app/ | grep -v -e "external_assets.py"; echo "ensure-asset-caller-outside-its-own-module-exit=$?   # 1 = NO caller anywhere, the passing result"
+ensure-asset-caller-outside-its-own-module-exit=1   # 1 = NO caller anywhere, the passing result
+[exit=0]
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_external_assets.py backend/tests/test_engine_binary.py -q 2>&1 | tail -3
+............................                                             [100%]
+28 passed in 0.70s
+[exit=0]
+
+RESULT: V1-DESCOPE-09 reads "Verification-engine binaries confined to a
+whitelisted app-<semver>\bin\; never download, extract, or generate an engine
+binary at runtime". Both halves are discharged, and neither by prose:
+
+  CONFINED. The engine resolves from exactly two places -- the frozen payload's
+  bin/ (Path(sys.executable).parent / "bin") and a cache under
+  resolve_data_dir(), never a hand-derived %LOCALAPPDATA% path. The installed
+  copy sits inside the directory the Inno Setup SHA-256 manifest hashes, present
+  above as backend -> bin/NuSMV.exe. IT can whitelist it by hash, which is what
+  the clause exists for.
+
+  NO RUNTIME FETCH. Every entry in PINNED_ASSETS carries url=None, so
+  ensure_asset raises AssetUnavailableError rather than reaching the network.
+  And there is no ensure_asset caller to raise it: every occurrence of the name
+  under backend/app/ is inside external_assets.py itself -- its definition, its
+  docstrings and the module docstring -- and the grep that excludes that one file
+  returns nothing and exits 1. Both facts are held by named tests, so they
+  outlive this session.
+
+THE LETTER OF THE CLAUSE IS NOT MET AND THAT IS RECORDED, NOT GLOSSED. The
+clause says app-<semver>\bin\, which is {app}\bin. The engine lands at
+{app}\backend\bin. Section 13 carries that to P14-K rather than editing a frozen
+record or a read-only blueprint.
+
+##### SECTION 13 -- E11: THE TWO FALSIFIED BLUEPRINT LINES, NAMED AND HANDED TO P14-K
+
+$ sed -n "207p" BLUEPRINT_V2_5.md
+| D6 | Formal engine | NuSMV (LGPL, shipped) | nuXmv (user-supplied); PLCverif | **Not reached** — no engine ships |
+[exit=0]
+
+$ sed -n "285p" BLUEPRINT_V2_5.md
+> **Static engine distribution:** any standalone verification binaries (e.g., `NuSMV.exe`, `nuXmv.exe`, PLCverif runtime) must be statically placed in `%LOCALAPPDATA%\AutomationAI\app-<semver>\bin\` at install time, included in the INNO Setup SHA-256 manifest, and whitelisted by IT (third-party binaries that cannot be re-signed are approved by hash). The Python backend executes them only via standard `subprocess` calls using absolute paths into that static, whitelisted directory. Never download, extract, or generate an engine binary at runtime (Strict Static guarantee §2.1); model-checker inputs (`.smv` files) are plain-text data written to the data dir.
+[exit=0]
+
+$ git status --porcelain BLUEPRINT_V2_5.md BLUEPRINT_V2_4.md docs/decisions/; echo "frozen-surfaces-porcelain-above: EMPTY means untouched"
+frozen-surfaces-porcelain-above: EMPTY means untouched
+[exit=0]
+
+$ ls docs/plans/v2/P14-K.md; echo "p14k-brief-exit=$?   # non-zero = the brief does NOT exist, which is why 0085 D3 forbids a forward-append"
+ls: cannot access 'docs/plans/v2/P14-K.md': No such file or directory
+p14k-brief-exit=2   # non-zero = the brief does NOT exist, which is why 0085 D3 forbids a forward-append
+[exit=0]
+
+$ git diff PROGRESS.md | grep -e "^+" | head -4
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
++++ b/PROGRESS.md
++- [ ] P14-K | todo | L4 | dep:P14-J | spec:- | proof:- | The 3.0.0 version cut: changelog, the three declarations, an annotated `v3.0.0` tag, and `API_VERSION` re-derived against the envelope rather than assumed. `P13-M`/`0106` is the shape; `0095`'s pause governs whether the tag can be pushed. **Two `BLUEPRINT_V2_5.md` lines were falsified by block `P14-B` on 2026-08-27, and are handed to this row rather than edited.** `BLUEPRINT_V2_5.md` is read-only per `CLAUDE.md` and `docs/decisions/**` is frozen, so the version cut is where declarations are trued up -- `P13-M`/`0106`'s shape. **Line 207** reads *"| D6 | Formal engine | NuSMV (LGPL, shipped) | nuXmv (user-supplied); PLCverif | **Not reached** - no engine ships |"*, and an engine ships from `P14-B`'s close commit; that row's `proof:` field carries the SHA. **Line 285** requires any standalone verification binary in `%LOCALAPPDATA%\AutomationAI\app-<semver>\bin\`, which is `{app}\bin`, and so does `V1-DESCOPE-09` at `0017:47`; the engine lands at `{app}\backend\bin\NuSMV.exe` instead, because `_bundled_root()` returns the frozen executable's `bin` sibling and the backend installs at `{app}\backend`. `P14-B`'s gate answered that **the code does not move** -- `external_assets.py`'s resolution functions decide what the product may execute and editing one is a `run-block` §5 halt however small it looks -- so the wording is what is wrong, not the folder. The clause's **substance** is met either way and was demonstrated both halves at `P14-B`: confined to a directory the Inno Setup SHA-256 manifest hashes (`backend` label, key `bin/NuSMV.exe`), and never fetched at runtime (`url=None`, no `ensure_asset` caller, both pinned by named tests). **`0017` is frozen and stays as written**; only the blueprint's two lines are for this row. **A forward-append to a `P14-K` brief was not available**: `docs/plans/v2/P14-K.md` did not exist when this claim was written, and `0085` decision 3 forbids a claim naming a path that is not there.
+[exit=0]
+
+$ grep -c -e "P14-B" PROGRESS.md
+4
+[exit=0]
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check; echo "board-check-exit=$?"
+PASS: 128 rows, board is internally consistent.
+board-check-exit=0
+[exit=0]
+
+RESULT: two lines in BLUEPRINT_V2_5.md become wrong at this commit.
+
+  Line 207: "| D6 | Formal engine | NuSMV (LGPL, shipped) | nuXmv
+  (user-supplied); PLCverif | **Not reached** - no engine ships |". An engine
+  ships from this commit.
+
+  Line 285: requires standalone verification binaries in
+  %LOCALAPPDATA%\AutomationAI\app-<semver>\bin\. The engine lands in
+  {app}\backend\bin instead, because that is where _bundled_root() looks.
+
+NEITHER IS EDITED. BLUEPRINT_V2_5.md is read-only per CLAUDE.md and
+docs/decisions/** is frozen; git status is empty for all three paths above. The
+obligation is appended to PROGRESS.md's P14-K row, because the version cut is
+where declarations are trued up -- P13-M/0106's shape.
+
+A FORWARD-APPEND TO A P14-K BRIEF WAS NOT AVAILABLE, and that is checked rather
+than assumed: docs/plans/v2/P14-K.md does not exist, the `ls` above says so with
+a non-zero exit, and 0085 decision 3 forbids a claim naming a path that does not
+exist at the moment the claim is written. P12-C wrote one that was false; that
+is the failure this rule closes. board.ps1 -Check passes on the amended board.
+
+##### SECTION 14 -- E13: THE STAGED SET, ASSERTED BY DERIVATION
+
+$ git add -A vendor .gitattributes backend/app/external_assets.py backend/app/verification/engine_binary.py backend/tests/test_external_assets.py backend/tests/test_engine_binary.py installer/build_backend.py installer/verify_bundle.py THIRD-PARTY-NOTICES PROGRESS.md docs/verification/evidence/v2-p14b-nusmv-ships.txt
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/external_assets.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_external_assets.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'installer/verify_bundle.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/verification/engine_binary.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_engine_binary.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/verification/evidence/v2-p14b-nusmv-ships.txt', LF will be replaced by CRLF the next time Git touches it
+[exit=0]
+
+$ git status --porcelain
+M  .gitattributes
+M  PROGRESS.md
+M  THIRD-PARTY-NOTICES
+M  backend/app/external_assets.py
+A  backend/app/verification/engine_binary.py
+A  backend/tests/test_engine_binary.py
+M  backend/tests/test_external_assets.py
+AM docs/verification/evidence/v2-p14b-nusmv-ships.txt
+M  installer/build_backend.py
+M  installer/verify_bundle.py
+A  vendor/nusmv/LGPL-2.1.txt
+A  vendor/nusmv/NuSMV.exe
+A  vendor/nusmv/README.md
+[exit=0]
+
+$ git diff --cached --name-only
+.gitattributes
+PROGRESS.md
+THIRD-PARTY-NOTICES
+backend/app/external_assets.py
+backend/app/verification/engine_binary.py
+backend/tests/test_engine_binary.py
+backend/tests/test_external_assets.py
+docs/verification/evidence/v2-p14b-nusmv-ships.txt
+installer/build_backend.py
+installer/verify_bundle.py
+vendor/nusmv/LGPL-2.1.txt
+vendor/nusmv/NuSMV.exe
+vendor/nusmv/README.md
+[exit=0]
+
+$ git diff --cached --name-only | wc -l
+13
+[exit=0]
+
+$ git diff --cached --name-only | grep -E "\.db$|-wal$|-shm$"; echo "db-artefact-grep-exit=$?   # 1 = none staged, the passing result"
+db-artefact-grep-exit=1   # 1 = none staged, the passing result
+[exit=0]
+
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P14-B.md; echo "staged-check-exit=$?"
+staged-check docs/plans/v2/P14-B.md (block P14-B)
+  write_set: vendor/nusmv/, .gitattributes, backend/app/external_assets.py, backend/app/verification/engine_binary.py, backend/tests/test_external_assets.py, backend/tests/test_engine_binary.py, installer/build_backend.py, installer/verify_bundle.py, THIRD-PARTY-NOTICES, docs/verification/evidence/v2-p14b-nusmv-ships.txt, PROGRESS.md
+  forbidden: installer/installer.iss, .github/workflows/, BLUEPRINT_V2_5.md, BLUEPRINT_V2_4.md, docs/decisions/, contracts/, backend/app/version.py, backend/app/routes/, backend/app/verification/verify.py, backend/app/verification/models.py, backend/app/verification/store.py, backend/prompts/, backend/app/llm/provider.py, backend/app/auth.py, backend/app/graph/, backend/app/routes/ingest.py, backend/app/parsers/, frontend/, eval/, testdata/, scripts/preflight.ps1, scripts/close-block.ps1, scripts/close-block.lib.ps1, scripts/board.ps1
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P14-B.md
+  OK       .gitattributes  -- via '.gitattributes'
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       THIRD-PARTY-NOTICES  -- via 'THIRD-PARTY-NOTICES'
+  OK       backend/app/external_assets.py  -- via 'backend/app/external_assets.py'
+  OK       backend/app/verification/engine_binary.py  -- via 'backend/app/verification/engine_binary.py'
+  OK       backend/tests/test_engine_binary.py  -- via 'backend/tests/test_engine_binary.py'
+  OK       backend/tests/test_external_assets.py  -- via 'backend/tests/test_external_assets.py'
+  OK       docs/verification/evidence/v2-p14b-nusmv-ships.txt  -- via 'docs/verification/evidence/v2-p14b-nusmv-ships.txt'
+  OK       installer/build_backend.py  -- via 'installer/build_backend.py'
+  OK       installer/verify_bundle.py  -- via 'installer/verify_bundle.py'
+  OK       vendor/nusmv/LGPL-2.1.txt  -- via 'vendor/nusmv/'
+  OK       vendor/nusmv/NuSMV.exe  -- via 'vendor/nusmv/'
+  OK       vendor/nusmv/README.md  -- via 'vendor/nusmv/'
+staged-check: PASS -- 13 staged path(s), none forbidden, none outside write_set
+staged-check-exit=0
+[exit=0]
+
+--- preflight, run before this file was assembled; its log tail ---
+$ grep -e "Gate Passed" -e "Gate Failed" "$T/preflight.log" | sed -e "s/^ *//"
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+Gate Passed: Close-Tooling Tests
+[exit=0]
+
+$ tail -3 "$T/preflight.log"
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT_EXITCODE=0
+[exit=0]
+
+RESULT: the staged set is derived, not remembered, and it is exactly the brief's
+write_set. No *.db, -wal or -shm path is staged -- the grep returns nothing and
+exits 1, the passing result. installer/manifest.json, installer/Output/ and
+backend/dist/ are all gitignored and correctly absent, which section 8 and
+section 9 label rather than leave to be assumed.
+
+The forbidden list holds: installer/installer.iss, .github/workflows/,
+BLUEPRINT_V2_5.md, BLUEPRINT_V2_4.md, docs/decisions/, contracts/,
+backend/app/version.py, backend/app/routes/, backend/app/verification/verify.py,
+models.py, store.py, backend/prompts/, backend/app/llm/provider.py,
+backend/app/auth.py, backend/app/graph/, backend/app/parsers/, frontend/, eval/,
+testdata/ and the four scripts/ files are all absent from the staged set above.
+
+##### SECTION 15 -- BYTE INTEGRITY: LINE ENDINGS AND NON-ASCII
+
+CLAUDE.md: every editing tool is a flipper, git diff is blind to a line-ending
+flip under core.autocrlf=true, and only a byte census taken BEFORE the first
+edit settles the question. Three files in this block's write_set are CRLF --
+.gitattributes, installer/build_backend.py and THIRD-PARTY-NOTICES -- and every
+edit to those three was made at BYTE level by a script that asserted the CR/LF
+relationship before and after, rather than through an editing tool.
+$ "$BV" -c "
+import pathlib, subprocess
+BASE = {
+  \".gitattributes\": (1816, 32, 32),
+  \"backend/app/external_assets.py\": (8095, 0, 225),
+  \"backend/tests/test_external_assets.py\": (13242, 0, 379),
+  \"installer/build_backend.py\": (6617, 161, 161),
+  \"installer/verify_bundle.py\": (19425, 0, 453),
+  \"THIRD-PARTY-NOTICES\": (9695, 199, 199),
+  \"PROGRESS.md\": (390322, 0, 1574),
+}
+print(\"%-40s %-28s %-28s %s\" % (\"path\",\"BEFORE (pre-edit census)\",\"AFTER (now)\",\"form kept?\"))
+for p,(b0,cr0,lf0) in BASE.items():
+    d = pathlib.Path(p).read_bytes()
+    cr, lf = d.count(b\"\\r\"), d.count(b\"\\n\")
+    was_crlf = (cr0 == lf0 and cr0 > 0)
+    now_crlf = (cr == lf and cr > 0)
+    kept = \"CRLF kept\" if (was_crlf and now_crlf) else (\"LF kept\" if (cr0 == 0 and cr == 0) else \"*** FLIPPED ***\")
+    print(\"%-40s bytes=%-8d CR=%-5d LF=%-6d bytes=%-8d CR=%-5d LF=%-6d %s\" % (p,b0,cr0,lf0,len(d),cr,lf,kept))
+"
+path                                     BEFORE (pre-edit census)     AFTER (now)                  form kept?
+.gitattributes                           bytes=1816     CR=32    LF=32     bytes=2810     CR=47    LF=47     CRLF kept
+backend/app/external_assets.py           bytes=8095     CR=0     LF=225    bytes=9302     CR=0     LF=249    LF kept
+backend/tests/test_external_assets.py    bytes=13242    CR=0     LF=379    bytes=16697    CR=0     LF=453    LF kept
+installer/build_backend.py               bytes=6617     CR=161   LF=161    bytes=9958     CR=224   LF=224    CRLF kept
+installer/verify_bundle.py               bytes=19425    CR=0     LF=453    bytes=19963    CR=0     LF=462    LF kept
+THIRD-PARTY-NOTICES                      bytes=9695     CR=199   LF=199    bytes=12353    CR=237   LF=237    CRLF kept
+PROGRESS.md                              bytes=390322   CR=0     LF=1574   bytes=392033   CR=0     LF=1574   LF kept
+[exit=0]
+
+$ "$BV" -c "
+import pathlib
+for p in [\"backend/app/verification/engine_binary.py\",\"backend/tests/test_engine_binary.py\",\"vendor/nusmv/README.md\",\"vendor/nusmv/LGPL-2.1.txt\"]:
+    d=pathlib.Path(p).read_bytes()
+    print(\"%-46s bytes=%-8d CR=%-6d LF=%-6d non-ascii=%d\" % (p,len(d),d.count(b\"\\r\"),d.count(b\"\\n\"),sum(1 for b in d if b>127)))
+"
+backend/app/verification/engine_binary.py      bytes=3818     CR=0      LF=69     non-ascii=0
+backend/tests/test_engine_binary.py            bytes=9864     CR=0      LF=232    non-ascii=0
+vendor/nusmv/README.md                         bytes=9184     CR=0      LF=181    non-ascii=0
+vendor/nusmv/LGPL-2.1.txt                      bytes=26419    CR=0      LF=501    non-ascii=0
+[exit=0]
+
+$ "$BV" -c "
+import pathlib
+d=pathlib.Path(\"THIRD-PARTY-NOTICES\").read_bytes()
+n=sum(1 for b in d if b>127)
+print(\"THIRD-PARTY-NOTICES non-ascii bytes: before=14 after=%d (pre-existing em dashes and one section sign; every inserted line is pure ASCII)\" % n)
+"
+THIRD-PARTY-NOTICES non-ascii bytes: before=14 after=14 (pre-existing em dashes and one section sign; every inserted line is pure ASCII)
+[exit=0]
+
+$ git ls-files --eol .gitattributes installer/build_backend.py THIRD-PARTY-NOTICES vendor/nusmv/NuSMV.exe vendor/nusmv/LGPL-2.1.txt
+i/lf    w/crlf  attr/                 	.gitattributes
+i/lf    w/crlf  attr/                 	THIRD-PARTY-NOTICES
+i/lf    w/crlf  attr/                 	installer/build_backend.py
+i/lf    w/lf    attr/-text            	vendor/nusmv/LGPL-2.1.txt
+i/-text w/-text attr/-text            	vendor/nusmv/NuSMV.exe
+[exit=0]
+
+RESULT: every file kept the form it had. The three CRLF files are still CRLF
+with CR == LF; the four LF files are still CR=0. Nothing flipped. The BEFORE
+column is not recalled -- it is the census taken in this session before the
+first edit was made, which is the only measurement that can answer the question
+at all: git diff normalises line endings for diffing and cannot see a flip, and
+a checkout-index comparison has given a FALSE flip finding twice.
+
+The two new Python files and vendor/nusmv/README.md are pure ASCII and LF.
+vendor/nusmv/LGPL-2.1.txt is LF-only and pure ASCII, held that way on every
+clone by the -text rule proved in section 4. THIRD-PARTY-NOTICES carries the
+same 14 non-ASCII bytes it carried before -- the patch script asserted that count
+across the edit, so a mangled em dash could not have passed unnoticed.
+
+##### SECTION 16 -- ARTIFACT DIGESTS, TAKEN OVER THE STORED BLOB
+
+0060: a working-copy digest is machine-local and is NOT evidence, because a
+reader cannot reproduce it from the commit the record cites. Every digest below
+is taken over the STORED BLOB of a STAGED file, with the command that
+regenerates it printed beside it.
+$ for p in vendor/nusmv/NuSMV.exe vendor/nusmv/LGPL-2.1.txt vendor/nusmv/README.md .gitattributes backend/app/external_assets.py backend/app/verification/engine_binary.py backend/tests/test_engine_binary.py backend/tests/test_external_assets.py installer/build_backend.py installer/verify_bundle.py THIRD-PARTY-NOTICES; do printf "%-52s %s\n" "$p" "$(git show ":$p" | sha256sum | cut -d" " -f1)"; done
+vendor/nusmv/NuSMV.exe                               a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+vendor/nusmv/LGPL-2.1.txt                            20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95
+vendor/nusmv/README.md                               f8f4ed5f008f575412942a3bf720658f1fea2962e2be59478bef593bd535a1bc
+.gitattributes                                       45ef123cb399b3cf9b365bc05dab27c253b613219415fec0480bee1919f4e912
+backend/app/external_assets.py                       a7c45bb5f36bb77f5dc75350d36905f52a574f43f3410cad8257cd8f2631197c
+backend/app/verification/engine_binary.py            52e5c6a8ecefee4e233e4ed51b85a68639a50b60c82c329b54621c00536200c2
+backend/tests/test_engine_binary.py                  be1abd06a971ea085c32b9265ca2e975e9376f87cd7a933e773ffe83057b77df
+backend/tests/test_external_assets.py                a91026ac0ea797dda816c242e8335b619fe2124a6a294d4c0434a41aa81b9b37
+installer/build_backend.py                           3ea68c306ad9fdb407329c79affaf272c33ed0d8502c61ebf2e4337f05f7dbe5
+installer/verify_bundle.py                           345f0beb1e9ecb3b5dc16cea06f6cdc78439875e5aa8d255a5876b8f6184921f
+THIRD-PARTY-NOTICES                                  51a784ecd65296c0f6e9298a1a7e4c068cd69a4e29c32bb621bbf8464c468b15
+[exit=0]
+
+$ echo "reproduce any line above with:  git show <ref>:<path> | sha256sum"
+reproduce any line above with:  git show <ref>:<path> | sha256sum
+[exit=0]
+
+RESULT: eleven staged artifacts digested over the blob git actually stores.
+vendor/nusmv/NuSMV.exe's blob digest is
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 -- the same
+number P13-K recorded as an ON-DISK digest of an UNTRACKED artifact, and the same
+number PINNED_ASSETS carries. That equality is the whole point of the block:
+P13-K's result was reproducible from a machine, and from this commit it is
+reproducible from the repository.
+
+docs/verification/evidence/v2-p14b-nusmv-ships.txt is deliberately absent from
+the list: a file cannot carry its own digest, and it is still being written at
+the moment the list above is produced.
+
+##### SECTION 17 -- LIMITATIONS, DEVIATIONS, AND WHAT THIS BLOCK DID NOT CLOSE
+
+DEVIATIONS FROM THE BRIEF -- three, each recorded rather than absorbed.
+
+1. THE BUILD RAN ON A CI-LOCKS INTERPRETER, NOT ON PLAIN `python`. E4, E5 and
+   E6's proof commands say `python installer/build_backend.py`. The build was run
+   instead from a throwaway venv built from backend/requirements-runtime.lock
+   plus backend/requirements-build.lock, per the P9-H finding that
+   build_backend.py bundles whatever the INVOKING interpreter has installed: the
+   repository .venv carries the larger dev set and produces a different artifact
+   from the one CI ships. The engine staging itself is interpreter-independent --
+   it is a shutil.copy2 after PyInstaller returns -- but a claim about the
+   shipped product should not be made from the wrong bundle. Bundle file count
+   measured here: 101, of which 2 are this block's staged payload, leaving 99;
+   the P9-H figure was 96. That 3-file drift is NOT explained by this block and
+   is not investigated by it; it is named here so it is not later attributed to
+   the engine.
+
+2. E6 RUNG 1 GAINED A CONTROL. The brief asks for the setup's size before and
+   after. The file on disk beforehand was compiled on 2026-08-26 from a different
+   bundle, so that pair would not have isolated the engine. Section 10 adds a
+   third compile -- the same .iss with bin\* excluded, against the same bundle --
+   which makes the 2399816-byte growth a controlled measurement rather than a
+   difference between two unlike things. The pre-block number is recorded as an
+   unreproducible observation and is not load-bearing.
+
+3. E7's LITERAL GREP DROVE A WORDING CHANGE. `grep -n -e subprocess
+   engine_binary.py` must exit 1 for the criterion to pass, and the module's own
+   docstring originally spelled the token while promising not to import it.
+   Rather than let a file's prose falsify a check about its code, the prose was
+   reworded and the test anchored on import statements. Both the literal grep and
+   the anchored grep are shown in section 7.
+
+LIMITATIONS.
+
+- CI WITNESSED NOTHING, AND CANNOT. 0095 decision 1 holds the repository at
+  LOCAL-ONLY; the installer-manifest-build job cannot run at all. Every
+  installer claim here rests on the local drills in sections 10 and 11.
+- THE PRE-BLOCK SETUP SIZE (68732819 bytes, mtime 2026-08-26 05:13:33) is not
+  reproducible from this file; the artifact it described was overwritten by
+  section 10's own compile.
+- installer/manifest.json, installer/Output/ and backend/dist/ are GITIGNORED.
+  Every claim about them is made with a filesystem check and a labelled
+  git check-ignore; git status --porcelain is blind to all three by construction
+  and is shown saying nothing precisely so it is not mistaken for a witness.
+- THE ARCHIVE'S DOWNLOAD URL WAS NEVER RECORDED by any session, and this block
+  did not re-fetch it. The artifact's identity rests on its SHA-256, not on a
+  location. vendor/nusmv/README.md says so in as many words.
+- THE FRONTEND PUBLISH TREE WAS NOT REBUILT. It is the tree already on disk, 468
+  files, used as the frontend manifest label and as the installer's [Files]
+  source. This block does not touch frontend/**, which is frozen in v1.0.
+
+WHAT THIS BLOCK DID NOT CLOSE.
+
+- P14-K inherits the two falsified BLUEPRINT_V2_5.md lines (section 13). The
+  obligation is on its row, not in a brief, because its brief does not exist.
+- V1-DESCOPE-09's LITERAL path wording is not reconciled -- only its substance is
+  discharged. 0017 is frozen and stays as written.
+- backend/tests/test_verify_bundle_readiness.py's
+  test_main_records_six_results_and_keeps_the_five_that_existed still passes --
+  its assertions are a subset check and all six labels it names survive -- but
+  main() now records SEVEN results, so the function's NAME understates the count.
+  That file is not in this block's write_set and was deliberately not edited. It
+  is a candidate row, not this block's diff.
+- NOTHING RUNS THE ENGINE THROUGH THE PRODUCT. P14-F does that. Section 11
+  executes the installed file as a packaging check, outside the product.
+- ensure_asset's .exe asymmetry (F9) is recorded in
+  test_no_module_under_backend_app_calls_ensure_asset's docstring so P14-F does
+  not rediscover it as a defect. It does not bite here because D-4 ships no
+  ensure_asset caller.
+
+THE BOUNDARY COMING OUT OF THIS BLOCK NEEDS A FRESH PROCESS, NOT A CONTEXT
+RESET. 0085 decision 2's precondition for a reset is that the next block's brief
+is already on disk. This block authors no later brief: docs/plans/v2/P14-C.md and
+docs/plans/v2/P14-F.md do not exist when it closes, and section 13's `ls` shows
+the same is true of P14-K. Stated here rather than left to be discovered.
+
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P14-B closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P14-B
+- Appended (UTC):      2026-08-27T13:23:44Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        982c6452203fa723e72034cbf5268cde3535e760
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

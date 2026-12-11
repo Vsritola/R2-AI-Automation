@@ -1,0 +1,1186 @@
+================================================================================
+P13-K -- THE SMV SPIKE: SURVEY TWELVE, TRANSLATE ONE, RUN THE ENGINE
+================================================================================
+
+Block            : P13-K
+Lane             : L4
+Brief            : docs/plans/v2/P13-K.md
+Records          : 0094 D8, 0094 D10, 0081 D1, 0081 D3, 0070 D2, 0080 D2/D3/D5
+Autonomy         : attended -- the operator supplied the engine binary
+Engine           : NuSMV 2.7.1 (operator-supplied, NOT in the repository, NOT pinned)
+Evidence file    : docs/verification/evidence/v2-p13k-smv-spike.txt
+
+THIS FILE IS MACHINE-WRITTEN. Every line following a '$ ' prompt is real command
+output piped into this file, followed by that command's exit code in [exit=N]
+form. The only hand-written content is the section prose and the RESULT lines,
+and each RESULT line restates a value present verbatim in the output directly
+above it, produced at that output's own moment.
+
+TWO SHELL VARIABLES APPEAR IN THE RECORDED COMMAND LINES, unexpanded, so that a
+reader re-runs the same text rather than a machine-specific path:
+  D  = docs/spikes/p13k-smv                      (in the repository)
+  SP = the session scratchpad, OUTSIDE the repository, holding the operator-
+       supplied engine and the preflight log. Not reproducible from this commit;
+       everything it contributes is digested or quoted here instead.
+
+##### SECTION 1 -- WHAT THIS BLOCK IS, AND WHAT IT REFUSED TO DO
+
+0081 decision 3 scoped this block in one sentence: "one real FB hand-translated
+to SMV, NuSMV run on it, the fraction outside the verifiable subset measured --
+throwaway, ships nothing, exists so 3.0.0 is scheduled on evidence."
+
+0094 decision 8 corrected the method before execution: the headline number is
+determined almost entirely by WHICH block is picked, so all twelve fixtures are
+surveyed FIRST and the translation subject chosen AFTER, on the survey's own
+median. That ordering is the whole point, and section 7 proves it was honoured.
+
+NOTHING SHIPPED. No module under backend/, no test, no harness extension, no
+route, no import, no PINNED_ASSETS entry. Section 11 proves it mechanically
+rather than by assertion.
+
+##### SECTION 2 -- PRECONDITIONS RE-DERIVED FIRST-HAND (F1..F6)
+
+run-block SKILL.md section 1.4: the brief's stated preconditions are confirmed
+first-hand, never taken from the brief's own assertion that they held when it
+was written. Every rederive command below is the brief's own, run verbatim this
+session. The brief's at: commit for all six facts is a0514b4.
+$ ls -d eval/defects/*/ | wc -l   # F1: twelve fixture directories
+12
+[exit=0]
+
+$ find eval/defects -name "*.st" | wc -l   # F1: twenty-two .st files
+22
+[exit=0]
+
+$ ls eval/defects/   # F2: the population spans the range the measurement is sensitive to
+alarm-ack-level-not-edge
+clean-clamp-inverted-limits
+clean-edgelatch-rising-output
+clean-engunits-kpa
+clean-sequencer-hold-request
+conveyor-trip-delay-slows-estop
+cylinder-clamp-debounce-units
+modbus-tx-counter-rollover
+pid-reset-leaves-integral-term
+recipe-index-guard-off-by-one
+sensor-span-percent-division
+vfd-speed-error-wrong-source
+[exit=0]
+
+$ grep -n -e "Defined verifiable subset" -e "not redistributable" BLUEPRINT_V2_5.md   # F3
+149:- **Defined verifiable subset:** BOOL / bounded-integer state, enumerations, edge and timer abstractions. Constructs outside the subset are reported as *unverifiable* — never silently skipped.
+152:- **Licensing:** nuXmv is not redistributable for commercial use without an enterprise agreement — until one is confirmed, the installer ships NuSMV (LGPL) as the packaged engine and treats nuXmv as an optional, user-supplied drop-in placed into `bin\` by IT (D6). **Unchanged by the descope** — this is a licensing constraint, not a whitelisting one.
+[exit=0]
+
+$ grep -n -e "PINNED_ASSETS: Mapping" backend/app/external_assets.py   # F4
+63:PINNED_ASSETS: Mapping[str, PinnedAsset] = {}
+[exit=0]
+
+$ find . -name "*.smv" -not -path "./.git/*" -not -path "./docs/spikes/*"; echo "smv-find-count=$(find . -name "*.smv" -not -path "./.git/*" -not -path "./docs/spikes/*" | wc -l)"   # F5 absence proof
+smv-find-count=0
+[exit=0]
+
+$ git ls-tree HEAD -- docs/spikes; echo "ls-tree-exit=$?"   # F5 pre-block state, asked of the base commit not the live tree
+ls-tree-exit=0
+[exit=0]
+
+$ grep -n -e "SMV spike" ROADMAP.md docs/decisions/0081-the-v2-roadmap-five-releases.md   # F6
+ROADMAP.md:34:| 3.0.0 | Prove it | Formal verification (ST→SMV, NuSMV). Gate record owed, informed by 2.0.0's SMV spike |
+docs/decisions/0081-the-v2-roadmap-five-releases.md:61:| **2.0.0** | **Check it** | Decision 3. Eval harness, requirement extraction, Verification + Repair agents, B1 (`network_exchange` + criterion 7), `/settings` persistence, `DEF-56`, an SMV spike |
+docs/decisions/0081-the-v2-roadmap-five-releases.md:121:two-project fixture and drill · an **SMV spike** (Q10): one real FB hand-translated to
+docs/decisions/0081-the-v2-roadmap-five-releases.md:245:  gate record; the SMV spike exists precisely so 3.0.0's is written on evidence.
+[exit=0]
+
+RESULT: all six facts HOLD. F1 returns 12 and 22, the two counts above. F3
+resolves at BLUEPRINT_V2_5.md line 149 (the subset definition this whole block
+measures against) and line 152 (the licensing constraint fixing the engine as
+NuSMV). F4 shows 'PINNED_ASSETS: Mapping[str, PinnedAsset] = {}' at line 63 --
+an EMPTY mapping.
+
+F5 IS AN ABSENCE PROOF AND IS READ WITH CARE. The live sweep is scoped to
+exclude docs/spikes/ because THIS BLOCK CREATED a .smv file there: asking the
+live tree the unqualified question would answer about the wrong moment. The
+pre-block state is established instead by asking the base commit --
+'git ls-tree HEAD -- docs/spikes' returned EMPTY OUTPUT with ls-tree-exit=0,
+so the path did not exist in the tree this block started from. Empty stdout on
+the find is the PASSING result, and smv-find-count=0 states it explicitly so
+the record cannot later be misread as a search that aborted.
+
+##### SECTION 3 -- THE HALT CONDITION: IT FIRED, AND IT CLEARED
+
+The brief's first halt condition: "No NuSMV binary present. Halt; do not fetch
+one." Two binding reasons, both the brief's: fetching and executing a
+third-party binary is outside what this repository authorises a session to do,
+and ensure_asset's digest-pinning seam (0070 decision 2) exists precisely so
+that when an engine IS shipped, it is shipped deliberately by a block that took
+a record.
+
+AT SESSION OPEN, NuSMV WAS ABSENT. Checked on PATH under three spellings, via
+where.exe, in Program Files and Program Files (x86), in C:\tools / C:\opt /
+C:\bin / C:\apps, inside the repository, and across the operator's user tree to
+depth 3. Every check was negative.
+
+THE SESSION HALTED AND PUT THE QUESTION TO THE OPERATOR, who supplied
+NuSMV-2.7.1-win64.zip. NOTHING WAS DOWNLOADED BY THIS SESSION.
+
+The archive arrived INSIDE the repository working directory, untracked and NOT
+gitignored -- it dirtied the tree and would have stood in front of this block's
+"ships nothing" proof. It was digested, then MOVED OUT of the repository to the
+session scratchpad before any other work began.
+$ git check-ignore -v NuSMV-2.7.1-win64.zip; echo "check-ignore-exit=$?   # 1 = NOT ignored, which is why it had to be moved"
+check-ignore-exit=1   # 1 = NOT ignored, which is why it had to be moved
+[exit=0]
+
+$ ls -la "$SP"/nusmv/NuSMV-2.7.1-win64.zip
+-rw-r--r-- 1 maddv 197609 9124513 Aug 25 19:16 /c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/cce03d73-2f33-4b11-8947-6e11283d8dcb/scratchpad/nusmv/NuSMV-2.7.1-win64.zip
+[exit=0]
+
+$ find . -iname "*nusmv*" -not -path "./.git/*"; echo "nusmv-named-paths-in-tree=$(find . -iname "*nusmv*" -not -path "./.git/*" | wc -l)"
+./docs/spikes/p13k-smv/nusmv-transcript.txt
+nusmv-named-paths-in-tree=1
+[exit=0]
+
+$ git ls-tree -r HEAD --name-only | grep -i -e nusmv; echo "nusmv-in-base-commit-grep-exit=$?   # 1 = nothing NuSMV-named existed in the tree this block started from"
+nusmv-in-base-commit-grep-exit=1   # 1 = nothing NuSMV-named existed in the tree this block started from
+[exit=0]
+
+$ git ls-files | grep -e "[.]\(exe\|zip\|dll\)$"; echo "tracked-binary-grep-exit=$?   # 1 = no executable or archive is tracked anywhere in this repository"
+tracked-binary-grep-exit=1   # 1 = no executable or archive is tracked anywhere in this repository
+[exit=0]
+
+RESULT: check-ignore-exit=1 -- the archive was NOT covered by .gitignore, so
+leaving it where it landed would have put a 9,124,513-byte binary in front of
+the staged-set assertion. The ls -la above shows where it actually lives now,
+outside the tree.
+
+READ nusmv-named-paths-in-tree WITH THE SAME CARE AS F5. IT IS 1, NOT 0, AND THE
+ONE HIT IS THIS BLOCK'S OWN docs/spikes/p13k-smv/nusmv-transcript.txt -- a text
+file the block created. Asking the live tree "is anything NuSMV-named here"
+answers about the wrong moment, exactly as it would have for the .smv sweep in
+section 2. THE FIRST DRAFT OF THIS SECTION CLAIMED 0 AND WAS WRONG; the
+structural read-back before commit caught it, which is what that pass is for.
+
+The question actually worth asking is asked of the base commit and of the
+tracked set instead: nusmv-in-base-commit-grep-exit=1 (nothing NuSMV-named
+existed in the tree this block started from) and tracked-binary-grep-exit=1 (no
+.exe, .zip or .dll is tracked anywhere in this repository). Both are empty-stdout
+non-zero exits, which is the passing shape for an absence claim and is said in
+words here so it cannot be misread as a search that aborted.
+
+##### SECTION 4 -- THE ENGINE: PROVENANCE, DIGESTS, AND WHAT WAS NOT DONE TO IT
+
+$ sed -n "1,5p" "$SP"/nusmv-help.txt   # the engine version string, printed by the engine
+*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)
+*** Enabled addons are: compass
+*** For more information on NuSMV see <http://nusmv.fbk.eu>
+*** or email to <nusmv-users@list.fbk.eu>.
+*** Please report bugs to <Please report bugs to <nusmv-users@fbk.eu>>
+[exit=0]
+
+$ sha256sum "$SP"/nusmv/NuSMV-2.7.1-win64.zip "$SP"/nusmv/NuSMV-2.7.1-win64/bin/NuSMV.exe "$SP"/nusmv/NuSMV-2.7.1-win64/bin/ltl2smv.exe
+9f191fe0b2c24ca5ed2c111895a4e6c0d91dce951a1a72f538ebe4171e6f1461 */c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/cce03d73-2f33-4b11-8947-6e11283d8dcb/scratchpad/nusmv/NuSMV-2.7.1-win64.zip
+a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14 */c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/cce03d73-2f33-4b11-8947-6e11283d8dcb/scratchpad/nusmv/NuSMV-2.7.1-win64/bin/NuSMV.exe
+6acee59f0b1ecb1b71ef6bbaf16c80b34a6b0b5dcd99f32f5146f36fd5c988af */c/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/cce03d73-2f33-4b11-8947-6e11283d8dcb/scratchpad/nusmv/NuSMV-2.7.1-win64/bin/ltl2smv.exe
+[exit=0]
+
+$ grep -n -e "PINNED_ASSETS" backend/app/external_assets.py   # still empty at close
+9:  a SHA-256 match against a code-pinned `PINNED_ASSETS` entry, computed at
+50:    """One entry in `PINNED_ASSETS`: the digest an asset must hash to, and
+63:PINNED_ASSETS: Mapping[str, PinnedAsset] = {}
+109:    resolves only if `name` has a `PINNED_ASSETS` entry and the file's
+120:    pinned = PINNED_ASSETS.get(name)
+219:    "PINNED_ASSETS",
+[exit=0]
+
+RESULT: the engine is NuSMV 2.7.1, compiled Mon Sep 29 16:07:59 2025, from
+Fondazione Bruno Kessler, linked to CUDD 2.4.1 and MiniSat. That version string
+is the engine's own output, not transcription.
+
+THESE ARE ON-DISK DIGESTS OF AN UNTRACKED ARTIFACT. Decision 0060's clause
+applies: the binary is not in the repository, there is no stored blob to digest,
+and these numbers are reproducible only alongside the artifact itself. That is a
+limitation labelled, not a defect to be fixed. The tracked artifacts this block
+DID create are digested as stored blobs in section 17.
+
+PINNED_ASSETS IS STILL {}. No entry was added, and no engine was wired into the
+product. Shipping an engine is 3.0.0's work and needs its own record.
+
+##### SECTION 5 -- E1: THE SURVEY COVERS ALL TWELVE, NOT A SAMPLE
+
+survey_stats.py cross-checks survey.tsv against the corpus on disk in BOTH
+directions before it computes anything: every file named in the table must
+exist, and every .st file on disk must appear in the table. A survey that
+quietly missed a file would report a fraction over the wrong population, and
+nothing downstream would notice.
+$ sed -n "/=== CORPUS CROSS-CHECK ===/,/^$/p" "$D"/survey-table.txt
+=== CORPUS CROSS-CHECK ===
+fixture directories on disk : 12
+fixture ids in survey.tsv   : 12
+.st files on disk           : 22
+.st files in survey.tsv     : 22
+cross-check                 : PASS
+
+[exit=0]
+
+$ echo "survey.tsv data rows = $(( $(wc -l < "$D"/survey.tsv) - 1 ))"
+survey.tsv data rows = 138
+[exit=0]
+
+$ cut -f1 "$D"/survey.tsv | tail -n +2 | sort -u | tee "$SP"/fixture-ids.txt | wc -l; echo "--- the ids themselves ---"; cat "$SP"/fixture-ids.txt
+12
+--- the ids themselves ---
+alarm-ack-level-not-edge
+clean-clamp-inverted-limits
+clean-edgelatch-rising-output
+clean-engunits-kpa
+clean-sequencer-hold-request
+conveyor-trip-delay-slows-estop
+cylinder-clamp-debounce-units
+modbus-tx-counter-rollover
+pid-reset-leaves-integral-term
+recipe-index-guard-off-by-one
+sensor-span-percent-division
+vfd-speed-error-wrong-source
+[exit=0]
+
+RESULT: cross-check PASS. 12 fixture directories and 22 .st files on disk
+against 12 fixture ids and 22 .st files in the table, over 138 data rows -- one
+row per classified construct. All twelve fixture ids are listed above by name,
+which is what E1 asks to see.
+
+##### SECTION 6 -- E1: THE CLASSIFICATION RULE, AND THE FRACTIONS IT PRODUCES
+
+The rule is stated in full in docs/spikes/p13k-smv/SURVEY.md section 3, in the
+form a reader needs in order to re-apply it: the unit of classification (one
+declaration, or one executable construct, with an explicit list of what does NOT
+count), the verdict (the five type families named at BLUEPRINT_V2_5.md line
+149), and four sub-rules for the awkward cases -- struct member access versus
+whole-struct use, nested FB instances classified by their own interface, user
+function calls classified by their own body, arrays classified by element type.
+
+It is A READING of one blueprint line, and SURVEY.md says so rather than
+presenting it as the only possible one. The judgement lives in survey.tsv, one
+IN/OUT verdict per row; the arithmetic lives in survey_stats.py. They are kept
+apart on purpose, so a reader can disagree with a classification and re-run
+without having to re-check any sums.
+$ sed -n "/=== PER-FIXTURE IN-SUBSET FRACTION ===/,/^$/p" "$D"/survey-table.txt
+=== PER-FIXTURE IN-SUBSET FRACTION ===
+fixture                             units    in   out in-subset
+---------------------------------------------------------------
+alarm-ack-level-not-edge               15    13     2     86.7%
+clean-clamp-inverted-limits             7     0     7      0.0%
+clean-edgelatch-rising-output          13    13     0    100.0%
+clean-engunits-kpa                      7     1     6     14.3%
+clean-sequencer-hold-request           14    14     0    100.0%
+conveyor-trip-delay-slows-estop        12     9     3     75.0%
+cylinder-clamp-debounce-units           4     4     0    100.0%
+modbus-tx-counter-rollover             14    13     1     92.9%
+pid-reset-leaves-integral-term         15     1    14      6.7%
+recipe-index-guard-off-by-one          11     8     3     72.7%
+sensor-span-percent-division           11     1    10      9.1%
+vfd-speed-error-wrong-source           15     2    13     13.3%
+
+[exit=0]
+
+$ sed -n "/=== SET-WIDE ===/,/^$/p" "$D"/survey-table.txt
+=== SET-WIDE ===
+constructs classified : 138
+in subset             : 79
+out of subset         : 59
+SET-WIDE IN-SUBSET    : 57.2%  (79/138)
+
+[exit=0]
+
+$ sed -n "/=== OUT-OF-SUBSET REASONS, RANKED ===/,/^$/p" "$D"/survey-table.txt
+=== OUT-OF-SUBSET REASONS, RANKED ===
+REAL                   33   55.9% of all out-of-subset constructs
+STRUCT-WHOLE            8   13.6% of all out-of-subset constructs
+STRING                  8   13.6% of all out-of-subset constructs
+USER-FN-OUT             5    8.5% of all out-of-subset constructs
+NESTED-FB-OUT           3    5.1% of all out-of-subset constructs
+ARRAY-OF-STRUCT         2    3.4% of all out-of-subset constructs
+
+[exit=0]
+
+RESULT: 79 of 138 constructs are inside the subset -- SET-WIDE IN-SUBSET 57.2%,
+as the block above states in its own output. REAL alone accounts for 33 of the
+59 out-of-subset constructs, 55.9% -- the largest single obstacle, by a factor
+of four over the next reason.
+
+##### SECTION 7 -- E2: THE SUBJECT WAS CHOSEN AFTER THE SURVEY, ON THE SURVEY'S OWN NUMBER
+
+The brief makes choosing before surveying a halt condition. Here the ordering is
+enforced STRUCTURALLY rather than promised: the choice is COMPUTED by
+survey_stats.py from survey.tsv, and the tie-break is a module-level constant in
+that script rather than a judgement made once the numbers were on screen.
+
+That matters, because the tie is real and exact. Twelve values means the median
+is the midpoint of the sixth and seventh; the sixth and seventh ARE the two
+leading candidates, so both sit the same distance from it, necessarily.
+$ sed -n "/=== MEDIAN AND THE CHOICE ===/,/=== DISTRIBUTION SHAPE ===/p" "$D"/survey-table.txt
+=== MEDIAN AND THE CHOICE ===
+sorted per-fixture fractions : 0.0, 6.7, 9.1, 13.3, 14.3, 72.7, 75.0, 86.7, 92.9, 100.0, 100.0, 100.0
+MEDIAN OF THE TWELVE         : 73.86%
+tie-break rule               : abs distance to median, then larger construct count, then fixture id
+
+candidate                          in-subset     |dist|  units
+conveyor-trip-delay-slows-estop        75.0%      1.14     12
+recipe-index-guard-off-by-one          72.7%      1.14     11
+alarm-ack-level-not-edge               86.7%     12.80     15
+modbus-tx-counter-rollover             92.9%     18.99     14
+
+CHOSEN FOR TRANSLATION : conveyor-trip-delay-slows-estop
+ITS SURVEYED FRACTION  : 75.0%
+SET MEDIAN             : 73.86%
+
+=== DISTRIBUTION SHAPE ===
+[exit=0]
+
+$ grep -n -e "TIE_BREAK = " -e "stated here rather than chosen" "$D"/survey_stats.py
+22:# The tie-break, stated here rather than chosen after the numbers were seen:
+26:TIE_BREAK = "abs distance to median, then larger construct count, then fixture id"
+[exit=0]
+
+RESULT: MEDIAN OF THE TWELVE = 73.86%. CHOSEN FOR TRANSLATION =
+conveyor-trip-delay-slows-estop. ITS SURVEYED FRACTION = 75.0%, at |dist| 1.14
+from the median -- all three restated from the machine output directly above.
+recipe-index-guard-off-by-one sits at the identical 1.14 and lost on the stated
+tie-break, larger construct count, 12 to 11. SURVEY.md section 5 says so plainly
+rather than presenting the winner as the only candidate: the loser would have
+measured a bounded-integer range check where this one measures a timer and a
+safety interlock, and it would have been no less true.
+
+##### SECTION 8 -- E3: THE MODEL, COMMITTED SO THE RESULT IS REPRODUCIBLE FROM THE RECORD
+
+$ git ls-files "$D"/
+docs/spikes/p13k-smv/SUMMARY.md
+docs/spikes/p13k-smv/SURVEY.md
+docs/spikes/p13k-smv/fb_conveyor.smv
+docs/spikes/p13k-smv/nusmv-transcript.txt
+docs/spikes/p13k-smv/render_trace.py
+docs/spikes/p13k-smv/survey-table.txt
+docs/spikes/p13k-smv/survey.tsv
+docs/spikes/p13k-smv/survey_stats.py
+docs/spikes/p13k-smv/symbol-map.tsv
+docs/spikes/p13k-smv/trace-st-names.txt
+[exit=0]
+
+$ wc -l "$D"/fb_conveyor.smv
+154 docs/spikes/p13k-smv/fb_conveyor.smv
+[exit=0]
+
+$ grep -c -e "OUT-OF-SUBSET" "$D"/fb_conveyor.smv   # unverifiable constructs REPORTED in the model, never silently skipped
+5
+[exit=0]
+
+RESULT: fb_conveyor.smv is 154 lines and is tracked, as the git ls-files listing
+above shows. BLUEPRINT_V2_5.md line 149 requires constructs outside the subset
+to be "reported as unverifiable -- never silently skipped"; the OUT-OF-SUBSET
+markers counted above are that report, carried inside the model itself so it
+cannot drift away from it.
+
+##### SECTION 9 -- E4: THE ENGINE RAN. THE TRANSCRIPT IS PIPED, NOT TRANSCRIBED
+
+The exact command line, the engine version string, the complete stdout and the
+exit code, captured by redirect at the moment of the run. The brief calls this
+section the whole point of the block.
+$ cat "$D"/nusmv-transcript.txt
+P13-K SMV SPIKE -- NuSMV ENGINE TRANSCRIPT
+=========================================
+This file is machine-written. Every line below the banner is piped
+engine output, not transcription.
+
+--- ENGINE VERSION (NuSMV -h, first five lines) ---
+*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)
+*** Enabled addons are: compass
+*** For more information on NuSMV see <http://nusmv.fbk.eu>
+*** or email to <nusmv-users@list.fbk.eu>.
+*** Please report bugs to <Please report bugs to <nusmv-users@fbk.eu>>
+
+--- ENGINE BINARY, as supplied by the operator ---
+archive        : NuSMV-2.7.1-win64.zip
+archive sha256 : 9f191fe0b2c24ca5ed2c111895a4e6c0d91dce951a1a72f538ebe4171e6f1461
+NuSMV.exe      : a0aef81aabf1d686fbb07e0c32f93b23cd452bd49ca357f583ec7b51484b8c14
+ltl2smv.exe    : 6acee59f0b1ecb1b71ef6bbaf16c80b34a6b0b5dcd99f32f5146f36fd5c988af
+NOT in the repository and NOT pinned. PINNED_ASSETS is still {}.
+The binary lives outside the working tree; these are on-disk digests
+of an untracked artifact (0060), reproducible only alongside it.
+
+--- MODEL UNDER TEST ---
+path   : docs/spikes/p13k-smv/fb_conveyor.smv
+lines  : 154
+sha256 : f9c7d04ae1f076e51d3d0dc9f2bcbf8a6b38b67df8c063e8c8a298cae3f41795  (working copy; stored-blob digest is in the evidence file, per 0060)
+
+--- COMMAND LINE ---
+NuSMV.exe docs/spikes/p13k-smv/fb_conveyor.smv
+
+--- STDOUT + STDERR, VERBATIM ---
+*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)
+*** Enabled addons are: compass
+*** For more information on NuSMV see <http://nusmv.fbk.eu>
+*** or email to <nusmv-users@list.fbk.eu>.
+*** Please report bugs to <Please report bugs to <nusmv-users@fbk.eu>>
+
+*** Copyright (c) 2010-2025, Fondazione Bruno Kessler
+
+*** This version of NuSMV is linked to the CUDD library version 2.4.1
+*** Copyright (c) 1995-2004, Regents of the University of Colorado
+
+*** This version of NuSMV is linked to the MiniSat SAT solver. 
+*** See http://minisat.se/MiniSat.html
+*** Copyright (c) 2003-2006, Niklas Een, Niklas Sorensson
+*** Copyright (c) 2007-2010, Niklas Sorensson
+
+-- specification AG (fbInterlock_bTripped -> !fbVfd_bEnable)  is false
+-- as demonstrated by the following execution sequence
+Trace Description: CTL Counterexample 
+Trace Type: Counterexample 
+  -> State: 1.1 <-
+    bRun = FALSE
+    xPalletizerSensor = FALSE
+    bEStopActive = FALSE
+    bCriticalActive = FALSE
+    bVfdFault = FALSE
+    fbSensor_fbDebounce.Q = FALSE
+    tonTripDelay.Q = FALSE
+    bJammed = FALSE
+    fbVfd_bEnable = FALSE
+    fbInterlock_bTripped = FALSE
+    fbSensor_bDetected = FALSE
+  -> State: 1.2 <-
+    bRun = TRUE
+    bEStopActive = TRUE
+    fbVfd_bEnable = TRUE
+    fbInterlock_bTripped = TRUE
+-- specification AG (tonTripDelay.Q -> !fbVfd_bEnable)  is true
+-- specification EF (fbInterlock_bTripped & fbVfd_bEnable)  is true
+-- specification ( G bEStopActive ->  F !fbVfd_bEnable)  is false
+-- as demonstrated by the following execution sequence
+Trace Description: LTL Counterexample 
+Trace Type: Counterexample 
+  -- Loop starts here
+  -> State: 2.1 <-
+    bRun = TRUE
+    xPalletizerSensor = FALSE
+    bEStopActive = TRUE
+    bCriticalActive = FALSE
+    bVfdFault = FALSE
+    fbSensor_fbDebounce.Q = FALSE
+    tonTripDelay.Q = FALSE
+    bJammed = FALSE
+    fbVfd_bEnable = TRUE
+    fbInterlock_bTripped = TRUE
+    fbSensor_bDetected = FALSE
+  -> State: 2.2 <-
+
+--- EXIT CODE ---
+NUSMV-EXIT=0
+[exit=0]
+
+RESULT: NUSMV-EXIT=0, on its own line at the foot of the transcript above. Four
+properties, four verdicts, every one of them from the engine's own stdout:
+
+  P1  AG (fbInterlock_bTripped -> !fbVfd_bEnable)     is FALSE
+  P2  AG (tonTripDelay.Q -> !fbVfd_bEnable)           is TRUE
+  P3  EF (fbInterlock_bTripped & fbVfd_bEnable)       is TRUE
+  P4  (G bEStopActive) -> (F !fbVfd_bEnable)          is FALSE
+
+P1 IS THE SEEDED DEFECT, FOUND. The fixture is named
+conveyor-trip-delay-slows-estop and P1's counterexample is exactly that: the
+interlock has tripped, and the drive is still enabled, because tonTripDelay sits
+between them.
+
+P2 AND P3 ARE THE NON-VACUITY PAIR, and they are in the model because P1 failing
+proves nothing on its own -- a degenerate model would fail it too. P2 confirms
+the enable assignment is faithfully translated; P3 confirms the bad state is
+genuinely reachable rather than the property being trivially unsatisfiable.
+
+P4 IS A FINDING ABOUT THE ABSTRACTION, NOT ABOUT THE CODE. Section 12.
+
+##### SECTION 10 -- E5: THE TRACE, RENDERED IN THE ORIGINAL ST SYMBOL NAMES
+
+BLUEPRINT_V2_5.md section 9.2: "the translation layer retains a variable-mapping
+table so counterexample traces render in the original ST symbol names, then feed
+the Repair agent as readable traces."
+
+The mapping table is docs/spikes/p13k-smv/symbol-map.tsv. The rendering is
+MACHINE-PRODUCED from the machine-captured transcript by render_trace.py, never
+retyped: the script re.escapes each SMV name -- so the dot in
+fbSensor_fbDebounce.Q is a literal dot and not a wildcard -- and applies the map
+longest-name-first with lookaround guards, so no substitution can land inside
+the output of an earlier one. Table and script are both committed, so the
+rendering reproduces from the record.
+$ cat "$D"/symbol-map.tsv
+smv_name	st_symbol	st_type	origin
+bRun	FB_Conveyor.bRun	BOOL	fb_conveyor_decl.st VAR_INPUT
+xPalletizerSensor	GVL_Io.xPalletizerSensor	BOOL	GVL_Io.TcGVL, read by FB_Sensor_Discrete
+bEStopActive	GVL_Plant.bEStopActive	BOOL	GVL_Plant.TcGVL, read by FB_Interlock
+bCriticalActive	FB_Conveyor.fbInterlock.fbAlarmManager.bCriticalActive	BOOL	ABSTRACTED to a free input (whole-struct copy out of subset)
+bVfdFault	FB_Conveyor.fbVfd.stStatus.bFault	BOOL	ABSTRACTED to a free input (FB_Vfd interface is REAL)
+fbSensor_fbDebounce.Q	FB_Conveyor.fbSensor.fbDebounce.tonDebounce.Q	BOOL	TON output, PT := T#20MS, preset ABSTRACTED
+tonTripDelay.Q	FB_Conveyor.tonTripDelay.Q	BOOL	TON output, PT := T#2S, preset ABSTRACTED
+fbSensor_bDetected	FB_Conveyor.fbSensor.bDetected	BOOL	fbSensor.bDetected := fbDebounce.bOut
+fbInterlock_bTripped	FB_Conveyor.fbInterlock.bTripped	BOOL	bTripped := GVL_Plant.bEStopActive OR fbAlarmManager.bCriticalActive
+fbVfd_bEnable	FB_Conveyor.fbVfd.bEnable	BOOL	the bEnable actual: bRun AND NOT tonTripDelay.Q
+bJammed	FB_Conveyor.bJammed	BOOL	fb_conveyor_decl.st VAR_OUTPUT
+[exit=0]
+
+$ sed -n "/STDOUT + STDERR/,\$p" "$D"/trace-st-names.txt
+--- STDOUT + STDERR, VERBATIM ---
+*** This is NuSMV 2.7.1 (compiled on Mon Sep 29 16:07:59 2025)
+*** Enabled addons are: compass
+*** For more information on NuSMV see <http://nusmv.fbk.eu>
+*** or email to <nusmv-users@list.fbk.eu>.
+*** Please report bugs to <Please report bugs to <nusmv-users@fbk.eu>>
+
+*** Copyright (c) 2010-2025, Fondazione Bruno Kessler
+
+*** This version of NuSMV is linked to the CUDD library version 2.4.1
+*** Copyright (c) 1995-2004, Regents of the University of Colorado
+
+*** This version of NuSMV is linked to the MiniSat SAT solver. 
+*** See http://minisat.se/MiniSat.html
+*** Copyright (c) 2003-2006, Niklas Een, Niklas Sorensson
+*** Copyright (c) 2007-2010, Niklas Sorensson
+
+-- specification AG (FB_Conveyor.fbInterlock.bTripped -> !FB_Conveyor.fbVfd.bEnable)  is false
+-- as demonstrated by the following execution sequence
+Trace Description: CTL Counterexample 
+Trace Type: Counterexample 
+  -> State: 1.1 <-
+    FB_Conveyor.bRun = FALSE
+    GVL_Io.xPalletizerSensor = FALSE
+    GVL_Plant.bEStopActive = FALSE
+    FB_Conveyor.fbInterlock.fbAlarmManager.bCriticalActive = FALSE
+    FB_Conveyor.fbVfd.stStatus.bFault = FALSE
+    FB_Conveyor.fbSensor.fbDebounce.tonDebounce.Q = FALSE
+    FB_Conveyor.tonTripDelay.Q = FALSE
+    FB_Conveyor.bJammed = FALSE
+    FB_Conveyor.fbVfd.bEnable = FALSE
+    FB_Conveyor.fbInterlock.bTripped = FALSE
+    FB_Conveyor.fbSensor.bDetected = FALSE
+  -> State: 1.2 <-
+    FB_Conveyor.bRun = TRUE
+    GVL_Plant.bEStopActive = TRUE
+    FB_Conveyor.fbVfd.bEnable = TRUE
+    FB_Conveyor.fbInterlock.bTripped = TRUE
+-- specification AG (FB_Conveyor.tonTripDelay.Q -> !FB_Conveyor.fbVfd.bEnable)  is true
+-- specification EF (FB_Conveyor.fbInterlock.bTripped & FB_Conveyor.fbVfd.bEnable)  is true
+-- specification ( G GVL_Plant.bEStopActive ->  F !FB_Conveyor.fbVfd.bEnable)  is false
+-- as demonstrated by the following execution sequence
+Trace Description: LTL Counterexample 
+Trace Type: Counterexample 
+  -- Loop starts here
+  -> State: 2.1 <-
+    FB_Conveyor.bRun = TRUE
+    GVL_Io.xPalletizerSensor = FALSE
+    GVL_Plant.bEStopActive = TRUE
+    FB_Conveyor.fbInterlock.fbAlarmManager.bCriticalActive = FALSE
+    FB_Conveyor.fbVfd.stStatus.bFault = FALSE
+    FB_Conveyor.fbSensor.fbDebounce.tonDebounce.Q = FALSE
+    FB_Conveyor.tonTripDelay.Q = FALSE
+    FB_Conveyor.bJammed = FALSE
+    FB_Conveyor.fbVfd.bEnable = TRUE
+    FB_Conveyor.fbInterlock.bTripped = TRUE
+    FB_Conveyor.fbSensor.bDetected = FALSE
+  -> State: 2.2 <-
+
+--- EXIT CODE ---
+NUSMV-EXIT=0
+[exit=0]
+
+RESULT: the symbol-mapping requirement is DISCHARGED -- not deferred, and not
+BLOCKED. The counterexample above reads in the engineer's own symbols:
+GVL_Plant.bEStopActive = TRUE, FB_Conveyor.fbInterlock.bTripped = TRUE,
+FB_Conveyor.fbVfd.bEnable = TRUE, with no SMV identifier left anywhere in it. A
+Repair agent could consume that trace as it stands.
+
+Two limitations, stated because the brief makes silence on this point
+unacceptable while either outcome is fine. First, NuSMV prints a full state at
+1.1 and only the CHANGED variables at 1.2; the rendering preserves that shape
+and does not fill the unchanged values back in. Second, five of the eleven
+mapped symbols are ABSTRACTIONS rather than translations, and symbol-map.tsv
+marks each one in its own origin column rather than letting them pass as
+faithful.
+
+##### SECTION 11 -- E6: NOTHING SHIPPED, PROVEN MECHANICALLY
+
+$ git diff --cached --name-only
+PROGRESS.md
+docs/spikes/p13k-smv/SUMMARY.md
+docs/spikes/p13k-smv/SURVEY.md
+docs/spikes/p13k-smv/fb_conveyor.smv
+docs/spikes/p13k-smv/nusmv-transcript.txt
+docs/spikes/p13k-smv/render_trace.py
+docs/spikes/p13k-smv/survey-table.txt
+docs/spikes/p13k-smv/survey.tsv
+docs/spikes/p13k-smv/survey_stats.py
+docs/spikes/p13k-smv/symbol-map.tsv
+docs/spikes/p13k-smv/trace-st-names.txt
+[exit=0]
+
+$ echo "staged-file-count=$(git diff --cached --name-only | wc -l)"   # non-zero, so the greps below are answering a real question
+staged-file-count=11
+[exit=0]
+
+$ python scripts/tools/brief_check.py staged-check docs/plans/v2/P13-K.md; echo "staged-check-exit=$?"
+staged-check docs/plans/v2/P13-K.md (block P13-K)
+  write_set: docs/spikes/, PROGRESS.md
+  forbidden: backend/app/, backend/tests/, backend/eval/, eval/, contracts/, backend/prompts/, frontend/**, testdata/**, installer/, scripts/preflight.ps1, scripts/close-block.ps1, scripts/close-block.lib.ps1, scripts/board.ps1, .github/workflows/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P13-K.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       docs/spikes/p13k-smv/SUMMARY.md  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/SURVEY.md  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/fb_conveyor.smv  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/nusmv-transcript.txt  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/render_trace.py  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/survey-table.txt  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/survey.tsv  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/survey_stats.py  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/symbol-map.tsv  -- via 'docs/spikes/'
+  OK       docs/spikes/p13k-smv/trace-st-names.txt  -- via 'docs/spikes/'
+staged-check: PASS -- 11 staged path(s), none forbidden, none outside write_set
+staged-check-exit=0
+[exit=0]
+
+$ git diff --cached --name-only | grep -e "^backend/" -e "^eval/" -e "^contracts/" -e "^testdata/" -e "^[.]github/" -e "^frontend/" -e "^installer/" -e "^scripts/"; echo "forbidden-path-grep-exit=$?   # 1 = NOT ONE forbidden path staged, and that is the passing result"
+forbidden-path-grep-exit=1   # 1 = NOT ONE forbidden path staged, and that is the passing result
+[exit=0]
+
+$ git diff --cached --name-only | grep -e "[.]db$" -e "-wal$" -e "-shm$"; echo "db-artifact-grep-exit=$?   # 1 = none staged, the passing result"
+db-artifact-grep-exit=1   # 1 = none staged, the passing result
+[exit=0]
+
+$ git diff --cached --stat -- backend/app/external_assets.py; echo "external-assets-staged-diff-exit=$?   # empty output = the file is untouched by this block"
+external-assets-staged-diff-exit=0   # empty output = the file is untouched by this block
+[exit=0]
+
+$ grep -n -e "PINNED_ASSETS: Mapping" backend/app/external_assets.py
+63:PINNED_ASSETS: Mapping[str, PinnedAsset] = {}
+[exit=0]
+
+RESULT: staged-check reports PASS over 11 staged paths, none forbidden and none
+outside write_set, and staged-file-count above proves the set is non-empty -- so
+the two greps below it are answering a real question rather than an empty one.
+
+THE LISTING ABOVE DOES NOT INCLUDE THIS EVIDENCE FILE, and could not: it was
+taken while this file was still being assembled and did not yet exist. The
+evidence file is staged immediately after assembly, bringing the set to 12, and
+it is covered by brief_check's allowlist entry 'docs/verification/evidence/*'
+printed in the staged-check output above. The close commit's own listing, in the
+CLOSE STANZA appended below this file by close-block.ps1, is the one that shows
+the final set.
+
+forbidden-path-grep-exit=1 and db-artifact-grep-exit=1 ARE THE PASSING RESULTS.
+A grep that finds nothing exits non-zero with empty stdout, which is
+byte-identical to a search that never ran; both exits are therefore recorded
+explicitly and said in words here, so the record cannot be misread later.
+
+PINNED_ASSETS is still the empty mapping at external_assets.py line 63, and the
+file carries no staged diff at all.
+
+##### SECTION 12 -- E7: THE PARAGRAPH 3.0.0's GATE RECORD CAN QUOTE
+
+Committed as docs/spikes/p13k-smv/SUMMARY.md and reproduced here so this record
+stands alone. Every number in it is produced by survey_stats.py or by the engine.
+
+  Across all twelve eval/defects/ fixtures -- 22 Structured Text files, 138
+  classified constructs -- 57.2 percent (79/138) fall inside BLUEPRINT_V2_5.md
+  section 9.2's verifiable subset, and the distribution is BIMODAL rather than
+  clustered: five fixtures sit between 0.0 and 14.3 percent, seven sit between
+  72.7 and 100.0 percent, and NO fixture falls in the 58.4-point gap between
+  them. The dividing question is a single one -- does the block carry REAL
+  state. REAL alone accounts for 33 of the 59 out-of-subset constructs, 55.9
+  percent, with whole-struct use and STRING next at 8 each. The engine confirms
+  the subset is not merely nominal: conveyor-trip-delay-slows-estop, at 75.0
+  percent against a set median of 73.86 percent, hand-translates to a 154-line
+  SMV model on which NuSMV FINDS THE FIXTURE'S SEEDED DEFECT as a two-state
+  counterexample, rendered back into original ST symbol names. But the largest
+  obstacle is not the fraction -- it is that IN-SUBSET DOES NOT MEAN
+  DEFECT-COVERED. Section 9.2 puts timers in the subset as ABSTRACTIONS, and an
+  abstracted timer has no preset, so cylinder-clamp-debounce-units -- 100
+  percent in subset -- carries a defect (T#250S where T#30MS was meant) that the
+  subset as specified CANNOT EXPRESS AT ALL. 3.0.0 should therefore be scoped by
+  DEFECT CLASS rather than by construct fraction, and its gate record should
+  treat 57.2 percent as an upper bound on reach, not a forecast of yield.
+
+The brief asked for one thing conditionally: "If the survey turns out to be more
+interesting than the translation -- for instance if the in-subset fraction is
+bimodal rather than clustered -- say so in E7's paragraph." It did, and it is
+said. The machine output for the shape, and for the timer claim, follows.
+$ sed -n "/=== DISTRIBUTION SHAPE ===/,/^$/p" "$D"/survey-table.txt
+=== DISTRIBUTION SHAPE ===
+widest gap between adjacent fractions : 58.4 points (14.3% -> 72.7%)
+cluster below the gap : 5 fixtures, 0.0% to 14.3%
+cluster above the gap : 7 fixtures, 72.7% to 100.0%
+fixtures inside the gap : 0
+
+[exit=0]
+
+$ grep -n -e "T#250S" -e "T#30MS" "$D"/survey.tsv "$D"/SUMMARY.md eval/defects/cylinder-clamp-debounce-units/fb_cylinder_impl.st
+docs/spikes/p13k-smv/survey.tsv:71:cylinder-clamp-debounce-units	fb_cylinder_impl.st	S	fbDebounce(bIn := GVL_Io.xCapperSensor, tDebounce := T#250S);	IN	TIMER-ABS
+docs/spikes/p13k-smv/SUMMARY.md:31:> percent in subset** -- carries a defect (`T#250S` where `T#30MS` was meant) that
+docs/spikes/p13k-smv/SUMMARY.md:95:`fbDebounce(bIn := ..., tDebounce := T#250S)` where the original reads `T#30MS`: a
+docs/spikes/p13k-smv/SUMMARY.md:97:9.2 defines it**, `T#250S` and `T#30MS` translate to the identical model. The
+eval/defects/cylinder-clamp-debounce-units/fb_cylinder_impl.st:2:fbDebounce(bIn := GVL_Io.xCapperSensor, tDebounce := T#250S);
+[exit=0]
+
+$ sed -n "/^MODULE TON_abs/,/^$/p" "$D"/fb_conveyor.smv
+MODULE TON_abs(trig)
+VAR
+  Q : boolean;
+ASSIGN
+  init(Q) := FALSE;
+  next(Q) := case
+    !trig : FALSE;          -- IN low clears Q
+    Q     : TRUE;           -- latched while IN is held
+    TRUE  : {FALSE, TRUE};  -- PT elapse abstracted to nondeterminism
+  esac;
+
+[exit=0]
+
+$ sed -n "/^MODULE TON_abs/,/^MODULE main/p" "$D"/fb_conveyor.smv | sed "s/--.*//" | grep -e "PT"; echo "ton-abs-PT-in-code-grep-exit=$?   # 1 = no PT on any CODE line of the abstracted timer, comments stripped first"
+ton-abs-PT-in-code-grep-exit=1   # 1 = no PT on any CODE line of the abstracted timer, comments stripped first
+[exit=0]
+
+$ grep -n -e "^MODULE TON_abs" "$D"/fb_conveyor.smv   # the module signature: its ONLY parameter is the input, not a preset"
+45:MODULE TON_abs(trig)
+[exit=0]
+
+RESULT: the shape block reports a widest gap of 58.4 points running 14.3% ->
+72.7%, with 5 fixtures below it, 7 above it, and 0 inside it -- restated from
+its own output.
+
+ton-abs-PT-in-code-grep-exit=1 with empty stdout is the load-bearing one, and
+THE COMMENT-STRIPPING sed IS NOT COSMETIC. The first draft of this check grepped
+the module raw, matched the word PT inside the comment "PT elapse abstracted to
+nondeterminism", exited 0, and sat beside a RESULT line claiming exit 1. The
+structural read-back caught the disagreement before commit. The check now
+strips -- comments before searching, so it answers about code.
+
+Read with the signature line beneath it, the pair proves the finding: TON_abs
+takes exactly one parameter, the input, and carries no preset on any code line
+of its body. T#250S and T#30MS therefore translate to THE IDENTICAL MODEL. That
+is why a fixture measured at 100 percent in-subset can carry a defect the subset
+cannot express -- checkable directly from the committed model rather than
+resting on this session's word.
+
+##### SECTION 13 -- E8: PREFLIGHT
+
+The brief's E8 reasoning, verbatim: "Nothing this block writes is code, so the
+gates should be untouched by it -- a preflight that changes behaviour means
+something shipped that should not have."
+$ tail -32 "$SP"/preflight.log
+  PASS  11  the Unavailable ledger note carries NO Conclusion: line
+
+Moved helpers -- DEF-25 and the board tick must not regress
+  PASS  12  Get-EvidenceFileName returns the row own proof:ev: filename
+  PASS  13  Get-EvidenceFileName falls back to m2-<id>-close.txt
+PROGRESS.md: T1-B ticked done, proof -> ev:m2-t1b.txt@0123456.
+  PASS  14  Set-ProgressRowDone ticks, sets done, rewrites proof, changes nothing else
+  PASS  15  Set-ProgressRowDone returns false and warns when the row is absent
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing cafebabe1234 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  16  Add-CloseStanza appends, and the file then contains the cited SHA
+  PASS  17  Add-CloseStanza THROWS when its read-back assertion fails
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing beadfeed7777 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  18  Add-CloseStanza leaves prior content byte-for-byte intact
+
+DEF-56 -- still running is an answer, not a failed attempt
+  PASS  20  in progress, then success            -> Success, and it cost NO attempt
+  PASS  21  in progress forever                  -> Unavailable at the cap
+  PASS  22  fetch throws three times             -> DEF-55 budget UNTOUCHED
+  PASS  23  a throw and an in-progress answer are counted DIFFERENTLY
+  PASS  24  empty conclusion on a FINISHED run   -> still DEF-55 Unavailable
+  PASS  25  a result with NO status field at all -> DEF-55 Unavailable, unchanged
+  PASS  26  the DEFAULTS are the bounds record 0090 decision 8 names
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 26 of 26 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+[exit=0]
+
+$ grep -c -e "Gate Passed:" "$SP"/preflight.log; echo "--- the gates, named ---"; grep -e "Gate Passed:" "$SP"/preflight.log
+10
+--- the gates, named ---
+Gate Passed: .NET SDK Band Assertion
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Gate Passed: Hashed Dependency Install
+Gate Passed: Ruff Linter
+Gate Passed: Mypy Type Check
+Gate Passed: Pytest Unit Tests
+Gate Passed: .NET Format Verify
+Gate Passed: .NET Build
+Gate Passed: .NET Tests
+Gate Passed: Close-Tooling Tests
+[exit=0]
+
+$ grep -e "Gate Failed:" "$SP"/preflight.log; echo "gate-failed-grep-exit=$?   # 1 = no Gate Failed line anywhere, the passing result"
+gate-failed-grep-exit=1   # 1 = no Gate Failed line anywhere, the passing result
+[exit=0]
+
+$ cat "$SP"/preflight.exitcode
+EXITCODE=0
+[exit=0]
+
+RESULT: EXITCODE=0, from the marker file written by the wrapper that ran
+preflight, and "ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!" in the tail above.
+gate-failed-grep-exit=1 with empty stdout confirms no gate reported a failure,
+and the Gate Passed count above reads 10 -- one per gate, agreeing exactly with
+CLAUDE.md's "ten gates", with the ten named in the listing.
+
+Preflight was run TWICE this session. The first run passed but was launched
+without capturing its exit code, and E8's proof asks for the exit code, not the
+banner -- so it was re-run under a wrapper that writes an EXITCODE= marker. The
+run recorded above is the second. Nothing was changed in the tree between them.
+
+##### SECTION 14 -- E9: THE CLOSE CEREMONY, AND THE RECORDED DEVIATION FROM IT
+
+E9 as the brief wrote it requires the full RC ceremony: a ledger entry opened
+BEFORE the push (RC-3), ONE blocking gh run watch (RC-2), the verdict committed
+locally, the session ending ahead 1 with a clean tree.
+
+IT CANNOT BE SATISFIED AS WRITTEN, AND THAT IS NOT THIS BLOCK'S IMPROVISATION.
+Cloud pushes are off under a durable, decided state recorded at 0095: the GitHub
+account is out of Actions minutes, decided by the operator on 2026-08-24 at
+P13-E's close. docs/verification/GITHUB_PAUSED.md carries the machine-checked
+"Mode: LOCAL-ONLY" marker that close-block.ps1's gate 0 reads, and under it a
+close runs preflight -> evidence -> tick with no ledger entry, no push and no CI
+watch. The brief was authored 2026-08-24 at the Phase 13 continuation gate and
+its E9 text predates that state reaching it.
+
+This is the same deviation P13-H and P13-H2 closed under, on the same authority.
+It is recorded here rather than silently absorbed.
+$ sed -n "1,12p" docs/verification/GITHUB_PAUSED.md
+# GitHub pushes — local-only mode
+
+**Mode: LOCAL-ONLY.** Do not `git push`. This is a durable, decided state — not a
+short pause pending confirmation. See `docs/decisions/0095-cloud-pushes-pause-again-the-actions-minutes-limit.md`
+for the full record and `docs/decisions/0019-local-only-verification.md` for the
+machinery, which `0095` reuses unchanged; this file is the machine-checked marker
+`scripts/close-block.ps1`'s gate 0 reads.
+
+## Why
+
+**The GitHub account is out of Actions minutes.** Decided by the operator on
+2026-08-24, at `P13-E`'s close, when they said so directly and answered a three-option
+[exit=0]
+
+$ git log --oneline -4
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+[exit=0]
+
+$ git status -sb
+## main...origin/main [ahead 34]
+M  PROGRESS.md
+A  docs/spikes/p13k-smv/SUMMARY.md
+A  docs/spikes/p13k-smv/SURVEY.md
+A  docs/spikes/p13k-smv/fb_conveyor.smv
+A  docs/spikes/p13k-smv/nusmv-transcript.txt
+A  docs/spikes/p13k-smv/render_trace.py
+A  docs/spikes/p13k-smv/survey-table.txt
+A  docs/spikes/p13k-smv/survey.tsv
+A  docs/spikes/p13k-smv/survey_stats.py
+A  docs/spikes/p13k-smv/symbol-map.tsv
+A  docs/spikes/p13k-smv/trace-st-names.txt
+?? docs/verification/evidence/v2-p13k-smv-spike.txt
+[exit=0]
+
+RESULT: E9 is satisfied in the form 0095 permits, and NOT in the form the brief
+wrote. NO CI VERDICT EXISTS for this block's commits and none is claimed
+anywhere in this file. Any live-CI confirmation of this block's substantive
+claims is a standing, non-blocking obligation for whenever cloud pushes resume.
+
+##### SECTION 15 -- PROSE-VERSUS-MACHINE CROSS-CHECK
+
+Every headline number appearing in SURVEY.md and SUMMARY.md is asserted against
+the machine output that produced it, and every per-fixture row of the markdown
+table is asserted against the corresponding row of survey-table.txt. This check
+exists because in this repository the recurring failure shape is a hand-typed
+value sitting beside a machine-measured one and quietly disagreeing with it.
+
+IT CAUGHT ONE. SUMMARY.md said the SMV model was 138 lines, carrying the
+construct count across by mistake. The file is 154. The text was corrected
+before commit, and the assertion that caught it is in the run below.
+
+TWO MORE WERE CAUGHT BY THE SEPARATE STRUCTURAL READ-BACK, the pass that reads
+each RESULT line against the output directly above it. Both are recorded in the
+sections where they happened rather than tidied away, because a corrected claim
+whose correction is invisible reads exactly like a claim that was never wrong:
+
+  - SECTION 3 claimed repo-nusmv-count=0 while its own command printed 1. The
+    single hit was this block's own nusmv-transcript.txt -- the live tree
+    answering about the wrong moment, the same trap section 2 had already
+    handled correctly for the .smv sweep. The command was replaced with one
+    asked of the base commit and of the tracked set.
+
+  - SECTION 12 claimed ton-abs-PT-grep-exit=1 while its own command exited 0.
+    The grep had matched the word PT inside a COMMENT in the module. The command
+    now strips comments before searching, so it answers about code.
+
+  - SECTION 13 claimed the Gate Passed count read 11, and explained the extra as
+    "Close-Tooling Tests" printing its banner twice. THE CAPTURED COUNT IS 10.
+    The 11 was carried in from an earlier session's notes rather than read off
+    this run's own log -- the worst of the four, because it arrived with a
+    confident explanation attached and the explanation made it look checked.
+
+Four catches, all of one family: a hand-written value, or a hand-predicted exit
+code, or a remembered one, sitting beside a machine-measured value and quietly
+disagreeing with it. NONE of the four would have been visible in the finished
+file. Three of them were self-consistent enough to survive a careful read.
+$ cat "$SP"/crosscheck-out.txt
+machine table parsed 12 fixture rows                       PASS got 12
+SURVEY.md row: alarm-ack-level-not-edge                    PASS 
+SURVEY.md row: clean-clamp-inverted-limits                 PASS 
+SURVEY.md row: clean-edgelatch-rising-output               PASS 
+SURVEY.md row: clean-engunits-kpa                          PASS 
+SURVEY.md row: clean-sequencer-hold-request                PASS 
+SURVEY.md row: conveyor-trip-delay-slows-estop             PASS 
+SURVEY.md row: cylinder-clamp-debounce-units               PASS 
+SURVEY.md row: modbus-tx-counter-rollover                  PASS 
+SURVEY.md row: pid-reset-leaves-integral-term              PASS 
+SURVEY.md row: recipe-index-guard-off-by-one               PASS 
+SURVEY.md row: sensor-span-percent-division                PASS 
+SURVEY.md row: vfd-speed-error-wrong-source                PASS 
+survey.tsv rows == 138                                     PASS got 138
+machine table says 138 classified                          PASS 
+SURVEY.md set-wide 57.2                                    PASS 
+SUMMARY.md set-wide 57.2                                   PASS 
+SURVEY.md 79 of 138                                        PASS 
+SUMMARY.md 79/138                                          PASS 
+SURVEY.md median 73.86                                     PASS 
+SUMMARY.md median 73.86                                    PASS 
+SURVEY.md chosen 75.0                                      PASS 
+SUMMARY.md chosen 75.0                                     PASS 
+SURVEY.md tie distance 1.14                                PASS 
+SURVEY.md gap 58.4                                         PASS 
+SUMMARY.md gap 58.4                                        PASS 
+SURVEY.md REAL share 55.9                                  PASS 
+SUMMARY.md REAL share 55.9                                 PASS 
+machine output contains 57.2                               PASS 
+machine output contains 73.86                              PASS 
+machine output contains 75.0                               PASS 
+machine output contains 1.14                               PASS 
+machine output contains 58.4                               PASS 
+machine output contains 55.9                               PASS 
+machine output contains 79                                 PASS 
+machine output contains 138                                PASS 
+SURVEY.md names the script's choice                        PASS 
+SUMMARY.md smv line count matches file (154)               PASS 
+P1 false in transcript                                     PASS 
+P2 true in transcript                                      PASS 
+P3 true in transcript                                      PASS 
+P4 false in transcript                                     PASS 
+transcript exit code 0                                     PASS 
+corpus cross-check PASSed                                  PASS 
+
+CROSSCHECK-FAILURES=0
+[exit=0]
+
+RESULT: CROSSCHECK-FAILURES=0, restated from the foot of the output above, over
+43 assertions.
+
+##### SECTION 16 -- BYTE INTEGRITY: LINE ENDINGS AND NON-ASCII
+
+CLAUDE.md: treat every editing tool as a flipper, and byte-count the file you
+actually edited, in the session you edited it -- git diff is blind to a line
+ending flip under core.autocrlf=true. PROGRESS.md is the one pre-existing file
+this block edited, with the Edit tool, so it is counted here. Its pre-edit
+measurement, taken this session before the edit, was CR=0 LF=1421 bytes=353613
+with a UTF-8 BOM.
+$ for f in docs/spikes/p13k-smv/*; do printf "CR=%-6s LF=%-6s %s\n" "$(tr -dc "\r" < "$f" | wc -c)" "$(tr -dc "\n" < "$f" | wc -c)" "$f"; done
+CR=0      LF=154    docs/spikes/p13k-smv/SUMMARY.md
+CR=0      LF=182    docs/spikes/p13k-smv/SURVEY.md
+CR=0      LF=154    docs/spikes/p13k-smv/fb_conveyor.smv
+CR=57     LF=90     docs/spikes/p13k-smv/nusmv-transcript.txt
+CR=0      LF=51     docs/spikes/p13k-smv/render_trace.py
+CR=68     LF=68     docs/spikes/p13k-smv/survey-table.txt
+CR=0      LF=139    docs/spikes/p13k-smv/survey.tsv
+CR=0      LF=179    docs/spikes/p13k-smv/survey_stats.py
+CR=0      LF=12     docs/spikes/p13k-smv/symbol-map.tsv
+CR=90     LF=90     docs/spikes/p13k-smv/trace-st-names.txt
+[exit=0]
+
+$ printf "PROGRESS.md CR=%s LF=%s bytes=%s bom=%s\n" "$(tr -dc "\r" < PROGRESS.md | wc -c)" "$(tr -dc "\n" < PROGRESS.md | wc -c)" "$(wc -c < PROGRESS.md)" "$(head -c 3 PROGRESS.md | xxd -p)"
+PROGRESS.md CR=0 LF=1421 bytes=354793 bom=efbbbf
+[exit=0]
+
+$ python "$SP"/ascii_census.py "$D"
+non-ascii-bytes=0    docs/spikes/p13k-smv/fb_conveyor.smv
+non-ascii-bytes=0    docs/spikes/p13k-smv/nusmv-transcript.txt
+non-ascii-bytes=0    docs/spikes/p13k-smv/render_trace.py
+non-ascii-bytes=0    docs/spikes/p13k-smv/SUMMARY.md
+non-ascii-bytes=0    docs/spikes/p13k-smv/survey-table.txt
+non-ascii-bytes=0    docs/spikes/p13k-smv/SURVEY.md
+non-ascii-bytes=0    docs/spikes/p13k-smv/survey.tsv
+non-ascii-bytes=0    docs/spikes/p13k-smv/survey_stats.py
+non-ascii-bytes=0    docs/spikes/p13k-smv/symbol-map.tsv
+non-ascii-bytes=0    docs/spikes/p13k-smv/trace-st-names.txt
+TOTAL-NON-ASCII-BYTES=0
+[exit=0]
+
+$ grep -n -e "docs/spikes" .gitattributes; echo "gitattributes-docs-grep-exit=$?   # 1 = no -text rule covers this block's output, so git normalises it"
+gitattributes-docs-grep-exit=1   # 1 = no -text rule covers this block's output, so git normalises it
+[exit=0]
+
+RESULT: PROGRESS.md is CR=0 LF=1421 bytes=354793 with bom=efbbbf after the Edit.
+The LF count is UNCHANGED from the pre-edit CR=0 LF=1421 and the BOM survived,
+so no line-ending flip occurred and no encoding damage was done; the byte count
+grew by 1180, which is the cross-reference text and nothing else.
+
+Every file this block authored as source -- the .smv, the two .md, the two .py,
+the two .tsv -- is LF-only and TOTAL-NON-ASCII-BYTES=0.
+
+THREE FILES ARE CRLF OR MIXED, DELIBERATELY. nusmv-transcript.txt,
+survey-table.txt and trace-st-names.txt are captured output of native Windows
+programs and are recorded AS THEY WERE PRODUCED rather than normalised, because
+rewriting captured output is precisely what an evidence-integrity repository must
+not do. gitattributes-docs-grep-exit=1 confirms no -text rule covers docs/, so
+git normalises them to LF in the stored blob; section 17's digests are taken over
+those stored blobs and are what a reader actually reproduces.
+
+##### SECTION 17 -- ARTIFACT DIGESTS, TAKEN OVER THE STORED BLOB
+
+Decision 0060: a digest names the file as the repository stores it, not the
+working copy -- and the blob does not exist until the artifact is staged. The
+artifacts were staged first, then digested from the object store. The command
+that regenerates any line below, from this commit:
+
+    git show <ref>:<path> | sha256sum
+$ for f in $(git ls-files docs/spikes/p13k-smv/); do printf "%s  %s\n" "$(git show ":$f" | sha256sum | cut -d" " -f1)" "$f"; done
+7c85184d700ebe1ef8a285cb0df27f089a1f59a9cd0f37b10123e2b8c98afdb4  docs/spikes/p13k-smv/SUMMARY.md
+4f42411b092ca895021e5b1bb447eec87f1903087b5555abc5d2679b77011df9  docs/spikes/p13k-smv/SURVEY.md
+f9c7d04ae1f076e51d3d0dc9f2bcbf8a6b38b67df8c063e8c8a298cae3f41795  docs/spikes/p13k-smv/fb_conveyor.smv
+49b9e91d502b9f5de9f96af45fff07f78b0b8a2a1835343977954dd1e22bfd82  docs/spikes/p13k-smv/nusmv-transcript.txt
+0aced8d5ecc3f80bea05252b11f2d5e7135ce3c2ff7dc58ffc7e7bb46583a26d  docs/spikes/p13k-smv/render_trace.py
+72b286dbaf7962e070ec123190aa8cf63f9e28ee2d1f0e3ce72383bb9c2fb24c  docs/spikes/p13k-smv/survey-table.txt
+a665cec643b1a1f2aadcb565abc52131eb6407068e91f182bd01d5f7e8e4e4dd  docs/spikes/p13k-smv/survey.tsv
+52d3ef167e5dd5267422b07bfd9e9e17b9c9b7684e5e82ec516d3775fad3cc5d  docs/spikes/p13k-smv/survey_stats.py
+22621e6b7d442f7f09b7c7257cb435d2c9cb53214fbe133c2359fc5a50a832b2  docs/spikes/p13k-smv/symbol-map.tsv
+5b3100f6bea4743be754dc27c4b757584172a420319e0063e98d4476ced40c60  docs/spikes/p13k-smv/trace-st-names.txt
+[exit=0]
+
+$ printf "%s  %s\n" "$(git show :PROGRESS.md | sha256sum | cut -d" " -f1)" "PROGRESS.md"
+82ef87cdf9ed876ddba239784cdbf3cf72175240d6f5226ac34e007861e4689e  PROGRESS.md
+[exit=0]
+
+RESULT: ten stored-blob digests for the spike artifacts, plus one for
+PROGRESS.md, each reproducible from this commit by the command above. THE ENGINE
+BINARIES ARE DELIBERATELY ABSENT FROM THIS LIST because they are not in the
+repository; their on-disk digests are in section 4 and are labelled there as
+reproducible only alongside the artifact itself.
+
+##### SECTION 18 -- LIMITATIONS, DEVIATIONS, AND WHAT THIS BLOCK DID NOT CLOSE
+
+LIMITATIONS -- each also carried in SUMMARY.md, so they travel with the number
+rather than staying behind in this file:
+
+L1. THE POPULATION IS NOT A REAL PROJECT. Twelve hand-authored fixtures cut from
+    a synthetic demo project, written to seed defects for the eval harness, not
+    to be representative of a real Beckhoff codebase's construct mix. 57.2
+    percent is honest about THIS corpus and no other. The bimodality finding
+    suggests a project-level average is close to meaningless anyway, and that a
+    per-POU classification is the thing actually worth building.
+
+L2. THE CLASSIFICATION IS A READING of a single blueprint line that names five
+    type families and nothing else. Every statement-level judgement is SURVEY.md
+    section 3's, particularly the struct sub-rule, and a different defensible
+    reading would move the number. The per-construct verdicts are in survey.tsv
+    so a disagreement can be re-run rather than argued.
+
+L3. ARRAY[0..255] OF BYTE WAS COUNTED IN, on the rule as stated -- bounded
+    integers -- and it is 2048 bits of state in one declaration. In-subset does
+    not imply tractable, and the fixture carrying it would need that array
+    abstracted away before a BDD engine saw it.
+
+L4. ONE MODEL, ONE ENGINE, ONE RUN. No claim is made about NuSMV performance at
+    project scale; this model is far too small for timing to be informative.
+
+L5. NO CI VERDICT EXISTS for these commits. Section 14.
+
+L6. THE SECOND HALF OF THE HEADLINE FINDING IS REASONED, NOT RUN. That NuSMV
+    finds the conveyor defect is DEMONSTRATED, by the transcript in section 9.
+    That the cylinder fixture's T#250S defect is INEXPRESSIBLE under the
+    abstraction is established by reading the committed TON_abs module, which
+    has no preset -- checkable from the artifact, but no second model was built
+    to demonstrate it, because E3 scopes this block to ONE .smv file. The
+    distinction is drawn here rather than left for a reader to notice.
+
+DEVIATIONS FROM THE BRIEF:
+
+D1. E9's RC ceremony could not be performed as written; the block closed
+    LOCAL-ONLY under 0095. Section 14. THIS IS THE ONLY DEVIATION.
+
+WHAT THIS BLOCK DID NOT CLOSE:
+
+    Nothing owed. All nine exit criteria are addressed above -- E1 sections 5
+    and 6, E2 section 7, E3 section 8, E4 section 9, E5 section 10, E6 section
+    11, E7 section 12, E8 section 13, E9 section 14 with its deviation recorded.
+
+    P13-K SHIPS NOTHING BY DESIGN, so it discharges no standing obligation and
+    creates none. It informs 3.0.0's owed gate record (ROADMAP.md line 34), and
+    THAT RECORD REMAINS OWED -- writing it is not this block's work and this
+    block does not claim to have written it.
+
+================================================================================
+END OF P13-K EVIDENCE (close stanza appended below by scripts/close-block.ps1)
+================================================================================
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P13-K closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P13-K
+- Appended (UTC):      2026-08-26T02:57:25Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        41c98b2855411d99c13fcb9debf151d6ba69a0b9
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

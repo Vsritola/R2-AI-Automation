@@ -1,0 +1,626 @@
+P15R-L - GUARDS AND DOCS TRUING - EVIDENCE
+Governing brief: docs/plans/v2/P15R-L.md (PROGRESS.md row P15R-L)
+Base commit (pre-block HEAD, no block commits yet at assembly):
+$ git rev-parse HEAD
+6d88c6b8864f082635cbc9ea30eb9a2afdae1944
+[exit=0]
+Assembled by the P15R-L session on the working tree carrying the block's
+uncommitted edits. Hand-written content: this header, section banners, and
+RESULT lines restating values present verbatim beside their own command.
+
+==== SECTION 1: F1-F5 PRECONDITIONS, RE-DERIVED FROM THE PRE-BLOCK TREE ====
+The facts were rederived live at block open (all held). Re-derived here from
+the stored pre-block tree (git show HEAD:...) because the working tree has
+since been edited - the flip is this block's deliverable, and a live re-run
+at assembly time would answer about the wrong moment.
+$ F1: git show HEAD:docs/verification/GITHUB_PAUSED.md | grep -c -e 'Mode: LOCAL-ONLY'
+2
+[exit=0]
+$ F2: git show HEAD:.claude/settings.json | grep -c -e 'stays WARN-ONLY'
+1
+[exit=0]
+$ F3: git show HEAD:.claude/skills/run-block/SKILL.md | grep -c -e 'expect .PUSH. now'
+1
+[exit=0]
+$ F4: git show HEAD:CLAUDE.md | grep -c -e '1316 lines'
+1
+[exit=0]
+$ F5: git show HEAD:backend/prompts/README.md | grep -c -e 'intentionally empty'
+1
+[exit=0]
+RESULT: pre-block counts 2 / 1 / 1 / 1 / 1, each exit 0 - all five facts held.
+
+==== SECTION 2: X1 - THE MODE GATE (P15I-01) AND THE CLOSER'S WORDING (P15I-11) ====
+2a. The defect demonstrated BEFORE the fix, outside the product: a scratch git
+worktree detached at pre-block HEAD 6d88c6b, its pause file given the resume
+edit the file itself documents (marker line rewritten to Mode: RESUMED), then
+the OLD close-block.ps1 driven with -WhatIf. Captured to
+p15rl-matrix/matrix-before-edited.txt at run time; embedded verbatim (first 3
+lines - the mode line is line 1):
+$ head -3 matrix-before-edited.txt
+Close mode: LOCAL-ONLY
+HALT: working tree is not clean. Commit or stash the block's work before running close-block.ps1:
+ M docs/verification/GITHUB_PAUSED.md
+[exit=0]
+RESULT: the OLD gate reported "Close mode: LOCAL-ONLY" with the marker line
+ABSENT - the substring match read the literal out of the pause file's prose
+(its old line 29). That is P15I-01 fired.
+
+2b. The anchored match as landed (scripts/close-block.ps1, working tree):
+$ grep -n -e 'pauseLines' -e 'markerLines' -e 'match .*Mode: LOCAL-ONLY' scripts/close-block.ps1
+109:    $pauseLines = @(Get-Content -Path $pausePath -Encoding utf8)
+110:    $markerLines = @($pauseLines | Where-Object { $_ -match '^\*\*Mode: LOCAL-ONLY' })
+111:    if ($markerLines.Count -gt 0) {
+[exit=0]
+2c. The fixed-gate matrix, same scratch worktree, fixed script copied in.
+Three states, first line of each capture (the mode line):
+$ head -1 matrix-after-present.txt (marker present)
+Close mode: LOCAL-ONLY
+[exit=0]
+$ head -1 matrix-after-edited.txt (marker line rewritten)
+Close mode: HALT
+[exit=0]
+$ head -1 matrix-after-absent.txt (pause file deleted)
+Close mode: PUSH
+[exit=0]
+RESULT: present -> LOCAL-ONLY, edited -> HALT, absent -> PUSH. All three
+correct under the anchored match; the edited case flipped from the defective
+LOCAL-ONLY (2a) to HALT.
+
+2d. The pause file's prose no longer carries the literal (both halves of
+P15I-01 landed - anchor AND reword):
+$ grep -n -e 'Mode: LOCAL-ONLY' docs/verification/GITHUB_PAUSED.md
+3:**Mode: LOCAL-ONLY.** Do not `git push`. This is a durable, decided state — not a
+[exit=0]
+RESULT: exactly one hit, line 3 - the marker line itself.
+
+2e. The four P15I-11 wording drifts, each corrected line as landed:
+(a) the diverged-tree misdiagnosis at the [ahead N] precondition:
+$ grep -n -e 'DIVERGED' scripts/close-block.ps1
+136:    Fail "no clean '[ahead N]' against origin/main (git status -sb: '$aheadLine'). Either nothing is committed ahead -- commit the block's substantive work first -- or the tree has DIVERGED ('[ahead N, behind M]' also lands here, deliberately): reconcile with origin before closing."
+[exit=0]
+(b) the red-run ledger header no longer blames the push:
+$ grep -n -e 'CI run failed, left OPEN' scripts/close-block.ps1
+431:### OPEN $Dash $entryLabel (CI run failed, left OPEN; the push itself succeeded)
+[exit=0]
+(c)+(d) the two helper comments now point at close-block.lib.ps1:
+$ grep -n -e 'close-block.lib.ps1, where the helpers' scripts/close-block.ps1
+460:# close-block.lib.ps1, where the helpers have lived since 0073 Decision 5).
+525:# close-block.lib.ps1, where the helpers have lived since 0073 Decision 5).
+[exit=0]
+2f. ASCII assertion on the edited .ps1 (bytes over 127 must be zero):
+$ python count of bytes >127 in scripts/close-block.ps1
+bytes>127: 0
+[exit=0]
+
+==== SECTION 3: X2 - SETTINGS.JSON TRUTH + THE HOOK FIRING PROOF (P15I-02, P15I-06) ====
+3a. JSON validity and wiring shape after the edit (comment text and timeout
+value only; the DEF-24 shape - event -> matcher group -> hooks array - is
+untouched, and Stop's timeout is 60):
+$ python shape derivation of .claude/settings.json
+events: ['SessionStart', 'Stop']
+SessionStart group keys: ['hooks'] | hooks: [('command', None)]
+Stop group keys: ['hooks'] | hooks: [('command', 60)]
+[exit=0]
+3b. The retired warn-only claim is gone:
+$ grep -c -e 'stays WARN-ONLY' .claude/settings.json
+0
+[exit=1]
+RESULT: 0 matches, exit 1 - the passing shape for an absence check.
+
+3c. The DEF-24 discipline: a hook you have not seen fire is not wired. A fresh
+session is spawned NOW, inside this capture, tools disallowed; both gitignored
+logs are counted immediately before and immediately after. (Both logs are
+gitignored - *.log - so git status proves nothing about them; wc -l is the
+evidence.)
+$ wc -l on both hook logs BEFORE the spawn
+  542 .claude/hooks/.smoke.log
+  507 .claude/hooks/.stop-check.log
+ 1049 total
+[exit=0]
+$ claude -p 'Reply with the single word OK.' --disallowedTools '*'
+OK
+[exit=0]
+$ wc -l on both hook logs AFTER the spawn
+  543 .claude/hooks/.smoke.log
+  508 .claude/hooks/.stop-check.log
+ 1051 total
+[exit=0]
+$ tail -1 .claude/hooks/.smoke.log
+2026-08-30T16:32:25Z SMOKE-OK pid=13976
+[exit=0]
+$ tail -1 .claude/hooks/.stop-check.log
+2026-08-30T16:32:32Z STOP-CHECK exit=0 PASS: 157 rows, board is internally consistent.
+[exit=0]
+RESULT: each log gained exactly one line across the one spawned session (the
+before/after counts above differ by exactly 1 for both files), the new
+.smoke.log line carries a fresh PID, and the new .stop-check.log line records
+exit=0 with a passing board. Both repo hooks fire under the edited file.
+NOTE: an identical spawn earlier this session (16:20:20Z/16:20:27Z lines now
+visible above as older log content) showed the same +1/+1; this captured
+spawn is the machine-written record of the claim.
+
+==== SECTION 4: X3 - THE DOC SWEEP, EVERY NUMBER RE-MEASURED AT THIS TREE ====
+4a. Line counts backing CLAUDE.md's numerals:
+$ wc -l store.py st_parser.py blueprints outline
+  1601 backend/app/graph/store.py
+   986 backend/app/parsers/st_parser.py
+   356 BLUEPRINT_V2_5.md
+   304 BLUEPRINT_V2_4.md
+   587 MILESTONE_2_MASTER_OUTLINE.md
+  3834 total
+[exit=0]
+$ edited CLAUDE.md numerals as landed
+49:whole.** They are 356, 304 and 587 lines. **V2.5 is the one you will reach for** — it is
+126:  `docs/verification/evidence/` as measured at `0060` (the directory has since
+423:- `store.py` is 1601 lines, `st_parser.py` 986. **Grep for the symbol first**, then
+[exit=0]
+RESULT: measured 1601 / 986 / 356 / 304 / 587; the edited lines carry exactly
+those numerals, and the 87-of-101 keeps its value with an as-measured-at-0060
+qualifier (the review itself measured 185 evidence files on 2026-08-29 and
+this tree measures 200 below, the 200th being this evidence file itself - the
+count moves, which is why it is dated rather than re-frozen).
+
+4b. Evidence directory count (the directory the 0060 qualifier points at;
+this very evidence file is in the count, created by this assembly):
+$ ls docs/verification/evidence/ | wc -l ; ls docs/verification/evidence/*.txt | wc -l
+all: 200
+txt: 199
+[exit=0]
+4c. Preflight gate count backing getting-started's "ten of them":
+$ grep -c 'Running Gate' announcements incl. Run-Gate calls
+11
+[exit=0]
+$ the gate list
+9:    Write-Host "Running Gate: $Name..." -ForegroundColor Cyan
+24:Write-Host "Running Gate: .NET SDK Band Assertion..." -ForegroundColor Cyan
+57:Write-Host "Running Gate: Interpreter Assertion..." -ForegroundColor Cyan
+70:Run-Gate "Hashed Dependency Install" { uv pip install --python $venvPython --require-hashes -r backend/requirements.lock }
+73:Run-Gate "Ruff Linter" { & $venvPython -m ruff check backend/ }
+76:Run-Gate "Mypy Type Check" { & $venvPython -m mypy backend/ }
+79:Run-Gate "Pytest Unit Tests" { & $venvPython -m pytest backend/tests }
+82:Run-Gate ".NET Format Verify" { dotnet format frontend/AutomationAI.sln --verify-no-changes }
+85:Run-Gate ".NET Build" { dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true }
+88:Run-Gate ".NET Tests" { dotnet test frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true }
+100:Run-Gate "Close-Tooling Tests" { & powershell.exe -ExecutionPolicy Bypass -File (Join-Path $repoRoot "scripts\tests\close-block.tests.ps1") }
+[exit=0]
+$ edited getting-started line
+100:ten of them: toolchain assertions, the hashed dependency install, formatting, lint, type
+[exit=0]
+RESULT: eleven matches, of which line 9 is the Run-Gate function's own
+template line - ten real gates announce; the edited line names ten and lists
+them.
+
+4d. DEF-38 closure backing README:68's correction (register entry, closing
+words):
+$ grep -o closure fragment from the DEF-38 register row
+Closure (2026-08-20, `P9-A`):** both seams built in `backend/app/external_assets.py`
+[exit=0]
+$ grep -o the final status marker of that row
+Status: **closed**.
+[exit=0]
+$ edited README line 68
+68:| **Bit9 / Carbon Black App Control compliance** | Descoped by decision [`0017`](docs/decisions/0017-bit9-descope.md). The corporate re-add path is `BLUEPRINT_V2_5.md` §17 — `DEF-38`, which once recorded two of that path's fifteen seams as unbuilt, closed 2026-08-20 when `P9-A` built both in `backend/app/external_assets.py` |
+[exit=0]
+$ edited README installer row
+186:| `installer/` | Inno Setup packaging and manifest tooling — builds the real per-user setup Phase 6 shipped (decision `0055`); only *publication* left v1.0 (decision `0056`) |
+[exit=0]
+4e. The retired doc claims are gone (absence checks; 0 matches with exit 1 is
+the passing shape):
+$ grep -c 'not exercised by v1.0' README.md
+0
+[exit=1]
+$ grep -c 'documented but **not built**' README.md
+0
+[exit=1]
+$ grep -c 'nine of them' docs/getting-started.md
+0
+[exit=1]
+$ grep -c '1316 lines' CLAUDE.md
+0
+[exit=1]
+$ grep -c 'expect .PUSH. now' SKILL.md
+0
+[exit=1]
+4f. The four run-block SKILL.md clauses now name 0095's regime:
+$ grep -n 0095 .claude/skills/run-block/SKILL.md
+23:  from `0050`, 2026-08-17, until `0095` re-paused pushes on 2026-08-24 — since then
+87:on 2026-08-17 and `0095` put back in force unchanged on 2026-08-24. Read `-WhatIf`'s
+88:mode line either way; expect `LOCAL-ONLY` while `0095` holds. An earlier wording here
+89:told sessions to expect the PUSH mode — true between `0050` and `0095`, then carried
+90:forward false until `P15R-L`.)* Under local-only mode (`0019`, reused by `0095`) the script's
+100:- **Unpushed local commits** — `git status -sb`, verbatim. Under `0095` (as under
+135:verification pass; under `0095` (as under `0019` before it) nothing pushes, and
+[exit=0]
+4g. PENDING_CI_RECORDS.md: the 0095 annotation as landed, with BOM and CRLF
+preserved (the file is the repository's one BOM-carrying CRLF ledger):
+$ grep -n 'Suspended again 2026-08-24' + neighbors
+50:**Suspended again 2026-08-24 — decision
+55:Dating note, added at `P15R-L` (P15L-10): the governance bullets at the top of this
+[exit=0]
+$ byte census of PENDING_CI_RECORDS.md
+CR: 2185 LF: 2185 BOM: True
+[exit=0]
+4h. CLAUDE.md's reverse-drift wording now matches the implementation
+(P15I-03), and the MSYS bullet 0119 D7 named is present:
+$ grep -n 'The pointer, not the file' CLAUDE.md
+226:  field already names an evidence file that exists on disk. The pointer, not the file, is
+[exit=0]
+$ grep -n 'MSYS path conversion reaches ANY native' CLAUDE.md
+357:- **MSYS path conversion reaches ANY native Windows `.exe`, not just `git.exe`.** The
+[exit=0]
+$ 0122's ownership line for the promotion
+314:| `0119` D7 MSYS promotion | Intake addition; owned by `P15R-L` (CLAUDE.md platform facts) |
+[exit=0]
+
+==== SECTION 5: X4 - THE FOUR BACKEND PROSE FACES ====
+5a. Route reality the faces must agree with (raw grep, working tree):
+$ routes import the llm modules
+backend/app/routes/context.py:25:from backend.app.llm.structured import render_generate_st_prompt
+backend/app/routes/generate.py:58:from backend.app.llm.provider import (
+backend/app/routes/generate.py:64:from backend.app.llm.structured import (
+backend/app/routes/generate.py:482:        from backend.app.llm.provider import AnthropicCliProvider
+backend/app/routes/generate.py:489:        from backend.app.llm.provider import OpenAICompatibleProvider
+backend/app/routes/requirements.py:74:from backend.app.llm.provider import ProviderError, ProviderNotConfiguredError
+backend/app/routes/requirements.py:75:from backend.app.llm.structured import StructuredOutputError
+backend/app/routes/verify.py:54:from backend.app.llm.provider import ProviderError, ProviderNotConfiguredError
+[exit=0]
+$ routes import repair; the trace fetch route
+71:from backend.app.repair.coordinator import repair_enabled, run_repair_loop
+72:from backend.app.repair.models import RepairTrace
+73:from backend.app.repair.store import (
+670:        # `GET /generate/{job_id}/repair` tell "the loop never ran" from "it ran
+1002:    "/generate/{job_id}/repair",
+[exit=0]
+$ the requirements routes
+410:@router.post(
+543:@router.post(
+570:@router.get("/requirements", response_model=RequirementSet)
+594:@router.post("/requirements", response_model=RequirementSet)
+[exit=0]
+$ the five prompt templates on disk
+README.md
+formalize.md
+generate_st.md
+repair_st.md
+requirements.md
+verify_st.md
+[exit=0]
+5b. The retired false sentences are gone from all four faces (absence checks;
+0 matches with exit 1 is the passing shape):
+$ grep -c 'intentionally empty' backend/prompts/README.md
+0
+[exit=1]
+$ grep -c 'There is no HTTP route' requirements/__init__.py
+0
+[exit=1]
+$ grep -c 'Pure, and served nowhere' repair/__init__.py
+0
+[exit=1]
+$ grep -c 'Nothing here is on the wire' repair/__init__.py
+0
+[exit=1]
+$ grep -c 'census stays at 46' repair/__init__.py
+0
+[exit=1]
+$ grep -c 'Nothing here is wired to a route' llm/provider.py
+0
+[exit=1]
+$ grep -c 'Nothing here is imported by a route' llm/structured.py
+0
+[exit=1]
+5c. The corrected faces, opening truth of each (era framing now past tense):
+$ prompts README first 8 lines
+# Prompts
+
+Agent prompt templates, per the blueprint's §13 repository layout: every
+system prompt the backend sends is a template file here, never inlined in
+code (`BLUEPRINT_V2_4.md:116`). Each template carries an `id` and a
+`version` in front matter; `backend/app/llm/structured.py` owns the parser.
+
+Five templates live here, one per LLM-facing subsystem:
+[exit=0]
+$ requirements face opening
+5:**At `P13-E` there was no HTTP route, and that was the decision, not an
+[exit=0]
+$ repair face: models.py served
+12:- `models.py` -- the trace shapes. Pure; **served** since `P13-H2`
+[exit=0]
+$ provider face past tense
+17:When this module landed nothing here was wired to a route; `/generate` wiring
+[exit=0]
+$ provider face records mock_llm deletion
+22:provider, so it was left unwrapped -- and was deleted at `P13-C` with the
+[exit=0]
+$ structured face past tense
+25:When this module landed nothing here was imported by a route. `/generate`
+[exit=0]
+$ mock_llm.py really is gone (ls must fail)
+ls: cannot access 'backend/app/mock_llm.py': No such file or directory
+[exit=2]
+RESULT: all seven retired-literal greps return 0 with exit 1; the ls of
+backend/app/mock_llm.py fails (exit 2, no such file), matching provider.py's
+new past-tense record that P13-C deleted it.
+
+==== SECTION 6: ENCODING DISCIPLINE (every edited file, bytes counted) ====
+6a. Pre-edit census, captured to scratchpad BEFORE the first edit this
+session (embedded verbatim from p15r-l-eol-census-before.txt):
+$ cat p15r-l-eol-census-before.txt
+scripts/close-block.ps1: CR=0 LF=528 BOM=False bytes=31404
+.claude/settings.json: CR=0 LF=54 BOM=False bytes=2819
+.claude/skills/run-block/SKILL.md: CR=0 LF=224 BOM=False bytes=13558
+docs/verification/GITHUB_PAUSED.md: CR=0 LF=91 BOM=False bytes=5113
+README.md: CR=0 LF=198 BOM=False bytes=12435
+CLAUDE.md: CR=0 LF=426 BOM=False bytes=30604
+docs/getting-started.md: CR=0 LF=187 BOM=False bytes=8977
+docs/verification/PENDING_CI_RECORDS.md: CR=2175 LF=2175 BOM=True bytes=130000
+backend/prompts/README.md: CR=9 LF=9 BOM=False bytes=459
+backend/app/repair/__init__.py: CR=0 LF=40 BOM=False bytes=2156
+backend/app/requirements/__init__.py: CR=0 LF=123 BOM=False bytes=4475
+backend/app/llm/provider.py: CR=0 LF=606 BOM=False bytes=25693
+backend/app/llm/structured.py: CR=0 LF=480 BOM=False bytes=18567
+[exit=0]
+6b. Post-edit census, run live now:
+$ post-edit byte census of all 13 edited files
+scripts/close-block.ps1 CR=0 LF=538 BOM=False
+.claude/settings.json CR=0 LF=67 BOM=False
+.claude/skills/run-block/SKILL.md CR=0 LF=227 BOM=False
+docs/verification/GITHUB_PAUSED.md CR=0 LF=94 BOM=False
+README.md CR=0 LF=198 BOM=False
+CLAUDE.md CR=0 LF=439 BOM=False
+docs/getting-started.md CR=0 LF=188 BOM=False
+docs/verification/PENDING_CI_RECORDS.md CR=2185 LF=2185 BOM=True
+backend/prompts/README.md CR=19 LF=19 BOM=False
+backend/app/repair/__init__.py CR=0 LF=45 BOM=False
+backend/app/requirements/__init__.py CR=0 LF=128 BOM=False
+backend/app/llm/provider.py CR=0 LF=609 BOM=False
+backend/app/llm/structured.py CR=0 LF=484 BOM=False
+[exit=0]
+RESULT: every LF file stayed LF (CR=0 before and after), the two CRLF files
+stayed CRLF with CR equal to LF (backend/prompts/README.md 9->19 lines,
+PENDING_CI_RECORDS.md 2175->2185 lines, both line-count growth only), and the
+one BOM stayed. No editing tool flipped a line ending this session.
+
+6c. ruff over the four edited Python files. ruff check (the gated lint)
+passes; ruff format --check would reformat provider.py and structured.py,
+and the same two files already failed it AT PRE-BLOCK HEAD (attribution runs
+below) - the drift is pre-existing and is P15R-K's standing candidate, not
+this block's residue:
+$ ruff check (gated)
+[exit=0]
+$ ruff format --check on the working files
+Would reformat: backend\app\llm\provider.py
+Would reformat: backend\app\llm\structured.py
+2 files would be reformatted, 2 files already formatted
+[exit=1]
+$ ruff format --check on the pre-block HEAD copies
+Would reformat: C:\Users\maddv\AppData\Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d0681af5-6b46-428f-99c4-c06b5e6fcb09/scratchpad/head-format-check/backend/app/llm/provider.py
+Would reformat: C:\Users\maddv\AppData\Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d0681af5-6b46-428f-99c4-c06b5e6fcb09/scratchpad/head-format-check/backend/app/llm/structured.py
+2 files would be reformatted
+[exit=1]
+
+==== SECTION 7: PREFLIGHT (full run, this tree, output captured to scratchpad) ====
+Tail of the captured run (the full transcript never enters a session; the
+exit-code marker line is the run's own last line):
+$ tail -12 p15r-l-preflight.txt
+  PASS  24  empty conclusion on a FINISHED run   -> still DEF-55 Unavailable
+  PASS  25  a result with NO status field at all -> DEF-55 Unavailable, unchanged
+  PASS  26  the DEFAULTS are the bounds record 0090 decision 8 names
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 26 of 26 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+PREFLIGHT-EXITCODE=0
+[exit=0]
+RESULT: the tail above ends PREFLIGHT-EXITCODE=0 - all ten gates passed on
+the edited tree before any block commit.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15R-L closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15R-L
+- Appended (UTC):      2026-08-30T16:37:27Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        33b0a68d09570d7c93d762e1b31008559f5e35b5
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+33b0a68 P15R-L: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+47091eb P15R-L: evidence - the mode-gate matrix (defect demonstrated first), the spawned-session hook proof, every doc number re-measured at this tree
+4745b7a P15R-L: guards and docs truing - every stale-prose site the review dated, plus the mode-gate fix
+6d88c6b P15R-K: candidate - the ungated format question and the pytest-pin coupling of the new filterwarnings entry (pre-existing or dependency-bump territory, out of scope)
+32339b6 P15R-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4c0a2c0 P15R-K: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+dc6b1f6 P15R-K: evidence + the DEF-60 flip - preflight green, four drills, four-run typo demo, five-lens adversarial pass
+4a928c1 P15R-K: tests hygiene - the DEF-60 fix, two pins that now pin, and marks that cannot be misspelled
+bda4456 P15R-J: candidate - the pre-spend transcript sweep, the force-free call-site pin, the extract arms' torn-state window, two stale test censuses (pre-existing or out of scope)
+fc16c19 P15R-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e2cced6 P15R-J: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6d44ee P15R-J: evidence - base-blob rederives, 7 pin mutations (one absorbed and explained), 5-lens adversarial pass with four blockers applied, replay census measured, preflight green
+7c7ba5f P15R-J: a bare except has no type - the AST pin skips a None handler (mypy list-item)
+ad6738a P15R-J: the adversarial pass's four blockers - the guard exits 2 on the live path, the acceptance pin pins, the README's own new sentences trued
+8b0a2e3 P15R-J: the flag refuses, the baseline cannot be silently destroyed, the replays are pinned, the README tells the truth
+5005a7a P15R-I: candidate - the stuck placeholder's post-submission arms, the confirmation's completion gap, and startIngest's destroy-first (pre-existing, out of scope)
+bed2920 P15R-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2351cc4 P15R-I: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+0be7dbc P15R-I: evidence - base-blob rederives, 8 pin mutations, 5-lens adversarial pass, census clean, preflight 1754 passed
+9be9f73 P15R-I: the page refuses before it destroys, and says what zero means
+417bc6d P15R-H: candidate - eval-card nulls vs the tightened schema, the 51-sites census, and the ST-text wording (pre-existing or by-mandate, out of scope)
+60268a1 P15R-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1ad9941 P15R-H: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+ceb5006 P15R-H: evidence - base-blob rederives, additive census, 7 pin mutations, 5-lens adversarial pass, preflight 1749 passed
+40da2ac P15R-H: the envelope opens once - record 0127, six items, all additive
+c57896b P15R-G: candidate - two stale spawn censuses and the eval absorb arm (pre-existing, out of scope)
+2c672b4 P15R-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77a7abb P15R-G: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+f6bb717 P15R-G: evidence - rederives vs the pre-block blob, 9 new tests, 7 pin mutations, 5-lens adversarial pass, census
+c4527bb P15R-G: engine observability - a crash is not a verdict, the absorb leaves a trace
+96d9458 P15R-F: candidate - a clocked TP with T#0S forces a one-scan pulse (pre-existing, out of scope)
+e3e8bc6 P15R-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aefd579 P15R-F: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+b5e11af P15R-F: evidence - rederives vs the pre-block blob, 10 engine probes both trees, 4 pin mutations, census
+9ce4994 P15R-F: translator timers - masked reads, a may-start pulse, no mid-pulse retrigger
+e2c837d P15R-E: candidate - two _word_lit wrap sites survive the block (out of its named scope)
+1f2a696 P15R-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+80c09eb P15R-E: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+22fde56 P15R-E: evidence - rederives vs the pre-block blob, 8 pin mutations, census
+a2f4651 P15R-E: translator control flow - a jump guards or poisons what runs after it
+b7b367f P15R-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+f5b4b3d P15R-D: set the proof pointer ahead of the close (close-block reads it for the evidence filename)
+5e144cb P15R-D: transport and prompt delivery - the declaration is delivered or nothing is sent
+1a7822c P15R-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+3217a7d P15R-C: the serialization gate - an ending-less block takes the container's dominant ending
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+3ceda9f P15-M: disposition gate executed - record 0122, register, board, ledger
+33b11ce P15-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+dbcde89 P15-L: evidence + proof pointer for the close
+fd5ff13 P15-L: name 0121 as the second post-scope exception in the section header
+3ae2070 P15-L: 14 records + the 3.0.0 story + the board's own claims read against the machine - 10 findings, none fixed
+0495f7d P15-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

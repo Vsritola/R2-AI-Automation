@@ -1,0 +1,1035 @@
+# W5-F — Graph builder + identity resolution (S2-8) — PARTIAL (Tasks 1–2)
+
+## Header
+
+- **Block id:** W5-F (MILESTONE_2_MASTER_OUTLINE.md §4.1)
+- **Date:** 2026-08-07
+- **Act model + mode:** Opus 5, Architect mode (S2 row; the brief authorized
+  Sonnet 5 (1M) — this session ran at Opus, i.e. S1, above the row's stage.
+  Recorded as a deviation in §7, not concealed.)
+- **Governing rules revision:** BLOCKED: `Cline_Rules_Act_Mode_Architect.md`
+  lives in the global Cline rules directory, outside this repository
+  (`.agents/skills/act_mode/SKILL.md` is an explicit non-normative pointer to
+  it). No `Get-FileHash` of it can be captured from the working tree, so no
+  hash is asserted rather than inventing one.
+- **Governing handoff:** W5-F brief, `docs/plans/w5/W5-F-builder-identity.md`,
+  carried by commit `4d446ec` (W5-E batch emission). Specification:
+  `docs/decisions/0016-engine-resolution-contract.md`.
+- **Base commit:** f22f848a850168f866cddd9eaf25f45f6549a164
+- **Head commit:** the Tasks 1–2 commit, local-only and unpushed. Its SHA is
+  not written here because this file is inside it; see §9.1 for why, and for
+  the command that resolves it.
+
+## §1 Environment
+
+    Python 3.11.15
+    SQLite 3.50.4
+    uv 0.10.8 (c021be36a 2026-03-03)
+    ruff 0.2.1
+    mypy 1.8.0 (compiled: yes)
+    pytest 8.0.0
+
+## §2 Commands Executed
+
+    1.  git status --short --branch
+    2.  git log --oneline -12
+    3.  .venv\Scripts\python.exe -B -c "<GraphStore public-surface enumeration>"
+    4.  .venv\Scripts\python.exe -m pytest backend/tests/graph/test_builder_seam.py -q
+        (BEFORE the Q2 fix — the required red run)
+    5.  .venv\Scripts\python.exe -m pytest backend/tests/graph/test_builder_seam.py -q
+        (AFTER the Q2 fix)
+    6.  .venv\Scripts\python.exe -m pytest backend/tests/parsers/test_st_parser.py -q
+    7.  git diff --stat backend/tests/parsers/golden/
+    8.  .venv\Scripts\python.exe -m pytest backend/tests/graph/test_identity.py -q
+    9.  .venv\Scripts\python.exe -m ruff check backend/
+    10. .venv\Scripts\python.exe -m mypy backend/
+    11. .venv\Scripts\python.exe -m pytest backend/tests -q
+    12. .venv\Scripts\python.exe -B -c "<Q10 prediction check on FB_Pump.TcPOU>"
+    13. git diff --stat <the five write-forbidden files> backend/tests/parsers/golden/
+    14. Select-String -Path backend\app\graph\schema.py -Pattern 'GRAPH_SCHEMA_VERSION\s*='
+    15. powershell -NoProfile -ExecutionPolicy Bypass -File scripts\preflight.ps1
+    16. git status --porcelain ; git status -sb ; git log origin/main --oneline -3
+
+## §3 Outputs
+
+### 3.1 `GraphStore` public surface (command 3) — the halt's proof
+
+    PUBLIC GraphStore METHODS:
+      apply_schema
+      changed_files
+      check_schema_version
+      close
+      delete_file_rows
+      ensure_vector_table
+      index_file
+      line_map_for
+      lookup_by_alias
+      open
+      query
+      rebuild
+      subgraph
+      top_scored_nodes
+      upsert_alias
+      upsert_edges
+      upsert_nodes
+      vector_dimension
+      write_scores
+
+    alias-related: ['lookup_by_alias', 'upsert_alias']
+    warning-related: []
+
+### 3.2 DEF-23 reproduced BEFORE the fix (command 4)
+
+    >       raise TypeError(f'Object of type {o.__class__.__name__} '
+                            f'is not JSON serializable')
+    E       TypeError: Object of type Span is not JSON serializable
+
+    ..\..\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\json\encoder.py:180: TypeError
+    =========================== short test summary info ===========================
+    FAILED backend\tests\graph\test_builder_seam.py::test_real_parser_output_persists_through_index_file
+    FAILED backend\tests\graph\test_builder_seam.py::test_parser_attrs_are_json_serializable
+    FAILED backend\tests\graph\test_builder_seam.py::test_attrs_round_trip_unchanged_through_sqlite
+    FAILED backend\tests\graph\test_builder_seam.py::test_attrs_span_reconstructs_as_a_span_model
+    FAILED backend\tests\graph\test_builder_seam.py::test_real_parser_edges_persist_and_are_traversable
+    FAILED backend\tests\graph\test_builder_seam.py::test_plain_st_file_persists_through_index_file
+    6 failed in 0.70s
+
+### 3.3 Same suite AFTER the fix (command 5)
+
+    ......                                                                   [100%]
+    6 passed in 0.39s
+
+### 3.4 Parser suite + golden diff (commands 6, 7)
+
+    ......................                                                   [100%]
+    22 passed in 0.31s
+    === GOLDEN DIFF (must be empty) ===
+    (empty above = goldens unchanged)
+
+### 3.5 Identity suite (command 8)
+
+    ....................                                                     [100%]
+    20 passed in 0.22s
+
+### 3.6 Gates (commands 9, 10, 11)
+
+    RUFF EXIT=0
+    Success: no issues found in 65 source files
+    356 passed in 8.12s
+
+### 3.7 Q10 falsifiable prediction (command 12)
+
+    === Q10 PREDICTION CHECK: FB_Pump.TcPOU alone ===
+    nodes: 6
+    declares edges: 5
+    phase-2 kind edges in parser output: 0
+    calls attrs on POU: ['tonRun', 'tonRun', 'rtrigStart', 'SUPER^.Init']
+
+### 3.8 Write-forbidden files and schema version (commands 13, 14)
+
+    === WRITE-FORBIDDEN FILES: must show no diff ===
+    (empty = untouched)
+    === GRAPH_SCHEMA_VERSION unchanged ===
+    GRAPH_SCHEMA_VERSION = 1
+
+### 3.9 Pre-flight, run to completion (command 15)
+
+    Gate Passed: .NET SDK Band Assertion
+    Gate Passed: Interpreter Assertion (Python 3.11.15)
+    Gate Passed: Hashed Dependency Install
+    Gate Passed: Ruff Linter
+    Success: no issues found in 65 source files
+    Gate Passed: Mypy Type Check
+    ============================= 356 passed in 8.15s =============================
+    Gate Passed: Pytest Unit Tests
+    Gate Passed: .NET Format Verify
+    Gate Passed: .NET Build
+    Gate Passed: .NET Tests
+    ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+Exit: the run reached its terminal success banner. It was **not** killed
+mid-run (DEF-21's second half).
+
+Note on method: the 30-second tool timeout truncates a ~90-second pre-flight,
+so the script was launched detached with its streams redirected to
+`%TEMP%\w5f_pf_out.log` and polled until the banner appeared. An environment
+constraint on observation, not a deferral — the gate ran to completion.
+
+An earlier attempt used PowerShell's `*>` merge operator, which turned `uv`'s
+ordinary stderr progress line ("Audited 40 packages in 17ms") into an error
+record under `$ErrorActionPreference = "Stop"` and produced a spurious
+"Gate Failed: Hashed Dependency Install". That was an artifact of the capture,
+not a gate result: `uv pip sync --require-hashes` exits 0 (verified
+independently), and the clean re-run above passes the same gate. Recorded
+because a false red in an evidence file is worse than a real one.
+
+## §4 CI
+
+BLOCKED: no push was attempted this session, so no CI run exists and none is
+owed. The push ceiling (1, carried by Task 4) is **unspent**. Per the brief's
+Split Protocol no ledger entry is opened for a push that did not occur —
+writing one would itself be a fabricated record.
+
+## §5 Gate / Exit-Criterion Proofs
+
+| Obligation | Source | Proof |
+|---|---|---|
+| DEF-23 seam test fails first, with that `TypeError` | brief 1.1 | §3.2 |
+| Parser emits JSON primitives; rows persist | `0016` Q2 | §3.3 |
+| Real parser output (not a hand-built result) reaches `index_file` | `0016` Q2 binding obligation | §3.3, `test_real_parser_output_persists_through_index_file` |
+| Six golden fixtures unchanged | `0016` Q2 prediction / brief 1.3 | §3.4 — empty diff |
+| `test_golden_results_are_location_independent` still passes | brief 1.4 / `0013` | §3.4 — 22/22 in that module |
+| Identity ladder, one test per rung | brief 2.3 | §3.5 |
+| Rung-2 ambiguity via `Motor_Speed` vs `motorspeed` | brief 2.3 / `0016` Q9 | `test_rung_2_ambiguity_emits_no_edge_and_names_the_count` |
+| `app`-domain case sensitivity vs `plc` folding | brief 2.3 | `test_rung_2_app_domain_is_case_sensitive_while_plc_folds`, `test_rung_3_alias_folding_follows_domain_policy` |
+| Ambiguous rung 2 must **not** reach rung 3, even with a resolving alias | brief 2.3 / `0016` Q9 | `test_rung_3_is_not_reached_when_rung_2_is_ambiguous` |
+| Constants imported, never re-littered | outline §6 (d) | `test_identity_module_does_not_re_literal_the_constants` (source-text grep) |
+| `WARN_REFERENCE_AMBIGUOUS` matches the frozen pattern | `0016` Q9 / `base.py` | `test_warning_code_matches_the_frozen_pattern` |
+| Q10 prediction: 5 `declares`, zero phase-2 edges | brief 3.5 | §3.7 — **matches exactly** |
+| Pre-flight to completion, exit recorded | brief 4.2 | §3.9 |
+| Task 3 (`builder.py`) | brief 3.1–3.4 | **BLOCKED: task 3 not executed. Reason: `0016` does not determine how the builder enumerates a file's alias rows (Q5), nor where a builder-emitted ingest warning is persisted (Q5/Q9). Both are halts per outline §2.2 and the brief's "a determination `0016` does not make".** |
+| Task 4 (evidence push, watch, ledger) | brief 4.3–4.5 | **BLOCKED: task 4 not executed. Reason: Task 3 is owed, so the single authorized push would carry an incomplete block.** |
+
+## §6 Invariants Held
+
+| Invariant | Demonstration |
+|---|---|
+| `store.py`, `schema.py`, `models.py`, `base.py`, `line_map.py` untouched | §3.8 — empty `git diff --stat` across all five |
+| No schema change; `GRAPH_SCHEMA_VERSION` stays 1 (`0016` Q11) | §3.8 |
+| No golden JSON fixture changed | §3.4, §3.8 |
+| No new store method added (`0016` Q1) | §3.1 is the same 19-method surface; `identity.py` depends on a structural `AliasLookup` protocol, not an extended store |
+| `pagerank.py`, `incremental.py`, `network_exchange.py` untouched (W5-G/H) | absent from the change set — §9 |
+| No test weakened, skipped, xfailed or deleted | 356 passed, 0 skipped (§3.6); the suite grew by 26 tests (330 → 356) |
+| No `.db`/`-wal`/`-shm`/probe artifact left in the tree | §9 `git status --porcelain` |
+| Every `attrs` value is JSON-primitive at the producer | `test_parser_attrs_are_json_serializable`, `test_attrs_round_trip_unchanged_through_sqlite` |
+| Spans still resolved at parse time, in original source coordinates | §3.4: goldens byte-identical proves the coordinates are unchanged |
+
+## §7 Deviations
+
+1. **Tasks 3 and 4 were not executed — this block is BLOCKED, not complete.**
+   Two determinations `0016` does not make, both surfacing in Task 3:
+
+   **(a) Q5's alias capture is not implementable on the authorized surface.**
+   Q5 requires the builder to capture "that file's alias rows (`alias`,
+   `domain`, `node_id`, `source`)" before phase 1's delete. The store exposes
+   only `upsert_alias` and `lookup_by_alias` (§3.1); `lookup_by_alias` takes
+   the alias text as *input*, and `query`/`subgraph` return nodes and edges,
+   never aliases. There is no enumeration path, so the builder cannot discover
+   which aliases point into a file. `schema.py` created `idx_aliases_node` for
+   exactly this query — "reverse alias lookup (which aliases point at this
+   node)" — but no method exposes it. Adding one is forbidden by `0016` Q1 and
+   its "Not changed" section ("`store.py` gains no new method") and by the
+   brief's halt condition on editing `store.py`. Inferring the alias text from
+   the new node names cannot substitute: the `WARN_ALIAS_TARGET_MISSING`
+   branch is precisely the alias whose target vanished, so it is the one case
+   that is unguessable.
+
+   **(b) Phase-2 warnings have no persistence path.** Q5/Q9 register
+   `WARN_ALIAS_TARGET_MISSING` and `WARN_REFERENCE_AMBIGUOUS` as builder-
+   emitted *ingest warnings*, and Q5 grants this is "the first non-parser
+   producer of an ingest warning". But the only writer of `ingest_warnings` is
+   `index_file`, from `result.warnings`, and it opens with
+   `DELETE FROM ingest_warnings WHERE file = ?`; there is no public warning
+   writer at all (§3.1, `warning-related: []`). Q1 places phase 2 strictly
+   after every `index_file` call, so re-entering `index_file` to carry a
+   warning would delete and rewrite that file's nodes. `0016` does not say
+   whether these warnings are persisted or returned in memory, and acceptance
+   criteria 2/6 *count warnings by code* from that table — so the difference
+   is material, not cosmetic.
+
+2. **A third, lower-severity under-determination, recorded for Plan rather
+   than worked around:** Q4's `dependents(C)` scan is specified over `query`,
+   but `GraphQuery` has no offset or cursor and `MAX_QUERY_LIMIT` is 5000, so
+   a project of more than 5000 nodes cannot be fully enumerated, and `0016`
+   does not say what the builder does when the scan reports `truncated`.
+   Immaterial at W5-F fixture scale (this fixture is 6 nodes); a real
+   correctness gap at repository scale.
+
+3. **Act model was Opus 5 (S1), not the brief's Sonnet 5 (1M) (S2).** The
+   brief permits S1 only via §2.2 rung 2. The session was started at Opus by
+   the operator; no work exceeded `0016`'s boundaries, and the halt was handed
+   back rather than decided in place — which is what the stage distinction
+   exists to protect. Recorded because a silent stage substitution is exactly
+   the kind of fact §7.11 says must not die in a handoff.
+
+4. **Governing-rules hash not captured** — the rules file lives outside this
+   repository (see Header). Recorded as BLOCKED rather than filled with an
+   invented hash.
+
+5. **Pre-flight was run detached and polled** rather than in the foreground,
+   because the 30-second tool timeout would otherwise have killed it mid-run —
+   the DEF-21 failure mode the brief explicitly names. See §3.9.
+
+6. **`test_rung_1_qualification_includes_the_file` records a real finding from
+   writing the tests:** in a case-folding domain, rung 1 catches case-only
+   variants before rung 2 ever runs, so `0016` Q9's `Motor_Speed` /
+   `motorspeed` collision only reaches rung 2 when the reference is a bare
+   identifier while the node ids derive from dotted member paths — which is
+   the real `st_parser` shape (`attrs` holds bare reference text; ids derive
+   from `MAIN.FB_Pump.Run`). The fixture models that rather than a synthetic
+   arrangement. No gate was weakened, the ambiguity rule is proven, and the
+   ladder's behaviour is exactly as `0016` specifies.
+
+## §9 Record Hygiene
+
+    $ git log origin/main --oneline -3
+    f22f848 W5-E': finalize CI verdict and evidence (all four jobs success)
+    dcd8d99 W5-E': update ledger with CI run status, add evidence file
+    11d0f23 W5-E': open ledger entry before push, per RC-3
+
+Terminal state: **`ahead 1`, working tree clean** — one local, unpushed commit
+carrying Tasks 1–2. This is the Split Protocol's prescribed end state, and it
+is **not** RC-4: no push occurred, so no CI verdict is owed and no ledger entry
+is open. The next session pushes this commit as part of completing W5-F, after
+Plan amends `0016` on the two items in §7.1.
+
+### 9.1 Verbatim terminal state (command 16, after the Tasks 1–2 commit)
+
+    $ git status --porcelain
+    (no output — working tree clean)
+
+    $ git status -sb
+    ## main...origin/main [ahead 1]
+
+    $ git log origin/main --oneline -1
+    f22f848 W5-E': finalize CI verdict and evidence (all four jobs success)
+
+**Head commit id: not recorded here, and deliberately so.** This file is
+*inside* the commit it would name, so any SHA written here is invalidated by
+the act of committing it — the same structural impossibility RC-4 names for a
+CI verdict ("a CI verdict cannot be committed by the push that produced it").
+Writing a SHA that resolves to nothing is the defect class this project
+registers, so the commit is identified by its subject line instead:
+
+    W5-F (partial, Tasks 1-2): fix DEF-23 at the parser, implement identity
+    ladder per 0016 Q9
+
+It is the single commit ahead of `origin/main`, whose tip is unchanged at
+`f22f848`; `git log origin/main..HEAD --oneline` resolves it unambiguously at
+any later time. Nothing `origin` has seen was rewritten.
+
+### 9.2 Scratch sweep
+
+    === SCRATCH SWEEP: db/wal/shm/cline artifacts in tree ===
+    C:\Users\maddv\Projects\R2-AI\data\jobs.db
+    C:\Users\maddv\Projects\R2-AI\data\jobs.db-shm
+    C:\Users\maddv\Projects\R2-AI\data\jobs.db-wal
+    C:\Users\maddv\Projects\R2-AI\docs\verification\evidence\m1-criterion-1-token-probe.txt
+
+    $ git check-ignore -v data/jobs.db data/jobs.db-shm data/jobs.db-wal
+    .gitignore:38:data/    data/jobs.db
+    .gitignore:38:data/    data/jobs.db-shm
+    .gitignore:38:data/    data/jobs.db-wal
+
+    $ git ls-files data/
+    (no output — none tracked)
+
+    CreationTime: jobs.db 7/28/2026, -shm and -wal 7/31/2026
+
+None of these are this session's: all three predate it by a week, are
+git-ignored and untracked, and no test in this session writes outside
+`tmp_path`. `m1-criterion-1-token-probe.txt` is a committed M1 evidence file
+matched only by the sweep's `*probe*` glob. Nothing was created in the working
+tree by this block; the pre-flight capture logs were written to `%TEMP%`,
+outside the repository.
+
+---
+
+# §10 — P1-C (W5-F Tasks 3–4): BLOCKED at brief 3.5 — Q10's falsifiable prediction fails on observation
+
+## 10.1 Session header
+
+- **Block id:** P1-C (PROGRESS.md, Phase 1), executing W5-F Tasks 3–4
+- **Date:** 2026-08-13
+- **Brief:** docs/plans/w5/W5-F-builder-identity.md including the P1-A/0024
+  addendum; second specification docs/decisions/0024-engine-amendments-alias-read-and-warning-channel.md
+- **Base commit (session start, local HEAD):** 65ded112f7c9ad15e36eb8a900ada78ad90d0b35
+- **Outcome:** BLOCKED per brief 3.5 and the Failure Protocol ("Q10's
+  prediction failing (3.5) — record the real number, halt"). The two-phase
+  builder, the two 0024-authorized store methods, and their tests all landed
+  green; the block cannot close because 0016 Q10's falsifiable prediction is
+  contradicted by the observed count, and 0016 says "this record is amended;
+  the test is not loosened" — a Plan determination, not this session's.
+
+## 10.2 Environment
+
+    Python 3.11.15
+    SQLite 3.50.4
+    pytest 8.0.0
+    mypy 1.8.0 (compiled: yes)
+    ruff 0.2.1
+
+## 10.3 What landed, and its verification
+
+`backend/app/graph/store.py` gained exactly the two methods and one model
+`0024` authorizes — `aliases_for_file` (read), `append_warnings` (write),
+`AliasRow` — and nothing else; the public surface is now 21 methods (the §3.1
+enumeration's 19 plus those 2, re-enumerated by the same command shape):
+
+    GraphStore public methods (21):
+      aliases_for_file
+      append_warnings
+      apply_schema
+      changed_files
+      check_schema_version
+      close
+      delete_file_rows
+      ensure_vector_table
+      index_file
+      line_map_for
+      lookup_by_alias
+      open
+      query
+      rebuild
+      subgraph
+      top_scored_nodes
+      upsert_alias
+      upsert_edges
+      upsert_nodes
+      vector_dimension
+      write_scores
+    SURFACE_EXIT=0
+
+`backend/app/graph/builder.py` implements phase 1 (`build_file`: Q8 refusal,
+harvest) and phase 2 (`resolve_references`: alias re-point, ladder resolution
+over C ∪ dependents(C), edge upsert, returned warnings), with `BuildResult`
+and `UnresolvedReference` per `0024` Q3. `backend/tests/graph/test_builder.py`
+adds 19 tests: `0016`'s Q4/Q5/Q8/Q9/Q10 obligations, `0024` Q5's seven, and
+one pin per in-flight decision (10.6). Full graph suite:
+
+    ........................................................................ [ 51%]
+    .....................................................................    [100%]
+    141 passed in 4.31s
+    PYTEST_GRAPH_EXIT=0
+
+Mypy and ruff over the three changed files:
+
+    Success: no issues found in 3 source files
+    MYPY_EXIT=0
+    RUFF_EXIT=0 (ruff prints nothing on success in this repo's config)
+
+Full nine-gate preflight (`scripts/preflight.ps1`, run to completion,
+detached with output to file; gate lines and recorded exit code):
+
+    Running Gate: .NET SDK Band Assertion...
+    Gate Passed: .NET SDK Band Assertion
+    Running Gate: Interpreter Assertion...
+    Gate Passed: Interpreter Assertion (Python 3.11.15)
+    Running Gate: Hashed Dependency Install...
+    Gate Passed: Hashed Dependency Install
+    Running Gate: Ruff Linter...
+    Gate Passed: Ruff Linter
+    Running Gate: Mypy Type Check...
+    Gate Passed: Mypy Type Check
+    Running Gate: Pytest Unit Tests...
+    Gate Passed: Pytest Unit Tests
+    Running Gate: .NET Format Verify...
+    Gate Passed: .NET Format Verify
+    Running Gate: .NET Build...
+    Gate Passed: .NET Build
+    Running Gate: .NET Tests...
+    Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 11 s - AutomationAI.Tests.dll (net8.0)
+    Gate Passed: .NET Tests
+    PREFLIGHT_EXIT=0
+
+## 10.4 The Q10 prediction check — verbatim probe output
+
+Probe: parse `testdata/st/FB_Pump.TcPOU` with the real `StructuredTextParser`,
+run it alone through the full two-phase pipeline (`aliases_for_file` capture →
+`build_file` → `index_file` → `resolve_references`) against a temp-directory
+store, then count edges by kind. Script in `%TEMP%` outside the repository,
+run against `.venv\Scripts\python.exe`, deleted after capture (`0015` Q11
+discipline). Prediction under test, `0016` Q10: "5 `declares` edges and
+**zero** phase-2 edges."
+
+    fixture                 : testdata/st/FB_Pump.TcPOU
+    nodes parsed            : 6
+    unresolved refs harvested: 25
+      harvested: kind=calls   text='SUPER^.Init'
+      harvested: kind=reads   text='FALSE'
+      harvested: kind=reads   text='TRUE'
+      harvested: kind=reads   text='FALSE'
+      harvested: kind=reads   text='TRUE'
+      harvested: kind=reads   text='TRUE'
+      harvested: kind=reads   text='TRUE'
+      harvested: kind=writes  text='IN'
+      harvested: kind=writes  text='IN'
+      harvested: kind=writes  text='bRunning'
+      harvested: kind=writes  text='bRunning'
+      harvested: kind=writes  text='bRunning'
+      harvested: kind=writes  text='nIndex'
+      harvested: kind=writes  text='bDone'
+      harvested: kind=writes  text='bDone'
+      harvested: kind=writes  text='CLK'
+      harvested: kind=writes  text='THIS^.bDone'
+      harvested: kind=reads   text='TRUE'
+      harvested: kind=writes  text='Run'
+      harvested: kind=reads   text='FALSE'
+      harvested: kind=writes  text='bDone'
+      harvested: kind=reads   text='rSetpoint'
+      harvested: kind=writes  text='Speed'
+      harvested: kind=reads   text='Speed'
+      harvested: kind=writes  text='rSetpoint'
+    edge counts by kind     : {'declares': 5, 'writes': 1}
+    declares edges observed : 5 (predicted 5)
+    phase-2 edges observed  : 1 (predicted 0)
+      phase-2 edge: Run -> Run kind=writes confidence=0.8
+    phase-2 warnings        : 0
+    VERDICT Q10: prediction FAILS - observed 5 declares, 1 phase-2 edges; `0016` Q10 says the record is amended, not the test loosened
+    PROBE_EXIT=1
+
+RESULT: observed **5 declares edges and 1 phase-2 edge** — `writes`,
+`Run -> Run`, `confidence=0.8` — against a predicted 5 and 0. The probe
+exited 1 (`PROBE_EXIT=1` above). BLOCKED: the block's 3.5 check fails;
+`0016` Q10 is amended by Plan, not loosened here.
+
+## 10.5 Why the observed edge is mechanism-faithful, not an implementation bug
+
+The edge comes from `Run := TRUE;` inside METHOD `Run` — the ST
+method-return-value idiom. Its write target `Run` is a single identifier
+(`0016` Q10's reads/writes rule: resolve it), it is not a local variable, not
+an FB instance, and not a `SUPER^` member — the three categories Q10's
+zero-prediction rested on ("every reference in it is a local variable, a
+standard FB instance, or a SUPER^ member outside the file"). The ladder then
+resolves it at rung 2 (`normalized_name("Run")` = the method node's own
+normalized name, exactly one candidate ⇒ 0.8) precisely as Q9 orders. Every
+other harvested reference resolves to nothing, honestly: locals and call
+parameters (`bDone`, `bRunning`, `IN`, `CLK`, `rSetpoint`, `nIndex`) have no
+nodes; `TRUE`/`FALSE` match nothing; the property accessors' `Speed`
+writes/reads match nothing because the accessor nodes are named `Speed.Get` /
+`Speed.Set`, so no node carries the bare normalized name `speed`; `SUPER^.Init`
+strips to `Init`, which names no member of this file or project. The
+prediction fails on exactly one construct: a method whose body assigns its own
+name. What Plan must determine in the `0016` amendment: whether the
+return-value idiom (a write whose resolved target is the node that carries
+it, or kind-aware: METHOD/accessor self-name assignment) is excluded from
+edge emission, and the corrected expected counts for this fixture.
+
+A procedural note recorded rather than hidden: the first probe run printed
+`VERDICT HOLDS` **vacuously** — it enumerated phase-2 candidates by the
+ingest caller's bookkeeping project string ("P") while real parser nodes
+carry the parser-derived project ("st", `0012`'s nearest-`.plcproj`/parent
+rule), so the candidate set was empty and all 25 references went silently
+unresolved. That silent-vacuous shape is DEF-23's — two internally-consistent
+surfaces, a seam owned by neither — and it was caught because `Run`'s
+resolution was verified independently before the verdict was accepted. The
+builder now derives phase-2 scope from the ingest set's own `node.project`
+values (10.6.1), and the verbatim output above is the honest re-run.
+
+## 10.6 In-flight decisions, each within §6.4 latitude, each pinned by a test
+
+1. **Phase-2 scope is derived from `build_results`' nodes' `project` values,
+   never taken as a parameter.** Two project notions coexist (`files.project`
+   from `index_file`'s argument; `nodes.project` from the parser), `query`
+   filters on the latter, and only the derived scope makes C's own nodes
+   candidates at all — Q4's C ↔ C resolution requires it. Reversible,
+   builder-internal, pinned by the probe above and the whole
+   `test_builder.py` pipeline suite.
+2. **Alias re-point is two-branch:** captured `node_id` still present ⇒
+   `0024` Q1's "direct hand-off" to `upsert_alias`; id gone ⇒ `0016` Q5's
+   text resolution through the ladder; neither ⇒ `WARN_ALIAS_TARGET_MISSING`.
+   Text-resolution alone would falsely warn on — and silently drop — every
+   alias whose text does not echo its target's name (an alias is the user's
+   own text; that is its point). Pinned by
+   `test_rung_3_edge_survives_reindex_because_repoint_runs_first` (id branch)
+   and `test_alias_round_trip_capture_reindex_repoint_resolve` (text branch).
+3. **A truncated candidate enumeration raises `ProjectTooLargeError`** instead
+   of resolving against a silently incomplete set (predecessor deviation §7.2,
+   left for Plan by the Tasks 1–2 session and not decided by `0024`; the
+   builder must now put *some* behaviour at that seam, and silent-wrong is the
+   one indefensible option). Named for ratification in the same `0016`
+   amendment. Pinned by `test_project_overflowing_one_query_page_is_refused`.
+4. **The dependents pass emits edges only, never warnings.** A warning
+   describes one resolution run over one version of its own file (`0024` Q3's
+   wipe-on-reindex lifecycle); warning from a neighbour's re-index would
+   append duplicate rows on every run (`append_warnings` never deletes) for a
+   file nobody re-ingested. Pinned by
+   `test_dependents_pass_appends_no_warnings_for_unchanged_files`.
+5. **Re-point runs before reference resolution inside phase 2**, so rung 3
+   sees restored alias rows and alias-carried edges survive a re-index of
+   their target's file. Pinned by
+   `test_rung_3_edge_survives_reindex_because_repoint_runs_first`.
+6. **`std_fb_instances` texts are declarations as written** (`"tonRun : TON"`),
+   so Q10 rule 2's instance-call exclusion parses the instance name from the
+   segment before the colon. Pinned by
+   `test_fb_instance_call_yields_no_edge_even_on_a_name_collision`.
+
+## 10.7 Not done at this halt
+
+- **The block is not closed.** `scripts/close-block.ps1` was not run, no row
+  was ticked, and the `PROGRESS.md` row moves to `blocked` with this reason.
+- **DEF-25's field proof is still owed** — it lands when P1-C eventually
+  closes against this pre-existing evidence file, and that close has not
+  happened.
+- The Known-partial-evidence allowlist line for this file **remains** (the
+  row is not `done`; the reverse-drift exemption is still load-bearing).
+- No ledger entry was opened and nothing was pushed (`0019` LOCAL-ONLY).
+- `0016` is not edited; the amendment is Plan's, per the record's own Q10
+  clause and the halt rule.
+
+## 10.8 State at append time
+
+Captured immediately before this section was committed (this file is inside
+the halt commit, so per §9.1's convention the commit identifies itself by
+subject line, not by a SHA this file cannot contain):
+
+    ## main...origin/main [ahead 62]
+     M backend/app/graph/builder.py
+     M backend/app/graph/store.py
+     M docs/verification/evidence/m2-w5f-builder.txt
+    ?? backend/tests/graph/test_builder.py
+     M backend/app/graph/builder.py
+     M backend/app/graph/store.py
+     M docs/verification/evidence/m2-w5f-builder.txt
+    ?? backend/tests/graph/test_builder.py
+
+Halt commit subject line:
+
+    P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+
+It is identified unambiguously at any later time by
+`git log --oneline --grep "P1-C: HALT"`. Nothing `origin` has seen was
+rewritten.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P1-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P1-C
+- Appended (UTC):      2026-08-13T18:50:59Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        e91acc15ca0fa9a0d3923e711347a5f3093855ca
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+
+# §11 - P1-C CLOSED: the `0025` Q1 guard, the four Q5 proof obligations, the negative control
+
+Appended after the close commit, not before. Writing evidence while the row is
+still unticked opens a reverse-drift window that `board.ps1 -Check` flags and
+the blocking Stop guard acts on; the P0-I / P0-J / P0-K / P0-L pattern is close
+first, append second. Sections 1-10 and the CLOSE STANZA above are unchanged.
+
+## 11.1 Session header
+
+- Block:            P1-C (lane L1, strictly serial - single writer)
+- Date (UTC):       2026-08-13T19:05:58Z
+- Spec:             docs/plans/w5/W5-F-builder-identity.md, Addendum 2
+- Governing record: docs/decisions/0025-engine-amendment-self-reference-exclusion.md
+- Work commit:      e91acc15ca0fa9a0d3923e711347a5f3093855ca
+- Mode:             LOCAL-ONLY (decision 0019) - no push, no CI run, no ledger entry
+
+HEAD and terminal state at the time this section was written:
+
+    38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+    e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+    b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+
+    ## main...origin/main [ahead 68]
+
+## 11.2 The only code change: one guard in `_merge` (commands 1, 2)
+
+Command 1:  git diff --stat e91acc1^ e91acc1 -- backend/app/graph/builder.py
+
+     backend/app/graph/builder.py | 29 ++++++++++++++++++++++++++---
+     1 file changed, 26 insertions(+), 3 deletions(-)
+    exit code: 0
+
+Command 2:  git diff -U3 e91acc1^ e91acc1 -- backend/app/graph/builder.py
+
+    diff --git a/backend/app/graph/builder.py b/backend/app/graph/builder.py
+    index 8b1fca6..5012b91 100644
+    --- a/backend/app/graph/builder.py
+    +++ b/backend/app/graph/builder.py
+    @@ -1,6 +1,6 @@
+     """Graph builder: ParserResult to nodes/edges (W5 / S2-8, blueprint §6).
+     
+    -The two-phase resolution engine `0016` decides and `0024` amends:
+    +The two-phase resolution engine `0016` decides and `0024` / `0025` amend:
+     
+     - **Phase 1, per file** — `build_file` validates one `ParserResult` (refusing
+       absolute paths, `0016` Q8), passes its nodes and locally derivable edges
+    @@ -278,8 +278,11 @@ def resolve_references(
+            edges carrying the winning rung's confidence and an `EvidenceRef`
+            from the reference's already-resolved span; duplicates collapse onto
+            one `(src, dst, kind)` edge with every span retained in `evidence`
+    -       (`0016` Q10). Ambiguous references warn `WARN_REFERENCE_AMBIGUOUS`;
+    -       unresolved references drop silently — the expected majority.
+    +       (`0016` Q10). A `reads`/`writes` reference resolving to its own
+    +       source node emits no edge and no warning (`0025` Q1 — the ST
+    +       return-value idiom; guarded in `_merge`). Ambiguous references warn
+    +       `WARN_REFERENCE_AMBIGUOUS`; unresolved references drop silently —
+    +       the expected majority.
+         3. **Re-derive dependents' inbound edges** (`0016` Q4). Every stored
+            node outside `C` is re-harvested from its durable `attrs`; a
+            reference that resolves to a node in a changed file re-derives that
+    @@ -394,6 +397,26 @@ def resolve_references(
+     
+         def _merge(reference: UnresolvedReference, resolution: Resolution) -> None:
+             assert resolution.node_id is not None and resolution.confidence is not None
+    +        # `0025` Q1 — `0016` Q10's fourth rule. A `reads`/`writes` reference
+    +        # resolving to the very node that carries it is ST's return-value
+    +        # idiom (`Run := TRUE` inside METHOD `Run`), not a relationship
+    +        # between two nodes, and it inflates degree — the live ranking
+    +        # mechanism now that W5-H's pagerank is `cut`. Discarded here, before
+    +        # the key is built, so no `_PendingEdge` is created and no
+    +        # `EvidenceRef` span accumulates either. **No warning**, deliberately:
+    +        # the construct fires on every function in the corpus (`0025` probe
+    +        # 3), so Q9's flood argument applies and `0025` registers no `WARN_`
+    +        # code. `_merge` is named by that record because it is the single
+    +        # point both phase-2 passes funnel through — the two call sites would
+    +        # need the guard twice, and `_resolve_one` is the wrong place because
+    +        # resolution is not what changes, emission is. Kind-scoped: a `calls`
+    +        # self-edge is genuine recursion and must survive (`0025` Q2);
+    +        # `declares` is phase-1 and never reaches here.
+    +        if resolution.node_id == reference.src_node_id and reference.kind in (
+    +            EdgeKind.READS,
+    +            EdgeKind.WRITES,
+    +        ):
+    +            return
+             key = (reference.src_node_id, resolution.node_id, reference.kind)
+             entry = pending.get(key)
+             evidence = EvidenceRef(file=reference.file, span=reference.span)
+    exit code: 0
+
+The guard sits in `_merge`, before the `(src, dst, kind)` key is built, so no
+`_PendingEdge` accumulator is created and no `EvidenceRef` span accumulates for
+a discarded reference. `0025` Q1 names that seam and forbids the alternatives:
+the two call sites (the guard would be written twice, and a future third pass
+could bypass it) and `_resolve_one` (resolution is not what changes; emission
+is). Kind-scoped to READS and WRITES per `0025` Q2 - a `calls` self-edge is
+genuine recursion, `declares` is phase-1 and never reaches `_merge`, and
+`tag_bind` has no observed case, so the rule is not widened past its evidence.
+
+No `WARN_` code was registered. `0025` Q1 decides that silence explicitly
+rather than omitting it: the construct fires on every function in the corpus
+(probe 3), so a warning would report, once per function, that the language
+works the way it works.
+
+## 11.3 The four `0025` Q5 proof obligations (commands 3, 4)
+
+Command 3:  Select-String -Path backend\tests\graph\test_builder.py -Pattern "^def test_"
+
+    212	def test_build_file_refuses_absolute_node_file() -> None:
+    220	def test_build_file_refuses_posix_absolute_warning_file() -> None:
+    231	def test_build_file_harvests_calls_reads_writes_and_passes_nodes_through() -> None:
+    264	def test_fb_instance_call_yields_no_edge_even_on_a_name_collision(
+    298	def test_reindexing_one_file_alone_rederives_another_files_inbound_edge(
+    320	def test_outbound_edges_of_the_reindexed_file_are_rederived_too(
+    340	def test_alias_round_trip_capture_reindex_repoint_resolve(
+    360	def test_alias_with_vanished_target_warns_and_is_not_repointed(
+    380	def test_rung_3_edge_survives_reindex_because_repoint_runs_first(
+    412	def test_ambiguous_reference_emits_no_edge_and_warns_with_count(
+    444	def test_dependents_pass_appends_no_warnings_for_unchanged_files(
+    484	def test_duplicate_references_collapse_onto_one_edge_with_both_spans(
+    513	def test_hand_built_tag_bind_reference_resolves_cross_domain(
+    557	def test_project_overflowing_one_query_page_is_refused(store: GraphStore) -> None:
+    575	def test_fb_pump_alone_yields_five_declares_and_no_phase_2_edges(
+    617	def test_reads_writes_self_reference_emits_no_edge_and_no_warning(
+    666	def test_calls_self_edge_survives_because_recursion_is_a_real_fact(
+    692	def test_aliases_for_file_returns_only_that_files_rows(store: GraphStore) -> None:
+    710	def test_aliases_for_file_canonicalizes_its_argument(store: GraphStore) -> None:
+    721	def test_append_warnings_persists_rows_queryable_by_file_and_code(
+    740	def test_append_warnings_empty_list_writes_nothing_and_needs_no_writer(
+    751	def test_append_warnings_refuses_absolute_file_before_writing_any_row(
+    766	def test_appended_warning_is_wiped_by_its_files_next_index(
+
+    RESULT: 23 'def test_' functions in test_builder.py.
+
+The 20 present at the halt commit 1de4f93 are all still there and unmodified:
+none weakened, skipped, xfailed or deleted. `0025` Q5's closing paragraph makes
+any one of them failing a halt, not a fix. The three added here carry the four
+obligations - 1 and 4 share a test, as Q5.4 requires, so that a guard misplaced
+upstream of `_merge` fails the same test that asserts the prediction:
+
+  Q5.1 + Q5.4  test_fb_pump_alone_yields_five_declares_and_no_phase_2_edges
+  Q5.2         test_reads_writes_self_reference_emits_no_edge_and_no_warning
+  Q5.3         test_calls_self_edge_survives_because_recursion_is_a_real_fact
+
+Command 4:  git diff --stat e91acc1^ e91acc1 -- backend/tests/graph/test_builder.py
+
+     backend/tests/graph/test_builder.py | 139 ++++++++++++++++++++++++++++++++++--
+     1 file changed, 135 insertions(+), 4 deletions(-)
+    exit code: 0
+
+Obligation 1 runs real `StructuredTextParser` output on
+testdata/st/FB_Pump.TcPOU, never a hand-built `ParserResult` - the DEF-23
+discipline Task 1 established. It drives the two phases explicitly instead of
+through the module's `ingest()` helper because the claim is about the phase
+boundary itself: everything in the store before `resolve_references` is phase
+1's, and anything the call adds is phase 2's.
+
+Obligation 2 carries a control node whose `writes` entry names the same target
+with the same text. That is the specific false pass Q5.2 names: a test
+asserting only the absent self-edge would also pass if the reference had
+stopped resolving for an unrelated reason. Here that failure mode surfaces as a
+missing control edge instead of a silent pass.
+
+## 11.4 Negative control - the tests fail without the guard (command 5)
+
+A test that passes with and without the change under test proves nothing.
+backend/app/graph/builder.py was copied aside, the guard's condition was
+temporarily prefixed with "False and" so the branch could never be taken, the
+three new tests were run, and the file was then restored and verified
+byte-identical by SHA-256.
+
+This ran DURING the block, before the work commit. It is not re-runnable from
+the closed tree, and the block below is the captured output of that run, not a
+re-derivation.
+
+Command 5:  .venv\Scripts\python.exe -m pytest backend/tests/graph/test_builder.py -q
+            -k "fb_pump_alone or self_reference or self_edge_survives"
+            (guard disabled)
+
+    E       AssertionError: `0016` Q10 predicts zero phase-2 edges; got [('plc:method:384a7da00629f66b784ded88020d996a', 'plc:method:384a7da00629f66b784ded88020d996a', 'writes', 0.8)]. `0025` Q3 restates that prediction verbatim, so a non-empty result means the Q1 guard is wrong or `0025` is — halt, do not loosen this test
+    E         Left contains one more item: ('plc:method:384a7da00629f66b784ded88020d996a', 'plc:method:384a7da00629f66b784ded88020d996a', 'writes', 0.8)
+    backend\tests\graph\test_builder.py:609: AssertionError
+    E       AssertionError: the self-reference must emit no edge while the identical reference from another node still resolves
+    E         Left contains 2 more items, first extra item: ('a1', 'a1', 'writes', 0.8)
+    backend\tests\graph\test_builder.py:658: AssertionError
+    FAILED backend\tests\graph\test_builder.py::test_fb_pump_alone_yields_five_declares_and_no_phase_2_edges
+    FAILED backend\tests\graph\test_builder.py::test_reads_writes_self_reference_emits_no_edge_and_no_warning
+    2 failed, 1 passed, 20 deselected in 0.68s
+
+    Process exit code: 1
+    RESULT: 2 failed, 1 passed, 20 deselected.
+
+Both guard-dependent obligations fail without the guard. The `calls` obligation
+passes either way, which is correct and is the point of Q5.3: `calls` is
+OUTSIDE the rule, so its test pins a property the guard must not disturb rather
+than one the guard creates.
+
+The first failure reproduces the halt observation verbatim - one phase-2 edge,
+kind `writes`, confidence 0.8, `src == dst` on the same `plc:method:...` node
+id. That is the edge §10.4's probe recorded and the one `0025` probe 1
+re-derived.
+
+The "20 deselected" figure independently re-confirms the pre-existing test
+count `0025` Q5 corrected from 19 to 20.
+
+Restore proof: SHA-256 of backend/app/graph/builder.py after restoring the
+guard, compared against the copy taken before the temporary edit -
+A37F0EA439D3C6F272A2C2B22C5919F1463A26AC8D6B961534456944A609460A for both,
+reported as match=True. The scratch copy was then deleted. It lived outside the
+repository, so `git status --porcelain` cannot speak to it - the same
+limitation §9.2 and `0025`'s capture 5 label rather than leave implied.
+
+## 11.5 Gates, re-run live at the closed tree (commands 6, 7, 8)
+
+Re-run here at the close commit rather than transcribed from the in-block runs.
+This repo's ruff prints nothing on success, so its EXIT CODE is the verdict and
+an empty output block is the passing result - stated explicitly so the absence
+cannot be misread later.
+
+Command 6:  .venv\Scripts\python.exe -m ruff check backend/
+
+    
+    exit code: 0
+
+Command 7:  .venv\Scripts\python.exe -m mypy backend/
+
+    backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+    Success: no issues found in 66 source files
+    exit code: 0
+
+Command 8:  .venv\Scripts\python.exe -m pytest backend/tests -q
+
+    ...................                                                      [100%]
+    379 passed in 13.33s
+    exit code: 0
+
+    RESULT: 379 passed in 13.33s ; ruff exit 0 ; mypy exit 0 ; pytest exit 0.
+
+376 tests passed at P1-A2's close (commit 0c1c863). This block adds 3.
+
+## 11.6 The close itself - preflight and the DEF-25 field proof (command 9)
+
+Command 9:  powershell.exe -ExecutionPolicy Bypass -File .\scripts\close-block.ps1 -BlockId P1-C
+
+Run detached with stdout redirected to a file, per CLAUDE.md: the nested
+preflight outruns a 600s foreground timeout, and a 356+ test run must not enter
+the session transcript. The wrapper did not return when the script finished -
+the dotnet build server held the redirected pipe open, and
+"dotnet build-server shutdown" released it, after which the process reported
+exit 0. The close itself had already completed; that is a wrapper artifact, not
+a close failure, and the commit below is the proof.
+
+Verbatim from the redirected stdout, filtered to the nine gate results and the
+close's own decisions. One line below is an artifact of that filter rather than
+an action of the close: the `4ae380b` entry is a commit SUBJECT from the
+"commits this close covers" list, matched because it contains "PROGRESS.md:".
+It is real captured output and is left in place rather than edited out of a
+machine-written block.
+
+    Close mode: LOCAL-ONLY
+    Preconditions OK: tree clean, ahead 67 of origin/main.
+      4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+    Gate Passed: .NET SDK Band Assertion
+    Gate Passed: Interpreter Assertion (Python 3.11.15)
+    Gate Passed: Hashed Dependency Install
+    Gate Passed: Ruff Linter
+    Gate Passed: Mypy Type Check
+    Gate Passed: Pytest Unit Tests
+    Gate Passed: .NET Format Verify
+    Gate Passed: .NET Build
+    Gate Passed: .NET Tests
+    ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+    Pre-flight PASS (exit 0).
+    Evidence file already existed: appended a LOCAL-ONLY close stanza citing e91acc15ca0fa9a0d3923e711347a5f3093855ca (DEF-25, decision 0022).
+      Verified: the file now contains the SHA its proof pointer will cite.
+    PROGRESS.md: P1-C ticked done, proof -> ev:m2-w5f-builder.txt@e91acc15ca0fa9a0d3923e711347a5f3093855ca.
+    Staged for the close commit:
+    [main 38dc223] P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+    P1-C closed LOCAL-ONLY. Board ticked. No push occurred.
+
+    Process exit code: 0
+
+**This close is DEF-25's first field proof.** P1-C is the first block to close
+against an evidence file that already existed. The pre-P0-I script would have
+refused to overwrite the file and ticked the row anyway, leaving
+proof:ev:<file>@<sha> pointing at a file that could not contain that SHA - and
+`board.ps1 -Check`'s SHA-integrity rule would then have failed the row at the
+very next check, on a block whose every gate was green. The P0-I fix (commit
+14bfc75) appends a close stanza citing the SHA and reads the file back to
+assert it is there. Both halves are visible above: the "already existed" branch
+was taken, and the read-back verified. `-WhatIf` was run first and previewed
+that branch by name, which is decision 0022 Decision 6's requirement that the
+preview show WHICH branch it would take rather than only the happy path.
+
+## 11.7 Terminal state (commands 10, 11, 12)
+
+Command 10:  git status --porcelain
+
+    (empty - clean tree)
+
+Command 11:  git status -sb
+
+    ## main...origin/main [ahead 68]
+
+    Under 0019 the ahead count only grows - no commit reaches origin/main. It
+    is a statement of state, never a target. Re-derive it; do not read the
+    number above as current.
+
+Command 12:  powershell.exe -ExecutionPolicy Bypass -File .\scripts\board.ps1 -Check
+
+    PASS: 45 rows, board is internally consistent.
+    exit code: 0
+
+The reverse-drift allowlist line for m2-w5f-builder.txt was removed from
+PROGRESS.md in the work commit e91acc1, not left for a later session. An
+exemption exists only while its row is unticked, and an inert exemption is a
+stale record - the precedent is P0-C's, removed for exactly that reason. It
+went in the work commit rather than the close commit because close-block.ps1
+refuses to run on a dirty tree, so W5-F Addendum 2 §6's "in the same close" is
+discharged by the commit immediately preceding it. The -Check PASS above is
+what proves the removal and the tick are consistent with one another.
+
+## 11.8 Deviations, and what this block did not close
+
+Deviations from W5-F Addendum 2: none. The guard went where `0025` Q1 named it,
+the four obligations landed as three tests, no forbidden file was touched, and
+no halt condition fired.
+
+Files this block wrote: backend/app/graph/builder.py,
+backend/tests/graph/test_builder.py, PROGRESS.md, and this evidence file.
+Addendum 2 §5's write-forbidden list was honoured in full - store.py,
+schema.py, models.py, base.py and line_map.py untouched, no schema change, no
+GRAPH_SCHEMA_VERSION bump, no golden fixture moved, no new `WARN_` code. The
+store's public surface stays at 21 methods; `0025` authorized no store change
+and none was made.
+
+Not closed by this block, and not this block's to close:
+
+1. **W5-G, W5-H.b and W5-I stay `cut`.** They carry dep:P1-C and are recorded
+   cuts, not work this close revives.
+2. **The rule has no live consumer yet.** Degree ordering is what the exclusion
+   protects (W5-H's pagerank is `cut`, with that reason recorded), and nothing
+   consumes graph degree until P2-B's context budget. The rule is correct today
+   and unexercised by a caller - worth knowing before someone reads its absence
+   from a downstream test as coverage.
+3. **The vacuous-phase-2-scope trap stays live for P1-F.** Enumerating
+   candidates by the ingest caller's bookkeeping project string returns zero
+   nodes; real nodes carry the parser-derived project (`0025` Q4 item 1,
+   ratified). `resolve_references` derives the scope itself and its docstring
+   says why. P1-F's ingest caller must not reintroduce it.
+4. **`tag_bind` self-edges are undecided by evidence, not by omission.** `0025`
+   Q2 declines to widen the rule past what was observed and names the trigger:
+   if one is ever seen, it revisits `0025`, not `0016`.
+
+RESULT: P1-C CLOSED. One guard in _merge (0025 Q1); 23 tests in
+test_builder.py, of which the 20 from 1de4f93 are unmodified; the negative
+control shows 2 failed, 1 passed, 20 deselected without the guard; ruff exit
+0, mypy exit 0, pytest exit 0; nine-gate preflight exit 0 inside
+close-block.ps1; board.ps1 -Check exit 0.
+

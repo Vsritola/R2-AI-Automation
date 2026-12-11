@@ -1,0 +1,710 @@
+P16-M5 - review: the app spine (executor, main, jobs, config store) and the contract (the frozen envelope and the seventeen schemas 4.0.0 touched), read whole; DEF-64 and C13 measured blind, C27's landing re-derived, a reclaimed job shown to run again, nothing fixed
+Governing brief: docs/plans/v2/P16-M5.md (v2 front-matter; autonomy ping; model fable-5)
+Session model: claude-fable-5-1 (Fable 5.1), checked first, solo, no helpers of any kind (0160 D3, 0121 D3; the brief forbids helpers, so the question was not re-put and the put-and-declined run does not advance)
+Base commit at open: cf2f0bb (git rev-parse HEAD at the session's first command; origin/main was 04b320b, local ahead 1 by the held P16-M4 verdict per RC-4)
+Read-only review: nothing under backend/, contracts/, scripts/, frontend/, installer/ or testdata/ was written; findings went to docs/verification/review-p16/FINDINGS.md (0160 D6)
+Probes: one scratchpad script (probe_spine.py), import-only, re-run by this assembler in section 3 so the pasted output is this file's own run: three temporary jobs.db files under the scratchpad, a JobExecutor on an isolated JobStore, app.openapi() read in-process; no TestClient request, no provider reached; stdout pasted whole, stderr counted
+Two traps met and recorded: the Bash tool mangled a single-quoted heredoc carrying the probe (written with the Write tool instead), and the first Job Object census used grep -i with two -e patterns and printed nothing - CLAUDE.md's exit-134 abort, re-run in section 3c with its exit code so the false-empty is on the record
+
+==================== 0. Environment ====================
+$ date -u +%Y-%m-%dT%H:%M:%SZ
+2026-09-05T22:29:13Z
+exit=0
+$ git rev-parse HEAD; git rev-parse --short HEAD; git ls-remote origin refs/heads/main; git status -sb | head -1
+cf2f0bba5697e2c29c04fdadb2651079e4ea9761
+cf2f0bb
+04b320b7b73ad9386fb4ab68623eeccd7c3ef81a	refs/heads/main
+## main...origin/main [ahead 1]
+exit=0
+$ .venv/Scripts/python.exe --version
+Python 3.11.15
+exit=0
+RESULT 0: recorded; HEAD is the base the ledger cites and the remote is one commit behind it by the held P16-M4 verdict.
+
+==================== 1. Facts F1-F6 re-derived live at assembly (the brief's own commands; this block wrote nothing under backend/ or contracts/, so the tree these read is the tree at open - section 3b proves that) ====================
+$ wc -l backend/app/executor.py backend/app/main.py backend/app/jobs.py backend/app/config_store.py
+ 1031 backend/app/executor.py
+  385 backend/app/main.py
+  343 backend/app/jobs.py
+  239 backend/app/config_store.py
+ 1998 total
+exit=0
+$ wc -l contracts/openapi.json; ls contracts/schemas | wc -l; git diff --name-status v3.0.0 854667e -- contracts/schemas | wc -l
+2599 contracts/openapi.json
+47
+17
+exit=0
+$ git diff --name-only v3.0.0 HEAD -- contracts/schemas | xargs wc -l | tail -1
+ 1404 total
+exit=0
+$ grep -c -e additionalProperties contracts/openapi.json; grep -l -e additionalProperties contracts/schemas/Sitl*.json contracts/schemas/Replay*.json | wc -l
+2
+16
+exit=0
+$ wc -l backend/tests/test_contracts.py backend/tests/test_envelope_freeze.py
+   381 backend/tests/test_contracts.py
+  3028 backend/tests/test_envelope_freeze.py
+  3409 total
+exit=0
+$ grep -c -e '^- \*\*DEF-64\*\*' MILESTONE_2_MASTER_OUTLINE.md
+1
+exit=0
+$ grep -c -e ERR_SITL contracts/openapi.json; grep -c -e ERR_SITL backend/app/errors.py; true
+5
+0
+exit=0
+$ git diff v3.0.0..HEAD --stat -- backend/tests/test_envelope_freeze.py | tail -1
+ 1 file changed, 1176 insertions(+), 8 deletions(-)
+exit=0
+RESULT F1-F6: '1998 total' / 2599 and 47 and 17 / 2 and 16 / '3409 total' / 1 / 5 and 0 - every claim holds at cf2f0bb, read from the outputs above. The 17 files measure '1404 total' lines where the prose of the brief said 1515; its rederive counts files and 17 holds, so this is not load-bearing.
+
+==================== 1b. brief_check validate and precheck, as run at open (scratch captures, pasted whole) ====================
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/brief_validate.txt'
+VALID docs/plans/v2/P16-M5.md
+  block=P16-M5 lane=L4 dep=P16-J,P16-R2 autonomy=ping model=fable-5
+  facts=6 exit=4 write_set=5 forbidden=15 evidence=v2-p16m5-review-spine-contract.txt
+exit=0
+exit=0
+$ tail -12 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/precheck.txt'
+  cmd:   grep -c -e ERR_SITL contracts/openapi.json; grep -c -e ERR_SITL backend/app/errors.py; true
+  live:  exit=0, 2 line(s)  |  5
+         |  0
+  base:  exit=0, 2 line(s)  |  5
+         |  0
+
+precheck: OK -- 6 fact(s): 6 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+exit=0
+exit=0
+RESULT 1b: 'VALID docs/plans/v2/P16-M5.md' and 'precheck: OK -- 6 fact(s): 6 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT'. The LIMIT line applies: OK means did not change between the live run and the run at 854667e.
+
+==================== 2. The additionalProperties census, both ways per the brief's Method 4: a PowerShell 5.1 cmdlet for the quoted pattern, a quote-free native git grep for the token ====================
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/ap_census.ps1
+$ Select-String -Path <each of the 17> -Pattern '"additionalProperties":\s*false' | Measure-Object (PowerShell 5.1 cmdlet; the pattern carries an embedded double quote, which a native grep cannot be handed under PS 5.1)
+  7  contracts/schemas/RepairTrace.schema.json
+  1  contracts/schemas/ReplayConfigRequest.schema.json
+  1  contracts/schemas/ReplayConfigView.schema.json
+  1  contracts/schemas/SitlCaseSet.schema.json
+  1  contracts/schemas/SitlCasesGenerateRequest.schema.json
+  2  contracts/schemas/SitlConfigRequest.schema.json
+  2  contracts/schemas/SitlConfigView.schema.json
+  1  contracts/schemas/SitlDeployRequest.schema.json
+  5  contracts/schemas/SitlDeployResult.schema.json
+  2  contracts/schemas/SitlPreflightReport.schema.json
+  1  contracts/schemas/SitlPreflightRequest.schema.json
+  2  contracts/schemas/SitlReplayRequest.schema.json
+  2  contracts/schemas/SitlReplayResult.schema.json
+  1  contracts/schemas/SitlRunRequest.schema.json
+  1  contracts/schemas/SitlRunResult.schema.json
+  6  contracts/schemas/VerificationReport.schema.json
+  1  contracts/schemas/VerifyRequest.schema.json
+$ total false across the 17
+37
+$ total true across the 17
+0
+$ false in contracts/openapi.json
+2
+$ files among the 17 with no additionalProperties line at all
+files-with-none=0
+exit=0
+exit=0
+$ git grep -c -e additionalProperties -- $(git diff --name-only v3.0.0 HEAD -- contracts/schemas)
+contracts/schemas/RepairTrace.schema.json:7
+contracts/schemas/ReplayConfigRequest.schema.json:1
+contracts/schemas/ReplayConfigView.schema.json:1
+contracts/schemas/SitlCaseSet.schema.json:1
+contracts/schemas/SitlCasesGenerateRequest.schema.json:1
+contracts/schemas/SitlConfigRequest.schema.json:2
+contracts/schemas/SitlConfigView.schema.json:2
+contracts/schemas/SitlDeployRequest.schema.json:1
+contracts/schemas/SitlDeployResult.schema.json:5
+contracts/schemas/SitlPreflightReport.schema.json:2
+contracts/schemas/SitlPreflightRequest.schema.json:1
+contracts/schemas/SitlReplayRequest.schema.json:3
+contracts/schemas/SitlReplayResult.schema.json:2
+contracts/schemas/SitlRunRequest.schema.json:1
+contracts/schemas/SitlRunResult.schema.json:1
+contracts/schemas/VerificationReport.schema.json:6
+contracts/schemas/VerifyRequest.schema.json:1
+exit=0
+$ git grep -c -e additionalProperties -- $(git diff --name-only v3.0.0 HEAD -- contracts/schemas) | awk -F: '{s+=$2} END {print s}'
+38
+exit=0
+$ grep -n -e additionalProperties contracts/schemas/SitlReplayRequest.schema.json
+7:      "additionalProperties": false,
+41:  "additionalProperties": false,
+126:      "additionalProperties": {
+exit=0
+$ grep -n -e additionalProperties contracts/openapi.json
+214:                  "additionalProperties": false
+262:                  "additionalProperties": false
+exit=0
+RESULT 2: cmdlet count of the quoted false pattern across the 17 is 37, true is 0, openapi.json is 2; the native quote-free token count is 38, and the one extra is the deadband property of SitlReplayRequest.schema.json, whose additionalProperties is a schema object and not a boolean. Every one of the 17 carries the token ('files-with-none=0'). The two lines in openapi.json are the inline /settings response objects (P16M5-10).
+
+==================== 3. The probe, run by this assembler: probe_spine.py (scratchpad, UNTRACKED - the digest below is the on-disk file's and is reproducible only beside that file), stdout pasted whole, stderr counted ====================
+$ sha256sum 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_spine.py' | cut -c1-64
+51f642e79f97d787d93f8d3ff612de889874e24081df7d75af1591df170d0371
+exit=0
+$ wc -l 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_spine.py'
+459 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_spine.py
+exit=0
+$ .venv/Scripts/python.exe 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_spine.py' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad' > 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_run.out' 2> 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_run.err'; echo probe-exit=$?
+probe-exit=0
+exit=0
+$ wc -l 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_run.out' 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_run.err'
+ 101 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_run.out
+   0 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_run.err
+ 101 total
+exit=0
+$ cat 'C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/20438659-baee-4fda-9f13-6eac8b8b10eb/scratchpad/probe_run.out'
+
+### A. DEF-64: the tuple loop (model keys -> file) versus the reverse (file keys -> model), 18 pairs
+GraphQuery                     tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+SubgraphRequest                tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+IngestRequest                  tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+ContextPreviewRequest          tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+ApplyRequest                   tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+SourceWindowRequest            tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+VerifyRequest                  tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+LlmConfigRequest               tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+RequirementsExtractRequest     tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+VerificationConfigRequest      tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+RequirementsFormalizeRequest   tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+SitlDeployRequest              tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+SitlConfigRequest              tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+SitlPreflightRequest           tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+SitlCasesGenerateRequest       tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+ReplayConfigRequest            tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+ReplayConfigView               tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+SitlReplayRequest              tuple-loop=pass  file-only-keys=[] differing=[] loop-with-additionalProperties-dropped=pass extra=forbid
+RESULT-A: pairs=18; the tuple loop still passes with additionalProperties dropped from the model on 18 of 18
+
+### B. C13: what the SitlRunRequest agreement pin sees of deploy_job_id
+deploy_job_id unset        : test-dump has key=False value='<absent>'; override-dump has key=False; plain-dump has key=True value=None
+deploy_job_id set          : test-dump has key=True value='job-0123abcd'; override-dump has key=True; plain-dump has key=True value='job-0123abcd'
+deploy_job_id explicit-null: test-dump has key=False value='<absent>'; override-dump has key=True; plain-dump has key=True value=None
+the test payload validates against the real file: yes
+file mutated (property removed): the test payload STILL validates -> the pin cannot see this
+file mutated (typed integer): the test payload STILL validates -> the pin cannot see this
+file mutated (null dropped): the test payload STILL validates -> the pin cannot see this
+file mutated (pattern added): the test payload STILL validates -> the pin cannot see this
+a payload WITH deploy_job_id set validates against the real file: yes
+with deploy_job_id set, file typed integer: refused (a set value is what makes the pin bite)
+model schema for deploy_job_id: {"anyOf": [{"type": "string"}, {"type": "null"}], "default": null, "title": "Deploy Job Id"}
+file schema for deploy_job_id: {"type": ["string", "null"]}
+
+### C. C27 landing: what the blanket handler writes for each escaped exception class
+ERR_JOB_FAILED in JOB_ERROR_CODES: False; JOB_ERROR_CODES=['ERR_JOB_ATTEMPTS_EXHAUSTED', 'ERR_JOB_CANCELLED', 'ERR_JOB_LEASE_LOST', 'ERR_JOB_NOT_FOUND', 'ERR_JOB_TERMINAL', 'ERR_JOB_UNKNOWN_TASK']
+task raising conn : state=failed code=ERR_JOB_FAILED message='[Errno 10061] No connection could be made because the target machine actively refused it'
+task raising val  : state=failed code=ERR_JOB_FAILED message="1 validation error for Strict | n |   Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='x', input_type=str] |     For "
+  pydantic doc link in the stored message: True
+task raising os   : state=failed code=ERR_JOB_FAILED message="[Errno 13] Permission denied: 'C:/some/path.json'"
+task raising api  : state=failed code=ERR_JOB_FAILED message='not registered'
+cancelled running job: state=cancelled error_json=None phase_text='Cancelled'
+
+### D. the cancel through the store alone, the shutdown zombie, and what reclaim does to it
+request_cancel on queued   : ok                               -> state=cancelled cancel_requested=0
+request_cancel on running  : ok                               -> state=running   cancel_requested=1
+request_cancel on succeeded: InvalidTransition(ERR_JOB_TERMINAL) -> state=succeeded cancel_requested=0
+request_cancel on failed   : InvalidTransition(ERR_JOB_TERMINAL) -> state=failed    cancel_requested=0
+request_cancel on cancelled: InvalidTransition(ERR_JOB_TERMINAL) -> state=cancelled cancel_requested=0
+request_cancel on unknown  : ExecutorError(ERR_JOB_NOT_FOUND)
+zombie with a live lease, start-time reclaim: reclaimed=0 state=running
+zombie after request_cancel: state=running cancel_requested=1 (nothing in this process will observe the flag)
+zombie with an expired lease and the flag, after start(): state=cancelled (P15C-05 branch)
+zombie without the flag, after start(): state=succeeded attempt=2 handler-runs=1 (the handler ran again with no operator action)
+
+### D2. a lease renewal that raises is swallowed; after expiry the running WRITE job no longer holds its lane
+t=0.7s: job a state=running job b state=running write-class handlers in flight at once (max)=2 (MAX_CONCURRENT_WRITE_JOBS=1)
+final: a=succeeded b=succeeded (the renewal failure surfaced on neither row)
+
+### E. the served document versus the frozen one, per operation: response-code sets
+operations=44 code-sets-equal=0 differing=44
+  GET /health: frozen=['200', '500'] served=['200']
+  GET /settings: frozen=['200', '401', '500'] served=['200']
+  POST /settings: frozen=['200', '401', '422', '500'] served=['200', '422']
+  POST /ingest: frozen=['202', '400', '401', '422', '500'] served=['202', '422']
+served 422 schemas: ['#/components/schemas/HTTPValidationError']
+served info.version=1.0.0 frozen info.version=1.0.0
+
+### F. serialization schema versus validation schema, the model_serializer collapse check
+SitlRunRequest               same-properties; serialization additionalProperties=False
+SitlRunResult                same-properties; serialization additionalProperties=False
+SitlDeployRequest            same-properties; serialization additionalProperties=False
+SitlDeployResult             same-properties; serialization additionalProperties=False
+SitlPreflightRequest         same-properties; serialization additionalProperties=False
+SitlPreflightReport          same-properties; serialization additionalProperties=False
+SitlReplayRequest            same-properties; serialization additionalProperties=False
+SitlReplayResult             same-properties; serialization additionalProperties=False
+ReplayConfigRequest          same-properties; serialization additionalProperties=False
+ReplayConfigView             same-properties; serialization additionalProperties=False
+SitlConfigRequest            same-properties; serialization additionalProperties=False
+SitlConfigView               same-properties; serialization additionalProperties=False
+SitlCaseSet                  same-properties; serialization additionalProperties=False
+SitlCasesGenerateRequest     same-properties; serialization additionalProperties=False
+RepairTrace                  same-properties; serialization additionalProperties=False
+VerificationReport           same-properties; serialization additionalProperties=False
+VerifyRequest                same-properties; serialization additionalProperties=False
+RESULT-F: models whose serialization schema has no properties at all (the collapse): []
+
+### G. SitlReplayResult: the hand-written file against a populated model, both directions
+model module=backend.app.sitl.replay fields=['cases', 'mapping', 'unmapped', 'source', 'warnings']
+populated dump (plain): REFUSED by the file: None is not of type 'integer' at ['cases', 0, 'stimulus', 0, 'cycles']
+populated dump (exclude_unset): validates against SitlReplayResult.schema.json
+populated dump (exclude_none): validates against SitlReplayResult.schema.json
+how=anything: the FILE refuses it (enum)
+how=anything: the MODEL accepts it
+file how enum=['exact', 'normalized', 'model', 'confirmed']; model how annotation=<class 'str'>
+SitlReplayRequest.schema.json ReplayMapping.how: {"title": "How", "type": "string"}
+
+PROBE COMPLETE
+exit=0
+RESULT 3a-A: 'RESULT-A: pairs=18; the tuple loop still passes with additionalProperties dropped from the model on 18 of 18' and every pair reads 'file-only-keys=[] differing=[]' - DEF-64 is blind on all 18 and hides no live drift at this base (P16M5-04).
+RESULT 3a-B: the unset row reads 'test-dump has key=False'; the four mutated files each read 'the test payload STILL validates -> the pin cannot see this'; with the value set the integer file reads 'refused (a set value is what makes the pin bite)' (P16M5-05, C13).
+RESULT 3a-C: 'ERR_JOB_FAILED in JOB_ERROR_CODES: False'; the four escaped classes conn, val, os and api each land as 'code=ERR_JOB_FAILED'; 'pydantic doc link in the stored message: True'; the cancelled running job reads 'state=cancelled error_json=None' (P16M5-03, C27).
+RESULT 3a-D: the five states answer as 0011 designs them; the zombie reads 'reclaimed=0 state=running', then 'state=running cancel_requested=1' after request_cancel, then 'state=cancelled (P15C-05 branch)' once expired with the flag, and without the flag 'state=succeeded attempt=2 handler-runs=1' - the handler ran again (P16M5-01).
+RESULT 3a-D2: 'write-class handlers in flight at once (max)=2 (MAX_CONCURRENT_WRITE_JOBS=1)' after the renewal loop died, and 'the renewal failure surfaced on neither row' (P16M5-02).
+RESULT 3a-E: 'operations=44 code-sets-equal=0 differing=44'; the served 422 is 'HTTPValidationError'; both documents say info.version 1.0.0 (P16M5-10).
+RESULT 3a-F: 'RESULT-F: models whose serialization schema has no properties at all (the collapse): []' - no collapse among the 17 models.
+RESULT 3a-G: 'populated dump (exclude_unset): validates against SitlReplayResult.schema.json'; 'how=anything: the FILE refuses it (enum)' and 'how=anything: the MODEL accepts it' (P16M5-06, P16M5-07).
+RESULT 3a: stderr of the probe run is 0 lines and the run exited 0 ('probe-exit=0').
+
+==================== 3b. The tree the probe and the review ran against is the tree at open: nothing under a forbidden path differs from cf2f0bb ====================
+$ git diff --name-only cf2f0bb -- backend contracts scripts frontend installer testdata eval .github
+exit=0
+$ git diff --name-only cf2f0bb -- backend contracts scripts frontend installer testdata eval .github | wc -l
+0
+exit=0
+$ git status --porcelain
+ M PROGRESS.md
+ M docs/plans/v2/P16-M11.md
+ M docs/plans/v2/P16-M12.md
+ M docs/plans/v2/P16-M13.md
+ M docs/verification/review-p16/FINDINGS.md
+exit=0
+RESULT 3b: the first command printed no path and the second printed 0 - no file under backend/, contracts/, scripts/, frontend/, installer/, testdata/, eval/ or .github/ differs from cf2f0bb; an empty name list from git diff is the passing result here and is stated so it is not misread. The porcelain lists only the ledger, PROGRESS.md and the three forward-appended briefs, all modified and unstaged at this moment.
+
+==================== 3c. The Job Object census, twice: the aborting form first (CLAUDE.md: GNU grep 3.0 with -i and two -e patterns exits 134 and prints nothing), then the git grep that found it ====================
+$ grep -rn -i -e 'job object' -e 'JobObject' --include=*.py --include=*.cs backend frontend scripts installer; echo grep-exit=$?
+grep-exit=134
+[stderr]
+bash: line 1:  1551 Aborted                 grep -rn -i -e 'job object' -e 'JobObject' --include=*.py --include=*.cs backend frontend scripts installer
+exit=0
+$ git grep -n -i -E 'JobObject|win32job|CreateJobObject|KILL_ON_JOB_CLOSE' -- backend frontend scripts installer; echo git-grep-exit=$?
+backend/app/llm/provider.py:418:      a Job Object with `KILL_ON_JOB_CLOSE`
+backend/app/llm/provider.py:419:      (`frontend/AutomationAI/Native/JobObject.cs:66`), and on Windows a
+backend/app/verification/engine.py:693:    `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
+backend/app/verification/engine.py:694:    (`frontend/AutomationAI/Native/JobObject.cs:66`), and on Windows a process
+backend/tests/test_engine_run.py:579:    the backend in a Job Object with `KILL_ON_JOB_CLOSE`, and on Windows a child
+frontend/AutomationAI.Tests/BackendSupervisorLifecycleTests.cs:15:    /// handle to the same named Job Object defeats KILL_ON_JOB_CLOSE and would
+frontend/AutomationAI.Tests/JobObjectTests.cs:7:    public class JobObjectTests
+frontend/AutomationAI.Tests/JobObjectTests.cs:10:        public void JobObject_CanBeCreatedAndDisposed()
+frontend/AutomationAI.Tests/JobObjectTests.cs:12:            using (var job = new JobObject("Test_Job_Object"))
+frontend/AutomationAI.Tests/JobObjectTests.cs:19:        public void JobObject_CanAddChildProcess()
+frontend/AutomationAI.Tests/JobObjectTests.cs:32:                using (var job = new JobObject("Test_Job_Object_ChildProcess"))
+frontend/AutomationAI/Native/JobObject.cs:7:    public class JobObject : IDisposable
+frontend/AutomationAI/Native/JobObject.cs:10:        private static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string? lpName);
+frontend/AutomationAI/Native/JobObject.cs:13:        private static extern bool SetInformationJobObject(
+frontend/AutomationAI/Native/JobObject.cs:15:            JOBOBJECTINFOCLASS JobObjectInformationClass,
+frontend/AutomationAI/Native/JobObject.cs:16:            IntPtr lpJobObjectInformation,
+frontend/AutomationAI/Native/JobObject.cs:17:            uint cbJobObjectInformationLength);
+frontend/AutomationAI/Native/JobObject.cs:20:        private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+frontend/AutomationAI/Native/JobObject.cs:25:        private enum JOBOBJECTINFOCLASS
+frontend/AutomationAI/Native/JobObject.cs:27:            JobObjectExtendedLimitInformation = 9
+frontend/AutomationAI/Native/JobObject.cs:31:        private struct JOBOBJECT_BASIC_LIMIT_INFORMATION
+frontend/AutomationAI/Native/JobObject.cs:56:        private struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+frontend/AutomationAI/Native/JobObject.cs:58:            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
+frontend/AutomationAI/Native/JobObject.cs:66:        private const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+frontend/AutomationAI/Native/JobObject.cs:71:        public JobObject(string? name = null)
+frontend/AutomationAI/Native/JobObject.cs:73:            _handle = CreateJobObject(IntPtr.Zero, name);
+frontend/AutomationAI/Native/JobObject.cs:79:            var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+frontend/AutomationAI/Native/JobObject.cs:80:            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+frontend/AutomationAI/Native/JobObject.cs:82:            int length = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+frontend/AutomationAI/Native/JobObject.cs:87:                if (!SetInformationJobObject(_handle, JOBOBJECTINFOCLASS.JobObjectExtendedLimitInformation, extendedInfoPtr, (uint)length))
+frontend/AutomationAI/Native/JobObject.cs:101:            return AssignProcessToJobObject(_handle, process.Handle);
+frontend/AutomationAI/Services/BackendSupervisor.cs:43:    /// has no <c>KILL_ON_JOB_CLOSE</c> backstop, so a hard kill of the frontend
+frontend/AutomationAI/Services/BackendSupervisor.cs:48:    public sealed class JobObjectAssignmentException : Exception
+frontend/AutomationAI/Services/BackendSupervisor.cs:50:        public JobObjectAssignmentException(int processId, int win32Error)
+frontend/AutomationAI/Services/BackendSupervisor.cs:115:        private JobObject? _jobObject;
+frontend/AutomationAI/Services/BackendSupervisor.cs:510:            JobObject? jobObject;
+frontend/AutomationAI/Services/BackendSupervisor.cs:515:                jobObject = _jobObject;
+frontend/AutomationAI/Services/BackendSupervisor.cs:518:                _jobObject = null;
+frontend/AutomationAI/Services/BackendSupervisor.cs:529:            // Closing the Job Object handle last keeps KILL_ON_JOB_CLOSE as the
+frontend/AutomationAI/Services/BackendSupervisor.cs:531:            jobObject?.Dispose();
+frontend/AutomationAI/Services/BackendSupervisor.cs:566:                catch (JobObjectAssignmentException ex)
+frontend/AutomationAI/Services/BackendSupervisor.cs:614:            JobObject jobObject = EnsureJobObject();
+frontend/AutomationAI/Services/BackendSupervisor.cs:646:                    if (!jobObject.AddProcess(process))
+frontend/AutomationAI/Services/BackendSupervisor.cs:651:                        // failure, so a lost KILL_ON_JOB_CLOSE can never leak an
+frontend/AutomationAI/Services/BackendSupervisor.cs:654:                        throw new JobObjectAssignmentException(process.Id, win32Error);
+frontend/AutomationAI/Services/BackendSupervisor.cs:898:        private JobObject EnsureJobObject()
+frontend/AutomationAI/Services/BackendSupervisor.cs:902:                _jobObject ??= new JobObject("AutomationAI_Backend_Job");
+frontend/AutomationAI/Services/BackendSupervisor.cs:903:                return _jobObject;
+git-grep-exit=0
+exit=0
+$ git grep -n -i -E 'JobObject|win32job|CreateJobObject|KILL_ON_JOB_CLOSE' -- backend/app/executor.py; echo executor-exit=$?
+executor-exit=1
+exit=0
+$ sed -n '56p' BLUEPRINT_V2_5.md | cut -c1-400
+  - **Lifecycle & orphan prevention:** the host shell supervises the Python process — spawn, `/health` checks, restart with backoff, graceful shutdown — and wraps the backend in a Windows Job Object (`CreateJobObject` + `SetInformationJobObject` with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) so frontend death of any kind reaps the backend instantly. **`[v1.0: deferred]`** — this lives in the fro
+exit=0
+RESULT 3c: the first form printed no match and exited non-zero with a code that is not 1 (the line reading 'grep-exit=' above carries it); the git grep found the Job Object in the tests of the frozen C# supervisor and in backend prose citing frontend/AutomationAI/Native/JobObject.cs, and 'executor-exit=1' - zero hits in executor.py, the passing absence. BLUEPRINT_V2_5.md:56 places it in BackendSupervisor.cs (P16M5-11).
+
+==================== 3d. The other commands the entries cite, run here so each number sits beside its command ====================
+$ grep -c -e attempt backend/app/sitl/run.py; echo attempt-exit=$?
+0
+attempt-exit=1
+exit=0
+$ grep -i -E 'reclaim|re-lease|MAX_ATTEMPTS|attempt counter' docs/decisions/0144*.md docs/decisions/0145*.md docs/decisions/0130*.md; echo records-exit=$?
+records-exit=1
+exit=0
+$ grep -c -e '"409"' contracts/openapi.json; echo 409-exit=$?
+0
+409-exit=1
+exit=0
+$ grep -c -e ERR_ contracts/openapi.json; grep -o -E 'ERR_[A-Z_]+' contracts/openapi.json | sort -u | wc -l
+8
+16
+exit=0
+$ for c in ERR_JOB_NOT_FOUND ERR_JOB_TERMINAL ERR_JOB_UNKNOWN_TASK ERR_JOB_CANCELLED ERR_JOB_LEASE_LOST ERR_JOB_ATTEMPTS_EXHAUSTED ERR_JOB_FAILED ERR_EXECUTOR_UNAVAILABLE; do printf '%-28s openapi=%s schemas=%s app.js=%s\n' $c "$(grep -c -e $c contracts/openapi.json)" "$(cat contracts/schemas/*.json | grep -c -e $c)" "$(grep -c -e $c backend/app/ui/app.js)"; done
+ERR_JOB_NOT_FOUND            openapi=0 schemas=0 app.js=1
+ERR_JOB_TERMINAL             openapi=0 schemas=0 app.js=1
+ERR_JOB_UNKNOWN_TASK         openapi=0 schemas=0 app.js=1
+ERR_JOB_CANCELLED            openapi=0 schemas=0 app.js=1
+ERR_JOB_LEASE_LOST           openapi=0 schemas=0 app.js=1
+ERR_JOB_ATTEMPTS_EXHAUSTED   openapi=0 schemas=0 app.js=1
+ERR_JOB_FAILED               openapi=0 schemas=0 app.js=2
+ERR_EXECUTOR_UNAVAILABLE     openapi=0 schemas=0 app.js=1
+exit=0
+$ grep -rln -e SitlReplayResult.schema.json backend/tests --include=*.py; echo replay-schema-in-tests-exit=$?
+replay-schema-in-tests-exit=1
+exit=0
+$ grep -c -E Replay backend/tests/test_contracts.py; echo replay-in-contracts-test-exit=$?
+0
+replay-in-contracts-test-exit=1
+exit=0
+$ grep -rn -e deploy_job_id backend/tests --include=*.py
+backend/tests/test_sitl_run.py:427:    cases: tuple[SitlTestCase, ...], deploy_job_id: str | None = None
+backend/tests/test_sitl_run.py:430:        target_id="sim-1", cases=cases, deploy_job_id=deploy_job_id
+backend/tests/test_ui_sitl_cases.py:607:    assert set(SitlRunRequest.model_fields) == {"target_id", "cases", "deploy_job_id"}
+backend/tests/test_ui_sitl_cases.py:611:        "an empty deploy box would post deploy_job_id anyway"
+exit=0
+$ awk 'NR>=1044 && NR<=1128' backend/app/routes/verify.py | grep -n -E 'code=ERR_VERIFY_|status_code' 
+28:            code=ERR_VERIFY_JOB_NOT_FOUND,
+30:            status_code=status.HTTP_404_NOT_FOUND,
+35:            code=ERR_VERIFY_REPORT_NOT_READY,
+40:            status_code=status.HTTP_404_NOT_FOUND,
+45:            code=ERR_VERIFY_RESULT_MISSING,
+50:            status_code=status.HTTP_404_NOT_FOUND,
+62:            code=ERR_VERIFY_REPORT_UNREADABLE,
+67:            status_code=status.HTTP_404_NOT_FOUND,
+78:            code=ERR_VERIFY_REPORT_UNREADABLE,
+84:            status_code=status.HTTP_404_NOT_FOUND,
+exit=0
+$ sed -n '1025p' contracts/openapi.json
+            "description": "No such verification job, or the job has produced no report yet",
+exit=0
+$ grep -rn -E '= "[a-z-]+\.json"' backend/app --include=*.py
+backend/app/config_store.py:63:CONFIG_FILENAME = "llm-config.json"
+backend/app/config_store.py:83:VERIFICATION_CONFIG_FILENAME = "verification-config.json"
+backend/app/requirements/review.py:60:REQUIREMENTS_FILENAME: Final = "requirements.json"
+backend/app/sitl/case_store.py:50:SITL_CASES_FILENAME: Final = "sitl-cases.json"
+backend/app/sitl/interlock.py:281:SITL_CONFIG_FILENAME = "sitl-config.json"
+backend/app/sitl/replay_store.py:72:REPLAY_CONFIG_FILENAME: Final = "replay-config.json"
+exit=0
+$ grep -rn -E 'write_stored\(|read_stored\(' backend/app --include=*.py | grep -v 'def '
+backend/app/config_store.py:210:    return read_stored(CONFIG_FILENAME, LlmConfigFile, EMPTY_CONFIG)
+backend/app/config_store.py:215:    return write_stored(CONFIG_FILENAME, config)
+backend/app/config_store.py:225:    return read_stored(
+backend/app/config_store.py:239:    return write_stored(VERIFICATION_CONFIG_FILENAME, config)
+backend/app/sitl/interlock.py:296:    return read_stored(SITL_CONFIG_FILENAME, SitlConfigFile, EMPTY_SITL_CONFIG)
+backend/app/sitl/interlock.py:306:    return write_stored(SITL_CONFIG_FILENAME, config)
+backend/app/sitl/replay_store.py:137:    return read_stored(REPLAY_CONFIG_FILENAME, ReplayConfigFile, EMPTY_REPLAY_CONFIG)
+backend/app/sitl/replay_store.py:148:    return write_stored(REPLAY_CONFIG_FILENAME, config)
+exit=0
+$ grep -n -E 'ACTIVATION_DEADLINE_S: Final' backend/app/sitl/deploy.py; grep -n -i -e configurable docs/decisions/0011*.md
+88:ACTIVATION_DEADLINE_S: Final = 900.0
+41:run in parallel up to a configurable limit"*; the backend is one supervised
+91:`MAX_CONCURRENT_WRITE_JOBS = 1` (not configurable — it is §3's requirement, not
+92:a tuning knob); `DEFAULT_MAX_CONCURRENT_READ_JOBS = 2` is the configurable
+265:read-class parallelism, the configurable read-concurrency cap, and real
+exit=0
+$ grep -n -e 'Ten of ten' backend/app/main.py; grep -n -e 'two\*\* of them since' backend/app/config_store.py; grep -n -e 'Second reader of' backend/app/jobs.py
+227:# Ten of ten registrations are now READ but for ingest, which remains the only
+14:self-overwriting JSON files -- **two** of them since `P14-F2`. Each is
+253:        Second reader of `payload_json` (`0035` decision 3); the first is
+exit=0
+$ grep -n -E '^\s+how:' backend/app/sitl/replay.py; grep -n -e '"how"' contracts/schemas/SitlReplayResult.schema.json
+615:    how: str
+26:          "how"
+37:          "how": {
+exit=0
+RESULT 3d: 'attempt-exit=1' with a count of 0 - run.py never reads the attempt (P16M5-01); 'records-exit=1' - 0144, 0145 and 0130 carry no reclaim sentence; '409-exit=1' with a count of 0 (P16M5-09); 8 lines carry ERR_ and 16 codes are distinct; every job-row code reads openapi=0 schemas=0 (P16M5-03, -09); 'replay-schema-in-tests-exit=1' and 'replay-in-contracts-test-exit=1' (P16M5-06); deploy_job_id appears in two test files, neither reading the schema (P16M5-05); five raise sites at 404 in the verify result route against a description naming two situations (P16M5-08); six fixed-key filenames and four write_stored/read_stored caller lines outside config_store (P16M5-13).
+
+==================== 4. The ledger's P16-M5 section, verbatim (X1) ====================
+$ sed -n '/^## P16-M5 /,/^## P16-M6 /p' docs/verification/review-p16/FINDINGS.md | sed '$d'
+## P16-M5 — the app spine and the contract
+
+Base `cf2f0bb`; every cite below is against it. Session model `claude-fable-5-1`, solo, no
+helpers -- the brief forbids them (`0121` D3, `0160` D3), so the question was not re-put and
+the put-and-declined run does not advance. Probes ran from one scratchpad script,
+`probe_spine.py`, import-only: three temporary `jobs.db` files under the scratchpad, a
+`JobExecutor` built on an isolated `JobStore`, `app.openapi()` read in-process, no
+`TestClient` request made and no provider reached. Nothing under the repository was
+written; the tree stayed clean throughout (`git status --porcelain` empty before and after,
+`git diff --name-only cf2f0bb -- backend contracts` empty). Its stdout is pasted whole into
+`v2-p16m5-review-spine-contract.txt`; "probe A" through "probe G" below name its sections.
+
+The three intake rows owned here are each answered: `DEF-64` re-derived and measured (`-04`:
+blind on 18 of 18 pairs, hiding no live drift today), C13 re-derived and measured (`-05`:
+four mutations of the file invisible to the pin), C27's landing re-derived (`-03`: the blanket
+writes `ERR_JOB_FAILED` over four exception classes including an `APIException` that arrived
+with its own code). The `additionalProperties` disagreement F3 named resolves to no
+disagreement (`-10`). What did NOT turn up, stated so the gate can read the absence: no model
+of the seventeen collapses its serialization schema (probe F, 17 models, every one
+`additionalProperties: false` in both modes); the served path set equals the frozen one and
+is pinned; every one of the 17 touched schema files carries `additionalProperties: false` at
+least once and none carries `true` (cmdlet count 37 false, 0 true); `/sitl/deploy`'s `200`
+where its siblings say `202` is inherited and pinned deliberate (`0130` D5,
+`test_envelope_freeze.py:2339`); `POST /repair`'s hollow row is P15B-02 and `0122` D12.3;
+`info.version` `1.0.0` in a 4.0.0 product is pinned to `API_VERSION` by design (`0087` D4,
+`:1316-1327`); `request_cancel` from each of the five states does what `0011` says (probe D:
+queued -> cancelled, running -> flag, three terminal -> `ERR_JOB_TERMINAL`, unknown ->
+`ERR_JOB_NOT_FOUND`); `config_store`'s read-write pair is what its docstring says -- every
+read failure is the empty value, every write an atomic replace through one helper; and the
+first census for the Job Object printed nothing because `grep -i` with two `-e` patterns
+aborted (`CLAUDE.md`'s exit-134 trap, recorded in the evidence with the exit code) -- the
+`git grep` re-run found it in the frozen C# supervisor, which is `-11`.
+
+- [P16M5-01] S1 bug | backend/app/executor.py:867@cf2f0bb | safety-critical: yes
+  Claim: A job whose task was cancelled by `stop()` after the five-second drain -- a graceful shutdown mid-run, or a crash -- leaves a `running` row with a live lease that this process never revisits, and the next `start()` after the lease expires requeues it and RUNS THE HANDLER AGAIN with no operator action; since `P16-G` one of those handlers writes a PLC and never reads `ctx.attempt`, so a controller-writing run interrupted mid-batch is re-executed from its first case on a later startup.
+  Seen: `stop()` cancels each still-pending task at `:866-869`; `run()` has arms for `JobCancelled`, `LeaseLost`, `ExecutorError` and `Exception` (`:659-688`) and none for `CancelledError`, so no terminal write happens and the row keeps `state=running`, `lease_owner`, `lease_expires_at` up to 300 s out. `reclaim_expired_leases` runs only from `start()` (`:833-834`) and skips a valid lease (`:771-772`); `lease_next` since P15C-01 stops COUNTING the row once expired (`:594-597`) but never moves it. `request_cancel` on such a row writes `cancel_requested=1` and answers the row as `running` (`:738-745`), a flag no checkpoint will read in this process. At the first `start()` after expiry the row is requeued while `attempt < MAX_ATTEMPTS` (`:792-802`) and leased again. `run.py` contains the token `attempt` zero times (`grep -c -e attempt backend/app/sitl/run.py` -> 0, exit 1), and `main.py:204-209` registers `sitl_run` as `READ` like every other task. `0144`, `0145` and `0130` carry no sentence about reclaim, re-lease or the attempt counter. P15C-01 named this zombie at `56147ff` with `safety-critical: no` -- no task wrote a controller then -- and its Phase 15R fix closed the lane count only; this is the residue, one release later, with a producer that writes a PLC.
+  Expected: `0011`'s own sentence, *"cancelled asserts that work actually stopped"*, extended over a shutdown; and `0144`'s six refusals presuppose one execution per approval. Either `stop()` writes the row back to `queued` with the lease cleared (so the state is honest and the re-run is at least visible), or the run task refuses `attempt > 1` with a code of its own, or reclaim also runs when `lease_next` meets an expired lease (P15C-01's second option). Which is a decision for a record.
+  How found: read of `stop()`, `run()`, `reclaim_expired_leases`, `lease_next` as one path; probe D: a `running` row with a live lease and a dead owner survives `reclaim_expired_leases` (`reclaimed=0 state=running`); `request_cancel` leaves it `state=running cancel_requested=1`; with the lease expired and the flag set, `start()` yields `cancelled` (P15C-05's branch); with the lease expired and no flag, `start()` yields `state=succeeded attempt=2 handler-runs=1` -- the handler ran a second time.
+  Intake: none (P15C-01's residue; C17's window is the same executor).
+  Suggested disposition: fix-now (routed through a record: the surface is the run executor's runner).
+
+- [P16M5-02] S5 smell | backend/app/executor.py:883@cf2f0bb | safety-critical: no
+  Claim: A lease renewal that raises kills the renewal loop silently, the job keeps running, and once its untouched lease expires P15C-01's census no longer counts it -- so a second WRITE job is leased while the first still runs, and two ingests hold the store's single writer connection at once, which is the exact thing `main.py:50-52` says the WRITE class exists to prevent.
+  Seen: `_renew_lease_loop` (`:875-885`) has no `except` but `CancelledError`; a raise from `_renew_lease` propagates out of the task and is swallowed later in `run()`'s `finally` (`:689-695`, `except (asyncio.CancelledError, Exception): pass`). Nothing re-arms it and nothing tells the handler. `checkpoint()` compares `lease_owner` only (`:1017-1026`), never `lease_expires_at`, so a lapsed-but-unreassigned lease is invisible to the task; `_transition_terminal` writes the terminal state regardless (`:932`). Reachability: a `sqlite3.OperationalError` on the renewal write (the store's writer lock serialises this process, so the realistic trigger is an external reader holding the file, or any handler that holds the event loop past `LEASE_DURATION_SECONDS`, which is a hypothesis and not a measurement).
+  Expected: a renewal failure surfaces -- as `LeaseLost` to the handler at its next checkpoint (compare expiry as well as owner), or by cancelling the handler -- so that `0011`'s at-most-one-write-lease holds under the fault the lease exists for.
+  How found: probe D2 with `LEASE_DURATION_SECONDS=0.3`, `LEASE_RENEW_INTERVAL_SECONDS=0.05` and `_renew_lease` raising: two WRITE jobs both `running` at t=0.7 s, `write-class handlers in flight at once (max)=2` against `MAX_CONCURRENT_WRITE_JOBS=1`; both rows end `succeeded` and neither carries the failure.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M5-03] S2 contract-drift | backend/app/executor.py:686@cf2f0bb | safety-critical: yes
+  Claim: C27's landing re-derived: every exception a task lets escape that is not an `ExecutorError` becomes `{"code": "ERR_JOB_FAILED", "message": str(exc)}` -- a `ConnectionRefusedError`, an `OSError`, a pydantic `ValidationError` whose message carries the `errors.pydantic.dev` link `0075` D5 strips from the 422 for this offline-first product, and an `APIException` that arrived with its OWN code and loses it -- while `ERR_JOB_FAILED` is not a member of `JOB_ERROR_CODES`, the frozenset the module docstring calls its error codes, and two members that ARE (`ERR_JOB_CANCELLED`, `ERR_JOB_LEASE_LOST`) are never written to any row.
+  Seen: `:681-688` the blanket; `:58-67` the set; a cancelled job reaches `_transition_terminal(CANCELLED, phase_text="Cancelled")` with no `error` (`:667-669`), and `LeaseLost` returns without writing (`:671-672`), so neither code ever reaches `Job.error.code`, yet `app.js` carries an `ERROR_HELP` sentence for each (one line apiece by census) and the two-direction census counts constants, not producers. `run.py:19-22` wraps the interlock's `APIException` in `DeployRefused` precisely because this arm would otherwise erase the guard's code -- the executor makes every task carry that wrapper. `ERR_JOB_FAILED` appears in `contracts/openapi.json` and `contracts/schemas/` zero times, as do all eight job-row codes.
+  Expected: C27's own fix is `run.py`'s (P16M1-06, add `OSError` to the catch); at the landing, an `APIException` arm that keeps `exc.code`, `ERR_JOB_FAILED` in the declared set, and the pydantic URL stripped from a stored message as it is from the 422.
+  How found: probe C on an isolated executor: `task raising conn : code=ERR_JOB_FAILED message='[Errno 10061] No connection could be made...'`; `val`: `ERR_JOB_FAILED` with `pydantic doc link in the stored message: True`; `os`: `ERR_JOB_FAILED` `[Errno 13] Permission denied`; `api` (`APIException(code="ERR_SITL_TARGET_NOT_REGISTERED")`): `code=ERR_JOB_FAILED message='not registered'`; a cancelled running job: `state=cancelled error_json=None`; `ERR_JOB_FAILED in JOB_ERROR_CODES: False`. Codes census by grep over `openapi.json`, `schemas/`, `app.js`.
+  Intake: C27 (the executor landing; P16M1-06 holds the `run.py` half).
+  Suggested disposition: fix-now (`run.py`, with P16M1-06); candidate (the executor arms).
+
+- [P16M5-04] S4 test-gap | backend/tests/test_envelope_freeze.py:753@cf2f0bb | safety-critical: no
+  Claim: `DEF-64` re-derived and measured: the generated-pair loop iterates the MODEL's keys, so on every one of its 18 pairs it still passes when `additionalProperties` is removed from the generated schema -- the shape a model switched to `extra="ignore"` produces -- and it hides no live drift at this base, because the reverse direction (file keys against the model, `$schema`, `title`, `description` popped) finds no file-only key and no differing key on any of the 18.
+  Seen: `:749-756`; three of the eighteen have a whole-dict both-direction pin beside the loop (`SitlConfigRequest`, `SitlConfigView` at `:1615-1658`; `SitlPreflightRequest` at `:2757-2790`); `SitlDeployResult` and `SitlPreflightReport` are held whole outside the tuple; `ReplayConfigView`'s own docstring (`:717-721`) states the hole for itself and leaves it open. Every model in the tuple is `extra="forbid"` today (probe A, 18 of 18), which is why nothing is hidden and why a dropped key is the failure worth a pin.
+  Expected: the register's fix direction -- the whole-dict comparison already written three times in this file, applied to the tuple -- so a dropped `additionalProperties`, `$defs`, `required` entry or `discriminator` fails by name.
+  How found: probe A: `tuple-loop=pass file-only-keys=[] differing=[]` on all 18; `loop-with-additionalProperties-dropped=pass` on all 18; `RESULT-A: pairs=18; the tuple loop still passes with additionalProperties dropped from the model on 18 of 18`.
+  Intake: DEF-64.
+  Suggested disposition: DEF-64 (fix-now, `test_envelope_freeze.py` only, its own row per the register).
+
+- [P16M5-05] S4 test-gap | backend/tests/test_envelope_freeze.py:2577@cf2f0bb | safety-critical: no
+  Claim: C13 re-derived and measured: the `SitlRunRequest` agreement pin's payload never contains `deploy_job_id` -- the test dumps with `exclude_none=True` and the model's own `model_dump` override adds `exclude_unset=True` -- so the file's `deploy_job_id` property can be REMOVED, retyped `integer`, stripped of `null`, or given a `pattern`, and the pin passes every time; the one contract addition 4.0.0 made to this body is held by nothing.
+  Seen: `:2576-2578`; the override at `routes/sitl.py:375-418` (there for the queue round trip, `0144` D3's field at `:371`); `grep -rn deploy_job_id backend/tests` -> two files, a forwarding helper (`test_sitl_run.py:427-430`) and a field-NAME pin (`test_ui_sitl_cases.py:607`), neither reading the schema file. The model emits `anyOf [string, null], default null`; the hand-written file says `"type": ["string", "null"]` (`SitlRunRequest.schema.json:21-24`) -- equivalent by reading, pinned by nothing.
+  Expected: the round trip built with `deploy_job_id="job-..."` set (one argument), plus a `null` and an integer asserted refused or accepted by file and model alike; whether the field should carry a `pattern` is a contract change and a record.
+  How found: probe B: `deploy_job_id unset: test-dump has key=False`; four mutated copies of the file -- `property removed`, `typed integer`, `null dropped`, `pattern added` -- each `the test payload STILL validates`; with the value set, `file typed integer: refused`.
+  Intake: C13.
+  Suggested disposition: fix-now (test-only).
+
+- [P16M5-06] S4 test-gap | backend/tests/test_contracts.py:141@cf2f0bb | safety-critical: no
+  Claim: The four schema files `P16-H` added -- `ReplayConfigRequest`, `ReplayConfigView`, `SitlReplayRequest`, `SitlReplayResult` -- are absent from `ALL_SCHEMA_FILES`, the list whose own comments say eight times that a file absent from it is a file nothing checks; and the hand-written `SitlReplayResult.schema.json` is loaded by NO test at all, while the generated-pair docstring at `test_envelope_freeze.py:712-716` says it "is held by the populated round trip instead". P15B-07's shape, one release later, with a test claiming the opposite.
+  Seen: `:52-142` ends at `SitlCasesGenerateRequest.schema.json`; `grep -c -E Replay backend/tests/test_contracts.py` -> 0; `grep -rln -e SitlReplayResult.schema.json backend/tests --include=*.py` -> nothing, exit 1 (the bare name appears only in page tests deriving field NAMES from the model, `test_ui_sitl_replay.py:1159`). The three generated siblings are compared to their models by the tuple (`-04`'s one direction); the result file is compared to nothing.
+  Expected: the four entries in `ALL_SCHEMA_FILES` and a `test_sitl_replay_result_model_and_its_hand_written_schema_agree` on `SitlRunResult`'s form (`:2642`).
+  How found: read; the two greps; probe G supplies the round trip that does not exist: a populated `SitlReplayResult` dumped `exclude_unset` validates against the file, a plain dump is refused (`None is not of type 'integer'` at `cycles`, the shape the route avoids with `exclude_unset=True` at `routes/sitl.py:1353`).
+  Intake: none.
+  Suggested disposition: fix-now (test-only).
+
+- [P16M5-07] S2 contract-drift | contracts/schemas/SitlReplayResult.schema.json:37@cf2f0bb | safety-critical: yes
+  Claim: The frozen result file enumerates `mapping[].how` as `exact | normalized | model | confirmed`; the model behind it types `how` as a bare `str` and the route serves a model-chosen `how` verbatim (P16M4-08), so the product can serve a `GET /sitl/replay/{job_id}/result` body its own contract refuses -- the file is NARROWER than the model in the served direction, the opposite of the safe direction the run request pin states for itself.
+  Seen: `:37-44` the enum; `backend/app/sitl/replay.py:615` `how: str`; the generated request file `SitlReplayRequest.schema.json` `$defs.ReplayMapping.how` is `{"type": "string"}` with no enum, so the two schema files disagree with each other about the same object; `routes/sitl.py:1323-1327` appends the reply's mappings unchanged (P16M4-08). `test_envelope_freeze.py:2631-2635` records for `SitlRunRequest` that the model being narrower than the file is *"the safe direction for a typed body"*; here it is the file that is narrower, on a served body.
+  Expected: `how` typed `Literal["exact", "normalized", "model", "confirmed"]` on `ReplayMapping` (which regenerates the request file's enum too), or the served value re-stamped as P16M4-08 asks; either way one shape in both files.
+  How found: probe G: `how=anything: the FILE refuses it (enum)`; `how=anything: the MODEL accepts it`; `file how enum=['exact', 'normalized', 'model', 'confirmed']; model how annotation=<class 'str'>`.
+  Intake: none (P16M3-04 and P16M4-08's contract face).
+  Suggested disposition: fix-now (with P16M4-08).
+
+- [P16M5-08] S2 contract-drift | contracts/openapi.json:1025@cf2f0bb | safety-critical: no
+  Claim: The `404` of `GET /verify/{job_id}/result` describes two situations -- *"No such verification job, or the job has produced no report yet"* -- while the route separates FOUR by code at that status, two of them written in 4.0.0; every `404` 4.0.0 wrote for its own result addresses names its codes and is pinned by substring, and this one was neither updated nor pinned.
+  Seen: `routes/verify.py:1071` `ERR_VERIFY_JOB_NOT_FOUND`, `:1078` `ERR_VERIFY_REPORT_NOT_READY`, `:1088` `ERR_VERIFY_RESULT_MISSING`, `:1105` and `:1121` `ERR_VERIFY_REPORT_UNREADABLE`, all `HTTP_404_NOT_FOUND`; the last two arms are P15R-G's, in the 4.0.0 range. The deploy, run and replay result `404`s (`:1196`, `:1320`, `:2576`) each name three codes and `test_envelope_freeze.py:2820-2826` pins the deploy set by substring; the verify pin (`:936-961`) compares the operation's SHAPE to `/generate`'s and reads no description.
+  Expected: the 4.0.0 form -- the four codes named -- or a decision that descriptions are not contract (`-09`).
+  How found: read of both documents side by side; `awk` over `verify.py:1044-1128` for the raise sites.
+  Intake: none.
+  Suggested disposition: candidate (a description edit to the frozen document is the gate's call).
+
+- [P16M5-09] S5 smell | contracts/openapi.json:1708@cf2f0bb | safety-critical: no
+  Claim: The convention question P16M4-16 forwarded, answered: the frozen document names error codes only inside the prose of eight `4xx` descriptions (16 distinct codes, all SITL, replay and guard codes written in 4.0.0), `ErrorEnvelope.code` and `Job.error.code` carry no enum, the 43 other route codes and all eight job-row codes appear nowhere in `openapi.json` or `contracts/schemas/`, and the one status the machine has produced since W1 that the document has never declared -- `409 ERR_JOB_TERMINAL` on `POST /jobs/{job_id}/cancel` -- is still absent after five 4.0.0 envelope openings, which is P15B-01 re-derived.
+  Seen: `grep -c -e ERR_ contracts/openapi.json` -> 8 lines; `grep -o -E 'ERR_[A-Z_]+' | sort -u | wc -l` -> 16; `grep -c '"409"'` -> 0, exit 1; the cancel declares `200`, `401`, `404`, `500` (`:1708-1764`) while `routes/jobs.py:164-223` answers `409` on a terminal row (P16M4-05); `test_declared_status_codes_are_exactly_the_0027_set` (`test_envelope_freeze.py:607`) pins the set to `{200, 202, 400, 401, 404, 422, 500}`, so declaring the `409` means amending that pin -- P15B-01's *"at the next envelope opening"* has passed five times (`0131`, `0136`, `0138`, `0142`, `0149`/`0150`).
+  Expected: a decision, either way: descriptions are contract (then every operation names its codes and a pin holds them) or they are documentation (then the eight are prose and the codes live in the `app.js` census alone). The `409` is owed under either.
+  How found: the greps above; read of the 44 operations.
+  Intake: none (P16M4-16's forward; P15B-01 re-derived).
+  Suggested disposition: record-only (the `409`: fix-now at the next opening, as P15B-01 said).
+
+- [P16M5-10] S5 smell | contracts/openapi.json:1578@cf2f0bb | safety-critical: no
+  Claim: F3's disagreement resolved: the envelope's two `additionalProperties` lines are the two inline `/settings` response objects (`:214`, `:262`); every other body is a `$ref` into `contracts/schemas/`, where the 17 touched files carry 37 `additionalProperties: false` and no `true`, so the two documents say the same thing about closed objects -- except the one other inline object, `/shutdown`'s `202` (`:1578-1587`: `properties` and `required`, no `additionalProperties`), which is open. And which side the freeze tests read: the committed files, only; the SERVED document differs from the frozen one on 44 of 44 operations' response-code sets and is compared to it on path names alone, so whether a closed object is open on the wire is decided by each model's `extra` config (18 of 18 `forbid`, probe A) and by nothing either document pins.
+  Seen: cmdlet `Select-String -Pattern '"additionalProperties":\s*false'` over the 17 -> 37 (per file 1 to 7), `true` -> 0, `openapi.json` -> 2; native quote-free `git grep -c -e additionalProperties` -> 38, the extra one `SitlReplayRequest.schema.json`'s `deadband` whose `additionalProperties` is a schema, not a boolean. Probe E: `operations=44 code-sets-equal=0 differing=44`, the served `422` is `#/components/schemas/HTTPValidationError` on every body route, and the served document declares no `401`, `404` or `500` anywhere; `test_the_served_path_set_is_exactly_the_frozen_path_set` (`test_envelope_freeze.py:1330-1352`) is the only served-versus-frozen pin and compares `set(paths)`.
+  Expected: nothing owed for the 17; `/shutdown`'s inline object closed like `/settings`'s two, or left as the recorded exception it is not yet recorded as. Whether the served document should be held to the frozen one below the path level is `0127` D3's next step and a decision.
+  How found: the two counts, recorded both ways per the brief; probe E; probe A; read.
+  Intake: none (F3).
+  Suggested disposition: record-only.
+
+- [P16M5-11] S3 record-drift | docs/plans/v2/P16-M5.md:13@cf2f0bb | safety-critical: no
+  Claim: The brief names `executor.py` as the home of *"the Job Object (SAFETY-CRITICAL, run-block section 5)"* and its body says the executor *"holds the Job Object"*; the Job Object is the Windows kernel object the frozen C# supervisor creates, it lives in `frontend/AutomationAI/Native/JobObject.cs` and `Services/BackendSupervisor.cs` (`0029:173-175`, `BLUEPRINT_V2_5.md:56`, which also records that v1.0 has no orphan guard), and `executor.py` holds `JobExecutor`, which is none of `run-block` section 5's seven surfaces. `JobExecutor` and *Job Object* share a word and nothing else.
+  Seen: `git grep -n -i -E 'JobObject|win32job|CreateJobObject|KILL_ON_JOB_CLOSE' -- backend frontend scripts installer` -> 10 hits: `backend/app/llm/provider.py:418-419` and `backend/app/verification/engine.py:693-694` (prose citing `JobObject.cs:66`), `backend/tests/test_engine_run.py:579`, and six in `frontend/AutomationAI.Tests/`; none in `backend/app/executor.py`. Consequence for this block: X2's `safety-critical: yes` is read as the shutdown path, and the flag on `-01` and `-03` rests on the run task executing inside the executor (`run-block` section 5's interlock path), not on the executor being a listed surface.
+  Expected: the brief and any later brief say *the executor that runs the controller-writing task*; the Job Object stays where `BLUEPRINT_V2_5.md:56` and `0029` put it.
+  How found: the `git grep` above; the first attempt, `grep -rn -i -e 'job object' -e 'JobObject' ...`, printed nothing and is the exit-134 abort `CLAUDE.md` describes -- it is re-run in the evidence with its exit code captured, because an empty result from it was one cross-check away from being logged as *no Job Object exists*.
+  Intake: none.
+  Suggested disposition: record-only.
+
+- [P16M5-12] S5 smell | backend/app/main.py:47@cf2f0bb | safety-critical: no
+  Claim: The read cap is not configurable and its cost is unrecorded: `JobExecutor()` takes the default `DEFAULT_MAX_CONCURRENT_READ_JOBS = 2` and nothing -- no environment variable, no config file, no constructor call -- sets `max_concurrent_read_jobs`, although `0011:92` calls it *"the configurable"* limit and blueprint section 3 *"a configurable limit"*; nine of the ten registered tasks are `READ` and share those two lanes, and one of them holds a lane for up to `ACTIVATION_DEADLINE_S = 900.0` seconds waiting for a human in TwinCAT, so the two concurrent deploys `0138` D6 recorded as harmless hold BOTH lanes and every generate, verify, extract, formalize, draft, import and run queues behind them for the duration.
+  Seen: `:47`; `:53-235` ten registrations, one `WRITE`; `:163-167` the fifteen-minute sentence; `deploy.py:88`; `jobs.py:82` `max_concurrent_reads=4` likewise never set. `:227` reads *"Ten of ten registrations are now READ but for ingest"* -- nine of ten.
+  Expected: `0011`'s knob exists (an environment variable on `0032` D2's mechanism) or the record stops calling it configurable; and `0138` D6's consequence sentence carries the lane cost.
+  How found: read; `grep -n -i configurable docs/decisions/0011*.md`.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M5-13] S5 smell | backend/app/config_store.py:14@cf2f0bb | safety-critical: no
+  Claim: The module that states the fixed-key bound counts its own files wrong by three: the docstring says *"two of them since P14-F2"* (`:14`) and *"The third file exists"* (`:32`), the product holds six fixed-key files, and `openapi.json:2418` already says *"the sixth"*; `write_stored` has four callers over four files, and the *"three producers that do grow"* (`:17`) are eight (P16M4-04).
+  Seen: `CONFIG_FILENAME` and `VERIFICATION_CONFIG_FILENAME` here; `REQUIREMENTS_FILENAME` (`requirements/review.py:60`), `SITL_CASES_FILENAME` (`sitl/case_store.py:50`), `SITL_CONFIG_FILENAME` (`sitl/interlock.py:281`), `REPLAY_CONFIG_FILENAME` (`sitl/replay_store.py:72`); `read_stored`/`write_stored` called from `interlock.py:296,306` and `replay_store.py:137,148` besides this module. Behaviour is right -- every read failure is the empty value and every write is one atomic replace -- and the sentence the store uses to police growth is stated against a stale count.
+  Expected: the docstring counts what the tree holds, or defers to `openapi.json`'s sentence.
+  How found: `grep -rn -E '= "[a-z-]+\.json"' backend/app`; `grep -rn -E 'write_stored\(|read_stored\('`; read.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M5-14] S5 smell | backend/app/jobs.py:253@cf2f0bb | safety-critical: no
+  Claim: `get_request_payload`'s docstring names *"`executor.py:636`'s crash-recovery reclaim"* as the first reader of `payload_json`; `reclaim_expired_leases` never reads that column -- `run()` does, at `:653` -- and the cited `:189-191` for the queue columns is `:189-196` at this base.
+  Seen: `:250-262`; `executor.py:760-823` selects `*` and reads `lease_expires_at`, `cancel_requested`, `attempt`, `id`; `:653` `json.loads(row["payload_json"])`.
+  Expected: *"the first is `executor.py`'s `run()`, at lease time"*.
+  How found: read.
+  Intake: none.
+  Suggested disposition: candidate.
+
+- [P16M5-15] S5 smell | contracts/openapi.json:10@cf2f0bb | safety-critical: no
+  Claim: `servers[0].url` is the template `http://127.0.0.1:{port}` and the server object declares no `variables` map, so the one variable the document names is one it never defines; unchanged since the freeze and read here because the file is in scope whole.
+  Seen: `:8-13`.
+  Expected: a `variables: {port: {default: ...}}` entry, or a literal URL with the port in prose.
+  How found: read.
+  Intake: none.
+  Suggested disposition: candidate.
+
+**Coverage.** Read whole: `executor.py` (1031), `main.py` (385), `jobs.py` (343),
+`config_store.py` (239) -- 1,998 lines, F1; `contracts/openapi.json` (2599) whole, F2;
+the 17 schema files 4.0.0 touched, whole -- 1,404 lines by `wc -l` (the brief's F2 said
+1,515; its rederive counts files, not lines, and 17 holds); `test_contracts.py` (381)
+whole; `test_envelope_freeze.py` at its 23 4.0.0 hunks read at HEAD (+1,176: `:24`,
+`:41-60`, `:73-76`, `:119-141`, `:586-597`, `:655-664`, `:670-747`, `:826-856`,
+`:879-882`, `:1066-1071`, `:1160-1162`, `:1191-1196`, `:1330-1436`, `:1557-1731`,
+`:2277-3028`) plus `:610-756` (DEF-64's test, pre-4.0.0), `:936-961` and `:1316-1328`;
+`backend/app/sitl/run.py:1-120`. Targeted reads outside the read set, each named for its
+entry: `routes/sitl.py:355-418` (`SitlRunRequest`, `-05`), `:751` and `:1353` (`-10`,
+`-06`); `routes/jobs.py:164-170` (`-09`); `routes/verify.py:1044-1128` by `awk` (`-08`);
+`routes/generate.py` by grep (`ERR_GENERATE_BUDGET_TOO_SMALL` is raised inside the task,
+not at the route -- no envelope matter); `routes/repair.py:10-13`; `sitl/replay.py:603-615`
+and `:891-911` (`-07`, probe G); `sitl/deploy.py:88` by grep (`-12`); `review-p15/FINDINGS.md`
+P15C-01, P15C-05, P15C-07 and the P15B index (`-01`, `-09`); `0011`, `0029:168-182`,
+`0144` D12, `0149` D1, `0138` D2, `BLUEPRINT_V2_5.md:54-58` and `:225-232` by grep. Not
+read: `Job.schema.json` and the 29 other schema files untouched since `v3.0.0`, `errors.py`,
+the frontend Job Object source. Nothing was fixed.
+exit=0
+$ sed -n '/^## P16-M5 /,/^## P16-M6 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -c -e '^- \[P16M5-'
+15
+exit=0
+RESULT X1: 15 entries. DEF-64 carries P16M5-04 (re-derived, blind on 18 of 18, what a bidirectional pin would catch named); C13 carries P16M5-05 (the deploy_job_id agreement pin, four mutations invisible); C27's executor landing carries P16M5-03; the additionalProperties disagreement in F3 is resolved by P16M5-10 to what each side enforces; the whole read added -01 (the reclaimed run re-executes), -02, -06, -07, -08, -09, -11, -12, -13, -14, -15; and a Coverage paragraph closes the section.
+
+==================== 5. X2: every finding on the executor's shutdown path carries safety-critical: yes; the flag census over the section ====================
+$ sed -n '/^## P16-M5 /,/^## P16-M6 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -c -e 'safety-critical: yes'
+4
+exit=0
+$ sed -n '/^## P16-M5 /,/^## P16-M6 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -c -e 'safety-critical: no'
+13
+exit=0
+$ sed -n '/^## P16-M5 /,/^## P16-M6 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -E '^- \[P16M5-' | grep -v -c -e 'safety-critical:'; echo unflagged-exit=$?
+0
+unflagged-exit=1
+exit=0
+$ sed -n '/^## P16-M5 /,/^## P16-M6 /p' docs/verification/review-p16/FINDINGS.md | sed '$d' | grep -E '^- \[P16M5-' | grep -e 'executor.py' | cut -c1-110
+- [P16M5-01] S1 bug | backend/app/executor.py:867@cf2f0bb | safety-critical: yes
+- [P16M5-02] S5 smell | backend/app/executor.py:883@cf2f0bb | safety-critical: no
+- [P16M5-03] S2 contract-drift | backend/app/executor.py:686@cf2f0bb | safety-critical: yes
+exit=0
+RESULT X2: 3 yes and 12 no; the third command printed 0 and 'unflagged-exit=1' - no entry lacks the flag, and exit 1 is the no-match of grep and the passing result here. The three executor entries: -01 (stop() and reclaim, the shutdown path) is yes; -03 (the blanket handler C27 lands in) is yes; -02 (the renewal loop) is no, because the lease path is not the shutdown path and not a run-block section 5 surface, and the entry says which class it doubles.
+
+==================== 6. X3: the ledger status row for P16-M5 ====================
+$ grep -n -e '^| P16-M5 |' docs/verification/review-p16/FINDINGS.md
+57:| P16-M5 | the app spine and the contract — executor, main, jobs, config store; the frozen envelope and the 17 schemas 4.0.0 touched; DEF-64, C13, C27's landing | DONE | four spine modules whole (1,998 lines), `openapi.json` whole (2,599), the 17 touched schemas whole (1,404), `test_contracts.py` whole (381), `test_envelope_freeze.py` at its 23 4.0.0 hunks (+1,176) plus `:610-756`; `run.py:1-120`; remainder: none |
+exit=0
+RESULT X3: the row reads DONE with 'remainder: none'.
+
+==================== 7. X4: the staged set at close, by derivation (the evidence file itself is written after these commands run and staged next) ====================
+$ git add docs/verification/review-p16/FINDINGS.md PROGRESS.md docs/plans/v2/P16-M11.md docs/plans/v2/P16-M12.md docs/plans/v2/P16-M13.md
+[stderr]
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/plans/v2/P16-M11.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/plans/v2/P16-M12.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/plans/v2/P16-M13.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/verification/review-p16/FINDINGS.md', LF will be replaced by CRLF the next time Git touches it
+exit=0
+$ git diff --cached --name-only
+PROGRESS.md
+docs/plans/v2/P16-M11.md
+docs/plans/v2/P16-M12.md
+docs/plans/v2/P16-M13.md
+docs/verification/review-p16/FINDINGS.md
+exit=0
+$ git status --porcelain
+M  PROGRESS.md
+M  docs/plans/v2/P16-M11.md
+M  docs/plans/v2/P16-M12.md
+M  docs/plans/v2/P16-M13.md
+M  docs/verification/review-p16/FINDINGS.md
+exit=0
+$ .venv/Scripts/python.exe scripts/tools/brief_check.py staged-check docs/plans/v2/P16-M5.md; echo staged-check-exit=$?
+staged-check docs/plans/v2/P16-M5.md (block P16-M5)
+  write_set: docs/verification/review-p16/FINDINGS.md, docs/plans/v2/, docs/decisions/, PROGRESS.md, docs/verification/evidence/v2-p16m5-review-spine-contract.txt
+  forbidden: backend/, scripts/, contracts/, frontend/, testdata/, installer/, eval/, .github/, CHANGELOG.md, README.md, ROADMAP.md, BLUEPRINT_V2_5.md, BLUEPRINT_V2_4.md, MILESTONE_2_MASTER_OUTLINE.md, docs/deployment/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/v2/P16-M5.md
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       docs/plans/v2/P16-M11.md  -- via 'docs/plans/v2/'
+  OK       docs/plans/v2/P16-M12.md  -- via 'docs/plans/v2/'
+  OK       docs/plans/v2/P16-M13.md  -- via 'docs/plans/v2/'
+  OK       docs/verification/review-p16/FINDINGS.md  -- via 'docs/verification/review-p16/FINDINGS.md'
+staged-check: PASS -- 5 staged path(s), none forbidden, none outside write_set
+staged-check-exit=0
+exit=0
+$ git diff --cached --numstat
+1	1	PROGRESS.md
+8	0	docs/plans/v2/P16-M11.md
+8	0	docs/plans/v2/P16-M12.md
+9	0	docs/plans/v2/P16-M13.md
+170	2	docs/verification/review-p16/FINDINGS.md
+exit=0
+RESULT X4: the staged set is exactly the ledger, PROGRESS.md (proof pointer only, one line) and the three forward-appended briefs P16-M11, P16-M12 and P16-M13; every path is inside the write_set of the brief and none is under a forbidden path ('staged-check-exit=0'). No product surface was written. This evidence file is staged after assembly and is the sixth path of the work commit.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16-M5 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16-M5
+- Appended (UTC):      2026-09-05T22:42:48Z
+- Close mode:          PUSH
+- Cited commit:        4b61fbc5a67079b3d8654378e2c85fb88a9b2bcd
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+e7170de P16-M5: review of the app spine and the contract - 15 ledger entries, DEF-64 and C13 measured blind, C27's landing re-derived, a reclaimed run shown to re-execute, nothing fixed
+cf2f0bb P16-M4: record the CI verdict - LOCAL ONLY, do not push, per RC-4

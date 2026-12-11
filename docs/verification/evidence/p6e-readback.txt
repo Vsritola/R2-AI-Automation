@@ -1,0 +1,56 @@
+P6-E - graph-store readback
+Block:    P6-E (DEF-45)
+Backs:    exit criterion 4 (source_file values are relative and forward-slashed)
+Store:    %LOCALAPPDATA%\AutomationAI\data\graph.db, opened read-only
+Written:  machine-written; header and RESULT lines are the only hand-written parts.
+==========================================================================
+
+=== P6-E graph-store readback ===
+Artifact enumerated by the brief. Backs exit criterion 4: source_file values read
+back from the store are relative and forward-slashed.
+Store: %LOCALAPPDATA%\AutomationAI\data\graph.db, opened READ-ONLY (mode=ro) so the
+running backend is not disturbed and this readback cannot alter what it reports.
+
+$ .venv/Scripts/python.exe -c "
+import contextlib, sqlite3
+db = r'C:\Users\maddv\AppData\Local\AutomationAI\data\graph.db'
+with contextlib.closing(sqlite3.connect('file:' + db + '?mode=ro', uri=True)) as conn:
+    c = conn.cursor()
+    c.execute('SELECT COUNT(*) FROM files'); print('files rows            :', c.fetchone()[0])
+    c.execute('SELECT COUNT(*) FROM nodes'); print('nodes rows            :', c.fetchone()[0])
+    c.execute('SELECT COUNT(*) FROM edges'); print('edges rows            :', c.fetchone()[0])
+    c.execute(\"SELECT COUNT(*) FROM files WHERE path LIKE 'projects/PlantLine/%'\")
+    print('under projects/PlantLine/:', c.fetchone()[0])
+    c.execute(\"SELECT COUNT(*) FROM files WHERE path LIKE '%:%' OR path LIKE '%\\%' OR substr(path,1,1)='/'\")
+    print('absolute/drive/backslash :', c.fetchone()[0])
+    c.execute(\"SELECT COUNT(*) FROM ingest_warnings\"); print('ingest_warnings rows  :', c.fetchone()[0])
+    print()
+    c.execute(\"SELECT path FROM files ORDER BY path LIMIT 3\")
+    for (p,) in c.fetchall(): print('  first :', p)
+    c.execute(\"SELECT path FROM files ORDER BY path DESC LIMIT 3\")
+    for (p,) in c.fetchall(): print('  last  :', p)
+"
+files rows            : 45
+nodes rows            : 95
+edges rows            : 112
+under projects/PlantLine/: 45
+absolute/drive/backslash : 0
+ingest_warnings rows  : 0
+
+  first : projects/PlantLine/PlantLine_PLC/DUTs/E_AlarmSeverity.TcDUT
+  first : projects/PlantLine/PlantLine_PLC/DUTs/E_StationState.TcDUT
+  first : projects/PlantLine/PlantLine_PLC/DUTs/E_ValveState.TcDUT
+  last  : projects/PlantLine/PlantLine_PLC/POUs/Stations/PRG_Palletizer.TcPOU
+  last  : projects/PlantLine/PlantLine_PLC/POUs/Stations/PRG_Labeller.TcPOU
+  last  : projects/PlantLine/PlantLine_PLC/POUs/Stations/PRG_Infeed.TcPOU
+[exit 0]
+RESULT: 45 file rows, every one under projects/PlantLine/, and the count of paths
+that are absolute, drive-lettered or backslashed is 0. Exit criterion 4 holds.
+
+STATED SO IT IS NOT OVER-READ: P6-D ingested the same project under the RETIRED
+layout, whose root was {app}\backend\projects with the working directory at
+{app}\backend - so its relative paths were ALSO projects/PlantLine/..., and the two
+are indistinguishable in this table. That is a coincidence of both roots being named
+"projects", not evidence about which block wrote these rows. The evidence that THIS
+block ingested is the browser network log (POST /ingest -> 202, job-b0f5049c) and
+the page reporting 45 files indexed, not the shape of these paths.

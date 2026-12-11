@@ -1,0 +1,543 @@
+==============================================================================
+Block      : P2-E (lane L1)
+Date       : 2026-08-14
+Model      : Opus 5
+Record     : docs/decisions/0033-edit-to-container-resolution-and-the-apply-workspace.md
+Brief      : docs/plans/v1-slice/P2-E.md @ 43e6945
+Mode       : LOCAL-ONLY (decision 0019) - nothing pushed, no CI run, no ledger entry
+==============================================================================
+
+This file is ASCII-only by construction. Where an operator answer or a quoted
+identifier contained an em-dash, it is rendered " - ". No other character of
+any quoted string was changed.
+
+A. WHAT THIS BLOCK CHANGED
+------------------------------------------------------------------------------
+rewrap() has been real and tested since W4. A validated GeneratedCode has been
+real since P2-D. They had never been introduced, because a CodeEdit names a
+member and no file, GeneratedCode names no project and no file, the prompt
+template never asks for a path, and rewrap_file requires one. Nothing in this
+repository mapped a member path to a container file. That is what this block
+built.
+
+The block is entirely inside the apply/serialization gate (run-block section 5,
+BLUEPRINT_V2_4.md:231), so every question in it halted and took a record
+however reversible it looked (0020 Decision 6).
+
+Created : docs/decisions/0033-*.md            (committed at f9ccf32, AHEAD of the code)
+          backend/app/apply.py                (the bridge)
+          backend/tests/test_apply_bridge.py  (20 tests)
+Modified: PROGRESS.md                         (new row P2-G; P3-C dep gained P2-G)
+
+No fixture was committed. The ambiguity case is built in tmp_path from two
+copies of the real container -- see section K.
+
+Untouched, as the brief required and as section H derives rather than recalls:
+backend/app/parsers/serializer_twincat.py, twincat_unwrap.py, line_map.py,
+backend/app/graph/**, backend/app/routes/**, backend/app/llm/structured.py,
+backend/prompts/**, contracts/**, frontend/**.
+
+B. THE OPERATOR GATE - ANSWERS VERBATIM
+------------------------------------------------------------------------------
+Two rounds. Round 1 is run-block section 1.2's restate-and-confirm plus the two
+standing per-session questions; round 2 is the three questions the brief gated.
+The brief's session-shape fork was spent -- the brief already existed, so this
+was an execution session by construction.
+
+ROUND 1 - the opening gate
+  Q: "Start block P2-E as restated above?"
+  A: "Yes - execute P2-E"
+
+  Q: "May I use helper agents for read-only exploration this session?"
+  A: "No - one session, no helpers (Recommended)"
+     (the eighth consecutive refusal; also forbidden here regardless, because
+     P2-E is lane L1 and the single-writer rule bars a fan-out writer)
+
+  Q: "Which model should run this block?"
+  A: "Stay on the current model (Recommended)"
+
+ROUND 2 - the three gated questions, in their ready-to-ask plain-language form
+  Q1: "When the assistant says 'change the Run method of the Pump block', how
+      should the tool work out which project file that lives in?"
+  A1: "Work it out from the index (Recommended)"
+
+  Q2: "Once the tool has produced the changed file, where should it go?"
+  A2: "The tool's own working folder (Recommended)"
+
+  Q3: "The plan says the journey ends with you clicking Apply and the change
+      landing in your file - but no such step has ever been built, and no work
+      item owns building it. What should happen?"
+  A3: "New work item, not this one (Recommended)"
+
+All three took the recommended option. Each is recorded on its merits in 0033
+decisions 1, 2 and 3, with the rejected options and why.
+
+C. A FACT THE BRIEF GOT WRONG, FOUND AT THE PRECONDITION CHECK
+------------------------------------------------------------------------------
+P2-E.md fact 12 states "There is no write path in this product." That is wrong,
+and the error is in the search that produced it: the brief's grep covered
+os.replace|NamedTemporaryFile|write_bytes|\.rename\( and OMITTED write_text.
+
+Re-derived this session:
+
+    backend/app/llm/credentials.py:204:    path.write_bytes(...)
+    backend/app/routes/generate.py:261:    path.write_text(answer.model_dump_json(), encoding="utf-8")
+
+routes/generate.py:252-262 already writes each validated answer to
+resolve_data_dir() / "generated" / f"{job_id}.json". So P2-D established the
+pattern 0033 decision 2 follows, rather than this block inventing one.
+
+Two smaller corrections in the same direction of less existing machinery, not
+more:
+
+  - A `sandbox` search over backend/ returns ZERO hits (git grep exit 1, empty
+    stdout -- the passing result for an absence claim, stated so it cannot be
+    misread later). The brief claimed the prompt template and two test files.
+  - Nothing anywhere in the product performs an ATOMIC write. Both remaining
+    writes are plain, non-atomic. That is why 0033 decision 2.2 records
+    atomicity as deferred to P2-G rather than quietly adding it here.
+
+This is the fourth and fifth instance in this repository of a transcribed
+claim outliving its truth. The brief itself corrected two of the previous
+handoff's.
+
+D. THE TRAP THAT WOULD HAVE SHIPPED A DEAD GUARD
+------------------------------------------------------------------------------
+Recorded at length because it is the defect this block was most likely to ship
+and it would have passed every test written for it.
+
+P2-E.md's "determined by the records" items 5 and 6 say, together, that a
+container modified on disk since ingest must refuse, and that the bridge should
+unwrap once and then rewrap. Read naively that produces:
+
+    unwrapped = unwrap(source)
+    rewrap(original=source.read_bytes(), line_map=unwrapped.line_map, ...)
+
+At which point rewrap's hash check (serializer_twincat.py:263-269) compares the
+freshly-read bytes against a line map derived from those same bytes. It ALWAYS
+matches. StaleLineMapError becomes unreachable on the real path. The guard
+would be present, would test green against a hand-built stale map, and would
+never fire when an engineer had edited the container since ingest -- and the
+edit would be written over their change.
+
+So the map handed to rewrap is the PERSISTED one (0033 decision 8), whose
+container_hash pins the bytes as they were at ingest. When the file is
+untouched the two maps are identical and nothing changes; when it is not, the
+serializer's own frozen refusal fires. The source is still unwrapped once, for
+the two checks rewrap_file would have made and which are otherwise silently
+lost (0033 decision 9).
+
+Pinned by test_a_container_changed_since_ingest_refuses, which copies the real
+container into a writable projects root, indexes it, edits it on disk the way a
+person would, asserts the edited file still unwraps at STRUCTURED (so the
+refusal cannot be coming from the degraded check instead), and then asserts
+StaleLineMapError -- and finally asserts the source bytes on disk are still the
+engineer's, untouched.
+
+E. IN-FLIGHT DECISIONS (section 6.4), EACH WITH ITS PIN
+------------------------------------------------------------------------------
+Each is reversible, adds no public contract, and does not change what the gate
+refuses or accepts. Anything that did change that went into 0033 instead.
+
+  1. Module name and placement: backend/app/apply.py, top-level, matching the
+     flat house shape (executor.py, jobs.py, errors.py, auth.py).
+     PIN: the import in backend/tests/test_apply_bridge.py.
+
+  2. This block's own error vocabulary: ApplyError base, with
+     ContainerEnumerationError, EditResolutionError and RoundTripError.
+     Deliberately NOT derived from SerializerError -- that class means "this
+     write must not happen" about bytes already assembled, these mean the
+     answer never reached bytes. The serializer's refusals propagate unchanged.
+     PIN: the refusal tests, each naming the exact class it expects.
+
+  3. Result types: ResolvedEdit, PreparedContainer, ApplyResult, frozen
+     dataclasses carrying the file, the source path, the original bytes, the
+     RewrapResult and the written path.
+     PIN: test_output_lands_in_the_workspace_and_never_the_projects_root reads
+     .original and .written off them.
+
+  4. Test file name and fixture layout, following test_serializer_twincat.py's
+     repository-relative monkeypatch.chdir pattern.
+     PIN: the suite runs from any working directory.
+
+  5. Refusal message wording, subject to the brief's one rule -- every refusal
+     names the member path and the block kind, because that is the only
+     vocabulary the model's answer used.
+     PIN: the message assertions in the resolution tests.
+
+  6. No caching of the container index within a call. A pure performance
+     choice with no behavioural consequence.
+     PIN: the existing tests staying green.
+
+F. GATES RUN
+------------------------------------------------------------------------------
+scripts/preflight.ps1, run detached with output redirected to a file (it
+outruns a 600s foreground timeout and a 655-test run must not enter the
+transcript). Exit code 0. Verbatim gate ledger:
+
+Running Gate: .NET SDK Band Assertion...
+Gate Passed: .NET SDK Band Assertion
+Running Gate: Interpreter Assertion...
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+Running Gate: Hashed Dependency Install...
+Gate Passed: Hashed Dependency Install
+Running Gate: Ruff Linter...
+Gate Passed: Ruff Linter
+Running Gate: Mypy Type Check...
+Success: no issues found in 86 source files
+Gate Passed: Mypy Type Check
+Running Gate: Pytest Unit Tests...
+============================ 655 passed in 22.57s =============================
+Gate Passed: Pytest Unit Tests
+Running Gate: .NET Format Verify...
+Gate Passed: .NET Format Verify
+Running Gate: .NET Build...
+Gate Passed: .NET Build
+Running Gate: .NET Tests...
+Passed!  - Failed:     0, Passed:    16, Skipped:     0, Total:    16, Duration: 16 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+Process exit code, read from the process object rather than from stdout:
+preflight_exit=0
+
+Scoped run of this block's own tests, before and after the format pass:
+
+....................                                                     [100%]
+20 passed in 1.69s
+
+board.ps1 -Check, run after the PROGRESS.md edits:
+
+PASS: 46 rows, board is internally consistent.
+
+  Before this block it was PASS at 45 rows. It is 46 because 0033 decision 3
+  added P2-G. The one OPEN ledger entry, "W5-D2 push 1", names a different
+  block; the rule is block-scoped and it legitimately passes.
+
+G. THE GATE-WEAKENING SWEEP
+------------------------------------------------------------------------------
+Sweep pattern : pytest\.mark\.skip|pytest\.mark\.xfail|# noqa|# type: ignore|@unittest\.skip|\.skipif|@pytest\.mark\.skip
+Sweep scope   : git diff 43e6945..HEAD -- the ENTIRE block, including both
+                files that were untracked when the sweep was designed
+                (backend/app/apply.py, backend/tests/test_apply_bridge.py).
+                They appear here as additions, so git diff HEAD's
+                untracked blind spot does not apply.
+Added lines in diff : 1389
+Suppression matches : 0
+Counted with Select-String, not $LASTEXITCODE: cmdlets do not set it,
+so it would report the exit of the last NATIVE command (git diff = 0)
+and prove nothing about the search.
+RESULT: 0 suppression matches. No gate was weakened.
+
+H. STATE AT CLOSE
+------------------------------------------------------------------------------
+Every value below is derived, not recalled, and is stale the moment the next
+commit lands.
+
+Commits this session (git log --oneline 43e6945..HEAD):
+
+47967d1 P2-E: the generated-text to EditKey bridge, plus the row the apply step now has
+f9ccf32 P2-E: decision 0033 - edit-to-container resolution, the apply workspace, and who owns the apply step
+
+  The decision record is the FIRST of the two, ahead of the code it governs --
+  the b2746e2 / 2ce21fb precedent and exit criterion 12.
+
+Diffstat (git diff --stat 43e6945..HEAD):
+
+ PROGRESS.md                                        |   3 +-
+ backend/app/apply.py                               | 494 ++++++++++++++++
+ backend/tests/test_apply_bridge.py                 | 621 +++++++++++++++++++++
+ ...container-resolution-and-the-apply-workspace.md | 268 +++++++++
+ 4 files changed, 1385 insertions(+), 1 deletion(-)
+
+Paths changed, by derivation (git diff --name-status 43e6945..HEAD):
+
+M	PROGRESS.md
+A	backend/app/apply.py
+A	backend/tests/test_apply_bridge.py
+A	docs/decisions/0033-edit-to-container-resolution-and-the-apply-workspace.md
+
+  RESULT: four paths. None is under backend/app/graph/**, none is
+  serializer_twincat.py, twincat_unwrap.py, line_map.py, structured.py or
+  backend/prompts/**. No *.db, no -wal, no -shm. Exit criterion 11 is met by
+  this derivation and not from memory.
+
+Branch state (git status -sb):
+
+## main...origin/main [ahead 104]
+
+  The working tree is clean at this point except for this evidence file, which
+  is committed next. Under 0019 the ahead count only grows; it is not a target.
+
+origin/main (git ls-remote, never git rev-parse -- a local ref can be stale):
+
+6481bf6fa1dca4b313ac4d1a8ff5b6683ccced8b	refs/heads/main
+
+Counts:
+
+Decision records   : 33 (0001-0033)
+Evidence (tracked) : 53 before this file
+pytest --collect-only -q (full suite): 655 tests collected in 2.27s
+
+  655 = 635 at the brief's authoring commit, plus this block's 20.
+
+I. FACTS RE-DERIVED THIS SESSION
+------------------------------------------------------------------------------
+The brief flagged facts 4, 12, 19 and 20 as the four its decisions turn on.
+All four were re-derived before 0033 was written.
+
+  Fact 4  CONFIRMED. CodeEdit (structured.py:233-245) carries member_path,
+          block_kind, code, rationale and no file. GeneratedCode (:288-302)
+          carries schema_version, summary, edits, warnings and no project and
+          no file. generate_st.md:70 asks for "the POU or member ... exactly as
+          it appears in the project" and never a path.
+  Fact 12 CORRECTED. See section C.
+  Fact 19 CONFIRMED. contracts/openapi.json declares exactly 16 paths, counted
+          by parsing the document rather than by grep: /context/preview,
+          /generate, /generate/{job_id}/result, /graph/query, /graph/subgraph,
+          /health, /ingest, /jobs/{id}, /jobs/{id}/cancel, /jobs/dummy,
+          /repair, /settings, /shutdown, /sitl/deploy, /sitl/run, /verify.
+          None applies a change or returns a diff.
+  Fact 20 CONFIRMED. JobModel (jobs.py:45-56) exposes id, type, state,
+          progress, phase_text, created_at, updated_at, result_ref, error --
+          no payload. GenerateRequest.project is on disk and behind no public
+          surface. Not read by this block.
+
+One further fact, re-derived because the incoming handoff named it as the
+block's most consequential trap and it is load-bearing for every resolution
+test here:
+
+  index_file(result, project) does NOT set the project that GraphQuery filters
+  on. Confirmed: node rows carry the project the PARSER stamped
+  (st_parser.py:457-479 _derive_project -- nearest .plcproj, else .tsproj, else
+  the parent directory name), so testdata/st/** indexes as "st". A test that
+  indexes under one name and queries under another gets zero nodes and passes
+  VACUOUSLY. test_the_container_enumeration_is_not_empty exists solely to fail
+  loudly if that ever drifts, and it asserts a positive result -- that
+  fb_pump.run/implementation maps to exactly [testdata/st/FB_Pump.TcPOU] --
+  before any refusal test is trusted.
+
+J. EXIT CRITERIA
+------------------------------------------------------------------------------
+  1. Every edit resolves to exactly one container, or the whole answer is
+     refused naming every member that failed and why. MET --
+     test_an_edit_resolves_to_exactly_one_container,
+     test_an_unresolvable_edit_refuses_the_whole_answer (asserts "1 of 2
+     edits" and the failing member by name),
+     test_every_resolution_failure_is_reported_together.
+  2. Two containers carrying the same member path refuse as ambiguous, pinned
+     by a fixture that actually contains that state. MET --
+     test_two_containers_holding_the_same_member_are_ambiguous. The test
+     asserts len(holders) == 2 with the message "the fixture does not contain
+     the ambiguous state" BEFORE asserting the refusal, so the fixture cannot
+     silently stop containing it. See section K on where the fixture lives.
+  3. unchanged_segments() positionally identical, GUIDs present unchanged,
+     asserted as bytes. MET -- test_bytes_outside_the_edit_are_positionally_
+     identical, which also asserts the original carries GUIDs at all, so the
+     GUID comparison cannot pass on two empty lists.
+  4. The plan's Phase-2 exit proof: a scripted test, no UI, schema-valid
+     GeneratedCode through the bridge, one-hunk unified diff computed in-test
+     with difflib. MET -- test_the_phase_two_exit_gate_is_a_one_hunk_diff,
+     which asserts exactly one hunk, exactly one removed line containing
+     "Run := TRUE;" and exactly one added line containing "Run := FALSE;".
+  5. The blueprint's round-trip proof, both clauses. MET --
+     test_the_produced_container_round_trips, plus
+     test_a_degraded_result_fails_the_round_trip_proof for the refusal and
+     test_a_failed_round_trip_leaves_no_file_behind for 0033 decision 2.3.
+  6. A container changed on disk since ingest refuses. MET -- see section D.
+  7. A non-CDATA block plus ST containing "<" refuses with
+     UnsafeReplacementError. MET -- test_markup_in_a_plain_text_block_refuses,
+     against GVL_Constants.TcGVL, the one committed fixture with a plain-text
+     Declaration block.
+  8. A degraded container and a block-less container each refuse. MET --
+     test_a_degraded_container_refuses, test_a_container_without_blocks_refuses.
+  9. Path containment holds, through resolve_readable_source, with no second
+     containment check written anywhere in this block. MET --
+     test_a_source_outside_the_projects_root_refuses, which also asserts the
+     refusal does NOT contain the resolved absolute root (0027:188-190). The
+     no-second-check property is structural: workspace_name derives a flat
+     filename instead of joining a stored path, so there is nothing to check.
+ 10. Whatever Q2 chose is pinned, including that the file lands under the data
+     directory and not under the projects root. MET -- four tests:
+     test_output_lands_in_the_workspace_and_never_the_projects_root,
+     test_the_default_workspace_is_under_the_data_directory,
+     test_the_workspace_name_is_derived_and_never_joined,
+     test_a_traversal_flavoured_stored_path_cannot_escape_the_workspace.
+ 11. The staged set contains no change to the forbidden paths, by derivation.
+     MET -- section H, git diff --name-status.
+ 12. 0033 committed before the code it governs, recording the three answers
+     verbatim plus the seven determined-by-the-records items. MET -- f9ccf32
+     precedes 47967d1; the seven are 0033 decisions 4 through 10.
+ 13. Preflight nine gates exit 0; board PASS before and after; no gate
+     weakened. MET -- sections F and G.
+
+K. DEVIATIONS FROM THE BRIEF
+------------------------------------------------------------------------------
+One, disclosed rather than absorbed.
+
+  The ambiguity fixture is built in tmp_path, not committed under testdata/st/.
+  The brief said "POSSIBLY one fixture container under testdata/st/", so this
+  is a choice the brief left open rather than an instruction departed from, but
+  it is recorded because a later session looking for the fixture will not find
+  a file.
+
+  Reason: testdata/st is ingested WHOLESALE by test_ingest_route.py's
+  small-project fixture (SMALL_PROJECTS_ROOT="testdata", SMALL_PROJECT_PATH=
+  "st"), so a committed container declaring a duplicate POU name would enter
+  that walk and every future test over that corpus. Copying the real
+  FB_Pump.TcPOU twice into a tmp projects root produces exactly the same state
+  -- two containers holding fb_pump.run -- out of genuine TwinCAT XML rather
+  than a hand-authored near-duplicate, and adds no committed file. Section 6.4
+  item 3 puts test fixture layout in the in-flight set.
+
+Everything else followed the brief. No new public method on store.py. No edit
+to serializer_twincat.py, twincat_unwrap.py or line_map.py -- including no
+bytes entry point to unwrap, which the brief named as a halt. No change to
+CodeEdit, GeneratedCode or the prompt template. jobs.payload_json was not read.
+No diff producer was built in backend/app/ -- exit criterion 4's diff is
+computed inside the test with difflib, because the producer is P2-F.
+
+No result was recorded from a command that was not run. Nothing was pushed.
+
+L. WHAT THIS BLOCK DID NOT CLOSE
+------------------------------------------------------------------------------
+  - The apply step itself -- writing a reviewed change into the engineer's
+    project. Now owned: PROGRESS.md row P2-G, created by 0033 decision 3, with
+    P3-C's dep updated to require it. It carries the atomic write, the path
+    guard and the user confirmation, and it is the product's first write into
+    a user's codebase.
+  - The unified-diff producer. P2-F.
+  - Cleanup and retention of anything written under the data directory -- both
+    this block's workspace and P2-D's generated/. No row owns either. Named in
+    0033 "Not decided here" and in P2-G's row text.
+  - The /jobs/{id} versus /jobs/{job_id} openapi drift. Untouched.
+  - A maintainable library of language and vendor rules the agent can create,
+    edit, select between and update as Structured Text evolves. Raised by the
+    operator during 0031, carried in 0032's "Not decided here", carried again
+    in 0033. This is the FOURTH carry and it is still owed an answer. It is not
+    any current row's work.
+  - security-review and code-review, now skipped on six consecutive blocks
+    (P2-A through P2-E). Both are read-only and both need the helper-agent
+    answer to change; it was "no" again this session, and lane L1's
+    single-writer rule would bar a fan-out writer here regardless.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P2-E closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P2-E
+- Appended (UTC):      2026-08-15T01:50:27Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        59d5cff8e6e66c422dc6ece724da8fe74cc2667d
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+59d5cff P2-E: evidence for the EditKey bridge, committed ahead of close-block.ps1
+47967d1 P2-E: the generated-text to EditKey bridge, plus the row the apply step now has
+f9ccf32 P2-E: decision 0033 - edit-to-container resolution, the apply workspace, and who owns the apply step
+43e6945 P2-E: author the block brief (row was spec:-); execution owed to a fresh session
+6705124 P2-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+979f02a P2-D: /generate through the executor, plus the endpoint that returns the code
+2ce21fb P2-D: decision 0032 - result retrieval, provider config, one assembly path
+32c7244 P2-D: author the block brief (row was spec:-); execution owed to a fresh session
+c05160f P2-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+1f053a4 P2-C: the evidence file, committed ahead of close-block.ps1
+3a35f40 P2-C: the versioned prompt template, the answer shape, and the bounded retry
+b2746e2 P2-C: decision 0031 - the generated-answer shape and the structured-output retry
+ced22b4 P2-C: author the block brief (row was spec:-); execution owed to a fresh session
+a1b26a9 P2-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b19fd7a P2-B: the evidence file, committed ahead of close-block.ps1
+9c4e659 P2-B: the Context Budget Manager, the typed request, and the read boundary
+db68d21 P2-B: decision 0030 - the context-preview read boundary and request contract
+159623d P2-B: author the block brief (row was spec:-); execution owed to a fresh session
+6cc8fe3 P2-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+51d517c P2-A: the evidence file, committed ahead of close-block.ps1
+e410b39 P2-A: the LLM provider layer, both transports, and the DPAPI store
+f5a0e80 P2-A: decision 0029 - provider credentials and per-provider transports
+f39551e P2-A: author the block brief (row was spec:-); execution owed to a fresh session
+48d405e P1-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

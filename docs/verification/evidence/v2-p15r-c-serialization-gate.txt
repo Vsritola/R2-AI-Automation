@@ -1,0 +1,479 @@
+P15R-C evidence: the serialization gate - an ending-less block takes the
+container's dominant ending
+======================================================================
+
+Block:    P15R-C  (docs/plans/v2/P15R-C.md)
+Date:     2026-08-29
+Base:     c0b26a7a3f22beab9bbbf3d6ea65d83b4db62e19  (pre-block HEAD; preconditions
+          below are asked of this commit via git show, not of the changed tree)
+Mode:     LOCAL-ONLY (0095; no push, no CI run)
+Record:   docs/decisions/0124-p15r-c-serialization-gate-an-ending-less-block-takes-the-containers-dominant-ending.md
+Evidence: docs/verification/evidence/v2-p15r-c-serialization-gate.txt
+
+Scope: P15C-02 (S1) - an ending-less block recorded LF unconditionally, so a
+text-domain fill spliced LF into a CRLF container; the classifier now defaults
+such a block to the container's dominant ending, CRLF when nothing is
+observable (0124 decision 1), landing at classify time (0124 decision 2).
+P15C-06 - the CDEnd sequence is refused in plain-text blocks too, and the pin
+whose rationale claimed XML permits it is edited in place (0124 decision 3).
+Plus the degraded-file apply composition test the P15A-05 carried-in note
+asked for (0124 decision 5).
+
+Safety-critical surface (apply/serialization gate): 0020 decision 6 requires
+the decision record however small the diff; record 0124 was written before the
+implementation, as the brief's method orders.
+
+Operator gate, this session (2026-08-29): the chartered change falsifies four
+pinned values outside the brief's write_set (the FB_Pump ground-truth table
+rows for Speed.Get/Speed.Set declarations, and the same two values in the
+golden dump). The operator approved extending the write_set with exactly
+backend/tests/parsers/test_twincat_unwrap.py and
+backend/tests/parsers/golden/fb_pump.json rather than halting; 0124 decision 4
+records it and the brief was amended in this same commit. No pin is deleted;
+the four values are edited with the change.
+
+=== [1] PRECONDITIONS F1-F3, ASKED OF THE PRE-BLOCK STATE ===
+
+The block changed both classifier and serializer, so a live grep at assembly
+time answers about the wrong moment; each command below reads the base
+commit's blob. Each rederive also ran live at session open against c0b26a7
+(then the working tree, unchanged) with exit 0.
+
+$ git show c0b26a7:backend/app/parsers/twincat_unwrap.py | grep -n -e 'if ..r.n. in raw_block.content'  [F1]
+290:                    if "\r\n" in raw_block.content
+(exit 0)
+
+$ git show c0b26a7:backend/app/parsers/serializer_twincat.py | grep -n -e 'block.line_ending.sequence'  [F2]
+357:    ``block.line_ending.sequence``, so a text-domain edit lands in the ending
+383:    sequence = block.line_ending.sequence
+(exit 0)
+
+$ git show c0b26a7:backend/app/parsers/serializer_twincat.py | grep -n -e '_XML_MARKUP_START, _XML_ENTITY_START'  [F3]
+209:    for marker in (_XML_MARKUP_START, _XML_ENTITY_START):
+(exit 0)
+
+RESULT: F1 line 290, F2 lines 357 and 383, F3 line 209 - all three
+rederives found their pattern in the base blob (exit 0 each); the
+pre-block classifier had no third arm and the plain branch refused two
+markers only.
+
+=== [2] THE BRIEF, AMENDED AND VALID ===
+
+$ python scripts/tools/brief_check.py validate docs/plans/v2/P15R-C.md
+VALID docs/plans/v2/P15R-C.md
+  block=P15R-C lane=L2 dep=P15-M autonomy=ping model=opus-5
+  facts=3 exit=4 write_set=8 forbidden=6 evidence=v2-p15r-c-serialization-gate.txt
+(exit 0)
+
+RESULT: VALID, write_set=8 - the six original entries plus the two
+operator-approved pin files (0124 decision 4).
+
+=== [3] THE DIFF SURFACE ===
+
+$ git status --porcelain
+ M backend/app/parsers/serializer_twincat.py
+ M backend/app/parsers/twincat_unwrap.py
+ M backend/tests/parsers/golden/fb_pump.json
+ M backend/tests/parsers/test_serializer_twincat.py
+ M backend/tests/parsers/test_twincat_unwrap.py
+ M backend/tests/test_apply_route.py
+ M docs/plans/v2/P15R-C.md
+?? docs/decisions/0124-p15r-c-serialization-gate-an-ending-less-block-takes-the-containers-dominant-ending.md
+?? docs/verification/evidence/v2-p15r-c-serialization-gate.txt
+(exit 0)
+
+$ git diff --stat
+warning: in the working copy of 'backend/tests/test_apply_route.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/plans/v2/P15R-C.md', LF will be replaced by CRLF the next time Git touches it
+ backend/app/parsers/serializer_twincat.py        |   5 +-
+ backend/app/parsers/twincat_unwrap.py            |  41 ++++++++-
+ backend/tests/parsers/golden/fb_pump.json        |   4 +-
+ backend/tests/parsers/test_serializer_twincat.py |  71 +++++++++++++--
+ backend/tests/parsers/test_twincat_unwrap.py     | 111 ++++++++++++++++++++++-
+ backend/tests/test_apply_route.py                |  34 +++++++
+ docs/plans/v2/P15R-C.md                          |   5 +
+ 7 files changed, 252 insertions(+), 19 deletions(-)
+(exit 0)
+
+=== [4] TARGETED TESTS: THE FOUR AFFECTED FILES ===
+
+backend/tests/parsers/test_twincat_unwrap.py (2 table rows edited, 4 new
+classifier tests), backend/tests/parsers/test_serializer_twincat.py (1 pin
+edited in place, 1 new text-door test), backend/tests/test_apply_route.py
+(1 new composition test), backend/tests/parsers/test_st_parser.py (golden
+consumer, 2 values edited).
+
+$ python -m pytest <the four files> -q  (full transcript: scratchpad targeted-run2.txt)
+........................................................................ [ 64%]
+........................................                                 [100%]
+112 passed in 3.47s
+(exit 0)
+
+RESULT: 112 passed.
+
+=== [5] FULL SUITE ===
+
+$ python -m pytest backend/ -q  (tail; full transcript in scratchpad full-suite.txt)
+........................................................................ [ 92%]
+........................................................................ [ 96%]
+......................................................                   [100%]
+1710 passed in 126.39s (0:02:06)
+(exit 0)
+
+RESULT: 1710 passed - no distant pin of the flipped classification
+anywhere else in the suite.
+
+=== [6] MUTATE-THE-PIN: EVERY NEW PIN CATCHES ITS BREAK ===
+
+M1 reverts the classifier default to the old unconditional LF; M2 removes the
+CDEnd marker from the plain branch; M3 disables the apply stage check (a
+transient byte-level mutation of apply.py - a forbidden path for this block's
+DIFF, mutated only in memory-of-the-working-tree and restored byte-identically
+before any staging, as the sha256 lines prove). M1's "8 passed" includes
+test_an_ending_less_block_takes_an_lf_majority, which passes under an
+always-LF mutation by construction - the mutation IS always-LF - plus the
+seven unaffected ground-truth table rows.
+
+$ python mutate_pins.py  (driver + per-mutation transcripts in scratchpad)
+M1-classifier-default-reverted-to-LF: pytest-exit=1 summary=[7 failed, 8 passed, 82 deselected in 0.79s]
+  expected-failures=7 matched=True
+  sha256-before=df9a10bcc127864f47b098e8d90c98645d277874262e3f984de58c868ed6b43c
+  sha256-after =df9a10bcc127864f47b098e8d90c98645d277874262e3f984de58c868ed6b43c restored=True
+  verdict=OK
+M2-cdend-marker-removed-from-plain-branch: pytest-exit=1 summary=[1 failed, 36 deselected in 0.47s]
+  expected-failures=1 matched=True
+  sha256-before=197ff03a68dbae94b5a7c913dfdb04a7e12ca8e367bab84172c52011678905c5
+  sha256-after =197ff03a68dbae94b5a7c913dfdb04a7e12ca8e367bab84172c52011678905c5 restored=True
+  verdict=OK
+M3-apply-stage-check-disabled: pytest-exit=1 summary=[1 failed, 14 deselected in 1.40s]
+  expected-failures=1 matched=True
+  sha256-before=a72c8a175ff3ba9f3eaad57c1f2b5229853cd959161354cff3000440c2d046e4
+  sha256-after =a72c8a175ff3ba9f3eaad57c1f2b5229853cd959161354cff3000440c2d046e4 restored=True
+  verdict=OK
+MUTATE-THE-PIN OVERALL: PASS
+(exit 0)
+
+RESULT: MUTATE-THE-PIN OVERALL: PASS - three mutations, each caught by
+exactly the expected pins, each file restored byte-identically
+(sha256-before == sha256-after, restored=True on all three).
+
+=== [7] LINE-ENDING BYTE CENSUS, BEFORE AND AFTER EVERY EDIT ===
+
+Taken with rb reads and byte counts, never a wrapper's grep. The before
+census was captured at session open, before the first edit.
+
+$ cat before-census.txt
+# pre-edit byte census, taken before any edit of this session
+# date: 2026-08-29T23:15:13Z  HEAD: c0b26a7a3f22beab9bbbf3d6ea65d83b4db62e19
+backend/app/parsers/twincat_unwrap.py CR=326 LF=326 CRLF=326 bytes=13442
+backend/app/parsers/serializer_twincat.py CR=424 LF=424 CRLF=424 bytes=17777
+backend/tests/parsers/test_serializer_twincat.py CR=575 LF=575 CRLF=575 bytes=20915
+backend/tests/test_apply_route.py CR=0 LF=591 CRLF=0 bytes=22773
+backend/tests/parsers/test_twincat_unwrap.py CR=359 LF=359 CRLF=359 bytes=14713
+backend/tests/parsers/golden/fb_pump.json CR=834 LF=834 CRLF=834 bytes=21391
+docs/plans/v2/P15R-C.md CR=0 LF=84 CRLF=0 bytes=4650
+(exit 0)
+
+$ cat after-census.txt
+# post-edit byte census, same command as before-census
+# date: 2026-08-29T23:22:50Z  HEAD: c0b26a7a3f22beab9bbbf3d6ea65d83b4db62e19
+backend/app/parsers/twincat_unwrap.py CR=359 LF=359 CRLF=359 lone-LF=0 bytes=14892
+backend/app/parsers/serializer_twincat.py CR=427 LF=427 CRLF=427 lone-LF=0 bytes=18021
+backend/tests/parsers/test_serializer_twincat.py CR=626 LF=626 CRLF=626 lone-LF=0 bytes=23391
+backend/tests/test_apply_route.py CR=0 LF=625 CRLF=0 lone-LF=625 bytes=24343
+backend/tests/parsers/test_twincat_unwrap.py CR=466 LF=466 CRLF=466 lone-LF=0 bytes=19046
+backend/tests/parsers/golden/fb_pump.json CR=834 LF=834 CRLF=834 lone-LF=0 bytes=21395
+docs/plans/v2/P15R-C.md CR=0 LF=89 CRLF=0 lone-LF=89 bytes=4920
+docs/decisions/0124-p15r-c-serialization-gate-an-ending-less-block-takes-the-containers-dominant-ending.md CR=0 LF=126 CRLF=0 lone-LF=126 bytes=7279
+(exit 0)
+
+RESULT: every CRLF file stayed uniformly CRLF (CR == LF == CRLF,
+lone-LF=0: twincat_unwrap.py 359, serializer_twincat.py 427,
+test_serializer_twincat.py 626, test_twincat_unwrap.py 466,
+golden/fb_pump.json 834) and every LF file stayed LF (CR=0:
+test_apply_route.py, the brief, record 0124). No editing tool flipped
+an ending this session.
+
+=== [8] X1: THE FB_PUMP Speed.Get FILL LANDS CRLF ===
+
+The new text-door test fills the zero-length declaration through
+encode_block_text and byte-counts the result: the fill is
+b"VAR\r\nrLast : REAL;\r\nEND_VAR\r\n" (three CRLF, zero lone LF), the
+container gains exactly (+3 CR, +3 LF, +3 CRLF), and the re-unwrap records
+CRLF - the loop P15C-02 described closes.
+
+$ python -m pytest backend/tests/parsers/test_serializer_twincat.py -k filling_the_empty_declaration -q
+.                                                                        [100%]
+1 passed, 36 deselected in 0.23s
+(exit 0)
+
+RESULT: 1 passed - the X1 pin.
+
+=== [9] X2: THE CORRECTED PIN, QUOTED ===
+
+The pin that blessed the allowance is edited in place (never deleted); its
+docstring now states the CDEnd rule instead of the false half:
+
+$ sed -n '/def test_cdata_terminator_in_a_plain_text_block_is_refused/,/cdata_wrapped is False/p' backend/tests/parsers/test_serializer_twincat.py
+def test_cdata_terminator_in_a_plain_text_block_is_refused() -> None:
+    """``]]>`` cannot appear literally in ANY block: it terminates a
+    CDATA-wrapped block's section early, and in a plain-text block XML 1.0
+    section 2.4's CDEnd rule forbids the literal sequence in character data.
+    This pin blessed the allowance until P15R-C, with a rationale claiming
+    XML permits it in a plain block — the false half P15C-06 named; decision
+    0124 decision 3 corrected the check and this sentence together."""
+    original = GVL_CONSTANTS.read_bytes()
+    line_map = _line_map(GVL_CONSTANTS)
+    assert _block(line_map, GVL_KEY).cdata_wrapped is False
+(exit 0)
+
+RESULT: the docstring above claims the refusal for both block kinds and
+names XML 1.0 section 2.4's CDEnd rule; the old sentence - CDATA-only
+breakage - is gone from the file (section [10] proves the absence).
+
+=== [10] X2: THE OLD RATIONALE SENTENCE IS ABSENT ===
+
+The pre-change pin said "]]> only breaks a CDATA-wrapped block". Zero matches
+with exit 1 is the passing result here, stated so the record cannot be
+misread: the sentence is gone. (Single -e pattern per invocation; the
+grep-3.0 multi-pattern abort cannot produce this shape.)
+
+$ grep -n -e 'only breaks a CDATA-wrapped block' backend/tests/parsers/test_serializer_twincat.py
+(exit 1)
+
+RESULT: zero matches, exit 1 - the passing absence.
+
+=== [11] X3: THE COMPOSITION TEST ===
+
+$ python -m pytest backend/tests/test_apply_route.py -k a_file_lossy_at_apply_time -q
+.                                                                        [100%]
+1 passed, 14 deselected in 1.06s
+(exit 0)
+
+RESULT: 1 passed - a container healthy at ingest but lossy at apply
+time is refused with DegradedContainerError before rewrap runs; the
+refusal type is the ordering proof (the corrupted bytes would fail the
+rewrap hash check too, so the stage check demonstrably fired first).
+
+=== [12] X4: THE DECISION RECORD ===
+
+$ ls docs/decisions/ | grep -e 0124
+0124-p15r-c-serialization-gate-an-ending-less-block-takes-the-containers-dominant-ending.md
+(exit 0)
+
+RESULT: record 0124 exists and is cited throughout this file; it fixes
+the default rule (decision 1), the classify-time landing (decision 2),
+the CDEnd extension (decision 3), the operator-approved write_set
+extension (decision 4) and the composition test (decision 5).
+
+=== [13] THE REAL-CORPUS SHAPE, POST-FIX ===
+
+The pre-change census this session found 123 ending-less blocks across every
+.Tc* under testdata/, all recorded lf under the old unconditional-LF arm.
+Post-fix, the walk re-run now, verifying each recorded ending against its own
+container's dominant ending computed independently by the 0124 rule (LF only
+on a strict majority of per-block votes):
+
+$ python corpus census (recorded ending vs container dominance, per 0124)
+ending-less blocks by recorded ending: {'crlf': 6, 'lf': 117}
+recorded-vs-container-dominance mismatches: 0 []
+(exit 0)
+
+RESULT: 6 crlf + 117 lf = 123 ending-less blocks, and zero mismatches
+against independently recomputed container dominance. The 6 crlf are the
+defect cases - CRLF-dominant containers (FB_Pump's Speed.Get/Set, and
+PlantLine's FB_Pid.Gain.Get/Set and FB_Motor.Speed.Get/Set) that the old
+rule stamped lf. The 117 lf sit in LF-dominant containers (the public
+XPlanar/XTS/PackML trees are stored LF), where the old rule was
+accidentally right and the new rule records the same answer for the
+right reason - the default never overrides genuine container evidence.
+
+=== [14] STATIC GATES, TARGETED ===
+
+$ python -m mypy <the five touched python files>
+Success: no issues found in 5 source files
+(exit 0)
+
+$ python -m ruff check backend/app/parsers/ backend/tests/parsers/ backend/tests/test_apply_route.py
+(exit 0)
+
+RESULT: mypy Success: no issues found in 5 source files; ruff exit 0.
+The full preflight (all ten gates) runs at close-block and its verdict
+is recorded by the close commit, per the LOCAL-ONLY procedure.
+
+=== [15] CONTEXT ===
+
+$ git log --oneline -8
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+(exit 0)
+
+END OF EVIDENCE
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15R-C closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15R-C
+- Appended (UTC):      2026-08-29T23:32:54Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        3217a7d35a2604af3fe16004b5987b4950f699da
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+3217a7d P15R-C: the serialization gate - an ending-less block takes the container's dominant ending
+c0b26a7 P15R-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+0264ddd P15R-B: job lifecycle - leases that expire, cancels that survive a crash, an absolute data dir, a loop that can stop
+b2efdbf P14R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8566309 P14R-A: qualified paths - the model roots where the property points
+26a59fb P15R-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7f7ae1b P15R-A: ingest degradation honesty - the readable warning, the file that no longer aborts, the reaper
+ab9ef1f P15-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+61ccf7e P15-M: fifteen fix-wave briefs + evidence + proof pointer
+3ceda9f P15-M: disposition gate executed - record 0122, register, board, ledger
+33b11ce P15-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+dbcde89 P15-L: evidence + proof pointer for the close
+fd5ff13 P15-L: name 0121 as the second post-scope exception in the section header
+3ae2070 P15-L: 14 records + the 3.0.0 story + the board's own claims read against the machine - 10 findings, none fixed
+0495f7d P15-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+772be33 P15-K: evidence + proof pointer for the close
+eec5012 P15-K: 27 records + the 2.0.0 entry read against the machine - 2 findings, none fixed
+b545403 P15-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4af8513 P15-J: evidence + proof pointer for the close
+41090a4 P15-J: the suite read against what it actually pins - 10 findings, none fixed
+1504305 P15-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+60c225f P15-I: evidence + proof pointer for the close
+2a12889 P15-I: the guards read against their own contracts - 11 findings, none fixed
+fd012a1 P15-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+bbdbf8b P15-H: the harness read against its own scorecards - 16 findings, none fixed
+db320a9 P15-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+77493df P15-G: the page read against its stuck states - 7 findings, none fixed
+3eba68c P15-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b59dd50 P15-F: the run path read against the machinery around the model - 15 findings, none fixed
+43b5b4f P15-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4012a71 P15-E: the translator read against the false-"proved" class - 16 findings, none fixed
+81d8196 P15-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push

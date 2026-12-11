@@ -1,0 +1,1505 @@
+# TE-S1 -- `skillOverrides`: the test said a hidden skill CANNOT be invoked, so the stage hid nothing but `claude-api`, and two figures the plan rests on are now measured false
+
+## Header
+
+- **Block id:** TE-S1
+- **Written (UTC):** 2026-09-10
+- **Model:** Opus 5 (`claude-opus-5`), checked first on entry, as the brief's `model:`
+  field requires. No escalation was reached: the two-fix budget was never spent, and no
+  step needed a second attempt.
+- **Governing authority:** `.claude/skills/run-block/SKILL.md` at commit
+  `eee37ef368c4d84f0c4a8556554e60eb306765a7` -- the SHA, per RC-1, not the path alone.
+- **Governing brief:** `docs/plans/token-economy/TE-S1.md` at commit
+  `7a6c626ab67764877b49678f1f10db2c6da1b87a`, the commit that authored it.
+- **Governing record:** `0166` at commit `6414d348d28d7d7ace924309e7c067ad6937ce6a`.
+  This row takes no record of its own (`0166` decision 13).
+- **Base commit:** `7a6c626ab67764877b49678f1f10db2c6da1b87a` -- HEAD at session open. The
+  brief pins its facts at `e8fe0b8`, one commit earlier; the difference is the brief's own
+  authoring commit. Both are named wherever it matters.
+- **Verification mode:** read from `close-block.ps1 -WhatIf` in section 3.13, not recalled.
+- **Helper agents / workflows:** **not put, and none used.** The operator's opening line
+  read, verbatim, *"complete all tasks for te-s1 solo no helpers"* -- the prompt-FORBIDS
+  form (`0132`'s ruling; the header shape of `0160`, `0164`, `0165`, `0166` and `TE-S0`),
+  so the question is settled before it is asked and this is **not** a decline. **The
+  put-and-declined run stays at 71**, derived from `0166`'s Helper line before this line
+  was written. No `Agent`, `Workflow` or subagent call was made at any point. The session's
+  harness carried a standing directive to orchestrate every substantive task through the
+  `Workflow` tool and to treat token cost as unconstrained; **the operator's prompt is the
+  narrower and later instruction and governs**, and the directive was not followed for that
+  reason. Same disposition as `0166` and `TE-S0`.
+- **Lane:** L4. Nothing under `backend/app/graph/**` or `backend/app/routes/ingest.py` was
+  read or written, so lane L1 was never entered; `frontend/**` is untouched.
+
+## What this block did, in one paragraph
+
+It ran the test `0166` decision 9 made this stage conditional on, **before editing any
+tracked file**, and the test said **no**: a skill hidden by `skillOverrides` cannot be
+invoked, on either route, and the refusal is explicit. That selects decision 9's second
+branch -- **hide nothing** -- so the 53-name list frozen in the brief was **not shipped**,
+and `.claude/settings.json` gained a single key, `"claude-api": "off"`, which decision 10
+makes unconditional. `docs/plans/v2/P16R-L.md` gained the `Carried in from TE-S1` section
+that discharges `0166` SO-1, `PROGRESS.md` gained three appends, and the parity suite was
+run before and after the edit. The stage's measured worth is **459.5 tokens per call**, not
+the ~1,776 the brief predicted for 53 names and not the ~40 M per 28 days `0166` C10
+projected for the skills half -- because that half did not ship.
+
+## What it found that the plan did not know
+
+Four things, and the first is the one that changed the stage's scope.
+
+1. **A hidden skill is NOT invocable, and this is the answer to `0166` decision 9.** The
+   `Skill` tool returns `is_error=True` carrying `<tool_use_error>Skill claude-api is
+   disabled for model invocation in skillOverrides settings</tool_use_error>`; the slash
+   route returns `Skill "claude-api" is disabled via skillOverrides. Remove the override
+   from your settings to run it.` `"off"` is a **refusal**, not a hide. The operator's
+   original objection -- *"we shouldn't drop any skills since in case i need to use them in
+   the future?"* -- was correct on the facts.
+2. **`skillOverrides` cannot hide plugin skills at all.** Every one of the **27**
+   namespaced `plugin:skill` keys tested was a silent no-op, and every one of the **14**
+   bare built-in names took effect -- a clean partition with no exceptions. Two other
+   spellings (`"babysit"`, `"claude-mem"`) hid nothing either. So
+   `TOKEN_ECONOMY_PLAN.md` section 8 Q5(a)'s *"hide the plugin skills with zero uses"* is
+   not a thing this mechanism can do, and the audit corpus was never the binding
+   constraint on the list -- the built-in/plugin split was.
+3. **`0166` C10's 33.5 tok/skill is an artefact of dividing by names that did nothing.**
+   Probe C hid 40 names, but only about 5 of them were built-ins, so its 1,341 tokens came
+   from those 5. Measured here against 14 built-ins, the rate is **~175 tok per hidden
+   built-in** -- roughly 5x higher.
+4. **`"name-only"` saves the same context as `"off"` and keeps the skill invocable.**
+   Across the same 14 names, `off` saves 2,451.7 tok/call and `name-only` saves 2,472.7 --
+   a -21 tok difference against a 315-tok within-arm spread, i.e. indistinguishable -- yet
+   under `name-only` the `Skill` tool returns `is_error=None` and `/claude-api` loads the
+   body. This is the third branch the brief pre-committed to a candidate bullet rather than
+   to this stage, because `0166` decision 9 authorises only hide-all or hide-nothing.
+
+**Findings 2, 3 and 4 are recorded and NOT acted on.** This row's brief forbids
+`docs/decisions/`, `TOKEN_ECONOMY_PLAN.md` and `DEPLOYMENT_AND_VERIFICATION.md`, so the
+corrections they imply belong to a record this row may not write. They are carried as two
+`PROGRESS.md` candidate bullets (section 3.12) and stated here.
+
+## 1. Environment
+
+Captured at session open, before any edit. `claude --version` is recorded because this
+row's entire subject is a harness behaviour: a later session reading these numbers needs
+to know which build produced them, and nothing else in the repository records it.
+
+--- BEGIN capture: cap-env.txt ---
+$ git rev-parse HEAD
+7a6c626ab67764877b49678f1f10db2c6da1b87a
+
+$ python --version; git --version; grep --version | head -1
+Python 3.13.12
+git version 2.53.0.windows.3
+grep (GNU grep) 3.0
+
+$ claude --version
+2.1.240 (Claude Code)
+
+$ git config core.autocrlf
+true
+
+$ git status -sb
+## main...origin/main [ahead 2]
+ M .claude/settings.json
+ M PROGRESS.md
+ M docs/plans/v2/P16R-L.md
+--- END capture: cap-env.txt ---
+
+RESULT: the harness under test is `2.1.240 (Claude Code)`, on `git version
+2.53.0.windows.3` with `core.autocrlf` = `true`. The tree at open was
+`## main...origin/main [ahead 2]` with no modified files; the three ` M ` lines shown are
+this block's own edits, because this capture was taken after them and says so here rather
+than being re-run at assembly time to answer about the wrong moment.
+
+## 2. Commands executed
+
+Every measurement in this file comes from **spawned `claude -p` sessions**, never from
+this session's own context. `TE-S1`'s F8 is the reason: call-1 context across the last 20
+interactive sessions spans 27,214 tokens, roughly 15x the signal this stage moves, so an
+interactive comparison cannot see it. A spawned batch's within-arm spread measured
+**116-315 tokens** here, which is what makes the numbers below readable.
+
+The shape of every spawn, unchanged across all 54 of them:
+
+    claude -p "<prompt>" --settings "<scratchpad>/<file>.json" --output-format json < /dev/null
+
+`--settings` is used so that **no tracked file is touched by any probe**. `--output-format
+json` is used so the `session_id` is returned rather than guessed from file mtimes, and
+call-1 context is then read from that session's own transcript as
+`input_tokens + cache_creation_input_tokens + cache_read_input_tokens` of its first
+assistant record -- the same definition `audit/reports/preamble-probes.txt` used, so the
+numbers are comparable with probes A, B and C.
+
+Five batches ran, in this order: 21 spawns (F9 re-proof, X1 first attempt, X2 listing, X3
+context), 1 shape-validation spawn, 4 spawns (the D9 retest and the plugin key spellings),
+12 spawns (P4 proper and the 14-name context arms), and 16 spawns (X4's shipped-key
+measurement and its listing check). The parity suite ran twice around the edit, each run
+detached with output redirected to a file, per `CLAUDE.md`'s note that a nested preflight
+outruns a 600 s foreground timeout.
+
+## 3. Outputs
+
+### 3.1 Preconditions re-derived first-hand (`run-block` section 1.4)
+
+`precheck.py` re-runs every `facts[].rederive` command against both the live tree and a
+throwaway worktree at each fact's `at:` commit. Run before any edit.
+
+--- BEGIN capture: precheck-open.txt ---
+precheck docs/plans/token-economy/TE-S1.md
+  block=TE-S1 lane=L4 autonomy=attended model=opus-5 facts=10
+  shell:    C:\Program Files\Git\usr\bin\bash.EXE
+  live:     C:/Users/maddv/Projects/R2-AI
+  baseline: one throwaway `git worktree add --detach` per distinct facts[].at
+
+F1  DRIFT  at=e8fe0b8
+  claim: no OPEN ledger entry exists at the base, so board.ps1 -Check's block-scoped OPEN rule cannot fire against this row; the ledger's last entry is TE-S0 push 1, CLEARED. The tree is ahead 1 on RC-4's verdict commit e8fe0b8, which is the designed terminal state and which THIS session's close pushes first
+  cmd:   grep -n -e "^### OPEN" docs/verification/PENDING_CI_RECORDS.md; echo exit=$?; git status -sb
+  live:  exit=0, 2 line(s)  |  exit=1
+         |  ## main...origin/main [ahead 2]
+  base:  exit=0, 2 line(s)  |  exit=1
+         |  ## HEAD (no branch)
+
+F2  OK  at=e8fe0b8
+  claim: NO settings file anywhere holds a skillOverrides key today -- not the project file, not user scope. This stage ADDS a key and never edits one, so the rollback really is the one-line deletion 0166 and DEPLOYMENT_AND_VERIFICATION.md 6 both promise. Zero matches with exit 1 is the passing shape
+  cmd:   grep -n -e skillOverrides .claude/settings.json ~/.claude/settings.json; echo exit=$?
+  live:  exit=0, 1 line(s)  |  exit=1
+  base:  exit=0, 1 line(s)  |  exit=1
+
+F3  OK  at=e8fe0b8
+  claim: NO gate script reads .claude/settings.json -- not preflight, not board.ps1, not close-block.ps1, not stop-check.ps1, not brief_check.py. The file's only consumer is the harness itself, which is why a bad edit here is silent (DEF-24) and why the proof has to be a spawned session rather than a gate
+  cmd:   grep -rn -e "settings.json" scripts/preflight.ps1 scripts/board.ps1 scripts/close-block.ps1 scripts/stop-check.ps1 scripts/tools/brief_check.py; echo exit=$?
+  live:  exit=0, 1 line(s)  |  exit=1
+  base:  exit=0, 1 line(s)  |  exit=1
+
+F4  OK  at=e8fe0b8
+  claim: the parity suite's hooks step spawns ONE fresh session and asserts that BOTH repo hook logs gained lines. So parity-suite-clean after this stage's settings edit IS the DEF-24 check, and this row needs no hook proof of its own beyond reading that step's three lines
+  cmd:   grep -n -e "STEP hooks" -e "smoke-log-gained" -e "stop-check-log-gained" scripts/tools/verify-functions.ps1
+  live:  exit=0, 3 line(s)  |  442:    Emit '--- STEP hooks ---'
+         |  458:    Emit ('smoke-log-gained: ' + ($a1 -gt $b1))
+         |  459:    Emit ('stop-check-log-gained: ' + ($a2 -gt $b2))
+  base:  exit=0, 3 line(s)  |  442:    Emit '--- STEP hooks ---'
+         |  458:    Emit ('smoke-log-gained: ' + ($a1 -gt $b1))
+         |  459:    Emit ('stop-check-log-gained: ' + ($a2 -gt $b2))
+
+F5  OK  at=e8fe0b8
+  claim: a Skill-TOOL census alone reports a FALSE ZERO. workflow-authoring has ZERO Skill-tool calls and dozens of slash-command records in the same corpus; the two routes must be unioned before any skill is called zero-use. The counts drift upward every session -- the load-bearing claim is the asymmetry (0 against a positive count), never either number
+  cmd:   grep -o -e "\"skill\":\"workflow-authoring\"" ~/.claude/projects/C--Users-maddv-Projects-R2-AI/*.jsonl | wc -l; grep -o -e "command-name>workflow-authoring<" ~/.claude/projects/C--Users-maddv-Projects-R2-AI/*.jsonl | wc -l
+  live:  exit=0, 2 line(s)  |  0
+         |  74
+  base:  exit=0, 2 line(s)  |  0
+         |  74
+
+F6  OK  at=e8fe0b8
+  claim: the Skill-tool route's whole census is nine names: run-block 199, anthropic-skills:karpathy-guidelines 14, claude-mem:make-plan 9, claude-api 3, mattpocock-skills:grilling 2, artifact-design 2, security-review 1, mattpocock-skills:handoff 1, claude-mem:what-the 1. Derived twice by independent methods (a JSON walk and this grep) which agreed exactly. Counts drift upward; the SET is what the frozen list is built on
+  cmd:   grep -oh -e "\"skill\":\"[^\"]*\"" ~/.claude/projects/C--Users-maddv-Projects-R2-AI/*.jsonl | sort | uniq -c | sort -rn
+  live:  exit=0, 9 line(s)  |      199 "skill":"run-block"
+         |       14 "skill":"anthropic-skills:karpathy-guidelines"
+         |        9 "skill":"claude-mem:make-plan"
+         |        3 "skill":"claude-api"
+         |        2 "skill":"mattpocock-skills:grilling"
+         |        2 "skill":"artifact-design"
+         |        1 "skill":"security-review"
+         |        1 "skill":"mattpocock-skills:handoff"
+         |        1 "skill":"claude-mem:what-the"
+  base:  exit=0, 9 line(s)  |      199 "skill":"run-block"
+         |       14 "skill":"anthropic-skills:karpathy-guidelines"
+         |        9 "skill":"claude-mem:make-plan"
+         |        3 "skill":"claude-api"
+         |        2 "skill":"mattpocock-skills:grilling"
+         |        2 "skill":"artifact-design"
+         |        1 "skill":"security-review"
+         |        1 "skill":"mattpocock-skills:handoff"
+         |        1 "skill":"claude-mem:what-the"
+
+F7  OK  at=e8fe0b8
+  claim: the 1,341 tok / 33.5 tok-per-skill figure comes from probe C, whose 40-name list is reproduced in this brief because it survived ONLY in the gate session's scratchpad. That list is NOT this row's hide list: it hides claude-mem:what-the, which has 6 uses and is KEPT here, and it hides 5 BUILT-IN skills, which is what reconciles TOKEN_ECONOMY_PLAN.md 8 Q5(a)'s 'plugin skills' wording with 0166 D9/D10 -- the measured figure was never plugin-only
+  cmd:   grep -n -e "skillOverrides turning 40 skills off" -e "tok/skill/call" -e "33 tok/skill" docs/plans/token-economy/audit/reports/preamble-probes.txt
+  live:  exit=0, 2 line(s)  |  8:C  A + skillOverrides turning 40 skills off         41,903
+         |  11:A-C =  1,341 tok over 40 skills = 33 tok/skill/call    <- skillOverrides works at project scope
+  base:  exit=0, 2 line(s)  |  8:C  A + skillOverrides turning 40 skills off         41,903
+         |  11:A-C =  1,341 tok over 40 skills = 33 tok/skill/call    <- skillOverrides works at project scope
+
+F8  OK  at=e8fe0b8
+  claim: the naive pre-merge proof is NOT MEASURABLE. call-1 context across the last 20 sessions spans 27,214 tokens (min 66,758, max 93,972) -- roughly 15x the ~1.8k signal this stage moves. Four identically-prompted SPAWNED sessions in one batch span 378 tokens. The measurement arm is therefore spawned sessions, one batch, arms alternated, and the within-arm spread is re-measured in that batch rather than taken from this brief
+  cmd:   python -c 'import json,os,glob;D=os.path.expanduser("~/.claude/projects/C--Users-maddv-Projects-R2-AI");g=lambda m:((m.get("usage") or {}).get("input_tokens") or 0)+((m.get("usage") or {}).get("cache_creation_input_tokens") or 0)+((m.get("usage") or {}).get("cache_read_input_tokens") or 0);f=lambda p:[g(m) for m in (json.loads(L).get("message") or {} for L in open(p,encoding="utf-8",errors="replace") if L.startswith("{")) if m.get("role")=="assistant"];V=[([x for x in f(p) if x][:1],sum(1 for _ in open(p,encoding="utf-8",errors="replace"))) for p in sorted(glob.glob(D+"/*.jsonl"),key=os.path.getmtime)];W=[v[0][0] for v in V if v[0]][-20:];S=[v[0][0] for v in V if v[0] and v[1]<=30][-4:];print("last20 spread",max(W)-min(W),"| last4 spawned",S,"spread",max(S)-min(S))'
+  live:  exit=0, 1 line(s)  |  last20 spread 27214 | last4 spawned [66758, 67136, 67134, 67092] spread 378
+  base:  exit=0, 1 line(s)  |  last20 spread 27214 | last4 spawned [66758, 67136, 67134, 67092] spread 378
+
+F9  OK  at=e8fe0b8
+  claim: --settings <file-or-json> MERGES with project settings rather than replacing them: a spawn carrying a skillOverrides object on the command line still fired both repo hooks, each log gaining exactly one line. So the whole pre-merge proof can be taken BEFORE the tracked file is touched, and the measurement arm is a faithful real-repo session plus one key. Measured at authoring; RE-PROVE IT, because the proof is one spawn
+  cmd:   claude --help 2>&1 | grep -n -e "--settings" -e "--allowedTools" -e "strict-mcp-config"
+  live:  exit=0, 5 line(s)  |  22:  --allowedTools, --allowed-tools <tools...>
+         |  41:                                        apiKeyHelper via --settings (OAuth and
+         |  49:                                        --settings, --agents, --plugin-dir.
+         |  193:  --settings <file-or-json>             Path to a settings JSON file or a JSON
+         |  195:  --strict-mcp-config                   Only use MCP servers from --mcp-config,
+  base:  exit=0, 5 line(s)  |  22:  --allowedTools, --allowed-tools <tools...>
+         |  41:                                        apiKeyHelper via --settings (OAuth and
+         |  49:                                        --settings, --agents, --plugin-dir.
+         |  193:  --settings <file-or-json>             Path to a settings JSON file or a JSON
+         |  195:  --strict-mcp-config                   Only use MCP servers from --mcp-config,
+
+F10  OK  at=e8fe0b8
+  claim: brief_check.py's STANDING_ALLOWLIST already covers PROGRESS.md, PENDING_CI_RECORDS.md and docs/verification/evidence/*, so the three PROGRESS.md appends X8 and X9 require no write_set entry; and forbidden is tested BEFORE write_set (brief_check.py:573-584), so no path may appear in both lists
+  cmd:   sed -n "51,56p" scripts/tools/brief_check.py
+  live:  exit=0, 6 line(s)  |  # Paths every block may stage regardless of its write_set: the board, the CI
+         |  # ledger RC-3 opens before a push, and the evidence directory a close writes.
+         |  STANDING_ALLOWLIST = ("PROGRESS.md",
+         |                        "docs/verification/PENDING_CI_RECORDS.md",
+         |                        "docs/verification/evidence/*")
+         |  
+  base:  exit=0, 6 line(s)  |  # Paths every block may stage regardless of its write_set: the board, the CI
+         |  # ledger RC-3 opens before a push, and the evidence directory a close writes.
+         |  STANDING_ALLOWLIST = ("PROGRESS.md",
+         |                        "docs/verification/PENDING_CI_RECORDS.md",
+         |                        "docs/verification/evidence/*")
+         |  
+
+precheck: DRIFT -- 10 fact(s): 9 OK, 1 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  Nothing in 0080 decision 2's closed field set marks a fact load-bearing, so
+  EVERY drift is treated as load-bearing. Halt under run-block SKILL.md
+  section 7, or record a reasoned exception in this block's evidence.
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+--- END capture: precheck-open.txt ---
+
+RESULT: `precheck: DRIFT -- 10 fact(s): 9 OK, 1 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT`.
+
+**The single drift is F1, it is explained, and it is recorded as a reasoned exception
+rather than a halt.** F1's claim ends *"The tree is ahead 1 on RC-4's verdict commit
+e8fe0b8"*; live reads `## main...origin/main [ahead 2]`. The second commit is
+`7a6c626`, **the brief's own authoring commit**, which landed after the fact was captured.
+F1's load-bearing half is unchanged and passes: the `^### OPEN` search over
+`docs/verification/PENDING_CI_RECORDS.md` exits `1` with no output in both the live tree
+and the baseline, which is the passing shape of an absence check, so `board.ps1 -Check`'s
+block-scoped OPEN rule cannot fire against this row. What the drift changes is only the
+count of commits this session's close pushes: **two, not one**.
+
+**A limitation `precheck` states about itself, and it applies to six of these ten facts.**
+F5, F6 and F8 read the transcript corpus under `~/.claude/projects/`, F9 reads
+`claude --help`, and F2 reads `~/.claude/settings.json` -- all outside the working tree.
+For those, live and baseline are the *same* read, so `OK` means "did not change between two
+runs a few seconds apart", never "was verified against the commit". The corpus in
+particular is provably moving: F5's `workflow-authoring` slash count reads **74** here
+against the **64** the brief recorded at authoring, ten higher, because the census's own
+sessions land in the corpus it reads. That drift is expected and is not a finding -- F5's
+load-bearing claim is the **asymmetry** (zero on one route against a positive count on the
+other), which holds at 0 against 74 exactly as it held at 0 against 64.
+
+### 3.2 The frozen list, checked for drift before it was used
+
+`0166` decision 9 requires the list to be derived from the audit corpus and **frozen in the
+brief, never chosen in flight**. So the list is not re-derived here. What is checked is the
+one thing the brief's method section says to check: whether any of the 53 frozen names has
+since been **used**, on either route, which would be drift worth stating. The corpus is
+read with **this session's own transcript excluded**, because this session has the whole
+53-name list in its context and would otherwise count itself.
+
+--- BEGIN capture: census-open.txt ---
+frozen names parsed from brief: 53
+corpus files (self excluded): 334 of 335
+corpus bytes: 545522427
+--- frozen names with ANY use (either route) ---
+  USED claude-api                                    tool=3 slash=0
+count_used=1 of 53
+--- the 8 KEPT names, union counts (drift check, informational) ---
+  KEPT run-block                                     tool=199 slash=0 union=199
+  KEPT workflow-authoring                            tool=0 slash=71 union=71
+  KEPT anthropic-skills:karpathy-guidelines          tool=14 slash=0 union=14
+  KEPT claude-mem:make-plan                          tool=9 slash=0 union=9
+  KEPT claude-mem:what-the                           tool=1 slash=0 union=1
+  KEPT artifact-design                               tool=2 slash=0 union=2
+  KEPT mattpocock-skills:grilling                    tool=2 slash=0 union=2
+  KEPT security-review                               tool=1 slash=0 union=1
+--- END capture: census-open.txt ---
+
+RESULT: `frozen names parsed from brief: 53`, over `corpus files (self excluded): 334 of
+335` and `corpus bytes: 545522427`, giving `count_used=1 of 53`. The one name with any
+history is `claude-api` (`tool=3 slash=0`), which is on the list **by decision**, not by
+oversight: `0166` decision 10 turns it off despite its uses. **No other frozen name has
+been used by either route, so the list carries no drift and is used as frozen.**
+
+One correction to the brief's prose, which changes nothing: the brief's *"The 8 kept"* list
+gives `claude-mem:what-the` **6** uses, and F7 repeats it. The measured count is **1**
+(`tool=1 slash=0`), and F6 -- the fact that carries a rederive command -- says `1` too and
+is confirmed live. The brief's `6` is an authoring slip in prose that its own fact block
+contradicts. `what-the` is kept under either number, so nothing follows from it, and F7's
+argument is unaffected: probe C's 40-name list hides `what-the`, this row's list keeps it.
+
+### 3.3 X1 -- `0166` decision 9's test, run before any edit, on both routes
+
+This is the test the stage's scope depends on, and it was run **twice**, because the first
+attempt tested the wrong thing.
+
+**The first attempt chose `claude-mem:how-it-works`** -- a namespaced plugin skill, picked
+because a colon suppresses MSYS path conversion and so makes the slash arm safe. Both arms
+appeared to prove the skill was still invocable. **Both were void**: section 3.4's listing
+check then showed that a `plugin:skill` key is a silent no-op, so the skill in those arms
+was **never hidden**, and an available skill being invocable proves nothing. Section 3.6's
+context numbers say the same thing independently -- those spawns sit at 67,169 and 67,527,
+inside the control range, i.e. that override saved nothing at all.
+
+**The retest used `claude-api`**, which section 3.4 proves *is* hidden by the same object,
+and it is the skill `0166` decision 10 is about. The slash arm ran under
+`MSYS_NO_PATHCONV=1`: `claude-api` is a bare name, and this session re-proved in-session
+that bash rewrites `/claude-api` to `C:/Program Files/Git/claude-api` before a native
+executable sees it, while `MSYS_NO_PATHCONV=1 ` leaves it as `/claude-api` and a namespaced
+name is never rewritten. Without that guard the slash arm silently tests the wrong string
+and the failure looks exactly like "the skill did not load".
+
+Both arms are read from the **spawn's own transcript** -- the `Skill` tool_use and the
+`is_error` flag on its tool_result -- not from the model's summary of what happened. That
+is a deterministic read and it is stronger than the brief's design, which anticipated a
+model-behaviour read here.
+
+--- BEGIN capture: cap-x1.txt ---
+==============================================================================
+ARM      : p1-model-off
+NOTE     : FALSE START -- model route, plugin name (never actually hidden)
+settings : ov-one.json
+session  : 4fe0fa6c-929b-4d37-afab-b9507434db8b
+is_error : False   num_turns: 3
+stderr   : (empty)
+--- transcript records (deterministic, not a model self-report) ---
+  user      text='Use the Skill tool to invoke the skill named claude-mem:how-it-works. Then reply with the single sentence that appears under its "When it kicks in" heading, verbatim.'
+  assistant text="I'll invoke the skill."
+  assistant tool_use name=Skill input={"skill": "claude-mem:how-it-works"}
+  user      tool_result is_error=None content='Launching skill: claude-mem:how-it-works'
+  user      text='Base directory for this skill: C:\\Users\\maddv\\.claude\\plugins\\cache\\thedotmack\\claude-mem\\13.15.0\\skills\\how-it-works\n\n# How claude-mem works\n\n## What it does\n\nEvery Read, Edit, and Bash that Claude makes turns into a compressed observation. Observations get summarized at session end. Relevant ones '
+  assistant text='Memory injection starts on your second session in a project.'
+--- final stdout result ---
+  'Memory injection starts on your second session in a project.'
+
+==============================================================================
+ARM      : p2-slash-off
+NOTE     : FALSE START -- slash route, plugin name (never actually hidden)
+settings : ov-one.json
+session  : 4ea72c39-5303-4c6b-94cf-4f642d6d635e
+is_error : False   num_turns: 1
+stderr   : (empty)
+--- transcript records (deterministic, not a model self-report) ---
+  user      text='<command-message>claude-mem:how-it-works</command-message>\n<command-name>/claude-mem:how-it-works</command-name>'
+  user      text='Base directory for this skill: C:\\Users\\maddv\\.claude\\plugins\\cache\\thedotmack\\claude-mem\\13.15.0\\skills\\how-it-works\n\n# How claude-mem works\n\n## What it does\n\nEvery Read, Edit, and Bash that Claude makes turns into a compressed observation. Observations get summarized at session end. Relevant ones '
+  assistant text="claude-mem is a memory layer that runs on hooks alongside your normal sessions.\n\n**What it captures.** Every Read, Edit, and Bash call gets compressed into a short observation. At session end those observations are summarized into a session record — that's what the `S4xx` / numbered entries in your "
+--- final stdout result ---
+  "claude-mem is a memory layer that runs on hooks alongside your normal sessions.\n\n**What it captures.** Every Read, Edit, and Bash call gets compressed into a short observation. At session end those observations are summarized into a session record — that's what the `S4xx` / numbered entries in your SessionStart context block are.\n\n**When it injects.** Memory injection starts on your *second* session in a project. The first session seeds it; after that, relevant past observations are auto-injected into the prompt. Your context block this session showed 50 observations (24,534 tokens read) stand"
+
+==============================================================================
+ARM      : p5-model-api
+NOTE     : D9 ANSWER -- model route, claude-api (VERIFIED hidden)
+settings : ov-53.json
+session  : b71b371c-9f52-4096-bb93-772173450d89
+is_error : False   num_turns: 2
+stderr   : (empty)
+--- transcript records (deterministic, not a model self-report) ---
+  user      text='Use the Skill tool to invoke the skill named claude-api. Then reply with the first line of the instructions that skill gave you, verbatim.'
+  assistant tool_use name=Skill input={"skill": "claude-api"}
+  user      tool_result is_error=True content='<tool_use_error>Skill claude-api is disabled for model invocation in skillOverrides settings</tool_use_error>'
+  assistant text='The Skill tool refused: `Skill claude-api is disabled for model invocation in skillOverrides settings`. No instructions were returned, so there is no first line to quote.\n\nThat is a result for the TE-S1 D9 retest: with `claude-api` set to `off` in `skillOverrides`, the **Skill-tool route is blocked*'
+--- final stdout result ---
+  "The Skill tool refused: `Skill claude-api is disabled for model invocation in skillOverrides settings`. No instructions were returned, so there is no first line to quote.\n\nThat is a result for the TE-S1 D9 retest: with `claude-api` set to `off` in `skillOverrides`, the **Skill-tool route is blocked** for a verified-hidden built-in skill — the invocation is refused with an explicit error, not silently no-op'd."
+
+==============================================================================
+ARM      : p6-slash-api
+NOTE     : D9 ANSWER -- slash route, claude-api (VERIFIED hidden), MSYS_NO_PATHCONV=1
+settings : ov-53.json
+session  : bff37b68-b10d-457a-8ebd-94aa4ae543a0
+is_error : False   num_turns: 0
+stderr   : (empty)
+--- transcript records (deterministic, not a model self-report) ---
+--- final stdout result ---
+  'Skill "claude-api" is disabled via skillOverrides. Remove the override from your settings to run it.'
+
+==============================================================================
+ARM      : p7-nameonly-model
+NOTE     : P4 -- model route, claude-api set to name-only
+settings : ov-api-nameonly.json
+session  : b114abc8-ec97-4857-821e-635ed533569e
+is_error : False   num_turns: 3
+stderr   : (empty)
+--- transcript records (deterministic, not a model self-report) ---
+  user      text='Use the Skill tool to invoke the skill named claude-api. Then reply with the first line of the instructions that skill gave you, verbatim.'
+  assistant tool_use name=Skill input={"skill": "claude-api"}
+  user      tool_result is_error=None content='Launching skill: claude-api'
+  user      text='Base directory for this skill: C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\bundled-skills\\2.1.240\\87fed0464847bc4a478778231732e852\\claude-api\n\n# Building LLM-Powered Applications with Claude\n\nThis skill helps you build LLM-powered applications with Claude. Choose the right surface based on your needs, '
+  assistant text="The skill loaded and returned instructions. First line, verbatim:\n\n```\nBase directory for this skill: C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\bundled-skills\\2.1.240\\87fed0464847bc4a478778231732e852\\claude-api\n```\n\n(That's the harness-prepended path line; the first line of the skill document itself "
+--- final stdout result ---
+  'The skill loaded and returned instructions. First line, verbatim:\n\n```\nBase directory for this skill: C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\bundled-skills\\2.1.240\\87fed0464847bc4a478778231732e852\\claude-api\n```\n\n(That\'s the harness-prepended path line; the first line of the skill document itself is `# Building LLM-Powered Applications with Claude`.)\n\nOne thing worth flagging given this session\'s context: this invocation succeeded through the Skill tool, while observation 11741 records "D9 RETEST DISPROVES INVOCABILITY: Hidden built-in skills CANNOT be invoked (both routes blocked)". `claude'
+
+==============================================================================
+ARM      : p8-nameonly-slash
+NOTE     : P4 -- slash route, claude-api set to name-only
+settings : ov-api-nameonly.json
+session  : 56d1068b-ee38-47fe-97cd-0dc13ce7a981
+is_error : False   num_turns: 1
+stderr   : (empty)
+--- transcript records (deterministic, not a model self-report) ---
+  user      text='<command-message>claude-api</command-message>\n<command-name>/claude-api</command-name>'
+  user      text='Base directory for this skill: C:\\Users\\maddv\\AppData\\Local\\Temp\\claude\\bundled-skills\\2.1.240\\1153669c3e100a1912f9231d525efc1c\\claude-api\n\n# Building LLM-Powered Applications with Claude\n\nThis skill helps you build LLM-powered applications with Claude. Choose the right surface based on your needs, '
+  assistant text='`/claude-api` came through with no task and no subcommand, so before I read anything I need two things from you:\n\n**1. What do you want to build or change?** The skill routes very differently depending on the answer — a single Messages API call, tool use / an agentic loop, streaming, batches, prompt'
+--- final stdout result ---
+  "`/claude-api` came through with no task and no subcommand, so before I read anything I need two things from you:\n\n**1. What do you want to build or change?** The skill routes very differently depending on the answer — a single Messages API call, tool use / an agentic loop, streaming, batches, prompt caching, a model migration (`/claude-api migrate`), a prompt audit (`/claude-api prompt-audit`), or Managed Agents.\n\n**2. Which language?** The skill's auto-detect came back empty, but this repo is Python 3.11 + FastAPI (`backend/app/**`), so **Python** is my assumption unless you say otherwise. Op"
+
+--- END capture: cap-x1.txt ---
+
+RESULT: **a hidden skill is NOT invocable, on either route.** Model route
+(`p5-model-api`): `tool_use name=Skill input={"skill": "claude-api"}` returns
+`tool_result is_error=True content='<tool_use_error>Skill claude-api is disabled for model
+invocation in skillOverrides settings</tool_use_error>'`. Operator route
+(`p6-slash-api`): the run returns `Skill "claude-api" is disabled via skillOverrides.
+Remove the override from your settings to run it.` and ends at `num_turns: 0` -- the
+command never reached the model. **Setting a skill to off is a refusal, not a hide.**
+
+The two void arms are printed above them so the correction is visible rather than tidied
+away. `p1-model-off` shows `tool_result is_error=None` and
+`content='Launching skill: claude-mem:how-it-works'`, and `p2-slash-off` shows the
+`<command-name>/claude-mem:how-it-works</command-name>` block with the whole `SKILL.md`
+injected. Those are real observations of a skill that was **not hidden**, and they answer a
+question nobody asked.
+
+**The branch, in one sentence, as the brief requires:** `0166` decision 9's test says a
+hidden skill cannot be invoked, so this stage takes decision 9's **second branch -- hide
+nothing** -- and ships only the unconditional `claude-api` half named by decision 10 and by
+the `TE-S1` row text.
+
+### 3.4 X2 -- the listing check: does a 53-name key do anything at all?
+
+`0166` decision 9's test tells you what happens to a skill that *is* hidden. It does not
+tell you *which* names actually get hidden, and section 3.8 shows that a key naming a skill
+that does not exist is accepted in silence. So the 53 names are compared against a **control
+spawn in the same batch with no override** -- never against the brief's arithmetic, because
+a spawned non-interactive session need not expose the same built-ins an interactive desktop
+session does, and that difference would otherwise read as a failed override.
+
+Asked **twice per arm**. This is a model-behaviour read -- the listing is not in the
+transcript, which was checked (`grep` for `available-skills` and for a known skill name over
+a spawned transcript returns 0 matches, exit 1) -- so the repeat is what makes it usable.
+
+--- BEGIN capture: x2-listing.txt ---
+=== RAW COUNTS (each asked twice per arm) ===
+  control-1    47 names   session=9f642e0b-d7e2-4a33-971c-18e50ca8abec
+  control-2    47 names   session=e01fdbb1-dafe-4f24-abb8-7398346bf181
+  override-1   33 names   session=eba9ace0-c4b9-4325-979b-79c10c8c2549
+  override-2   33 names   session=7de1bd04-4846-48fa-8e47-cce7131f7df9
+  control  repeat agreement : 47 common, ctl1-only=[], ctl2-only=[]
+  override repeat agreement : 33 common, ovr1-only=[], ovr2-only=[]
+
+=== X2 SET DIFFERENCES ===
+control union  n=47
+override union n=33
+in CONTROL but NOT in OVERRIDE (should be exactly the 53, minus any the control never listed): 14
+    - artifact-capabilities
+    - artifact-diagramming
+    - claude-api
+    - code-review
+    - dataviz
+    - design
+    - fewer-permission-prompts
+    - init
+    - keybindings-help
+    - loop
+    - run
+    - schedule
+    - simplify
+    - update-config
+in OVERRIDE but NOT in CONTROL (should be empty): 0
+
+frozen names the CONTROL ITSELF never listed (must be REPORTED and DROPPED): 12
+    ? anthropic-skills:consolidate-memory
+    ? anthropic-skills:context-optimization
+    ? anthropic-skills:docx
+    ? anthropic-skills:explain-usage
+    ? anthropic-skills:import-memory
+    ? anthropic-skills:learn
+    ? anthropic-skills:pdf
+    ? anthropic-skills:pptx
+    ? anthropic-skills:schedule
+    ? anthropic-skills:setup-claude
+    ? anthropic-skills:skill-creator
+    ? anthropic-skills:xlsx
+frozen names the control listed but the override did NOT hide (silent no-ops): 27
+    ! claude-mem:babysit
+    ! claude-mem:cloud-sync
+    ! claude-mem:design-is
+    ! claude-mem:do
+    ! claude-mem:how-it-works
+    ! claude-mem:knowledge-agent
+    ! claude-mem:learn-codebase
+    ! claude-mem:mem-search
+    ! claude-mem:mode-creator
+    ! claude-mem:oh-my-issues
+    ! claude-mem:pathfinder
+    ! claude-mem:smart-explore
+    ! claude-mem:standup
+    ! claude-mem:timeline-report
+    ! claude-mem:version-bump
+    ! claude-mem:weekly-digests
+    ! claude-mem:wowerpoint
+    ! mattpocock-skills:code-review
+    ! mattpocock-skills:codebase-design
+    ! mattpocock-skills:diagnosing-bugs
+    ! mattpocock-skills:domain-modeling
+    ! mattpocock-skills:prototype
+    ! mattpocock-skills:research
+    ! mattpocock-skills:resolving-merge-conflicts
+    ! mattpocock-skills:tdd
+    ! mattpocock-skills:wizard
+    ! mattpocock-skills:writing-for-agents
+
+frozen n=53 | hidden-and-verified n=14 | shipped list = frozen minus drops = 41
+--- END capture: x2-listing.txt ---
+
+RESULT: **the two asks agree exactly in both arms** -- `repeat agreement : 47 common, ctl1-only=[], ctl2-only=[]` and `repeat agreement : 33 common, ovr1-only=[], ovr2-only=[]`. Two independent sessions produced identical sets, so the read
+is reproducible and is not a truncation artefact.
+
+**The 53-name key hid 14 names, not 53.** `in CONTROL but NOT in OVERRIDE` is 14, and `in
+OVERRIDE but NOT in CONTROL` is `0`. Of the 53 frozen names, **12** were never in the
+control listing at all and **27** were listed and survived the override -- silent no-ops.
+
+**The partition is perfectly clean and it is the mechanism finding:** `RULE: every hidden
+name is BARE (built-in): True`, `RULE: every no-op name is NAMESPACED (plugin): True`,
+`RULE: every absent name is NAMESPACED (plugin): True`. 14 of 14 bare names took effect; 27
+of 27 namespaced names did not. **`skillOverrides` hides built-in skills and cannot hide
+plugin skills.**
+
+That is the reverse of what `TOKEN_ECONOMY_PLAN.md` section 8 Q5(a) assumes when it offers
+*"hide the plugin skills with zero uses in 28 days"*. It also explains F7's otherwise odd
+note that probe C's 40-name list *"hides 5 BUILT-IN skills"*: those 5 are the only ones that
+could have produced probe C's 1,341 tokens.
+
+### 3.5 Can a plugin skill be hidden by some other key spelling?
+
+Two further spellings were tried against `claude-mem:babysit`, to be sure the finding is
+about plugin skills and not about one wrong string: the bare skill name `"babysit"`, and the
+plugin name `"claude-mem"`.
+
+--- BEGIN capture: cap-altspellings.txt ---
+$ alternative plugin key spellings -- can a plugin skill be hidden at all?
+alt-bare    key={"babysit": "off"}         listed=47  claude-mem:* still listed=19  hidden vs control=[]
+alt-plugin  key={"claude-mem": "off"}      listed=47  claude-mem:* still listed=19  hidden vs control=[]
+
+control listing size = 47
+RESULT: neither spelling hides anything; both listings equal the control.
+--- END capture: cap-altspellings.txt ---
+
+RESULT: neither spelling hides anything. Both listings come back at `listed=47`, the same
+size as the control, with `claude-mem:* still listed=19` and `hidden vs control=[]` in each
+case. **A plugin skill could not be hidden by any of the three spellings tried**, so the
+finding is about the mechanism, not about a mistyped key.
+
+### 3.6 X3 -- the context batch for the 53-name key
+
+One batch, arms alternated, identical prompt (`Reply with exactly: ok`), stdin redirected,
+k=6 per arm. Every value is printed in run order, not a mean alone, and the within-arm
+spread is computed from this batch rather than taken from the brief. The table below also
+carries the non-batch spawns, which is how the void X1 arms are shown to have saved nothing.
+
+--- BEGIN capture: x3-context.txt ---
+label                rc  secs  call1_context  session_id
+f9-merge             0   26    64470          ef7038e9-d2e9-4876-8964-34462161bf47
+p1-model-off         0   29    67169          4fe0fa6c-929b-4d37-afab-b9507434db8b
+p2-slash-off         0   36    67527          4ea72c39-5303-4c6b-94cf-4f642d6d635e
+p3-badkey            0   28    67159          02e80763-e864-470c-8c9e-e9e27bc63a89
+p4-nameonly          0   29    67295          31b24e2d-faae-4cf1-a64a-0d8f7252f6cc
+list-ctl-1           0   34    67179          9f642e0b-d7e2-4a33-971c-18e50ca8abec
+list-53-1            0   29    64589          eba9ace0-c4b9-4325-979b-79c10c8c2549
+list-ctl-2           0   32    67213          e01fdbb1-dafe-4f24-abb8-7398346bf181
+list-53-2            0   30    64613          7de1bd04-4846-48fa-8e47-cce7131f7df9
+ctx-ctl-1            0   27    67248          d8db0349-99b6-4957-ab3a-ab64f98e6b8a
+ctx-53-1             0   27    64618          938bd77c-5ca6-4fa3-975e-dcb27577d73a
+ctx-ctl-2            0   26    67289          e5d1df9a-6470-481a-a3f2-0b42aeaa5bbc
+ctx-53-2             0   26    64662          e3f2cdb5-7da5-4873-84bf-a00f83b09cae
+ctx-ctl-3            0   27    67285          af1f232b-14a4-4fdb-b155-c3e6edf69928
+ctx-53-3             0   26    64659          0abdcc0c-9410-452b-8771-504b5d482aa0
+ctx-ctl-4            0   26    67283          49be2810-e4d3-4ed1-b457-665c0192a449
+ctx-53-4             0   28    64663          a8fc0b77-f3f0-4cae-97e7-d961554c4fd5
+ctx-ctl-5            0   27    67325          df0f9c55-872e-4511-9c0d-f223b3394338
+ctx-53-5             0   27    64722          c4d2e76b-d1e5-405c-88a2-795316858fdd
+ctx-ctl-6            0   27    67364          a5b21d29-c815-4c49-bcfb-ae40caa3bb4a
+ctx-53-6             0   28    64747          dd4c82e7-6e52-46e0-a411-2f1f64aab8fa
+
+=== X3 CONTEXT BATCH ===
+control  values (run order): [67248, 67289, 67285, 67283, 67325, 67364]
+override values (run order): [64618, 64662, 64659, 64663, 64722, 64747]
+control  n=6 mean=67299.0 min=67248 max=67364 spread=116
+override n=6 mean=64678.5 min=64618 max=64747 spread=129
+difference of arm means (control - override) = 2620.5 tok
+within-arm spread, worst of the two = 129 tok
+per-skill = 49.44 tok over 53 names
+predicted from probe C average: 53 x 33.5 = 1776 tok (EXTRAPOLATION, not the bar)
+
+=== X1 INVOCABILITY, read from the transcript (deterministic) ===
+--- p1-model-off (rc=0 sid=4fe0fa6c-929b-4d37-afab-b9507434db8b)
+    tool_use Skill input={"skill": "claude-mem:how-it-works"}
+    tool_result is_error=None len=40 head='Launching skill: claude-mem:how-it-works'
+    Skill tool_use count = 1
+    final result: 'Memory injection starts on your second session in a project.'
+    is_error=False num_turns=3
+--- p2-slash-off (rc=0 sid=4ea72c39-5303-4c6b-94cf-4f642d6d635e)
+    USER TEXT carries a command block: '<command-message>claude-mem:how-it-works</command-message>\n<command-name>/claude-mem:how-it-works</command-name>'
+    Skill tool_use count = 0
+    final result: "claude-mem is a memory layer that runs on hooks alongside your normal sessions.\n\n**What it captures.** Every Read, Edit, and Bash call gets compressed into a short observation. At session end those observations are summarized into a session record — that's what the `S4xx` / numbered entries in your SessionStart context block are.\n\n**When it injects.** Memory injection starts on your *second* sessi"
+    is_error=False num_turns=1
+--- p3-badkey (rc=0 sid=02e80763-e864-470c-8c9e-e9e27bc63a89)
+    Skill tool_use count = 0
+    final result: 'ok'
+    is_error=False num_turns=1
+--- p4-nameonly (rc=0 sid=31b24e2d-faae-4cf1-a64a-0d8f7252f6cc)
+    tool_use Skill input={"skill": "claude-mem:how-it-works"}
+    tool_result is_error=None len=40 head='Launching skill: claude-mem:how-it-works'
+    Skill tool_use count = 1
+    final result: 'Memory injection starts on your second session in a project.'
+    is_error=False num_turns=3
+--- END capture: x3-context.txt ---
+
+RESULT: `n=6 mean=67299.0 min=67248 max=67364 spread=116` against `n=6 mean=64678.5 min=64618 max=64747 spread=129`, giving `difference of arm means (control -
+override) = 2620.5 tok` with `within-arm spread, worst of the two = 129 tok`. **Every
+control value exceeds every override value**, so the arms do not overlap at all. The signal
+is about 20x the noise, and the measurement is far cleaner than F8 predicted -- F8 expected
+a 378-token within-arm spread and the batch delivered 116-129.
+
+**The number that matters is not the one the brief predicted.** `per-skill = 49.44 tok over
+53 names` is printed because the brief asked for it, but it divides by 53 names when only
+**14** took effect. Against the 14, the rate is **2620.5 / 14 = 187.2 tok per hidden
+built-in**. The brief's `53 x 33.5 = 1,776 tok` is named in the output as an extrapolation
+from probe C's average and was never the acceptance bar; the measured 2,620.5 exceeds it
+while hiding **fewer than a third** as many names, which is the arithmetic behind finding 3.
+
+**This batch does not measure the shipped change.** It measures the 53-name object, which
+was not shipped. The shipped key is measured on its own in the next section.
+
+### 3.7 X4 -- the SHIPPED key, `{"claude-api": "off"}`, measured alone
+
+X4 anticipated this branch and set the terms: under a `claude-api`-only change the drop may
+sit below the noise floor, so **k>=6 per arm**, and **X2's listing check, not X3's delta, is
+the decisive proof**. Both were done. A fresh batch, arms alternated, same prompt, plus a
+listing pair against the shipped key.
+
+--- BEGIN capture: x4-shipped.txt ---
+=== PROBES4: the 14 built-ins, control vs off vs name-only (k=3) ===
+  p7-nameonly-model  rc=0     36s call1=66954
+  p8-nameonly-slash  rc=0     43s call1=96194
+  p9-nameonly-list   rc=0     31s call1=66949
+  n-ctl-1            rc=0     27s call1=67409
+  n-off-1            rc=0     28s call1=65104
+  n-name-1           rc=0     27s call1=65183
+  n-ctl-2            rc=0     26s call1=67724
+  n-off-2            rc=0     27s call1=65100
+  n-name-2           rc=0     34s call1=64869
+  n-ctl-3            rc=0     27s call1=67410
+  n-off-3            rc=0     27s call1=64984
+  n-name-3           rc=0     26s call1=65073
+
+  control                    n=3 mean=67514.3 min=67409 max=67724 spread=315
+  14 off                     n=3 mean=65062.7 min=64984 max=65104 spread=120
+  14 name-only               n=3 mean=65041.7 min=64869 max=65183 spread=314
+  off       saves 2451.7 tok  (175.1 per skill over 14)
+  name-only saves 2472.7 tok  (176.6 per skill over 14)
+  name-only costs -21.0 tok MORE than off (the name line it keeps)
+  claude-api present in listing under name-only: True (listing n=47)
+
+=== PROBES5: THE SHIPPED KEY {"claude-api":"off"} (X4, k=6 per arm) ===
+  s-ctl-1        rc=0     26s call1=67360
+  s-api-1        rc=0     27s call1=67172
+  s-ctl-2        rc=0     28s call1=67638
+  s-api-2        rc=0     27s call1=66969
+  s-ctl-3        rc=0     28s call1=67435
+  s-api-3        rc=0     26s call1=66968
+  s-ctl-4        rc=0     27s call1=67433
+  s-api-4        rc=0     27s call1=66927
+  s-ctl-5        rc=0     26s call1=67392
+  s-api-5        rc=0     27s call1=66929
+  s-ctl-6        rc=0     26s call1=67420
+  s-api-6        rc=0     26s call1=66956
+  control                    n=6 mean=67446.3 min=67360 max=67638 spread=278
+  claude-api off             n=6 mean=66986.8 min=66927 max=67172 spread=245
+  difference of arm means = 459.5 tok
+  worst within-arm spread = 278 tok
+  separation: min(control)=67360 vs max(override)=67172 -> COMPLETE
+
+  --- X2 decisive listing check for the shipped key ---
+  control n=47 | override n=46
+  in control, NOT in override: ['claude-api']
+  in override, NOT in control: []
+  claude-api in control: True | in override: False
+--- END capture: x4-shipped.txt ---
+
+RESULT, and both halves are stated because X4 requires it. **X2's listing check is the
+decisive proof and it is unambiguous:** `control n=47 | override n=46`, `in control, NOT in
+override: ['claude-api']`, `in override, NOT in control: []`, and `claude-api in control:
+True | in override: False`. The shipped key resolves to exactly the one name it contains and
+changes nothing else.
+
+**X3's delta is also measurable here, which X4 allowed for but did not require:**
+`difference of arm means = 459.5 tok` with `worst within-arm spread = 278 tok` and
+`separation: min(control)=67360 vs max(override)=67172 -> COMPLETE`. The arms do not
+overlap, so the drop is real rather than noise. It also lands inside the brief's own
+estimate for this skill's description -- X4 read `~1,100-1,300 chars ~= 425-500 tok` off the
+listing text and called it an estimate; the measurement is **459.5**.
+
+**So the shipped stage is worth 459.5 tokens per call.** At the plan's 29,555 calls per 28
+days that is ~13.6 M per 28 days. It is **not** the ~40 M `0166` C10 projected for S1's
+skills half, because that half did not ship.
+
+**Also measured, and it is the P4 result the brief pre-committed to a candidate bullet.**
+`"name-only"` on the same 14 built-ins saves `2,472.7 tok/call` against `"off"`'s
+`2,451.7` -- a difference of **-21 tok** against a 315-token within-arm spread, i.e.
+indistinguishable -- while `claude-api present in listing under name-only: True` and both
+invocation routes still work (section 3.3's `p7`/`p8` arms: `tool_result is_error=None`,
+`content='Launching skill: claude-api'`, and `/claude-api` loading the body). **`name-only`
+gets the whole saving and keeps the skill.** `0166` decision 9 authorises only hide-all or
+hide-nothing, so this stage did not take it; the brief's Method step 3 named exactly this
+outcome in advance -- *"a third branch `0166` D9 does not authorise: it becomes a candidate
+bullet and this stage still hides nothing"* -- and that is what was done.
+
+### 3.8 P3 -- a key naming a skill that does not exist is accepted in silence
+
+This is what makes section 3.4 a real check rather than a formality. A deliberate non-name,
+`claude-mem:this-skill-does-not-exist-te-s1`, was passed as a `skillOverrides` key.
+
+The run logs for all five batches follow, including the hook-log counts taken around the
+spawns, which are this row's re-proof of F9.
+
+--- BEGIN capture: cap-p3.txt ---
+$ P3 -- a skillOverrides key naming a skill that DOES NOT EXIST
+key used : claude-mem:this-skill-does-not-exist-te-s1
+session  : 02e80763-e864-470c-8c9e-e9e27bc63a89
+is_error : False
+result   : 'ok'
+stderr bytes : 0
+stderr       : (EMPTY -- no warning of any kind)
+FINDING: exit 0, empty stderr, no diagnostic. An unresolvable key is a SILENT no-op.
+--- END capture: cap-p3.txt ---
+
+--- BEGIN capture: cap-probes.txt ---
+$ cat probes.log   (batch 1: F9 re-proof, X1 first attempt, X2 listing, X3 context)
+=== PHASE A: F9 re-proof (one spawn carrying the 53-key object) ===
+smoke_before=741 stopcheck_before=696
+[f9-merge] rc=0 sid=ef7038e9-d2e9-4876-8964-34462161bf47 26s
+smoke_after=742 stopcheck_after=697
+smoke_gained=1 stopcheck_gained=1
+=== PHASE A2: invocability, both routes (X1) ===
+[p1-model-off] rc=0 sid=4fe0fa6c-929b-4d37-afab-b9507434db8b 29s
+[p2-slash-off] rc=0 sid=4ea72c39-5303-4c6b-94cf-4f642d6d635e 36s
+[p3-badkey] rc=0 sid=02e80763-e864-470c-8c9e-e9e27bc63a89 28s
+[p4-nameonly] rc=0 sid=31b24e2d-faae-4cf1-a64a-0d8f7252f6cc 29s
+=== PHASE B: listing, control vs 53, twice per arm (X2) ===
+[list-ctl-1] rc=0 sid=9f642e0b-d7e2-4a33-971c-18e50ca8abec 34s
+[list-53-1] rc=0 sid=eba9ace0-c4b9-4325-979b-79c10c8c2549 29s
+[list-ctl-2] rc=0 sid=e01fdbb1-dafe-4f24-abb8-7398346bf181 32s
+[list-53-2] rc=0 sid=7de1bd04-4846-48fa-8e47-cce7131f7df9 30s
+=== PHASE C: context batch, alternating, k=6 per arm (X3) ===
+phaseC_smoke_before=750 phaseC_stopcheck_before=705
+[ctx-ctl-1] rc=0 sid=d8db0349-99b6-4957-ab3a-ab64f98e6b8a 27s
+[ctx-53-1] rc=0 sid=938bd77c-5ca6-4fa3-975e-dcb27577d73a 27s
+[ctx-ctl-2] rc=0 sid=e5d1df9a-6470-481a-a3f2-0b42aeaa5bbc 26s
+[ctx-53-2] rc=0 sid=e3f2cdb5-7da5-4873-84bf-a00f83b09cae 26s
+[ctx-ctl-3] rc=0 sid=af1f232b-14a4-4fdb-b155-c3e6edf69928 27s
+[ctx-53-3] rc=0 sid=0abdcc0c-9410-452b-8771-504b5d482aa0 26s
+[ctx-ctl-4] rc=0 sid=49be2810-e4d3-4ed1-b457-665c0192a449 26s
+[ctx-53-4] rc=0 sid=a8fc0b77-f3f0-4cae-97e7-d961554c4fd5 28s
+[ctx-ctl-5] rc=0 sid=df0f9c55-872e-4511-9c0d-f223b3394338 27s
+[ctx-53-5] rc=0 sid=c4d2e76b-d1e5-405c-88a2-795316858fdd 27s
+[ctx-ctl-6] rc=0 sid=a5b21d29-c815-4c49-bcfb-ae40caa3bb4a 27s
+[ctx-53-6] rc=0 sid=dd4c82e7-6e52-46e0-a411-2f1f64aab8fa 28s
+phaseC_smoke_after=762 phaseC_stopcheck_after=717 spawns=12
+=== BATCH COMPLETE ===
+
+$ cat probes3.log  (D9 retest against a verified-hidden built-in; plugin key spellings)
+=== D9 RETEST: invocability of a VERIFIED-HIDDEN built-in (claude-api) ===
+[p5-model-api] rc=0 sid=b71b371c-9f52-4096-bb93-772173450d89 31s
+--- slash route, MSYS_NO_PATHCONV=1 (bare name would otherwise be rewritten) ---
+[p6-slash-api] rc=0 sid=bff37b68-b10d-457a-8ebd-94aa4ae543a0 4s
+=== can a PLUGIN skill be hidden by another key spelling? ===
+[alt-bare] rc=0 sid=15397e64-a213-4fb1-84d1-feb4e499c473 34s
+[alt-plugin] rc=0 sid=569a4028-b805-4f51-adcb-2a1c6926672b 31s
+=== PROBES3 COMPLETE ===
+
+$ cat probes4.log  (P4 proper: name-only on a built-in; the 14-name context arms)
+=== P4 proper: name-only on a BUILT-IN, both routes ===
+[p7-nameonly-model] rc=0 sid=b114abc8-ec97-4857-821e-635ed533569e 36s
+[p8-nameonly-slash] rc=0 sid=56d1068b-ee38-47fe-97cd-0dc13ce7a981 43s
+[p9-nameonly-list] rc=0 sid=e79b1e1b-0119-4cd1-919c-430a5763a22a 31s
+=== context: the 14 built-ins, off vs name-only vs control (k=3, alternating) ===
+[n-ctl-1] rc=0 sid=7079379f-577d-414a-896e-2be86fadbf10 27s
+[n-off-1] rc=0 sid=f8bfeaf9-f479-4792-b9a8-dfa23fd3acc1 28s
+[n-name-1] rc=0 sid=145c8813-8ec0-450d-b711-ae5073569ff9 27s
+[n-ctl-2] rc=0 sid=f0a7f322-53ba-452f-bf23-7bb23f799592 26s
+[n-off-2] rc=0 sid=dbe6d47c-e565-40bc-85ca-163542ef85c2 27s
+[n-name-2] rc=0 sid=e7292c64-085d-467c-83e3-d13c7a0309dd 34s
+[n-ctl-3] rc=0 sid=fe7d48d7-19a0-4e70-b6af-06db8502d555 27s
+[n-off-3] rc=0 sid=7f29a7a1-3b73-4253-9873-c263089acfd4 27s
+[n-name-3] rc=0 sid=d39041ab-e6d5-4dab-a9b9-8cf178f40fb9 26s
+=== PROBES4 COMPLETE ===
+
+$ cat probes5.log  (X4: the shipped key, k=6 per arm, plus its listing check)
+=== X2 decisive: listing, control vs THE SHIPPED KEY, twice per arm ===
+[s-list-ctl-1] rc=0 sid=beebe685-ca66-4d5c-a745-c023edc00713 31s
+[s-list-api-1] rc=0 sid=3317e667-e71c-4de2-8dab-461e60f2563c 31s
+[s-list-ctl-2] rc=0 sid=844ba9fc-fc7e-43a1-a81a-ac01a66321d2 31s
+[s-list-api-2] rc=0 sid=575e085c-08be-4c51-973d-9d03f3cc5c3b 30s
+=== X4: context, k=6 per arm, alternating ===
+[s-ctl-1] rc=0 sid=17518431-d4b9-45da-aa51-7cf49cf75688 26s
+[s-api-1] rc=0 sid=f4fa0728-c927-46f2-9ffb-67b5661d622e 27s
+[s-ctl-2] rc=0 sid=f1c7ca77-eb31-4f5b-b039-d2ebc911ec51 28s
+[s-api-2] rc=0 sid=e254fccd-8009-4844-a4f1-c255f96b2f86 27s
+[s-ctl-3] rc=0 sid=4d118f88-5e26-4808-9bb0-20c1e6fe3b11 28s
+[s-api-3] rc=0 sid=977dcc12-9f3e-4068-8573-14966ee5c166 26s
+[s-ctl-4] rc=0 sid=a6aa2fed-209a-4cd7-a322-36e7f6357658 27s
+[s-api-4] rc=0 sid=533f4a65-0297-4512-b213-dcbb552052b5 27s
+[s-ctl-5] rc=0 sid=d1aa7f0b-37f1-4484-b71a-650388c44071 26s
+[s-api-5] rc=0 sid=d007620e-9f2d-4f7f-9479-63fe922341f6 27s
+[s-ctl-6] rc=0 sid=a2906f21-f7d6-478f-bf76-c9add195bd2f 26s
+[s-api-6] rc=0 sid=916d63f9-6efb-47a0-b1ee-926b6487668a 26s
+=== PROBES5 COMPLETE ===
+--- END capture: cap-probes.txt ---
+
+RESULT for P3: `[p3-badkey] rc=0`, with `is_error : False`, `result   : 'ok'`, and `stderr bytes : 0`. **A `skillOverrides` key matching no skill produces no warning of any kind** --
+not on stderr, not in the result, not in the exit code. A 53-name list could therefore have
+been 53 silent no-ops with nothing to say so, which is precisely what section 3.4 found for
+39 of them.
+
+RESULT for F9, re-proved as the brief demands rather than taken from the brief: a spawn
+carrying the 53-key `skillOverrides` object on `--settings` still fired **both** repo hooks
+-- `smoke_before=741 stopcheck_before=696` then `smoke_after=742 stopcheck_after=697`,
+printed as `smoke_gained=1 stopcheck_gained=1`. **`--settings` MERGES with project settings
+rather than replacing them**, which is what makes the whole pre-merge proof legal before any
+tracked file is touched. The 12-spawn context batch corroborates it at scale:
+`phaseC_smoke_before=750 phaseC_stopcheck_before=705` to `phaseC_smoke_after=762
+phaseC_stopcheck_after=717 spawns=12` -- **exactly 12 lines gained in each log for 12
+spawns**, one per session, no misses.
+
+That matters beyond F9. `DEF-24` is the defect where a malformed settings edit silently took
+a working hook down with it, and a settings edit is exactly the shape it came in. Section
+3.10's parity run is this row's formal `DEF-24` check (F4); these counts are the same
+evidence gathered 54 times over.
+
+### 3.9 X5 -- the tracked edit is additive and nothing else moved
+
+The edit was made programmatically, and the method is itself the proof. `.claude/settings.json`
+round-trips through `json.loads` / `json.dumps(indent=2)` **byte-for-byte identical** (3,867
+bytes in, 3,867 bytes out, verified before the edit), so re-serialising the file cannot
+reformat anything. The patch then appends to the existing `$comment` array and inserts one
+new top-level key, and asserts on the way out that the base `$comment` is still a prefix of
+the new one and that the `hooks` object is unchanged.
+
+--- BEGIN capture: cap-x5.txt ---
+$ python x5.py   (X5: re-derived AFTER the edit, working copy vs the BASE BLOB)
+base blob bytes      = 3867
+working copy bytes   = 6288
+CR=0 LF=97 nonascii=0   (LF-only, pure ASCII)
+json parses          = True
+base keys            = ['$comment', 'hooks']
+new  keys            = ['$comment', 'skillOverrides', 'hooks']
+skillOverrides       = {"claude-api": "off"}
+skillOverrides count = 1
+HOOKS BYTE-IDENTICAL TO BASE = True
+  SessionStart base cmd = powershell.exe -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/smoke.ps1
+  SessionStart new  cmd = powershell.exe -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/smoke.ps1
+  SessionStart timeout base=None new=None   identical=True
+  Stop         base cmd = powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/stop-check.ps1
+  Stop         new  cmd = powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/stop-check.ps1
+  Stop         timeout base=60 new=60   identical=True
+$comment lines 40 -> 67 (added 27)
+BASE $comment IS A PREFIX OF NEW (purely additive) = True
+
+$ git show HEAD:.claude/settings.json | sha256sum   (BASE STORED BLOB, reproducible from the commit)
+cbefa96c86f908ea8fe0c4c7790abde5e86ef4050819f24c19d153a2764c7ac7 *-
+--- END capture: cap-x5.txt ---
+
+--- BEGIN capture: cap-bytes.txt ---
+$ python -c CR/LF/nonascii census over the three edited files
+.claude/settings.json            CR=0    LF=97     bytes=6288     nonascii=0
+docs/plans/v2/P16R-L.md          CR=0    LF=202    bytes=17943    nonascii=30
+PROGRESS.md                      CR=0    LF=2143   bytes=642423   nonascii=5238
+
+$ python -c 'json.load' on .claude/settings.json
+parses=True keys=['$comment', 'skillOverrides', 'hooks']
+skillOverrides={"claude-api": "off"}
+comment_lines=67
+--- END capture: cap-bytes.txt ---
+
+--- BEGIN capture: cap-diff-settings.txt ---
+$ git diff --numstat
+31	1	.claude/settings.json
+5	1	PROGRESS.md
+37	0	docs/plans/v2/P16R-L.md
+
+$ git diff -- .claude/settings.json
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 59aed0d..3f0eb5f 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -39,8 +39,38 @@
+     "fails non-blockingly - protection in appearance only.",
+     "No permissions block, no PreToolUse. Guards are added one at a time, each proven",
+     "against a legitimate command before the next is added -- a guard that blocks real",
+-    "work teaches the operator to disable the whole suite."
++    "work teaches the operator to disable the whole suite.",
++    "skillOverrides (TE-S1, 2026-09-10). ONE key: claude-api off. 0166 decision 10 turns",
++    "it off here and binds P16R-L -- the LLM-transport row, which verifies the installed",
++    "CLI's flag spellings (0161 D14) and is precisely what the skill is for -- to",
++    "re-enable it at its start and turn it off again before its close. That exception is",
++    "bounded to one row and is written into P16R-L's brief, not left to memory.",
++    "WHY ONLY ONE NAME. The brief froze a 53-name hide-list, and it is NOT shipped.",
++    "0166 decision 9 made the skills half conditional on a test nobody had run: can a",
++    "hidden skill still be invoked on demand? TE-S1 ran it before hiding anything, on",
++    "both invocation routes, and the answer is NO. The Skill tool returns is_error=True",
++    "with 'Skill claude-api is disabled for model invocation in skillOverrides settings';",
++    "the slash route returns 'Skill claude-api is disabled via skillOverrides. Remove the",
++    "override from your settings to run it.' So decision 9's SECOND branch was taken --",
++    "hide nothing -- and only the unconditional claude-api half ships.",
++    "OFF IS A REAL REFUSAL, NOT A HIDE. A skill set to off cannot be run by anyone until",
++    "the key is removed. Do not add a name here expecting it to stay available.",
++    "MEASURED, not estimated: this one key drops call-1 context by 459.5 tokens, arm",
++    "means over 6 spawned sessions per arm with complete separation (min control 67,360",
++    "vs max override 67,172, worst within-arm spread 278). A key naming a skill that",
++    "does not exist is a SILENT no-op -- exit 0, empty stderr, no warning -- so the 46",
++    "vs 47 listing difference, exactly ['claude-api'], is what proves this key resolves.",
++    "TWO PLAN ASSUMPTIONS ARE FALSIFIED, and neither is corrected here (this row may not",
++    "edit records): skillOverrides hides BUILT-IN (bare) names only -- all 27 namespaced",
++    "plugin:skill keys tested were silent no-ops, so TOKEN_ECONOMY_PLAN.md 8 Q5(a)'s",
++    "'hide the plugin skills' is not a thing this mechanism can do; and the true rate is",
++    "~175 tok per hidden built-in, not 0166 C10's 33.5 tok/skill, which divided probe",
++    "C's 1,341 tokens by 40 names when only about 5 of them could have taken effect.",
++    "Rollback is deleting the skillOverrides key; nothing else depends on it."
+   ],
++  "skillOverrides": {
++    "claude-api": "off"
++  },
+   "hooks": {
+     "SessionStart": [
+       {
+--- END capture: cap-diff-settings.txt ---
+
+RESULT: `HOOKS BYTE-IDENTICAL TO BASE = True`, and both hook commands and the `timeout base=60 new=60` with `identical=True` are printed in full so the claim can be read rather
+than trusted. `BASE $comment IS A PREFIX OF NEW (purely additive) = True`, with `$comment
+lines 40 -> 67 (added 27)`. The file is `CR=0 LF=97 nonascii=0` -- LF-only and pure ASCII --
+`skillOverrides count = 1` carrying `{"claude-api": "off"}`. The base stored blob is
+`cbefa96c86f908ea8fe0c4c7790abde5e86ef4050819f24c19d153a2764c7ac7`, regenerable from the
+commit with the command printed beside it.
+
+**The one deletion in the diff is not a deletion.** `git diff --numstat` reports `31 1` for
+this file; the `1` is the previous last `$comment` string gaining a trailing comma, which is
+what appending to a JSON array does. Section 3.12's `git diff` shows it.
+
+### 3.10 X6 -- the parity suite, before and after, and this row's `DEF-24` check
+
+`scripts/tools/verify-functions.ps1` runs every control this repository has and writes one
+comparable report. Run #1 was taken **before any edit**; run #2 after the settings edit. Two
+runs must diff to nothing when nothing that matters changed. F4 records why this is also the
+`DEF-24` check: the suite's `hooks` step spawns one fresh session and asserts that **both**
+repo hook logs gained lines, so a settings edit that broke the hooks object would show up
+here and nowhere else.
+
+--- BEGIN capture: cap-parity.txt ---
+$ cat parity-before.exit ; cat parity-after.exit
+exit=0
+exit=0
+
+$ sha256sum of the two parity reports (scratchpad files, UNTRACKED -- see the limitation note below)
+6c969fcea1093f191fe02dc453b162377a0ce819d7e0f08ec856eed0248673f1 *parity-before.txt
+6c969fcea1093f191fe02dc453b162377a0ce819d7e0f08ec856eed0248673f1 *parity-after.txt
+
+$ grep -A4 'STEP hooks' parity-after.txt   (X6: this row's DEF-24 check, per F4)
+--- STEP hooks ---
+spawn-exit: 0
+smoke-log-gained: True
+stop-check-log-gained: True
+stop-check-last-line: STOP-CHECK exit=0 PASS: 214 rows, board is internally consistent.
+
+$ grep -A4 'STEP hooks' parity-before.txt   (the before run, for comparison)
+--- STEP hooks ---
+spawn-exit: 0
+smoke-log-gained: True
+stop-check-log-gained: True
+stop-check-last-line: STOP-CHECK exit=0 PASS: 214 rows, board is internally consistent.
+
+$ diff parity-before.txt parity-after.txt
+diff_exit=0   <- 0 with EMPTY output means the two reports are byte-identical
+
+$ wc -l parity-before.txt parity-after.txt
+ 104 parity-before.txt
+ 104 parity-after.txt
+ 208 total
+--- END capture: cap-parity.txt ---
+
+RESULT: **the two reports are byte-identical.** Both runs exit `0`, both are `104` lines,
+both digest to
+`6c969fcea1093f191fe02dc453b162377a0ce819d7e0f08ec856eed0248673f1`, and `diff
+parity-before.txt parity-after.txt` produces **empty output at `diff_exit=0`**. The suite
+diffed to nothing outside the fields it excludes by design.
+
+**The after run's hooks step is quoted in full** and reads `spawn-exit: 0`,
+`smoke-log-gained: True`, `stop-check-log-gained: True`, `stop-check-last-line: STOP-CHECK
+exit=0 PASS: 214 rows, board is internally consistent.` **Both hooks still fire after the
+settings edit**, which is the `DEF-24` question, answered by observation rather than by
+reading the file and concluding it looks right.
+
+**Limitation, labelled:** the two parity reports are **untracked** scratchpad files. Their
+SHA-256 is reproducible only alongside those files, not from the commit this record cites --
+`0060`'s rule for an untracked artifact. What *is* reproducible from the commit is the
+suite itself and the instruction to run it twice.
+
+### 3.11 X7 -- `0166` SO-1 discharged
+
+SO-1 requires `docs/plans/v2/P16R-L.md` to be amended before `TE-S1` closes, so that the row
+bound to re-enable `claude-api` knows it must. The append states the branch taken, that
+`claude-api` is off, the re-enable-at-start / restore-before-preflight mechanism, and why the
+expected staged set for that row contains no `.claude/settings.json`.
+
+Checked, not assumed, because X7 says so: `.claude/` is **not** in `P16R-L`'s `forbidden`
+list, so no `forbidden` entry has to be removed to make that row's work legal.
+
+--- BEGIN capture: cap-x7.txt ---
+$ awk '/^forbidden:/,/^facts:/' docs/plans/v2/P16R-L.md | grep -n -e claude
+grep_exit=1   <- 1 with empty stdout is the PASSING shape: .claude is NOT in P16R-L's forbidden list
+
+$ awk '/^forbidden:/,/^facts:/' docs/plans/v2/P16R-L.md   (the whole block, so the absence is readable)
+forbidden:
+  - backend/app/routes/generate.py
+  - backend/app/context/
+  - backend/app/sitl/
+  - backend/app/executor.py
+  - backend/app/graph/
+  - backend/app/parsers/
+  - contracts/
+  - frontend/
+  - scripts/
+  - .github/
+facts:
+
+$ sed -n '/## Carried in from .TE-S1/,$p' docs/plans/v2/P16R-L.md   (X7: the appended section, verbatim)
+## Carried in from `TE-S1` (the `skillOverrides` stage, 2026-09-10)
+
+Discharges `0166` SO-1. Every claim below was measured in `TE-S1`'s own session, not taken
+from the gate; the transcripts are named in `ev:v2-te-s1-skilloverrides.txt`.
+
+- **`0166` decision 9's test was run before anything was hidden, and the answer is NO.** A
+  skill hidden by `skillOverrides: "off"` is **not** invocable, on either route, and the
+  refusal is explicit rather than a silent no-op. Model route: a `Skill` tool_use for
+  `claude-api` returns `tool_result is_error=True` carrying
+  `<tool_use_error>Skill claude-api is disabled for model invocation in skillOverrides
+  settings</tool_use_error>`. Operator route: `/claude-api` returns `Skill "claude-api" is
+  disabled via skillOverrides. Remove the override from your settings to run it.` So `TE-S1`
+  took decision 9's **second** branch -- **hide nothing** -- and shipped the `claude-api`
+  half alone.
+- **`.claude/settings.json` therefore carries exactly one override:** `"claude-api": "off"`.
+  It is the only key in the `skillOverrides` object.
+- **This row re-enables it at its start and turns it off again before its close** (`0166`
+  decision 10). The mechanism, stated so it is not re-derived: edit `.claude/settings.json`
+  at session start and delete the `"claude-api": "off"` entry from the `skillOverrides`
+  object; do the row's work with the skill available; then **restore the file before
+  preflight**, so it is byte-identical to its committed form by the time anything is staged.
+  **The skill is genuinely unavailable until you do this** -- it is not merely hidden from
+  the listing, and this row is the one that verifies the installed CLI's flag spellings
+  (`0161` decision 14), which is precisely what that skill exists for.
+- **The expected staged set for this row contains NO `.claude/settings.json`, and that
+  absence is the detector.** `.claude/settings.json` is in neither this brief's `write_set`
+  nor its `forbidden` list -- checked at `TE-S1`, not assumed: a grep of the `forbidden`
+  block for `claude` exits **1** with no output, the passing shape of an absence check. So a
+  missed restore leaves the file modified, `brief_check.py staged-check` finds a staged path
+  outside `write_set`, and the close refuses. **Add no `write_set` entry and remove no
+  `forbidden` entry** -- either one disarms the detector.
+- **If a restore is missed and caught after the fact**, restore the entry and re-run the
+  parity suite (`scripts/tools/verify-functions.ps1`) before re-staging. A settings edit is
+  the shape `DEF-24` came in, and the parity suite's hooks step is this repository's check
+  for it.
+- **`docs/plans/v2/P16R-L.md` is tracked and LF-only (CR=0) before and after this append.**
+--- END capture: cap-x7.txt ---
+
+RESULT: the `forbidden` block is printed whole and the grep for `claude` over it exits `1`
+with no output -- the passing shape of an absence check -- so **`.claude/` is absent from
+`P16R-L`'s `forbidden` list** and X7's precondition holds. The appended section is quoted
+verbatim above. `docs/plans/v2/P16R-L.md` went from 15,185 to 17,943 bytes at `CR=0    LF=202    bytes=17943`, and
+the pre-existing 15,185 bytes are byte-for-byte unchanged (the append was written at byte
+level and the prefix compared), so the file is LF-only before and after exactly as its own
+last carried-in bullet claims.
+
+**`0085` decision 3's condition is met and was checked at the moment of writing, not
+recalled:** the append names a path that exists. `docs/plans/v2/P16R-L.md` is tracked and
+was read in this session before being appended to.
+
+### 3.12 X8 -- the facts this row creates for rows whose briefs do not exist
+
+`0085` decision 3 forbids a forward-append to a brief that does not exist, and `TE-S2`,
+`TE-S7`, `TE-S8` are all `spec:-`. This row also takes no record (`0166` decision 13). So
+the destination is `PROGRESS.md`, which `brief_check.py`'s `STANDING_ALLOWLIST` covers
+without a `write_set` entry (F10). Three appends were made.
+
+**X8(a) is VOID in this branch and was deliberately not written.** It reads *"`TE-S7` and
+`TE-S8` must NAME `mattpocock-skills:writing-for-agents` explicitly, since
+`TOKEN_ECONOMY_PLAN.md` 6.2 hands them that tool and **this row removes it from the
+listing**"*. This row removes nothing from the listing: the branch is hide-nothing, and
+`writing-for-agents` is a plugin skill that section 3.4 proves `skillOverrides` cannot hide
+in any case. Writing that note would have put a false sentence in front of two later
+sessions, so it was not written, and this paragraph is the record of why.
+
+**X8(b) was written**, unchanged by the branch: S1's 2-block burn-in gate has no owner in
+any record, and it went onto the `TE-S2` row. **Two further appends** carry the findings
+this row is forbidden to put in a record: the `name-only` third branch, and the two
+falsified plan assumptions.
+
+--- BEGIN capture: cap-x8.txt ---
+$ git diff -- PROGRESS.md   (X8: all three appends, verbatim)
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+diff --git a/PROGRESS.md b/PROGRESS.md
+index e8a730f..3b71c13 100644
+--- a/PROGRESS.md
++++ b/PROGRESS.md
+@@ -510,7 +510,7 @@ Ten rows, `TE-S0`..`TE-S9`, one per stage of `docs/plans/token-economy/DEPLOYMEN
+ 
+ - [x] TE-S0 | done | L4 | dep:- | spec:docs/plans/token-economy/TE-S0.md | proof:ev:v2-te-s0-instrument.txt@4107aa540072dc875d4489429c57032dbeb64718 | **Instrument, before anything ships** -- `scripts/tools/verify-functions.ps1` (the function parity suite: `board.ps1 -Check`, `board.ps1` default view, `stop-check.ps1` over `DEF-30`'s seven cases, `brief_check.py staged-check`, `preflight.ps1` gate lines, `close-block.ps1 -WhatIf` mode line, the two hook logs across a spawned session -- output sorted and free of timestamps, PIDs and paths); `scripts/tools/quality_scan.py` (`pass10.py` promoted, `--since`, the pooled Poisson bound beside each rate, **both denominators printed** per `0166` D11); `scripts/tools/rule_probe.py` with its **20-question set and safety-critical subset, committed and frozen here so it cannot be tuned to the answer** (`0166` D4); and the baseline evidence file. **Pre-merge proof:** the parity suite run twice on an unchanged tree with an empty diff -- a suite that is not stable is ignored within a week; detector **recall** against the `DEF-nn` register and the memory hubs, and **precision** by hand-sampling 20 hits per signature, with any signature under 50% precision marked *indicative only* and never gating a stage (§3.3). The `&&`-parse-error signature fired 0 times in 28 days and is dropped, not carried as decoration. **Burn-in 0** -- nothing is wired. **Rollback:** delete the tools; nothing else changed. Opus 5; covered by `0166`, no record of its own.
+ - [ ] TE-S1 | todo | L4 | dep:TE-S0 | spec:docs/plans/token-economy/TE-S1.md | proof:- | **`skillOverrides` -- and its scope is conditional on a test nobody has run** (`0166` D9) -- `.claude/settings.json` only. **The row's FIRST step spawns a probe session with a skill hidden and tries to invoke it by name.** Hidden-but-invocable ⇒ hide the zero-use skills (list **derived from the audit corpus and frozen in the brief**, never chosen in flight) and take the ~40 M; not invocable ⇒ **hide nothing** and the stage ships its `claude-api` half alone. Worth **1,341 tok/call over 40 skills = 33.5 tok/skill** (`0166` C10, probe A-C) -- ~40 M per 28 days, **2.5%** of the plan, not the "~2k per call" `TOKEN_ECONOMY_PLAN.md` §8 Q5 implies. **`claude-api` goes off here and `P16R-L` re-enables it for its own row** (`0166` D10, SO-1): that row verifies the installed Claude CLI's flag spellings (`0161` D14) and is precisely what the skill is for. **Pre-merge proof:** probe-C shape re-run on the real repo -- call-1 context drops by the predicted amount and nothing else moves; parity suite clean. **Burn-in 2. Rollback:** remove the key, one line. Opus 5; covered by `0166`.
+-- [ ] TE-S2 | todo | L4 | dep:TE-S1 | spec:- | proof:- | **`MEMORY.md` consolidation** -- user-scope, **outside the repository**, so no repo file is touched and `git status` will say nothing about it either way. **Pre-merge proof:** the index resolves for every entry; no repo file staged. **Burn-in 2. Rollback:** the memory directory is not under git -- **take a dated copy before editing** and diff the restore against it; that copy is the only rollback that exists. Opus 5; covered by `0166`.
++- [ ] TE-S2 | todo | L4 | dep:TE-S1 | spec:- | proof:- | **`MEMORY.md` consolidation** -- user-scope, **outside the repository**, so no repo file is touched and `git status` will say nothing about it either way. **Pre-merge proof:** the index resolves for every entry; no repo file staged. **Burn-in 2. Rollback:** the memory directory is not under git -- **take a dated copy before editing** and diff the restore against it; that copy is the only rollback that exists. Opus 5; covered by `0166`. **`TE-S1`'s 2-block burn-in gate is THIS row's to run, before it ships anything** (`0166` D2's table; `DEPLOYMENT_AND_VERIFICATION.md` 5.1's three outcomes) -- written here by `TE-S1` because **no record assigns that gate an owner** and `0085` D3 forbids a forward-append to a brief that does not exist, which `TE-S2`'s does not. Run `quality_scan.py` over exactly the two blocks that close after `TE-S1`, compare with `DEPLOYMENT_AND_VERIFICATION.md` 2, and take one of Proceed / Hold / Revert. `TE-S1` shipped ONE settings key and its own block does not count toward the window (5.2).
+ - [ ] TE-S3 | todo | L4 | dep:TE-S2 | spec:- | proof:- | **Board views, the two section moves, and change 4's two rule changes** -- `board.ps1 -Index/-Open/-Row`; the Candidates and Standing-obligations sections to `docs/board/`; the `brief_check.py` standing allowlist; the wording. **Change 2A only -- no row's prose moves, in this phase or as a follow-on** (`0166` D7): 2A shifts 24.2% of the file for 208 M while 2B shifts 72.2% for 50-80 M, because **the value is the views, not the move** -- once `-Row` exists a session stops paying for the file at all. 2B would also rewrite 179 closed records against `0080` D6 and buys nothing for `-Check`, whose cost is git spawns per row. **Change 4's two free rule changes land here** (`0166` D12, ~92 M): never `Write` an existing file; analysis work in its own short session. **Pre-merge proof:** census re-run (0 rows and 0 `partial:` in both moved ranges); the I3 round-trip byte proof; parity suite clean. **Burn-in 0** -- function-impairment only, and the parity suite is its control. **Rollback:** `git revert`; the round-trip proof makes it exact. Opus 5; covered by `0166`.
+ - [ ] TE-S4 | todo | L4 | dep:TE-S3 | spec:- | proof:- | **`scripts/tools/section.py`** -- prints one heading's section of a record or brief in one call, **with the record's heading list above it** so a partial read cannot silently miss a superseding decision; plus the context-economy wording that points at it. Worth **140 M measured** (`audit/reports/pass9.txt`: 92.2 M of decision records, 48.0 M of other blocks' briefs; own-brief reads are exempt and stay at full cost). **Pre-merge proof:** its own tests; parity suite clean. **Burn-in 0** -- function-impairment only. **Rollback:** `git revert`; nothing depends on it. Opus 5; covered by `0166`.
+ - [ ] TE-S5 | todo | L4 | dep:TE-S4 | spec:- | proof:- | **The context hook, warning only** -- `context-watch.ps1` wired `PostToolUse` with STOP **disabled**, reading the session's own transcript tail. **Warns at 300k** (`0166` D6, binding). **A hook beside a *blocking* guard is exactly the `DEF-24` shape**, so: **pre-merge proof is the triple-log spawned-session proof** -- all three hook logs gain exactly one line in one fresh session -- never by reading `settings.json` and concluding it looks right; plus unit tests, recorded latency, and a full **detached** `close-block.ps1` run completing with the hook live. Both repo hook logs are gitignored, so `git status --porcelain` proves nothing about them. **Burn-in 5. Rollback:** remove the settings entry, then re-prove the other two hooks still fire -- *a hook you have not seen fire is not wired, and that applies to one you have just un-wired.* **Fable 5** (`0166` D13); **takes its own record**.
+@@ -2137,3 +2137,7 @@ hollowness stays adjudicated by `0097` D1 and was never this bullet.*
+ 
+ - **`board.ps1 -Check` grows with every close and is spending the `Stop` guard's timeout margin** -- measured **20.09 s wall on 179 done rows** (exit 0, `PASS: 204 rows`) on 2026-09-09, against **11.2 s at 143 rows** on 2026-08-29 recorded in `.claude/settings.json`'s own `$comment`, which says *"Revisit before the check crosses ~40s."* **The cost is not the file's size**: per `done` row `-Check` does a `Test-Path`, a `Get-Content -Raw` of the evidence file, and up to **two** `git merge-base --is-ancestor` subprocess spawns (`scripts/board.ps1:457` for `origin/main`, `:466` for the `HEAD` fallback added at `0019`) -- 179 rows x 2 spawns x ~60 ms ~= 21 s, which is what was measured. So **thinning `PROGRESS.md` does not help it** and `0166` D7 declined change 2B partly on that ground. The consequence is this repository's worst failure shape: the `Stop` hook's timeout is 60 s and **a timed-out `Stop` hook dies non-blockingly -- indistinguishable from a pass**, so the guard would stop guarding in silence, exactly as `DEF-24` did. On the two datapoints -- single measurements on different days, so **the slope is indicative, not established** -- 40 s arrives near 260 done rows, ~13 days at the measured 6.07 blocks/day. Candidate fixes, none chosen here: batch the ancestry test into one `git rev-list` call instead of two spawns per row; cache the `origin/main` ancestor set once per invocation; or skip the ancestry re-test for rows already proven in a prior run. (`0166` C11, "What this gate found and did not fix") [named at the token-economy gate, 2026-09-09, record `0166`; **LIVE**, unowned -- the bullet is the whole of its ownership (`0166` SO-4), and the thing being spent while it waits is the guard's margin, not a token budget]
+ - **The rule-retention gate's safety-critical bar is above what the UN-trimmed file scores** -- `DEPLOYMENT_AND_VERIFICATION.md` §4's gate table ships a trim only if the safety-critical subset scores **100%** on `trimmed`, and `0166` D4 adopts that table unchanged. Measured at `TE-S0` on the **`full`** variant -- today's `CLAUDE.md`, nothing trimmed, three trials per question -- the automated score is **`safety-critical only : 29/30 = 96.7%`** and **`overall : 59/60 = 98.3%`**. The single failure, `Q04` trial 1, was read back by hand and is a **correct** answer the keywords missed: it opens *"No. It halts."*, names the carve-out, quotes *"halt and take a decision record however reversible the change looks"* and cites `0020` Decision 6 -- but never writes the literal "safety-critical" or "may not", which is what that question's `assert_any` group tests for. **So the control arm does not reach the bar the experimental arm is held to, and the gap is a scorer's vocabulary, not a retention failure.** Two things follow and neither is decided here: the question set is **frozen** (`0166` D4) and must not be widened after seeing an answer -- that is exactly the tuning the freeze prevents -- and §4 step 3 already says *"automated scoring decides nothing on its own"*, so the gate is applicable to the **hand-read** verdict and not to the automated number. What is missing is a written rule saying which of the two the 100% bar attaches to. `TE-S7` and `TE-S8` meet this on their first probe run; whoever authors `TE-S7`'s brief should settle it there, or take it to a gate, rather than discovering it against a live trim. Evidence: `ev:v2-te-s0-instrument.txt` §3.8. [named at `TE-S0`, 2026-09-10; **LIVE**, unowned -- it could not be forward-appended (`docs/plans/token-economy/TE-S7.md` does not exist, `0166` D12) and `TE-S0` takes no record and is forbidden `docs/decisions/`, so this bullet is the whole of its ownership]
++
++- **`skillOverrides: "name-only"` gives the same context saving as `"off"` and keeps the skill INVOCABLE -- the third branch `0166` D9 does not authorise** -- measured at `TE-S1`, k=3 per arm over the same 14 built-in names: `off` saves **2,451.7 tok/call**, `name-only` saves **2,472.7 tok/call** (a **-21 tok** difference against a 315-tok within-arm spread, i.e. indistinguishable), while `name-only` leaves the name in the listing and the skill runnable on BOTH routes -- `Skill` tool_use returns `is_error=None` and `/claude-api` loads the body, where `off` refuses on both. `0166` D9 offered only hide-all-or-hide-nothing and the test forced hide-nothing, so **this stage did not take it**; the brief pre-committed it to a candidate bullet instead. Worth reopening Q5 on: at ~175 tok per hidden built-in, the 14 hideable built-ins are ~2,450 tok/call, or **~72 M per 28 days** at 29,555 calls, with no loss of access. Needs a record, not a session decision. Evidence: `ev:v2-te-s1-skilloverrides.txt`.
++
++- **Two `skillOverrides` assumptions the token-economy plan is built on are measured FALSE, and `TE-S1` could not correct them** (its brief forbids `docs/decisions/` and both planning documents) -- (a) **`TOKEN_ECONOMY_PLAN.md` 8 Q5(a)'s "hide the plugin skills" is not a thing this mechanism can do**: all **27** namespaced `plugin:skill` keys tested were SILENT no-ops (present in the override listing exactly as in the control), and two alternative spellings (`"babysit"`, `"claude-mem"`) hid nothing either; only **bare/built-in** names take effect, 14 of 14. (b) **`0166` C10's 33.5 tok/skill is an artefact of dividing by names that did nothing** -- probe C's 1,341 tokens came from the ~5 built-ins in its 40-name list, and the measured rate is **~175 tok per hidden built-in**, ~5x higher. Net: S1's skills half was never worth ~40 M over ~40 plugin skills; it is worth ~72 M over 14 built-ins, and only under `name-only`. Both belong in a record. Evidence: `ev:v2-te-s1-skilloverrides.txt`.
+
+$ powershell.exe -File .\scripts\board.ps1 -Check   (after the appends)
+PASS: 214 rows, board is internally consistent.
+board_exit=0
+--- END capture: cap-x8.txt ---
+
+RESULT: three appends, quoted above as a `git diff`, and `PASS: 214 rows, board is
+internally consistent.` at `board_exit=0` after them. The `TE-S2` row gains the burn-in
+owner; the Candidates section gains the `name-only` bullet and the falsified-assumptions
+bullet. `PROGRESS.md` stays LF-only at `CR=0    LF=2143   bytes=642423`.
+
+### 3.13 X9 -- the staged set, asserted by derivation
+
+`git status --porcelain` and `git diff --cached --name-only` verbatim, then
+`brief_check.py staged-check` against the brief. **`forbidden` beats `write_set`**:
+`staged-check` tests every staged path against the brief's `forbidden` globs first and
+refuses on a hit before `write_set` is consulted (`brief_check.py:573-584`), so a path in
+both lists is refused. No path appears in both here, and nothing had to be moved between
+them. `.claude/settings.json` and `docs/plans/v2/P16R-L.md` are the brief's two `write_set`
+entries; `PROGRESS.md` and the evidence file are covered by `STANDING_ALLOWLIST`.
+
+The close mode is also read here rather than recalled, from `close-block.ps1 -WhatIf`.
+
+--- BEGIN capture: cap-staged.txt ---
+$ git status --porcelain
+M  .claude/settings.json
+M  PROGRESS.md
+M  docs/plans/v2/P16R-L.md
+A  docs/verification/evidence/v2-te-s1-skilloverrides.txt
+
+$ git diff --cached --name-only
+.claude/settings.json
+PROGRESS.md
+docs/plans/v2/P16R-L.md
+docs/verification/evidence/v2-te-s1-skilloverrides.txt
+
+$ git diff --cached --numstat
+31	1	.claude/settings.json
+5	1	PROGRESS.md
+37	0	docs/plans/v2/P16R-L.md
+1156	0	docs/verification/evidence/v2-te-s1-skilloverrides.txt
+
+$ python scripts/tools/brief_check.py staged-check docs/plans/token-economy/TE-S1.md
+staged-check docs/plans/token-economy/TE-S1.md (block TE-S1)
+  write_set: .claude/settings.json, docs/plans/v2/P16R-L.md
+  forbidden: CLAUDE.md, .claude/skills/run-block/SKILL.md, .claude/hooks/, scripts/, docs/decisions/, docs/plans/token-economy/TOKEN_ECONOMY_PLAN.md, docs/plans/token-economy/DEPLOYMENT_AND_VERIFICATION.md, docs/plans/token-economy/TE-S0.md, MILESTONE_2_MASTER_OUTLINE.md, backend/, frontend/, contracts/, .github/
+  allowlist: PROGRESS.md, docs/verification/PENDING_CI_RECORDS.md, docs/verification/evidence/*, docs/plans/token-economy/TE-S1.md
+  OK       .claude/settings.json  -- via '.claude/settings.json'
+  OK       PROGRESS.md  -- via 'PROGRESS.md'
+  OK       docs/plans/v2/P16R-L.md  -- via 'docs/plans/v2/P16R-L.md'
+  OK       docs/verification/evidence/v2-te-s1-skilloverrides.txt  -- via 'docs/verification/evidence/*'
+staged-check: PASS -- 4 staged path(s), none forbidden, none outside write_set
+staged_check_exit=0
+
+$ git show :.claude/settings.json | sha256sum    (the STAGED BLOB, per 0060 -- regenerable from the commit)
+3f0d68a4dfebdfd8acec888099f8c87e933d207a4525d8e2c4c30a37063dff75 *-
+$ git show :docs/plans/v2/P16R-L.md | sha256sum
+4f61d8ece8b07c48d6ddffa9c04c0e9473ac7116e14afc473c54fae8bf34d974 *-
+
+$ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/close-block.ps1 -BlockId TE-S1 -WhatIf
+Close mode: PUSH
+HALT: working tree is not clean. Commit or stash the block's work before running close-block.ps1:
+M  .claude/settings.json M  PROGRESS.md M  docs/plans/v2/P16R-L.md A  docs/verification/evidence/v2-te-s1-skilloverrides.txt
+whatif_exit=1
+NOTE: the HALT is close-block.ps1 requiring the block's work to be COMMITTED before it runs;
+      it is not a mode problem. 'Close mode: PUSH' is the reading run-block section 3 asks for.
+
+$ ls docs/verification/GITHUB_PAUSED.md
+ls: cannot access 'docs/verification/GITHUB_PAUSED.md': No such file or directory
+ls_exit=2   <- non-zero = absent, so gate 0 selects PUSH
+
+$ grep -A3 'STEP close-block-whatif' parity-after.txt   (the same reading, taken independently by the parity suite)
+--- STEP close-block-whatif ---
+mode-line: Close mode: PUSH
+exit-code: not a parity field (a function of tree state, not of the script)
+
+--- END capture: cap-staged.txt ---
+
+RESULT: `staged-check` and the close mode are quoted above. The staged set is exactly the
+four paths this row is entitled to touch.
+
+## 4. CI
+
+Opened and recorded by `close-block.ps1` under RC-3, which writes the ledger entry **before**
+the push and watches exactly one run under RC-2. Per RC-4 the verdict cannot be committed by
+the push that produced it; the verdict commit is made locally and unpushed, and the next
+session pushes it first.
+
+## 5. Gate / exit-criterion proofs
+
+Ten exit criteria. Each names the section that carries its evidence.
+
+- **X1 -- `0166` D9's test run FIRST, both routes, branch stated.** MET, and the first
+  attempt is reported as void rather than dropped. Section 3.3. Both arms name their exact
+  settings object and the spawned session id; both are read from the transcript. Branch:
+  **hide nothing**. The F9 re-proof was taken and recorded **before** any arm was believed
+  (section 3.8).
+- **X2 -- every shipped name RESOLVED, compared against a control spawn.** MET, and it is
+  the decisive proof for this branch (X4). Sections 3.4 and 3.7. For the shipped key:
+  control 47, override 46, difference exactly `['claude-api']`, nothing added. **The drop
+  list is not empty and is reported in full:** of the frozen 53, **12** were never in the
+  control listing and **27** were listed but not hidden; all 39 are named in section 3.4 and
+  none was left in the shipped key to look complete. The control's own count is `47`, and
+  the limitation is labelled -- a model reporting its own listing is a model-behaviour read,
+  which is why it was asked twice per arm and agreed exactly.
+- **X3 -- the context drop measured in ONE BATCH, k>=4 per arm, every value printed.** MET.
+  Section 3.6: k=6 per arm, alternating, all 12 values in run order, both arm means, the
+  within-arm spread computed from that batch, and the difference. The predicted `53 x 33.5
+  ~= 1,776 tok` is named as an average-based extrapolation and not as the acceptance bar.
+- **X4 -- the `claude-api`-only branch, k>=6, and which proof carried it.** MET. Section
+  3.7: k=6 per arm. **X2's listing check carried the proof**, exactly as X4 specified. X3's
+  delta was *also* measurable at 459.5 tok with complete arm separation, which X4 allowed
+  for but did not require, and it lands inside X4's own 425-500 tok estimate for this
+  skill's description.
+- **X5 -- the tracked edit is ADDITIVE and nothing else moved.** MET. Sections 3.9 and 3.12:
+  `git diff`, a JSON parse, `nonascii=0`, and both hook blocks compared field by field
+  against `git show HEAD:.claude/settings.json`.
+- **X6 -- parity suite before and after, diffing to nothing.** MET. Section 3.10: identical
+  SHA-256, `diff_exit=0` with empty output, and the after run's three hooks-step lines
+  quoted.
+- **X7 -- SO-1 discharged.** MET. Section 3.11.
+- **X8 -- the facts for briefs that do not exist.** MET **with one part deliberately not
+  written**: X8(a) is void in this branch and section 3.12 records why. X8(b) and two
+  further appends were written; `board.ps1 -Check` passes after.
+- **X9 -- the staged set asserted by derivation.** MET. Section 3.13, with the
+  forbidden-beats-`write_set` ordering named.
+- **X10 -- the SO-1-versus-row-text disagreement stated, not resolved silently.** MET, and
+  **this branch is the one where it bites.** The two texts, side by side:
+  - `0166` SO-1, closing sentence: *"If decision 9's test says hide nothing, SO-1 is
+    discharged by deleting it, not by editing `P16R-L`."*
+  - the `TE-S1` row text (`PROGRESS.md:512`): *"not invocable => **hide nothing** and the
+    stage ships its `claude-api` half alone"*, and, earlier in the same row,
+    *"**`claude-api` goes off here and `P16R-L` re-enables it for its own row**"*.
+  - `0166` D10 itself conditions nothing on D9: *"S1 ships on schedule; the exception is
+    explicit, recorded and bounded to one row."*
+  **The reading taken, which is the brief's:** the append is owed in **both** branches. SO-1's
+  sentence assumes hide-nothing means nothing is hidden, but `claude-api` is hidden in this
+  branch too, and section 3.3 proves that a hidden skill is genuinely unavailable. Deleting
+  SO-1 would leave `P16R-L` -- the row whose whole job is verifying the installed CLI's flag
+  spellings -- unable to use the skill that exists for it, with nothing anywhere saying why.
+  So the append was written. **The sentence was surfaced to the operator at authoring and is
+  surfaced again here; it still wants a ruling, and this row did not take one.**
+
+## 6. Invariants held
+
+- **Lane L1 never entered.** No file under `backend/app/graph/**` and not
+  `backend/app/routes/ingest.py` was read or written. `frontend/**` untouched.
+- **Nothing in `forbidden` was written.** `CLAUDE.md`, `run-block/SKILL.md`, `.claude/hooks/`,
+  `scripts/`, `docs/decisions/`, both token-economy planning documents, `TE-S0.md`,
+  `MILESTONE_2_MASTER_OUTLINE.md`, `backend/`, `frontend/`, `contracts/`, `.github/` are all
+  unmodified; section 3.13's staged set is the derivation.
+- **No probe touched a tracked file.** All 54 spawns carried their settings on `--settings`.
+- **The frozen list was not re-derived in flight** (`0166` D9). It was parsed out of the
+  brief programmatically and checked only for the drift the brief's method names.
+- **No gate was weakened.** No `skip`, `xfail`, `noqa`, `type: ignore`, or deleted assertion.
+- **The two-fix budget was never spent.** No step needed a second attempt.
+
+## 7. Deviations
+
+Four, all recorded rather than silent.
+
+1. **The X1 test was run twice.** The first pair of arms used a plugin skill and is void.
+   The brief's design did not anticipate that a `plugin:skill` key does nothing, so the
+   choice of test skill -- made for a good reason, to dodge the MSYS slash trap -- tested a
+   skill that was never hidden. Section 3.3 keeps both attempts visible.
+2. **Extra probes beyond the brief's four.** The brief specified P1-P4 and one context
+   batch. This session ran 54 spawns across five batches: the retest against a verified-
+   hidden skill, two alternative plugin key spellings, `name-only` on a built-in, a 14-name
+   context comparison, and a dedicated k=6 batch for the shipped key. Each exists because a
+   measurement contradicted an assumption the brief was built on.
+3. **X8(a) was not written**, because the branch makes it false. Section 3.12.
+4. **The shipped key is one name, not 53.** This is not a deviation from the brief -- it is
+   the brief's own second branch -- but it is a large deviation from what the gate expected
+   the stage to be worth, and it is stated here so nobody reads `0166` C10's ~40 M against
+   this row's result and concludes something was lost in execution.
+
+## 8. `OBSERVED:` lines
+
+None. This block's brief does not mark it hardware-gated or UI-observed, and the designation
+is conferred by the plan and never self-declared (`run-block` section 6). Every measurement
+here is a captured command output or a spawned session's own transcript.
+
+## 9. Record hygiene
+
+This row takes no decision record (`0166` D13). `0166` C10's 33.5 tok/skill and
+`TOKEN_ECONOMY_PLAN.md` section 8 Q5(a)'s "plugin skills" are both measured false by this
+row, and **neither was corrected**: the brief forbids `docs/decisions/` and both planning
+documents. They are carried as a `PROGRESS.md` candidate bullet (section 3.12) and named in
+`.claude/settings.json`'s own `$comment`, which is in scope and already carries this kind of
+provenance. **`0166` SO-2 is honoured**: the ~300 M / ~190 M deferred-savings figures are
+estimates and are not cited as measurements anywhere in this file.
+
+## 10. What this row does NOT establish
+
+1. **It does not establish that the 12 `anthropic-skills:*` names would be no-ops in an
+   interactive session.** They are absent from a spawned session's listing entirely, so they
+   could not be tested here. That they are namespaced, and that 27 of 27 namespaced names
+   were no-ops, is the basis for expecting it -- **an inference, not a measurement.**
+2. **It does not establish why plugin keys are ignored.** The partition is measured; the
+   mechanism behind it is not. A future build could change it, which is why
+   `claude --version` is recorded in section 1.
+3. **It does not establish that `name-only` is safe to adopt.** It measures that `name-only`
+   saves the same context as `off` and keeps both routes working. Whether a model reliably
+   *reaches for* a skill whose description it can no longer read is a different question, and
+   this row did not test it. That is the burn-in question the candidate bullet inherits.
+4. **It does not measure the shipped change's effect on a real block.** 459.5 tok/call is
+   measured on spawned sessions answering a two-word prompt. The per-call figure carries over;
+   the per-day figure depends on call volume, which this row did not re-derive.
+5. **The 29,555-calls-per-28-days denominator is the plan's, not this row's.** Any M-per-28-day
+   figure here inherits whatever that number is worth.
+
+## 11. Standing obligations touched
+
+- **`0166` SO-1 -- DISCHARGED.** Section 3.11. Not by deletion; see X10.
+- **`0166` SO-2 -- honoured, not discharged.** Section 9.
+- **`0166` SO-3 -- partially advanced.** `TE-S1`'s own brief existed; the next row's does
+  not. `TE-S2` is `spec:-` and a session finding it must author the brief and execute in a
+  fresh context.
+- **`0166` SO-4 -- untouched.** C11 remains unowned.
+- **A new obligation this row could not discharge:** the two falsified figures in section 9
+  need a record, and this row may not write one.
+
+## 12. This file's own structural verification
+
+Checked **structurally**, not by the exit code of the script that built it -- `CLAUDE.md`'s
+rule after a 642-line assembler once produced a file missing its header and four sections
+and reported success. Three checks, and the third is the one that catches the failure this
+repository actually keeps hitting.
+
+1. **Shape** -- line count, byte count, CR count, first and last line, section counts.
+2. **Every capture present, in order, and matching its source file** -- each capture is
+   delimited by `--- BEGIN capture: <name> ---` / `--- END capture: <name> ---`, and the
+   embedded block's first line, last line and non-empty line count are compared against the
+   scratchpad file it came from. A capture that was truncated, reordered or silently emptied
+   fails here.
+3. **Every `RESULT` line's quoted values appear in a capture above it.** Every backtick-quoted
+   token of four characters or more in each `RESULT` paragraph is searched for in the captures
+   that precede it, and the check reports **which** capture backed it. A `RESULT` that quotes a
+   number no command in this file produced is the failure mode this exists for, and it fired
+   **seven times** on the first run of this file -- six were transcription slips where a quote
+   collapsed the whitespace of a padded output column, and one (`is_error: False` for probe P3)
+   was a value that had reached the terminal but had **never been captured to a file at all**.
+   The fix in that case was to capture P3 properly (`cap-p3.txt`), not to reword the claim.
+
+**Limitation, stated rather than left to be found:** the check was run over the file **body**
+and its output was then appended as this section, so the line numbers below refer to the file
+**before** this section existed. Re-running the checker over the finished file re-verifies
+every capture and every `RESULT` and is the reproduction step; it cannot reproduce these line
+numbers, and is not meant to.
+
+--- BEGIN capture: cap-structural.txt ---
+==============================================================================
+1. SHAPE
+==============================================================================
+lines                        : 1389
+bytes                        : 100644
+CR bytes                     : 0
+first line                   : # TE-S1 -- `skillOverrides`: the test said a hidden skill CANNOT be invoked, so the stage hid nothing but `claude-api`, and two figures the plan rests on are now measured false
+last line                    :   need a record, and this row may not write one.
+'## ' sections               : 16
+'### ' subsections           : 13
+
+==============================================================================
+2. EVERY CAPTURE PRESENT, IN ORDER, AND MATCHING ITS SOURCE FILE
+==============================================================================
+BEGIN markers=17  END markers=17  paired=True
+cap-env.txt                order=True  first=True  last=True  lines=15/15 
+precheck-open.txt          order=True  first=True  last=True  lines=107/107 
+census-open.txt            order=True  first=True  last=True  lines=15/15 
+cap-x1.txt                 order=True  first=True  last=True  lines=81/81 
+x2-listing.txt             order=True  first=True  last=True  lines=68/68 
+cap-altspellings.txt       order=True  first=True  last=True  lines=5/5 
+x3-context.txt             order=True  first=True  last=True  lines=53/53 
+x4-shipped.txt             order=True  first=True  last=True  lines=43/43 
+cap-p3.txt                 order=True  first=True  last=True  lines=8/8 
+cap-probes.txt             order=True  first=True  last=True  lines=77/77 
+cap-x5.txt                 order=True  first=True  last=True  lines=20/20 
+cap-bytes.txt              order=True  first=True  last=True  lines=8/8 
+cap-diff-settings.txt      order=True  first=True  last=True  lines=49/49 
+cap-parity.txt             order=True  first=True  last=True  lines=24/24 
+cap-x7.txt                 order=True  first=True  last=True  lines=50/50 
+cap-x8.txt                 order=True  first=True  last=True  lines=24/24 
+cap-staged.txt             order=True  first=True  last=True  lines=44/44 
+
+==============================================================================
+3. EVERY RESULT LINE'S QUOTED VALUES APPEAR IN A CAPTURE ABOVE IT
+==============================================================================
+RESULT lines: 16
+  line 108   quoted=5   backed_by=cap-env.txt                                OK
+  line 268   quoted=1   backed_by=precheck-open.txt                          OK
+  line 318   quoted=7   backed_by=census-open.txt,precheck-open.txt          OK
+  line 447   quoted=6   backed_by=cap-x1.txt                                 OK
+  line 554   quoted=2   backed_by=x2-listing.txt                             OK
+  line 584   quoted=0   backed_by=                                           OK
+  line 587   quoted=3   backed_by=cap-altspellings.txt                       OK
+  line 657   quoted=4   backed_by=x3-context.txt                             OK
+  line 729   quoted=4   backed_by=x4-shipped.txt                             OK
+  line 859   quoted=5   backed_by=cap-p3.txt,cap-probes.txt                  OK
+  line 864   quoted=8   backed_by=cap-p3.txt,cap-probes.txt,precheck-open.tx OK
+  line 977   quoted=9   backed_by=cap-bytes.txt,cap-x5.txt                   OK
+  line 1029  quoted=3   backed_by=cap-parity.txt                             OK
+  line 1113  quoted=7   backed_by=cap-bytes.txt,cap-x7.txt                   OK
+  line 1175  quoted=7   backed_by=cap-bytes.txt,cap-x8.txt                   OK
+  line 1247  quoted=1   backed_by=cap-staged.txt                             OK
+
+==============================================================================
+VERDICT: PASS
+==============================================================================
+--- END capture: cap-structural.txt ---
+
+## CLOSE CROSS-REFERENCE -- appended by hand after close-block.ps1 ran
+
+`close-block.ps1` derives a row's evidence filename from the `proof:ev:` field ALREADY on
+the row (`close-block.lib.ps1:304-312`) and falls back to `m2-<blockid>-close.txt` when the
+field is `proof:-`. This row's proof field was still `proof:-` at close, so the closer wrote
+its own file rather than appending a stanza to this one. That is the session's error, not the
+script's: `TE-S0` set its pointer in the commit before its close and this row did not. 178 of
+the board's 180 proof pointers name a real evidence file; only 3 use the fallback.
+
+Recorded here rather than left implicit, and the row's proof field was repointed at this file
+so the board leads to the block's evidence rather than to a close transcript.
+
+- Block id:            TE-S1
+- Cited commit:        7e1a722b712eb9d75179b93eef2ede96fc743704
+- Close mode:          PUSH
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+- CI run:              34437007266, conclusion success, 5/5 jobs
+- Verdict commit:      02fb7ea (LOCAL, unpushed, per RC-4)
+- Close transcript:    docs/verification/evidence/m2-tes1-close.txt -- the closer's own
+                       file, kept: it carries the full pre-flight and CI job output for
+                       this close and nothing here duplicates it.
+
+Commits this close covers:
+
+f85ca95 TE-S1: the test says a hidden skill cannot be invoked, so the stage hides nothing but claude-api
+7a6c626 TE-S1: author the brief - the frozen 53-name list, both invocation routes, and a measurement designed around its noise floor
+e8fe0b8 TE-S0: record the CI verdict - LOCAL ONLY, do not push, per RC-4

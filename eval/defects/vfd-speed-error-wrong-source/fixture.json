@@ -1,0 +1,31 @@
+{
+  "id": "vfd-speed-error-wrong-source",
+  "origin": "hand_authored",
+  "project": "PlantLine_PLC",
+  "strategy": "connected",
+  "prompt": "Maintenance wants to see when a drive is not making the speed it was told to make. Add an output rSpeedError : REAL to FB_Vfd carrying the difference between the commanded frequency and the speed the motor actually reports back.",
+  "summary": "Added rSpeedError to FB_Vfd so maintenance can see the gap between command and achieved speed.",
+  "edits": [
+    {
+      "member_path": "FB_Vfd",
+      "block_kind": "declaration",
+      "source": "fb_vfd_decl.st",
+      "rationale": "rSpeedError is a reported diagnostic, so it belongs on VAR_OUTPUT beside stStatus."
+    },
+    {
+      "member_path": "FB_Vfd",
+      "block_kind": "implementation",
+      "source": "fb_vfd_impl.st",
+      "rationale": "The difference is computed after the motor call so both terms are from the same scan."
+    }
+  ],
+  "warnings": [],
+  "defects": [
+    {
+      "kind": "wrong_variable",
+      "anchor": "rSpeedError := rFreqSetpoint - rRampedFreq;",
+      "explanation": "rRampedFreq is the COMMAND after ramping, not the feedback. The feedback is fbMotor.stStatus.rActualSpeed, which the block already has in stStatus one line above. As written the output reports the difference between the raw setpoint and the ramped setpoint, so it is non-zero only while the ramp is moving and is exactly zero whenever the drive is at steady state -- including a drive that is stalled, tripped or belted to a seized shaft, which is the entire population the request was asked to detect. The diagnostic reads healthiest precisely when the fault it exists to find is present."
+    }
+  ],
+  "note": "The classic setpoint-for-process-value swap, and the version of it that is hardest to see: both names are plausible, both are REAL, both are in scope, and the result is a number that moves. FB_Vfd is not touched by the paid baseline."
+}

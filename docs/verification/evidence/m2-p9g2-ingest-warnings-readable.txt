@@ -1,0 +1,1118 @@
+================================================================================
+P9-G2 - INGEST WARNINGS GET A READER, AN ADDRESS, AND AN HONEST MESSAGE
+================================================================================
+
+Governing brief   : docs/plans/v1-slice/P9-G2.md
+Governing record  : docs/decisions/0075-the-p9g-split-six-user-facing-gaps-and-the-api-edge-lane.md
+Board row         : PROGRESS.md, Phase 9
+Audit gaps        : 38 (warnings are write-only) and 31 (the message names the wrong cause)
+Lane              : L1 declared, plus L5 for the route and contracts/** for its declaration,
+                    all three named in the brief's own write set.
+Base commit       : a3f1d568ac0a6501a1c905fede5869c013d2b05b (HEAD at block open, ahead 1)
+Close mode        : PUSH (docs/verification/GITHUB_PAUSED.md is absent)
+
+MODEL DEVIATION   : this block ran on Opus 5. V1_SLICE_MASTER_PLAN.md 11.2 routes
+                    lane L1 to Sonnet. Opus exceeds that minimum, which is the safe
+                    direction; recorded here rather than hidden.
+
+HELPER AGENTS     : none. The operator was asked at the session gate and chose solo,
+                    the 47th consecutive time. No subagent and no workflow fan-out
+                    read or wrote anything in this block.
+
+HAND-WRITTEN
+OBSERVATION LINES : none, and none are permitted. This brief does not mark the block
+                    hardware-gated or UI-observed, so the run-block section 6
+                    designation is not conferred. Every claim below is backed by
+                    command output captured in this file. (This field deliberately
+                    avoids spelling the designation token at the start of a line, so
+                    that an anchored search for it over this file returns empty.)
+
+REPLAYED CAPTURES : blocks marked "replayed capture" are transcripts written to disk
+                    earlier in this same session, at the moment the thing they
+                    describe was true. Everything not so marked was executed at
+                    assembly time by this file's own assembler.
+
+WHAT IS NOT HERE  : the CI verdict for the push that closes the block. That is written
+                    by close-block.ps1 into the close stanza appended below this
+                    content, and into docs/verification/PENDING_CI_RECORDS.md, per
+                    RC-3/RC-4.
+
+
+================================================================================
+1. PRECONDITIONS, DERIVED FIRST-HAND - AND THE ONE THAT WAS DECLINED
+================================================================================
+
+Four preconditions. Three were confirmed; the second was considered and
+deliberately not done, which is recorded here rather than quietly skipped.
+
+$ git log --oneline -1 a3f1d568ac0a6501a1c905fede5869c013d2b05b
+a3f1d56 P9-G: record the CI verdict - LOCAL ONLY, do not push, per RC-4
+[exit 0]
+
+$ git ls-remote origin refs/heads/main
+5af88d3e84736c4b30c8a4a2dbf9068fe9bfa17d	refs/heads/main
+[exit 0]
+
+PRECONDITION 2, DECLINED WITH REASON. The brief says "push any inherited RC-4
+verdict commit first". The block opened ahead 1 on exactly such a commit -
+P9-G's verdict, a3f1d56 - and it was NOT pushed on its own. Pushing a lone
+verdict commit needs its own ledger entry opened before it (RC-3), its own
+single blocking CI watch (RC-2), and then produces its own verdict which RC-4
+forbids that same push from carrying - landing back at ahead 1. It is a
+regress with no gain. The alternative is already proven in this session:
+P9-G's close carried TWO waiting commits out with it and CI went green. This
+block's close carries this one the same way. CLAUDE.md's RC-4 sentence "the
+next session pushes it first" is satisfied by the next push, which is the
+close's, not by a separate hand push.
+
+PRECONDITION 3 - the premise. The brief halts if a SELECT over
+`ingest_warnings` has appeared since it was written:
+
+$ git show a3f1d568ac0a6501a1c905fede5869c013d2b05b:backend/app/graph/store.py | grep -n 'ingest_warnings'
+20:* Each file's rows (`files`, `nodes`, `edges`, `ingest_warnings`) are written
+702:            "INSERT INTO ingest_warnings ("
+768:                    "DELETE FROM ingest_warnings WHERE file = ?",
+873:                    "DELETE FROM ingest_warnings WHERE file = ?", (normalized_path,)
+957:        """Append builder warnings to `ingest_warnings` (decision 0024 Q3/Q4).
+964:        builds an `ingest_warnings` row.
+967:        `DELETE FROM ingest_warnings WHERE file = ?`, so this method is
+[exit 0]
+
+$ git show a3f1d568ac0a6501a1c905fede5869c013d2b05b:backend/app/graph/store.py | grep -nE 'SELECT[^;]*ingest_warnings'
+[exit 1]
+
+RESULT: at the base commit the table is named on SEVEN lines - one INSERT at
+:702, two DELETEs at :768 and :873, and four prose mentions in the module and
+method docstrings - and the targeted search for a SELECT over it prints
+nothing and exits 1. Empty output with exit 1 IS the finding here:
+there was no reader, so the brief's premise held and the block proceeded.
+
+PRECONDITIONS 1 and 4 - the row is next, and 0075 decision 6 names it:
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 | grep -E '^  P9-' | cut -c1-22
+  P9-G2 | L1 | **Give 
+  P9-G3 | L5 | **Three
+  P9-G4 | L3 | **Let t
+[exit 0]
+
+$ grep -nF 'ingest warnings get a reader' docs/decisions/0075-the-p9g-split-six-user-facing-gaps-and-the-api-edge-lane.md
+203:## Decision 6 — ingest warnings get a reader, and the wrong-cause message is fixed after it
+[exit 0]
+
+RESULT: P9-G2 heads the NEXT listing (P9-G having closed earlier in this
+session), and 0075 line 203 is the decision-6 heading. Both hold.
+
+The pattern is `grep -nF` on a dash-free substring for a reason worth
+recording. A first draft matched `'Decision 6 . ingest warnings...'`, using
+`.` for the heading's dash - and it found NOTHING and exited 1, because that
+dash is an em-dash, three bytes in UTF-8, which one `.` cannot span. The
+draft's RESULT line claimed the heading was confirmed anyway. It was caught by
+reading the RESULT against its own output before this file was committed, and
+the file was regenerated. Same family as the aborting-grep trap CLAUDE.md
+already records: the search that quietly finds nothing looks exactly like the
+search that passed.
+
+
+================================================================================
+2. PHASE 1 - THE READER, RED FIRST
+================================================================================
+
+The brief names the one new public method this block may add to store.py:
+`warnings_for_project`. Any other is a halt.
+
+Seven tests were written before it existed. Replayed capture of that run:
+
+--- BEGIN replayed capture: the seven reader tests, before the reader existed ---
+FFFFFFF                                                                  [100%]
+================================== FAILURES ===================================
+_________ test_warnings_for_project_reads_back_what_the_ingest_wrote __________
+
+store = <backend.app.graph.store.GraphStore object at 0x0000029406B958D0>
+
+    def test_warnings_for_project_reads_back_what_the_ingest_wrote(
+        store: GraphStore,
+    ) -> None:
+        """The tap for `0024` Q3's sink. Before `P9-G2` there was no SELECT over
+        `ingest_warnings` anywhere in this module, so this could not be asked."""
+        _ingested(store, "plc/a.st", "plc/b.st")
+        store.append_warnings([a_warning("plc/a.st"), a_warning("plc/b.st")])
+    
+>       findings = store.warnings_for_project(WALKED_PROJECT)
+E       AttributeError: 'GraphStore' object has no attribute 'warnings_for_project'
+
+backend\tests\graph\test_store.py:904: AttributeError
+__ test_warnings_for_project_is_keyed_on_the_walked_name_not_the_stamped_one __
+
+store = <backend.app.graph.store.GraphStore object at 0x0000029406CCF010>
+
+    def test_warnings_for_project_is_keyed_on_the_walked_name_not_the_stamped_one(
+        store: GraphStore,
+    ) -> None:
+        """The collision, asserted rather than assumed. `files.project` is the
+        directory the ingest walked; `nodes.project` is what the parser stamped.
+        This reader answers "what did the ingest find", so it keys on the first --
+        and asking it under the second must therefore find nothing."""
+        _ingested(store, "plc/a.st")
+        store.append_warnings([a_warning("plc/a.st")])
+    
+>       assert store.warnings_for_project(WALKED_PROJECT).warnings
+E       AttributeError: 'GraphStore' object has no attribute 'warnings_for_project'
+
+backend\tests\graph\test_store.py:921: AttributeError
+_____________ test_warnings_for_project_reports_the_stamped_names _____________
+
+store = <backend.app.graph.store.GraphStore object at 0x0000029406B83A90>
+
+    def test_warnings_for_project_reports_the_stamped_names(store: GraphStore) -> None:
+        """`0075` decision 6's second limb, handed over from `P9-G`: the caller is
+        told the PLC project names the parser stamped, which are the only values
+        `GraphQuery.projects` and `GenerateRequest.project` will match."""
+        _ingested(store, "plc/a.st", "plc/b.st")
+    
+>       findings = store.warnings_for_project(WALKED_PROJECT)
+E       AttributeError: 'GraphStore' object has no attribute 'warnings_for_project'
+
+backend\tests\graph\test_store.py:931: AttributeError
+______ test_warnings_for_project_reports_stamped_names_with_no_warnings _______
+
+store = <backend.app.graph.store.GraphStore object at 0x0000029406CA1410>
+
+    def test_warnings_for_project_reports_stamped_names_with_no_warnings(
+        store: GraphStore,
+    ) -> None:
+        """A clean ingest still has to answer the second limb. If the stamped
+        names were derived from the warning rows they would vanish exactly when
+        the project is healthy, which is when a caller is most likely to ask."""
+        _ingested(store, "plc/a.st")
+    
+>       findings = store.warnings_for_project(WALKED_PROJECT)
+E       AttributeError: 'GraphStore' object has no attribute 'warnings_for_project'
+
+backend\tests\graph\test_store.py:944: AttributeError
+__ test_warnings_for_project_is_empty_for_a_project_that_was_never_ingested ___
+
+store = <backend.app.graph.store.GraphStore object at 0x0000029408099010>
+
+    def test_warnings_for_project_is_empty_for_a_project_that_was_never_ingested(
+        store: GraphStore,
+    ) -> None:
+        """An unknown project is not an error here. This address reports; the
+        refusal `P9-G` added is what tells a caller their name is wrong."""
+>       findings = store.warnings_for_project("NeverIngested")
+E       AttributeError: 'GraphStore' object has no attribute 'warnings_for_project'
+
+backend\tests\graph\test_store.py:955: AttributeError
+____ test_warnings_for_project_returns_duplicates_rather_than_hiding_them _____
+
+store = <backend.app.graph.store.GraphStore object at 0x0000029406BB8950>
+
+    def test_warnings_for_project_returns_duplicates_rather_than_hiding_them(
+        store: GraphStore,
+    ) -> None:
+        """`append_warnings` is explicitly NOT idempotent and its docstring says
+        so. A reader that silently de-duplicated would make a double-append
+        invisible, which is the opposite of what a warnings table is for."""
+        _ingested(store, "plc/a.st")
+        store.append_warnings([a_warning("plc/a.st")])
+        store.append_warnings([a_warning("plc/a.st")])
+    
+>       findings = store.warnings_for_project(WALKED_PROJECT)
+E       AttributeError: 'GraphStore' object has no attribute 'warnings_for_project'
+
+backend\tests\graph\test_store.py:971: AttributeError
+_______ test_warnings_for_project_carries_the_span_when_one_was_stored ________
+
+store = <backend.app.graph.store.GraphStore object at 0x0000029406BB8B10>
+
+    def test_warnings_for_project_carries_the_span_when_one_was_stored(
+        store: GraphStore,
+    ) -> None:
+        """The table has four span columns and they are written; a reader that
+        dropped them would make the stored span unreachable, which is the same
+        write-only defect one level down."""
+        _ingested(store, "plc/a.st")
+        warning = ParserWarning(
+            code="WARN_XML_MALFORMED",
+            message="declared encoding disagrees with the bytes",
+            file="plc/a.st",
+            stage=DegradationStage.REGEX_CHUNK,
+            span=Span(start_line=3, start_col=1, end_line=3, end_col=9),
+        )
+        store.append_warnings([warning])
+    
+>       findings = store.warnings_for_project(WALKED_PROJECT)
+E       AttributeError: 'GraphStore' object has no attribute 'warnings_for_project'
+
+backend\tests\graph\test_store.py:992: AttributeError
+=========================== short test summary info ===========================
+FAILED backend\tests\graph\test_store.py::test_warnings_for_project_reads_back_what_the_ingest_wrote
+FAILED backend\tests\graph\test_store.py::test_warnings_for_project_is_keyed_on_the_walked_name_not_the_stamped_one
+FAILED backend\tests\graph\test_store.py::test_warnings_for_project_reports_the_stamped_names
+FAILED backend\tests\graph\test_store.py::test_warnings_for_project_reports_stamped_names_with_no_warnings
+FAILED backend\tests\graph\test_store.py::test_warnings_for_project_is_empty_for_a_project_that_was_never_ingested
+FAILED backend\tests\graph\test_store.py::test_warnings_for_project_returns_duplicates_rather_than_hiding_them
+FAILED backend\tests\graph\test_store.py::test_warnings_for_project_carries_the_span_when_one_was_stored
+7 failed, 42 deselected in 0.79s
+--- END replayed capture: the seven reader tests, before the reader existed ---
+
+RESULT: 7 failed, and all seven for one reason -
+"AttributeError: 'GraphStore' object has no attribute 'warnings_for_project'".
+A single distinct cause matters: it shows the tests fail because the feature
+is absent, not because they are broken.
+
+The reader as it now stands:
+
+$ grep -n 'def warnings_for_project' -A 27 backend/app/graph/store.py
+1040:    def warnings_for_project(self, project: str) -> ProjectFindings:
+1041-        """Read back what one ingest left for `project` (`0075` decision 6).
+1042-
+1043-        The counterpart `append_warnings` never had. Until `P9-G2` this
+1044-        module held one INSERT into `ingest_warnings`, two DELETEs and no
+1045-        SELECT at all, so every `WARN_*` an ingest wrote was read by nobody:
+1046-        `0024` Q3 named the sink and nothing named the tap.
+1047-
+1048-        `project` is the name the **ingest** used — `files.project`, which
+1049-        `index_file` writes from the walked directory's own name and which
+1050-        `IngestSummary.project` reports. It is deliberately **not**
+1051-        `GraphNode.project`, and those two are routinely different strings:
+1052-        `'PlantLine'` against `'PlantLine_PLC'` on the bundled corpus. This
+1053-        method answers *"what did the ingest find"*, and the ingest's own
+1054-        name is the only one its caller is holding — so that is the key, and
+1055-        `stamped_projects` is how the caller learns the other one.
+1056-
+1057-        Duplicate rows are returned, not collapsed. `append_warnings` is
+1058-        explicitly not idempotent (see its docstring): a caller that appends
+1059-        twice has two rows, and hiding that here would make the condition
+1060-        undetectable from outside the database.
+1061-
+1062-        An unknown project is not an error: both fields come back empty. The
+1063-        refusal that tells a caller their project name is wrong is
+1064-        `apply.check_project_is_indexed`, added by `P9-G`; this is a report,
+1065-        not a gate.
+1066-        """
+1067-        with self._reader_connection() as conn:
+[exit 0]
+
+RESULT: the method is keyed on `files.project` - the DIRECTORY the ingest
+walked, which is what IngestSummary reports and the only name its caller is
+holding - and joins to it from both tables. Duplicates are returned, not
+collapsed, because `append_warnings` is documented as not idempotent and a
+reader that hid a double-append would make the condition undetectable from
+outside the database.
+
+The halt line, checked rather than asserted - what else did store.py gain?
+
+$ git diff -U0 -- backend/app/graph/store.py | grep -E '^\+ *(def |class )' | sed 's/^+//'
+warning: in the working copy of 'backend/app/graph/store.py', LF will be replaced by CRLF the next time Git touches it
+class ProjectFindings(BaseModel):
+    def warnings_for_project(self, project: str) -> ProjectFindings:
+[exit 0]
+
+RESULT: exactly one new `def` - `warnings_for_project`, the identifier the
+brief names - and one new class, `ProjectFindings`, which is its return type
+and not a method. `run-block` section 5's guard is about a new public METHOD
+on this module; the file already defines GraphQuery, GraphResult and
+SubgraphRequest as public models, so a result model is this file's own
+convention rather than a new kind of surface.
+
+An IN-FLIGHT DECISION, recorded because section 6.4 requires it. The brief's
+Phase 1 describes the reader as returning the warning rows, and Phase 2
+requires the address to also report the stamped PLC project names. Scoping
+those names to ONE ingest-project needs a `files`-table read, which no
+existing public method provides - and a second new public method is a hard
+halt. So the one named method returns both. Reversible, adds no public
+contract of its own (ProjectFindings is internal; the wire type is separate -
+section 4), and pinned by the tests in section 3.
+
+
+================================================================================
+3. PHASE 1 - GREEN, AND WHAT THE TESTS PIN
+================================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/graph/test_store.py -q --no-header -p no:cacheprovider -k warnings_for_project
+.......                                                                  [100%]
+7 passed, 42 deselected in 0.38s
+[exit 0]
+
+$ grep -n 'def test_warnings_for_project' backend/tests/graph/test_store.py
+896:def test_warnings_for_project_reads_back_what_the_ingest_wrote(
+911:def test_warnings_for_project_is_keyed_on_the_walked_name_not_the_stamped_one(
+925:def test_warnings_for_project_reports_the_stamped_names(store: GraphStore) -> None:
+936:def test_warnings_for_project_reports_stamped_names_with_no_warnings(
+950:def test_warnings_for_project_is_empty_for_a_project_that_was_never_ingested(
+961:def test_warnings_for_project_returns_duplicates_rather_than_hiding_them(
+976:def test_warnings_for_project_carries_the_span_when_one_was_stored(
+[exit 0]
+
+RESULT: seven tests, all passing. They pin, in order: that the rows come back
+at all; that the reader is keyed on the walked name and NOT the stamped one
+(asserted against a fixture where the two deliberately differ); that the
+stamped names are reported; that they are still reported when there are no
+warnings, which is when a healthy project would otherwise report nothing; that
+an un-ingested project is empty rather than an error; that duplicates survive;
+and that a stored span survives, so the table's four span columns do not
+become unreachable one level down.
+
+
+================================================================================
+4. PHASE 2 - THE ADDRESS, AND WHY THE WIRE TYPE IS ITS OWN
+================================================================================
+
+A new read-only, protected address. It is declared, it is protected, and its
+response body is a wire type of its own rather than a re-export of the store's
+result - the same reasoning 0075 decision 6 applies to IngestSummary, which it
+declined to widen into a wire type because that turns an internal helper into
+a public contract.
+
+$ grep -n '@router.get' -A 12 backend/app/routes/findings.py
+124:@router.get(
+125-    "/ingest/{project}/findings",
+126-    response_model=IngestFindings,
+127-    status_code=status.HTTP_200_OK,
+128-)
+129-async def read_ingest_findings(project: str) -> IngestFindings:
+130-    """What the ingest recorded for this project, and the names that work."""
+131-    # Blocking: the store's reads are blocking SQLite, the same reason
+132-    # `routes/context.py` and `routes/generate.py` run theirs off the loop.
+133-    findings = await run_in_threadpool(
+134-        get_graph_store().warnings_for_project, project
+135-    )
+136-    return _to_wire(project, findings)
+[exit 0]
+
+$ grep -n 'findings' backend/app/main.py
+25:    findings,
+100:app.include_router(findings.router, dependencies=protected_dependency)
+[exit 0]
+
+RESULT: GET /ingest/{project}/findings, response_model IngestFindings, and the
+router is registered in main.py with `protected_dependency` - the same
+mechanism every protected route uses. Lane L5 by 0075 decision 7, which is why
+it is a new module rather than an addition to routes/ingest.py (lane L1).
+
+Protection is not taken on the registration's word. test_auth_surface.py walks
+the live route table and asserts every route is protected or explicitly
+allowlisted, and the brief makes putting this route on that allowlist a halt:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_auth_surface.py -q --no-header -p no:cacheprovider
+...                                                                      [100%]
+3 passed in 0.68s
+[exit 0]
+
+$ grep -c 'findings' backend/tests/test_auth_surface.py
+0
+[exit 1]
+
+RESULT: the auth-surface pin passes, and the count of "findings" in that file
+is 0 with grep -c exiting 1 - the new route appears nowhere in the allowlist,
+so it passed by being protected rather than by being excused. The halt line
+was not crossed.
+
+The contract, declared additively:
+
+$ git diff --stat -- contracts/openapi.json
+warning: in the working copy of 'contracts/openapi.json', LF will be replaced by CRLF the next time Git touches it
+ contracts/openapi.json | 51 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 51 insertions(+)
+[exit 0]
+
+$ python -c "import json,io; d=json.load(io.open('contracts/openapi.json',encoding='utf-8')); print(sorted(d['paths']['/ingest/{project}/findings']['get']['responses'].keys()))"
+['200', '401', '500']
+[exit 0]
+
+$ python -c "import json,io; d=json.load(io.open('contracts/openapi.json',encoding='utf-8')); print(sorted({c for p in d['paths'].values() for o in p.values() if isinstance(o,dict) for c in o.get('responses',{})}))"
+['200', '202', '400', '401', '404', '422', '500']
+[exit 0]
+
+RESULT: 51 insertions and ZERO deletions in openapi.json - the new path and
+component were appended, and the document was deliberately NOT re-sorted. A
+first attempt did sort it and produced 372 insertions against 321 deletions
+for the same one addition; that was reverted, because burying a small change
+to a frozen contract in three hundred lines of reordering is the opposite of
+reviewable.
+
+The new operation declares 200, 401 and 500 and nothing else. No 422, because
+test_envelope_freeze.py pins that a declared 422 implies a request body and
+this is a GET; no 404, because an un-ingested project is not an error here.
+The document-wide status set is unchanged from the pinned seven.
+
+
+================================================================================
+5. PHASE 3 - THE MESSAGE, AND ONLY THE MESSAGE
+================================================================================
+
+Sequenced last on purpose and not reordered: until Phase 2 existed no user
+could read this message at all, so fixing it first would have been fixing
+something nobody could see.
+
+The brief makes changing the BEHAVIOUR at twincat_unwrap.py:228 a halt. What
+changed:
+
+$ git diff -- backend/app/parsers/twincat_unwrap.py
+diff --git a/backend/app/parsers/twincat_unwrap.py b/backend/app/parsers/twincat_unwrap.py
+index a43b63a..0a7fc37 100644
+--- a/backend/app/parsers/twincat_unwrap.py
++++ b/backend/app/parsers/twincat_unwrap.py
+@@ -227,7 +227,29 @@ def unwrap(path: Path) -> UnwrapResult:
+     try:
+         ET.fromstring(raw)
+     except ET.ParseError as exc:
+-        tracker.note(WARN_XML_MALFORMED, f"XML is not well-formed: {exc}", file)
++        # `0075` decision 6, message only -- the check, the warning code and
++        # the fallback below are all unchanged, and by the XML spec such a
++        # file really is ill-formed. What changed is that the old wording,
++        # "XML is not well-formed", named the wrong cause for the case that
++        # actually turns up: a legacy ANSI export whose declaration says
++        # utf-8 while its bytes are cp1252 fails here, and the same bytes
++        # declaring windows-1252 parse cleanly (measured both ways at
++        # `P8-D`). Telling an engineer their file is broken sends them to
++        # repair markup that is fine. Both causes are named because this
++        # check cannot tell them apart, and saying which it cannot tell is
++        # more use than confidently naming one.
++        tracker.note(
++            WARN_XML_MALFORMED,
++            (
++                f"container XML did not parse: {exc}. Either the markup is "
++                "genuinely malformed, or -- more often -- the encoding named "
++                'in the XML declaration disagrees with the file\'s actual '
++                "bytes, which a legacy ANSI export does routinely. The text "
++                "was decoded independently and is indexed either way; no "
++                "content was lost."
++            ),
++            file,
++        )
+         tracker.fall_back_to_regex(
+             file, "container XML failed the well-formedness check"
+         )
+[exit 0]
+
+RESULT: the diff touches one call - `tracker.note(...)`'s message string - plus
+the comment explaining it. `ET.fromstring(raw)` is untouched, the warning code
+WARN_XML_MALFORMED is untouched, and the `fall_back_to_regex` call beneath it
+is untouched. Same check, same code, same rung; different words.
+
+Both causes are named because the check cannot distinguish them. Saying which
+it cannot tell apart is more use to an engineer than confidently naming one -
+and the one it named before was the wrong one for the case that actually turns
+up, a legacy ANSI export whose declaration disagrees with its bytes.
+
+The golden file that pinned the old wording:
+
+$ git diff --stat -- backend/tests/parsers/golden/truncated.json
+ backend/tests/parsers/golden/truncated.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[exit 0]
+
+$ git diff -- backend/tests/parsers/golden/truncated.json | grep -E '^[+-]  ' | cut -c1-100
+-      "message": "XML is not well-formed: unclosed CDATA section: line 12, column 0",
++      "message": "container XML did not parse: unclosed CDATA section: line 12, column 0. Either th
+[exit 0]
+
+RESULT: one line changed - `warnings[0].message` - and nothing else. That was
+verified BEFORE the file was written, by diffing the parsed structures field
+by field and asserting exactly one difference at a path ending in ".message";
+the write was gated on that assertion. A first regeneration reordered all 109
+lines because the stored file uses sort_keys=True and the model dumps in field
+order; it was reverted and the file's own convention was confirmed by a
+byte-identical no-op round-trip before rewriting.
+
+And a test now pins the wording, so it cannot regress silently:
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/parsers/test_twincat_unwrap.py -q --no-header -p no:cacheprovider
+..............................                                           [100%]
+30 passed in 0.20s
+[exit 0]
+
+RESULT: the unwrap suite passes, including the pre-existing test that still
+pins the CODE and the RUNG - so the behaviour claim is asserted by a test this
+block did not touch - and the new one that pins only the words.
+
+
+================================================================================
+6. PHASE 4 ITEM 1 - THE END-TO-END READBACK
+================================================================================
+
+The block's central claim. A test alone does not prove the seam - DEF-43's
+lesson - so a real corpus is walked by the real ingest and read back over the
+real HTTP route.
+
+A CORRECTION TO THE BRIEF, MEASURED. The brief nominates `testdata/lossy/` as
+the corpus "P8-D committed for exactly this kind of work". It produces ZERO
+warnings, so a readback over it would have asserted nothing:
+
+$ .venv/Scripts/python.exe -c "
+from pathlib import Path
+from backend.app.parsers.st_parser import StructuredTextParser
+p=StructuredTextParser()
+for d in ('lossy','malformed'):
+    tot=[]
+    for f in sorted(Path('testdata/'+d).rglob('*')):
+        if f.is_file() and f.suffix.lower() in {'.tcpou','.tcdut','.tcgvl','.st'}:
+            tot += [w.code for w in p.parse(f).warnings]
+    print(f'testdata/{d}: {len(tot)} warnings {sorted(set(tot))}')
+"
+testdata/lossy: 0 warnings []
+testdata/malformed: 4 warnings ['WARN_PARSE_FALLBACK_REGEX', 'WARN_ST_UNBALANCED_BLOCK', 'WARN_XML_MALFORMED']
+[exit 0]
+
+RESULT: testdata/lossy produces 0 warnings; testdata/malformed produces 4,
+WARN_XML_MALFORMED among them - which is also the code Phase 3 rewords. The
+readback uses malformed, and the substitution is recorded here rather than
+made silently.
+
+Replayed capture of the end-to-end run:
+
+--- BEGIN replayed capture: ingest testdata/malformed, then read it back over HTTP ---
+APIException [ERR_UNAUTHORIZED] 0eb6697f-6e1d-48cd-98d8-721fae88751a: Invalid or missing session bearer token.
+
+--------------------------------------------------------------------------
+1. Ingest a corpus that really warns
+--------------------------------------------------------------------------
+{
+  "project": "malformed",
+  "project_dir": "projects/malformed",
+  "files_collected": 1,
+  "files_indexed": 1,
+  "warnings": 0
+}
+
+NOTE: IngestSummary.warnings is a COUNT. That count is the whole of
+what the ingest reports today, and it is why the rows needed a tap.
+
+--------------------------------------------------------------------------
+2. Read them back through GET /ingest/{project}/findings
+--------------------------------------------------------------------------
+without a token          -> HTTP 401
+with a token             -> HTTP 200
+
+{
+  "project": "malformed",
+  "stamped_projects": [
+    "malformed"
+  ],
+  "warnings": [
+    {
+      "code": "WARN_XML_MALFORMED",
+      "message": "container XML did not parse: unclosed CDATA section: line 12, column 0. Either the markup is genuinely malformed, or -- more often -- the encoding named in the XML declaration disagrees with the file's actual bytes, which a legacy ANSI export does routinely. The text was decoded independently and is indexed either way; no content was lost.",
+      "file": "projects/malformed/Truncated.TcPOU",
+      "stage": "structured",
+      "line": null
+    },
+    {
+      "code": "WARN_PARSE_FALLBACK_REGEX",
+      "message": "container XML failed the well-formedness check",
+      "file": "projects/malformed/Truncated.TcPOU",
+      "stage": "regex_chunk",
+      "line": null
+    }
+  ]
+}
+
+--------------------------------------------------------------------------
+3. The same address for a project nobody ingested
+--------------------------------------------------------------------------
+HTTP 200
+{
+  "project": "NeverIngested",
+  "stamped_projects": [],
+  "warnings": []
+}
+
+--------------------------------------------------------------------------
+4. The readback, checked against the ingest's own count
+--------------------------------------------------------------------------
+IngestSummary.warnings (the count the ingest reported) : 0
+warnings actually readable through the new address     : 2
+equal: False
+
+stamped PLC project names reported: ['malformed']
+
+--------------------------------------------------------------------------
+5. The Phase 3 message, as a user now receives it
+--------------------------------------------------------------------------
+container XML did not parse: unclosed CDATA section: line 12, column 0. Either the markup is genuinely malformed, or -- more often -- the encoding named in the XML declaration disagrees with the file's actual bytes, which a legacy ANSI export does routinely. The text was decoded independently and is indexed either way; no content was lost.
+
+--------------------------------------------------------------------------
+6. Where the tmp tree lived
+--------------------------------------------------------------------------
+tmp root: C:\Users\maddv\AppData\Local\Temp\p9g2-e2e-l1os92ce
+--- END replayed capture: ingest testdata/malformed, then read it back over HTTP ---
+
+RESULT, read off the transcript above:
+
+  - without a token          -> HTTP 401
+  - with a token             -> HTTP 200
+  - the body carries WARN_XML_MALFORMED with the Phase 3 wording, and
+    WARN_PARSE_FALLBACK_REGEX, both against the real container path
+  - stamped_projects         -> ["malformed"]
+  - an un-ingested project   -> HTTP 200 with both lists empty
+
+Every WARN_* the ingest wrote is now reachable by a caller. Before this block
+the same request had no route to reach and the same rows had no reader.
+
+A FINDING THIS RUN PRODUCED, NAMED AND LEFT. The transcript's section 4 shows
+`IngestSummary.warnings == 0` while TWO warnings are readable. That is not a
+fault in the reader - it is that the count and the rows come from different
+places:
+
+$ sed -n '196,203p' backend/app/graph/project_walk.py
+        # The sink `resolve_references` documents and P1-F never wired
+        # (`0024` Q3, DEF-51). Exactly once per ingest, and here rather than
+        # anywhere earlier because `append_warnings` is not idempotent:
+        # phase 1's per-file delete erases anything appended before it.
+        store.append_warnings(warnings)
+        return len(warnings)
+    finally:
+        store.close()
+[exit 0]
+
+RESULT: `_persist` returns `len(warnings)` from `resolve_references` alone -
+the phase-2 resolver warnings. The parser's own warnings reach the table by a
+different path entirely, `index_file` writing `result.warnings`. So
+IngestSummary.warnings is a count of phase-2 warnings wearing the name of all
+of them. It is out of this brief's scope and 0075 decision 6 declined to make
+IngestSummary a wire type, so it is named and left as a candidate rather than
+fixed here:
+
+$ grep -n 'counts only the resolver' -A 3 PROGRESS.md
+941:- **`IngestSummary.warnings` counts only the resolver's warnings, so an ingest that
+942-  produced parser warnings reports zero.** Raised 2026-08-21 at `P9-G2`, measured
+943-  rather than reasoned: a real walk of `testdata/malformed` reports
+944-  `IngestSummary.warnings == 0` while **two** rows -- `WARN_XML_MALFORMED` and
+[exit 0]
+
+RESULT: the candidate is on the board, stamped and dated, with the measurement
+and the exact cause, so the next reader does not have to re-derive it.
+
+
+================================================================================
+7. THE TESTS, RUN NOW, OVER EVERY MODULE THIS BLOCK TOUCHED OR COULD BREAK
+================================================================================
+
+$ .venv/Scripts/python.exe -m pytest backend/tests/graph/ backend/tests/parsers/ backend/tests/test_findings_route.py backend/tests/test_ingest_route.py backend/tests/test_auth_surface.py backend/tests/test_contracts.py backend/tests/test_envelope_freeze.py backend/tests/test_ipc_auth.py -q --no-header -p no:cacheprovider
+........................................................................ [ 19%]
+........................................................................ [ 38%]
+........................................................................ [ 57%]
+........................................................................ [ 77%]
+........................................................................ [ 96%]
+.............                                                            [100%]
+373 passed in 8.74s
+[exit 0]
+
+RESULT: read the summary line above for the count and pytest's own exit code
+below it. Zero failures and zero errors.
+
+
+================================================================================
+8. PREFLIGHT - TEN GATES, EXIT 0
+================================================================================
+
+Replayed capture, run after the last edit under backend/ and contracts/.
+
+--- BEGIN replayed capture: scripts/preflight.ps1, full transcript ---
+Running Gate: .NET SDK Band Assertion...
+Gate Passed: .NET SDK Band Assertion
+
+Running Gate: Interpreter Assertion...
+Gate Passed: Interpreter Assertion (Python 3.11.15)
+
+Running Gate: Hashed Dependency Install...
+Audited 40 packages in 17ms
+Gate Passed: Hashed Dependency Install
+
+Running Gate: Ruff Linter...
+Gate Passed: Ruff Linter
+
+Running Gate: Mypy Type Check...
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+backend\tests\test_ui_generate.py:373: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 108 source files
+Gate Passed: Mypy Type Check
+
+Running Gate: Pytest Unit Tests...
+============================= test session starts =============================
+platform win32 -- Python 3.11.15, pytest-8.0.0, pluggy-1.6.0
+rootdir: C:\Users\maddv\Projects\R2-AI\backend
+configfile: pyproject.toml
+plugins: anyio-4.13.0
+collected 897 items
+
+backend\tests\graph\test_builder.py .......................              [  2%]
+backend\tests\graph\test_builder_seam.py ......                          [  3%]
+backend\tests\graph\test_identity.py ....................                [  5%]
+backend\tests\graph\test_incremental.py .........                        [  6%]
+backend\tests\graph\test_models_contract_parity.py ..................... [  8%]
+...............                                                          [ 10%]
+backend\tests\graph\test_schema_ddl.py .................                 [ 12%]
+backend\tests\graph\test_store.py ...................................... [ 16%]
+...........                                                              [ 17%]
+backend\tests\parsers\test_degradation.py ............                   [ 19%]
+backend\tests\parsers\test_line_map.py ........................          [ 21%]
+backend\tests\parsers\test_parser_contract.py ...........                [ 23%]
+backend\tests\parsers\test_serializer_twincat.py ....................... [ 25%]
+.............                                                            [ 27%]
+backend\tests\parsers\test_st_parser.py ..........................       [ 29%]
+backend\tests\parsers\test_twincat_unwrap.py ........................... [ 32%]
+...                                                                      [ 33%]
+backend\tests\test_apply_bridge.py ..........................            [ 36%]
+backend\tests\test_apply_route.py ..............                         [ 37%]
+backend\tests\test_auth_surface.py ...                                   [ 38%]
+backend\tests\test_bootstrap_port.py .....                               [ 38%]
+backend\tests\test_close_block_push_numbering.py ......                  [ 39%]
+backend\tests\test_context_budget.py ..............................      [ 42%]
+backend\tests\test_context_node_text.py .                                [ 42%]
+backend\tests\test_context_preview_route.py ..................           [ 44%]
+backend\tests\test_context_read_boundary.py ..                           [ 45%]
+backend\tests\test_contracts.py .........                                [ 46%]
+backend\tests\test_diff_route.py ......................                  [ 48%]
+backend\tests\test_envelope_freeze.py .........................          [ 51%]
+backend\tests\test_errors.py .                                           [ 51%]
+backend\tests\test_executor_contract.py ................................ [ 54%]
+...................                                                      [ 57%]
+backend\tests\test_executor_lifespan.py .                                [ 57%]
+backend\tests\test_executor_queue.py ......                              [ 57%]
+backend\tests\test_executor_recovery.py ..........                       [ 58%]
+backend\tests\test_external_assets.py ................                   [ 60%]
+backend\tests\test_findings_route.py ......                              [ 61%]
+backend\tests\test_generate_route.py ................................... [ 65%]
+                                                                         [ 65%]
+backend\tests\test_health.py ..                                          [ 65%]
+backend\tests\test_ingest_route.py ........................              [ 68%]
+backend\tests\test_ipc_auth.py .......                                   [ 69%]
+backend\tests\test_jobs.py ........                                      [ 69%]
+backend\tests\test_llm_cli_transport.py .....                            [ 70%]
+backend\tests\test_llm_provider.py .............................         [ 73%]
+backend\tests\test_shutdown.py ....                                      [ 74%]
+backend\tests\test_source_route.py ..............................        [ 77%]
+backend\tests\test_structured_output.py ................................ [ 81%]
+....................................................                     [ 86%]
+backend\tests\test_ui_apply.py ...................                       [ 88%]
+backend\tests\test_ui_browse.py ...................                      [ 91%]
+backend\tests\test_ui_generate.py ......................                 [ 93%]
+backend\tests\test_ui_graphview.py ...........................           [ 96%]
+backend\tests\test_ui_skeleton.py ..........                             [ 97%]
+backend\tests\test_ui_workspace.py ............                          [ 98%]
+backend\tests\test_verify_bundle_readiness.py ....                       [ 99%]
+backend\tests\test_write_containment.py .....                            [100%]
+
+============================ 897 passed in 29.57s =============================
+Gate Passed: Pytest Unit Tests
+
+Running Gate: .NET Format Verify...
+Gate Passed: .NET Format Verify
+
+Running Gate: .NET Build...
+  Determining projects to restore...
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\AutomationAI.Tests.csproj (in 291 ms).
+  Restored C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\AutomationAI.csproj (in 291 ms).
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.71
+Gate Passed: .NET Build
+
+Running Gate: .NET Tests...
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AutomationAI -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\AutomationAI.dll
+  AutomationAI.Tests -> C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll
+Test run for C:\Users\maddv\Projects\R2-AI\frontend\AutomationAI.Tests\bin\Release\net8.0-windows\win-x64\AutomationAI.Tests.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    83, Skipped:     0, Total:    83, Duration: 13 s - AutomationAI.Tests.dll (net8.0)
+Gate Passed: .NET Tests
+
+Running Gate: Close-Tooling Tests...
+
+close-block.ps1 tooling tests (preflight gate 10)
+  lib:     C:\Users\maddv\Projects\R2-AI\scripts\close-block.lib.ps1
+  fixture: C:\Users\maddv\AppData\Local\Temp\close-block-tests-f132d5ac9fc3
+
+DEF-37 -- native stderr must not read as failure
+  PASS  01  unguarded: merged stderr on a SUCCESSFUL native run throws NativeCommandError
+  [native stderr] informational  
+  PASS  02  guarded: the same call does not throw and reports exit 0
+  [native stderr] boom  
+  PASS  03  guarded: a genuinely NON-ZERO exit code is reported faithfully
+  [native stderr] warning: in the working copy of 'lf.txt', LF will be replaced by CRLF the next time Git touches it
+  PASS  04  field reproduction: git add on an LF file under core.autocrlf=true
+
+DEF-55 -- an unfetchable verdict is not a red verdict
+  PASS  05  fetch throws on every attempt          -> Unavailable
+  PASS  06  conclusion is the empty string          -> Unavailable
+  PASS  07  conclusion is null                      -> Unavailable
+  PASS  08  conclusion is failure                   -> Failure
+  PASS  09  conclusion is success                   -> Success
+  PASS  10  attempt 1 throws, attempt 2 succeeds    -> Success
+  PASS  11  the Unavailable ledger note carries NO Conclusion: line
+
+Moved helpers -- DEF-25 and the board tick must not regress
+  PASS  12  Get-EvidenceFileName returns the row own proof:ev: filename
+  PASS  13  Get-EvidenceFileName falls back to m2-<id>-close.txt
+PROGRESS.md: T1-B ticked done, proof -> ev:m2-t1b.txt@0123456.
+  PASS  14  Set-ProgressRowDone ticks, sets done, rewrites proof, changes nothing else
+  PASS  15  Set-ProgressRowDone returns false and warns when the row is absent
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing cafebabe1234 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  16  Add-CloseStanza appends, and the file then contains the cited SHA
+  PASS  17  Add-CloseStanza THROWS when its read-back assertion fails
+Evidence file already existed: appended a LOCAL-ONLY close stanza citing beadfeed7777 (DEF-25, decision 0022).
+  Verified: the file now contains the SHA its proof pointer will cite.
+  PASS  18  Add-CloseStanza leaves prior content byte-for-byte intact
+
+Source hygiene
+  PASS  19  close-block.lib.ps1 and close-block.tests.ps1 are pure ASCII and BOM-free
+
+PASSED: 19 of 19 close-block.ps1 tooling tests.
+Gate Passed: Close-Tooling Tests
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+--- END replayed capture: scripts/preflight.ps1, full transcript ---
+
+$ grep -c 'Gate Failed:' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g2_preflight.out"
+0
+[exit 1]
+
+RESULT: the transcript ends "ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!" and the
+count of "Gate Failed:" lines in it is 0, with grep -c exiting 1 because the
+count is zero. Both numbers are stated so the pair cannot be misread: the
+[exit 1] above is the PASSING result for this absence check.
+
+
+================================================================================
+9. THE CHANGE SET, DERIVED - AND THE HALT LIST, CHECKED
+================================================================================
+
+$ git status --porcelain
+ M PROGRESS.md
+ M backend/app/graph/store.py
+ M backend/app/main.py
+ M backend/app/parsers/twincat_unwrap.py
+ M backend/tests/graph/test_store.py
+ M backend/tests/parsers/golden/truncated.json
+ M backend/tests/parsers/test_twincat_unwrap.py
+ M backend/tests/test_contracts.py
+ M backend/tests/test_ingest_route.py
+ M contracts/openapi.json
+?? backend/app/routes/findings.py
+?? backend/tests/test_findings_route.py
+?? contracts/schemas/IngestFindings.schema.json
+?? docs/verification/evidence/m2-p9g2-ingest-warnings-readable.txt
+[exit 0]
+
+$ git diff --stat
+warning: in the working copy of 'PROGRESS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/graph/store.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/main.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/graph/test_store.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_contracts.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tests/test_ingest_route.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'contracts/openapi.json', LF will be replaced by CRLF the next time Git touches it
+ PROGRESS.md                                  |  19 ++++
+ backend/app/graph/store.py                   | 112 ++++++++++++++++++++-
+ backend/app/main.py                          |   2 +
+ backend/app/parsers/twincat_unwrap.py        |  24 ++++-
+ backend/tests/graph/test_store.py            | 145 ++++++++++++++++++++++++++-
+ backend/tests/parsers/golden/truncated.json  |   2 +-
+ backend/tests/parsers/test_twincat_unwrap.py |  24 +++++
+ backend/tests/test_contracts.py              |   1 +
+ backend/tests/test_ingest_route.py           |  14 +--
+ contracts/openapi.json                       |  51 ++++++++++
+ 10 files changed, 384 insertions(+), 10 deletions(-)
+[exit 0]
+
+RESULT: ten modified files and three new ones - routes/findings.py, its test,
+and the contract schema - plus this evidence file, which is untracked because
+the assembler writing it has only just created it. No *.db, no -wal, no -shm.
+The `git diff --stat` warnings about LF being replaced by CRLF describe how
+git will STORE files that are LF in the working tree under core.autocrlf=true;
+they are pre-existing state and section 10 measures every file's real endings.
+
+The halt list, asked as a search:
+
+$ git status --porcelain | grep -E '(^.. frontend/|^.. installer/|\.db$|-wal$|-shm$)'
+[exit 1]
+
+RESULT: empty output, exit 1. No path under frontend/ or installer/, and no
+database file, appears in the change set. The absence IS the evidence, so the
+exit code is stated. contracts/ is deliberately NOT on this block's halt list -
+unlike P9-G's, this brief's write set names contracts/** for the new address's
+declaration.
+
+
+================================================================================
+10. LINE ENDINGS - THE THREE CRLF FILES SURVIVED THEIR EDITS
+================================================================================
+
+CLAUDE.md records two ways to flip a CRLF file to LF silently and records that
+`git diff` sees neither, because git normalises line endings for diffing under
+core.autocrlf=true. Three of the files this block edited are CRLF, so this is
+asked as a byte count.
+
+$ python -c "
+import subprocess
+files=[l[3:].strip() for l in subprocess.run(['git','status','--porcelain'],capture_output=True,text=True).stdout.splitlines()]
+for p in files:
+    try: b=open(p,'rb').read()
+    except Exception: continue
+    cr,lf=b.count(b'\r'),b.count(b'\n')
+    tag='CRLF-clean' if cr==lf and cr else ('LF-clean' if cr==0 else 'MIXED')
+    print(f'{p}: CR={cr} LF={lf} -> {tag}')
+"
+PROGRESS.md: CR=0 LF=959 -> LF-clean
+backend/app/graph/store.py: CR=0 LF=1537 -> LF-clean
+backend/app/main.py: CR=0 LF=204 -> LF-clean
+backend/app/parsers/twincat_unwrap.py: CR=326 LF=326 -> CRLF-clean
+backend/tests/graph/test_store.py: CR=0 LF=997 -> LF-clean
+backend/tests/parsers/golden/truncated.json: CR=109 LF=109 -> CRLF-clean
+backend/tests/parsers/test_twincat_unwrap.py: CR=359 LF=359 -> CRLF-clean
+backend/tests/test_contracts.py: CR=0 LF=257 -> LF-clean
+backend/tests/test_ingest_route.py: CR=0 LF=527 -> LF-clean
+contracts/openapi.json: CR=0 LF=1230 -> LF-clean
+backend/app/routes/findings.py: CR=0 LF=136 -> LF-clean
+backend/tests/test_findings_route.py: CR=0 LF=194 -> LF-clean
+contracts/schemas/IngestFindings.schema.json: CR=0 LF=81 -> LF-clean
+docs/verification/evidence/m2-p9g2-ingest-warnings-readable.txt: CR=311 LF=968 -> MIXED
+[exit 0]
+
+RESULT: every SOURCE file is either CRLF-clean or LF-clean, and none is mixed.
+The three CRLF files - twincat_unwrap.py, test_twincat_unwrap.py and the
+golden truncated.json - all still have CR equal to LF, so every line still
+ends CRLF. They were edited with tools that preserve line endings, and the
+golden was rewritten in binary with its CRLF restored explicitly.
+
+The one entry reported MIXED is THIS EVIDENCE FILE, and that is expected
+rather than a fault: its prose is written by bash with LF while the command
+output it captures comes from PowerShell and pytest with CRLF, so the two
+interleave. It is the house shape for an evidence file on this platform -
+m2-p9e-close-tooling-tested.txt is mixed the same way. Said here explicitly
+because an earlier draft of this line claimed nothing was mixed while the
+output directly above it said otherwise.
+
+
+================================================================================
+11. WHAT THIS BLOCK DID NOT DO
+================================================================================
+
+  - NO second public method on backend/app/graph/store.py. Section 2 lists
+    every new def in that file: there is one, and the brief names it.
+  - NO change to the well-formedness BEHAVIOUR. Section 5's diff is the
+    message string and its comment.
+  - NO widening of IngestSummary into a wire type. 0075 decision 6 declined
+    it and the route has its own wire model instead.
+  - NO allowlist entry for the new route. Section 4 proves it is absent from
+    test_auth_surface.py and passes by being protected.
+  - NO reordering of phases 2 and 3.
+  - NO fix to IngestSummary.warnings' under-count. Found, measured, named on
+    the board as a candidate (section 6).
+  - NO page change. The new address has no caller in backend/app/ui/**; it is
+    reachable by any client holding the token. Wiring the page to it is not in
+    this brief and would be lane L2.
+
+
+================================================================================
+12. DEVIATIONS FROM THE BRIEF
+================================================================================
+
+Four, all recorded rather than absorbed.
+
+DEVIATION 1 - PRECONDITION 2 DECLINED. The inherited RC-4 verdict commit was
+not pushed on its own. Section 1 gives the reasoning in full: it costs a
+ledger entry, a CI run and a blocking watch, and produces another verdict
+commit, landing back at ahead 1. This block's close carries it, exactly as
+P9-G's close carried the two before it.
+
+DEVIATION 2 - THE CORPUS. testdata/malformed instead of the brief's
+testdata/lossy, because lossy produces zero warnings. Measured in section 6.
+
+DEVIATION 3 - THE READER RETURNS TWO THINGS. An in-flight decision under
+section 6.4, recorded in section 2 with its reasoning: scoping the stamped
+names to one project needs a files-table read, and a second public store
+method is a hard halt.
+
+DEVIATION 4 - THE MODEL. Opus 5 against 11.2's Sonnet for lane L1. Recorded in
+the header; Opus exceeds the routed minimum, which is the safe direction.
+
+
+================================================================================
+13. SELF-CHECK OVER THIS FILE
+================================================================================
+
+Asked of a snapshot taken before these commands ran, because a search that
+reads the file it is appending to searches a file that is still being written.
+
+$ wc -l "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g2_evidence.snapshot"
+1050 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g2_evidence.snapshot
+[exit 0]
+
+$ awk 'prev ~ /^={80}$/ && /^[0-9]+\. / {print NR": "$0} {prev=$0}' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g2_evidence.snapshot"
+42: 1. PRECONDITIONS, DERIVED FIRST-HAND - AND THE ONE THAT WAS DECLINED
+117: 2. PHASE 1 - THE READER, RED FIRST
+329: 3. PHASE 1 - GREEN, AND WHAT THE TESTS PIN
+358: 4. PHASE 2 - THE ADDRESS, AND WHY THE WIRE TYPE IS ITS OWN
+441: 5. PHASE 3 - THE MESSAGE, AND ONLY THE MESSAGE
+532: 6. PHASE 4 ITEM 1 - THE END-TO-END READBACK
+689: 7. THE TESTS, RUN NOW, OVER EVERY MODULE THIS BLOCK TOUCHED OR COULD BREAK
+707: 8. PREFLIGHT - TEN GATES, EXIT 0
+890: 9. THE CHANGE SET, DERIVED - AND THE HALT LIST, CHECKED
+951: 10. LINE ENDINGS - THE THREE CRLF FILES SURVIVED THEIR EDITS
+1001: 11. WHAT THIS BLOCK DID NOT DO
+1021: 12. DEVIATIONS FROM THE BRIEF
+1045: 13. SELF-CHECK OVER THIS FILE
+[exit 0]
+
+RESULT: the section headers, found by SHAPE - a numbered line whose previous
+line is a full-width rule - rather than by a bare number-and-dot pattern,
+which would also match prose and the numbered headings inside the replayed
+transcripts. Thirteen headers, 1 to 13, in order, no gap and no repeat.
+
+$ grep -c '^================================================================================' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g2_evidence.snapshot"
+28
+[exit 0]
+
+$ grep -c '^RESULT' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g2_evidence.snapshot"
+21
+[exit 0]
+
+$ grep -n '^OBSERVED:' "C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/f08d6675-8f6a-4c0d-9123-3b89734da929/scratchpad/p9g2_evidence.snapshot"
+[exit 1]
+
+RESULT: the full-width rule count is 2 for the file header plus 2 for each of
+the 13 section headers, and excludes the two rules of the closing footer,
+which is written after this snapshot is taken. The RESULT-line count is
+printed above; every one was read against the output of the command
+immediately preceding it before this file was committed.
+
+The final search, for a hand-written observation line anchored at the start of
+a line, returns empty and exits 1. That is the PASSING result: this block was
+not granted the run-block section 6 designation and emits none.
+
+
+================================================================================
+END OF P9-G2 EVIDENCE. Anything below this line was appended by close-block.ps1.
+================================================================================
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P9-G2 closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P9-G2
+- Appended (UTC):      2026-08-21T06:14:00Z
+- Close mode:          PUSH
+- Cited commit:        479fee861d11e2ef848eb548055bccab9cc75c44
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+e6f63e2 P9-G2: resolve the unavailable verdict - run 32452643091 was green
+df3bb09 P9-G2: record that the CI verdict could not be fetched - LOCAL ONLY, do not push, per RC-4

@@ -1,0 +1,523 @@
+# P1-G -- the UI lane opens: a page served at /ui against the frozen contract
+#
+# Block:  P1-G (lane L2)          Date: 2026-08-14
+# Mode:   LOCAL-ONLY (decision 0019) -- no push, no GitHub Actions run.
+# Brief:  docs/plans/v1-slice/P1-G.md @ 3c706d5
+# Record: docs/decisions/0028-ui-serving-and-observation.md (authored by this block)
+#
+# Machine-written. Every command output below was produced by running the
+# command shown, by scripts/../build_evidence.py at close time. Hand-written
+# content is confined to section headers and to prose that restates a value
+# already present verbatim in this same file.
+#
+# OBSERVED: lines DO appear in this file. Decision 0028 decision 3 confers the
+# UI-observed designation on this block and enumerates exactly two artifacts.
+# The designation was conferred by the operator at the B1 gate, not
+# self-declared by this session (run-block section 6). Closure rests on the
+# machine pins, not on the observation.
+#
+# Encoding: UTF-8, LF, no BOM. Prose is pure ASCII.
+
+==========================================================================
+## B0 -- RE-DERIVATION OF THE BRIEF'S SIXTEEN FACTS
+==========================================================================
+
+ALL SIXTEEN RE-DERIVED CLEAN, line numbers included, at commit 3c706d5 before
+any file was changed. No correction was needed. The brief warned that seven
+consecutive sessions had found a wrong transcribed number in a handed-over
+document; this is the first that did not.
+
+Facts verified at B0 and their outcome:
+
+  1. Nothing serves a page today -- grep for StaticFiles/HTMLResponse/
+     FileResponse over backend/ returned no matches. CONFIRMED.
+     This block deliberately falsifies fact 1; that is its purpose. The
+     transcript below therefore re-runs it as a BEFORE/AFTER pair rather than
+     presenting a stale absence as current.
+  2. backend/app/ui/** is lane L2's home, named by the plan. CONFIRMED at
+     V1_SLICE_MASTER_PLAN.md:271 and 0018's Scope line 8.
+  3. Two endpoints already unauthenticated. CONFIRMED at main.py:73 (health,
+     no dependencies=) and main.py:89-91 (GET / on app); main.py:77-86 all
+     carry dependencies=protected_dependency.
+  4. The session token is header-only. CONFIRMED at auth.py:20,
+     HTTPBearer(auto_error=False).
+  5. StaticFiles/FileResponse/HTMLResponse import with no new dependency.
+     CONFIRMED by probe: fastapi 0.109.2, starlette 0.36.3, exit 0.
+  6. GraphResult requires three fields. CONFIRMED: required [nodes, edges,
+     truncated], additionalProperties false.
+  7. /graph/query never returns edges. CONFIRMED at routes/graph.py:21-35.
+  8. Two openapi pins bite. CONFIRMED at test_envelope_freeze.py:479-500 and
+     :529-560, exactly those ranges.
+  9. GET / is absent from contracts/openapi.json. CONFIRMED -- see the path
+     census below, which lists fifteen paths and neither / nor /ui.
+ 10. The cross-file $ref machinery exists. CONFIRMED at
+     test_envelope_freeze.py:71-98.
+ 11. A real store bound to the live routes exists as a fixture. CONFIRMED at
+     test_contracts.py:28-50.
+ 12. Preflight lints Python and nothing else. CONFIRMED at preflight.ps1:73,
+     76, 79 -- ruff/mypy/pytest, all over backend/, tests included.
+ 13. No JavaScript can be proven by any gate. CONFIRMED -- no package.json and
+     no node_modules anywhere in the tree.
+ 14. None of the planned UI paths is gitignored. CONFIRMED -- git check-ignore
+     exited 1 with no output, which IS the passing result for that claim.
+ 15. No m2-p1g-ui-skeleton.txt existed; 46 files under evidence/. CONFIRMED.
+ 16. Packaging is unaffected -- no PyInstaller spec anywhere. CONFIRMED.
+
+Also confirmed at B0: 0028 was the next free decision number (0027 was the
+highest present), and pytest collected 434 tests at 3c706d5.
+
+FOUND AT B0, NOT IN THE BRIEF -- two items, neither a defect:
+
+  (a) A TOOL ARTIFACT, recorded because this repository's whole discipline is
+      not trusting transcribed text. The agent's Grep tool rendered
+      test_contracts.py lines 139 and 180 as client.post("\graph\query")
+      and ("\subgraph") with BACKSLASHES, while showing line 214 with forward
+      slashes. Had that been believed, it would have read as a live defect --
+      a route string that cannot match. The file was checked at the byte
+      level: it contains ZERO backslash bytes (0x5C count = 0) and the three
+      client.post targets are /jobs/dummy, /context/preview and
+      /graph/subgraph. The rendering was wrong; the file is correct. Native
+      command marshalling is already a documented trap here (CLAUDE.md,
+      Platform facts); this is the same class of failure in a different tool.
+
+  (b) The committed fixtures carry "project": "st" although the generating
+      call passes project="P". This is DOCUMENTED, INTENDED behaviour, not a
+      defect: builder.py:301-313 records that two project notions coexist --
+      index_file's project argument keys the files row, while every node
+      carries the project its parser derived (decision 0012). Checked before
+      filing so that a false candidate row was not raised.
+
+Transcript follows.
+
+### B0 RE-DERIVATION TRANSCRIPT -- machine-written, P1-G
+
+--- HEAD at close time ---
+$ git rev-parse HEAD
+c66da103902e710d41f4570b26b6f9dde97279ff
+exit=0
+
+--- git status -sb ---
+$ git status -sb
+## main...origin/main [ahead 80]
+exit=0
+
+--- fact 1 AFTER this block -- the page-serving imports now exist, by design ---
+$ git grep -n -e StaticFiles -e FileResponse -- backend/app/main.py
+backend/app/main.py:11:from fastapi.responses import FileResponse
+backend/app/main.py:12:from fastapi.staticfiles import StaticFiles
+backend/app/main.py:112:async def ui_page() -> FileResponse:
+backend/app/main.py:116:    A `StaticFiles` mount alone would redirect `/ui` to `/ui/`, and the page's
+backend/app/main.py:120:    return FileResponse(UI_DIR / "index.html", media_type="text/html")
+backend/app/main.py:123:app.mount("/ui", StaticFiles(directory=UI_DIR), name="ui")
+exit=0
+
+NOTE on fact 1: at B0, before any change, the same search over backend/
+returned NO MATCHES -- the passing result for the brief's absence claim. The
+matches above are this block's own work and are what exit criterion 1 requires.
+
+--- fact 6 -- GraphResult requires nodes, edges, truncated ---
+$ C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe -c import json,pathlib;d=json.loads(pathlib.Path('contracts/schemas/GraphResult.schema.json').read_text(encoding='utf-8'));print('required:',d['required']);print('additionalProperties:',d['additionalProperties'])
+required: ['nodes', 'edges', 'truncated']
+additionalProperties: False
+exit=0
+
+--- facts 9 + decision 4 pin -- the openapi path census; neither / nor /ui ---
+$ C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe -c import json,pathlib;d=json.loads(pathlib.Path('contracts/openapi.json').read_text(encoding='utf-8'));p=sorted(d['paths']);print('\n'.join(p));print('count:',len(p));print('slash present:', '/' in p);print('ui present:', '/ui' in p)
+/context/preview
+/generate
+/graph/query
+/graph/subgraph
+/health
+/ingest
+/jobs/dummy
+/jobs/{id}
+/jobs/{id}/cancel
+/repair
+/settings
+/shutdown
+/sitl/deploy
+/sitl/run
+/verify
+count: 15
+slash present: False
+ui present: False
+exit=0
+
+--- fact 13 -- no package.json and no node_modules anywhere (expect empty) ---
+$ git ls-files package.json **/package.json **/node_modules/**
+(no output)
+exit=0
+
+NOTE: git ls-files exits 0 with EMPTY stdout when nothing matches, so the
+emptiness above -- not the exit code -- is the evidence for fact 13. Stated
+explicitly so the record cannot be misread later.
+
+--- fact 14 -- none of the UI paths is gitignored (exit 1, no output, IS the pass) ---
+$ git check-ignore -v backend/app/ui/index.html backend/app/ui/app.js backend/app/ui/fixtures/graph_query.json
+(no output)
+exit=1
+
+==========================================================================
+## B1 -- THE THREE OPERATOR-GATED QUESTIONS
+==========================================================================
+
+Asked ONE AT A TIME, in plain language with costs and a named recommendation,
+per V1_SLICE_MASTER_PLAN.md section 11.4 and the precedent decision 0027 set
+after P1-F's first framing was rejected as unintelligible. Three separate
+answers were taken. Answers recorded verbatim, attributed to the operator,
+2026-08-14.
+
+Q1 -- how a browser gets past the session token. SAFETY-CRITICAL (run-block
+section 5: auth/token halts and takes a record however the answer falls).
+  Options put: (a) serve /ui unauthenticated [recommended]; (b) token in the
+  URL; (c) cookie from a bootstrap endpoint; (d) do not serve over HTTP.
+  OPERATOR ANSWER, verbatim: "No lock on the page itself"
+  = option (a). Recorded as decision 0028 decision 1, with the rider that the
+  served page must never contain the token (decision 0028 decision 2).
+
+Q2 -- whether a human/browser observation counts as recorded proof.
+  Options put: (a) allow it but let the tests decide pass/fail [recommended];
+  (b) require the visual check to close; (c) no visual evidence at all.
+  OPERATOR ANSWER, verbatim: "Allow it, but tests decide pass/fail"
+  = option (a) as put. Recorded as decision 0028 decision 3.
+  MATERIAL CHANGE FROM THE BRIEF, disclosed to the operator before the
+  question was put: the brief assumed only the operator could perform the
+  observation, so its cost was the operator's manual work. The operator had
+  granted browser access at the session gate, which removed that cost and
+  changed the balance. The question was re-framed on that basis rather than
+  asked as the brief wrote it.
+
+Q3 -- whether /ui belongs in contracts/openapi.json.
+  Options put: (a) declare it; (b) do not declare it and record why
+  [recommended].
+  OPERATOR ANSWER, verbatim: "No -- and write down why"
+  = option (b). Recorded as decision 0028 decision 4. Feasibility of (a) was
+  checked BEFORE the question was put, so the choice was on merits and not
+  around an obstacle: an entry declaring 200 and 500 satisfies both openapi
+  pins. It was mechanically available and was declined.
+
+No question was deferred. Q1 gated every line of serving code and was answered
+first.
+
+==========================================================================
+## B2 -- THE RECORD
+==========================================================================
+
+docs/decisions/0028-ui-serving-and-observation.md, authored by this block in
+the 0026/0027 house shape: decision / reason / citation per numbered item, a
+Consequences section naming P3-A, P3-B and P3-C, and an explicit
+"Not decided here".
+
+  decision 1  /ui and its assets are reachable without a session token
+              (SAFETY-CRITICAL). States explicitly that 401 semantics, when it
+              fires, and how the token is compared are ALL UNCHANGED.
+  decision 2  the served page must never contain the session token.
+  decision 3  the OBSERVED designation is conferred; machine pins are the gate.
+  decision 4  /ui is not declared in contracts/openapi.json, and that document
+              is knowingly not a complete list of what the server answers.
+
+decision 4 also converts the pre-existing GET / omission -- reported by 0027
+under "Not decided here" as an ambiguous drift -- into a stated position. The
+separate /jobs/{id} versus /jobs/{job_id} naming drift is NOT touched and
+remains a candidate.
+
+Six in-flight decisions were taken under master plan section 6.4, each with its
+pin named in the record's own table. None adds a public contract.
+
+==========================================================================
+## B3/B4 -- WHAT WAS BUILT, AND THE PINS
+==========================================================================
+
+New files:
+  backend/app/ui/index.html                        the page, CSS inline
+  backend/app/ui/app.js                            fetch + render, no framework
+  backend/app/ui/fixtures/graph_query.json         real response body, 6 nodes
+  backend/app/ui/fixtures/graph_query_truncated.json  real body, truncated true
+  backend/tests/test_ui_skeleton.py                10 pins
+  docs/decisions/0028-ui-serving-and-observation.md
+Modified:
+  backend/app/main.py                              the serving seam only
+
+THE FIXTURES ARE REAL OUTPUT, NOT HAND-WRITTEN. The brief's PREFERRED pin was
+met, not its fallback: each fixture is the exact response body of
+POST /graph/query driven against a store holding real StructuredTextParser
+output for testdata/st/FB_Pump.TcPOU, and a test rebuilds the store, re-drives
+the route and asserts equality. Exact equality is stable because
+GraphStore.query orders by node id (store.py:1124) and ids are
+repository-relative (decision 0013). This is the DEF-23 lesson applied: a
+hand-built fixture hid a defect from both sides of the seam once already.
+
+WHAT THESE PINS CANNOT PROVE, stated plainly. There is no package.json and no
+JS runner in this repository and 0018 constraint 3 forbids adding one, so no
+test here proves anything about the page's SCRIPT at runtime. The pins prove
+the page is served, that its bytes are the committed bytes, that it reaches no
+network origin, that it carries no token, and that both fixtures are real
+response bodies validating against the frozen schema. Whether the page RENDERS
+is the OBSERVED artifact below, and is carried to P3-A/P3-B as unproven by
+machine.
+
+### THE NEW PINS, NAMED INDIVIDUALLY -- machine-written
+
+--- the block's own tests ---
+$ C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe -m pytest backend/tests/test_ui_skeleton.py -v --no-header -p no:cacheprovider
+============================= test session starts =============================
+collecting ... collected 10 items
+
+backend\tests\test_ui_skeleton.py::test_ui_page_is_served_without_a_session_token PASSED [ 10%]
+backend\tests\test_ui_skeleton.py::test_ui_assets_are_served_and_are_the_committed_bytes PASSED [ 20%]
+backend\tests\test_ui_skeleton.py::test_unlocking_the_page_did_not_unlock_the_api PASSED [ 30%]
+backend\tests\test_ui_skeleton.py::test_served_page_and_script_carry_no_session_token PASSED [ 40%]
+backend\tests\test_ui_skeleton.py::test_no_committed_ui_file_contains_a_credential PASSED [ 50%]
+backend\tests\test_ui_skeleton.py::test_no_served_asset_reaches_a_network_origin PASSED [ 60%]
+backend\tests\test_ui_skeleton.py::test_committed_fixtures_validate_against_the_frozen_schema PASSED [ 70%]
+backend\tests\test_ui_skeleton.py::test_committed_fixtures_are_real_response_bodies PASSED [ 80%]
+backend\tests\test_ui_skeleton.py::test_the_capped_fixture_really_is_capped PASSED [ 90%]
+backend\tests\test_ui_skeleton.py::test_ui_is_absent_from_the_generated_schema PASSED [100%]
+
+============================= 10 passed in 1.24s ==============================
+exit=0
+
+==========================================================================
+## B5 -- GATES
+==========================================================================
+
+Run here in full BEFORE preflight, because ruff and mypy both cover backend/
+with tests included -- verifying with `mypy backend/app` reports Success while
+the gate fails, and discovering that inside a ten-minute detached preflight
+costs one of the two permitted fix attempts.
+
+--- ruff (prints nothing on success; the exit code is the verdict) ---
+$ C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe -m ruff check backend/
+(no output)
+exit=0
+
+--- mypy ---
+$ C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe -m mypy backend/
+backend\tests\test_bootstrap_port.py:90: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Success: no issues found in 72 source files
+exit=0
+
+--- full backend suite ---
+$ C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe -m pytest backend/tests -q --no-header -p no:cacheprovider
+........................................................................ [ 16%]
+........................................................................ [ 32%]
+........................................................................ [ 48%]
+........................................................................ [ 64%]
+........................................................................ [ 81%]
+........................................................................ [ 97%]
+............                                                             [100%]
+444 passed in 12.90s
+exit=0
+
+RESULT: ruff exit=0, mypy exit=0, pytest exit=0, block tests exit=0.
+Test count moved from 434 at 3c706d5 to 444 here: the 10 new pins, no
+deletions. The two openapi pins in test_envelope_freeze.py
+(test_declared_status_codes_are_exactly_the_0027_set and
+test_declared_error_codes_are_each_deliverable) pass UNEDITED -- exit criterion
+5. No gate was weakened: no skip, no xfail, no noqa added, no type: ignore
+added, no assertion deleted. One vacuous assertion was written during drafting
+and REMOVED before any run counted -- an `or True` clause in the offline test
+that could never fail.
+
+==========================================================================
+## OBSERVED -- decision 0028 decision 3
+==========================================================================
+
+The designation is conferred by decision 0028 decision 3, which the operator
+granted at the B1 gate. It is NOT self-declared by this session. Exactly two
+artifacts are enumerated by that record and exactly two appear here. Closure
+rests on the machine pins above; this observation is corroboration, not the
+gate.
+
+Method: the real backend was started with uvicorn on 127.0.0.1:8731 (not the
+test client), the operator opened http://127.0.0.1:8731/ui in a browser and
+saved the screenshot; the agent independently read the live DOM and the
+backend's request log.
+
+OBSERVED: the page loads a fixture graph in a browser at GET /ui. Six
+  nodes render -- FB_Pump.TcPOU (FILE), Run, Reset, Speed.Set, Speed.Get
+  (METHOD) and FB_Pump (POU) -- each with its file:line and its plc: node
+  id, above the summary line '6 nodes, no connections (this query shape
+  never returns them)'. No truncation banner, correctly, since this
+  fixture carries truncated=false.
+  ARTIFACT: docs/verification/evidence/p1g-ui.png
+  SHA-256: ebee25ccf122fd4791b6b48ccf7a3dec990416523a0cc1b8322ba4423af42801
+  bytes:   38644
+
+OBSERVED: at GET /ui?fixture=truncated the truncation banner appears,
+  reading 'Partial answer. This result was capped before the full answer
+  was returned, so nodes are missing from the list below.', above a
+  two-node list and the summary '2 nodes, ... - capped'. Read from the
+  live DOM by the agent; this view is NOT the screenshot artifact, and no
+  separate artifact is enumerated for it by decision 0028.
+
+OBSERVED: the browser reached the page and every asset WITHOUT sending an
+  Authorization header -- decision 1 working in fact and not only in a
+  test. The backend's own request log is the artifact.
+  ARTIFACT: docs/verification/evidence/p1g-ui-backend.txt
+  SHA-256: 0eb6ec9c0b3e765e1ba29b7497c94dd54fb3586ce9374fb3114e900031841098
+  bytes:   2506
+
+==========================================================================
+## STAGED-SET DERIVATION AND CLOSING STATE
+==========================================================================
+
+--- working tree at evidence-assembly time ---
+$ git status --porcelain
+(no output)
+exit=0
+
+--- SHA-256 of every committed UI file ---
+$ C:\Users\maddv\Projects\R2-AI\.venv\Scripts\python.exe -c import hashlib,pathlib;[print(hashlib.sha256(p.read_bytes()).hexdigest(), p.as_posix()) for p in sorted(pathlib.Path('backend/app/ui').rglob('*')) if p.is_file()]
+e94a7a2160290ad3d063b30ecfe4ba1e23ef35a5f0800bba4abd86a330b1a5c0 backend/app/ui/app.js
+b446860f94adf39fc58847f7e3cc0705851e817676345fc1384caf588d48cc97 backend/app/ui/fixtures/graph_query.json
+e4899af597ef535ea45fa7ffc215a2f5fb1694726491c08215d9f96e89411d01 backend/app/ui/fixtures/graph_query_truncated.json
+1c6ca28ef5362006b62a73406de09147f9d69df55c2a302ec4bef1801ca43303 backend/app/ui/index.html
+exit=0
+
+
+Lane discipline -- exit criterion 7. Nothing under backend/app/graph/**,
+backend/app/routes/ingest.py or frontend/** is modified by this block; the
+porcelain listing above is the derivation. Lane L1 modules are READ by the new
+tests (the store fixture) and written by nothing here.
+
+Owed by another block, named not solved: backend/app/ui/** is packaged by
+nothing today. No PyInstaller spec exists anywhere in the tree, and
+installer/generate_manifest.py hashes build-output directories passed as
+label=path, not the source tree. That is W6-B / DEF-17b's obligation once a
+bundle exists (decision 0028 Consequences).
+
+Carried forward, still unowned: the ProcMon replacement obligation from 0017
+(a pytest asserting the backend writes nothing outside AUTOMATIONAI_DATA_DIR).
+This block adds no write path. The /jobs/{id} versus /jobs/{job_id} openapi
+naming drift also remains a candidate row.
+
+==========================================================================
+## CLOSING SEQUENCE -- why this block has three commits, not the usual two
+==========================================================================
+
+The house precedent is two commits per block: the implementation, then the
+close. This block has three, and the reason is recorded here rather than left
+for a later session to puzzle over.
+
+  1. c66da10  the implementation -- page, fixtures, serving seam, pins,
+              decision 0028, and the two OBSERVED artifacts.
+  2. (this)   this evidence file, committed on its own.
+  3. (next)   close-block.ps1's own commit: the appended close stanza plus the
+              PROGRESS.md tick.
+
+Why 2 is separate rather than folded into 1. close-block.ps1 HALTS unless the
+working tree is clean (verified: it did exactly that on the first attempt,
+naming this file as the untracked path), so the evidence file must be
+committed before it runs. Folding it into commit 1 would have meant amending
+c66da10 -- but this file's own B0 transcript records `git rev-parse HEAD` as
+c66da10 and captures the porcelain state at that commit. Amending would change
+that SHA and leave a recorded, machine-captured value in this file pointing at
+a commit that no longer exists. That is precisely the class of quiet
+falsification this repository's evidence rules exist to prevent, so the extra
+commit was taken instead.
+
+The halt itself is recorded as the tooling working, not as a defect: the Stop
+hook's reverse-drift guard also fired correctly in the same moment, because
+this evidence file existed on disk while row 78 was still `todo`. Both guards
+did what they were built to do.
+
+The row's proof SHA is written by close-block.ps1 itself, so it and the stanza
+below remain self-consistent by construction.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P1-G closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P1-G
+- Appended (UTC):      2026-08-14T12:43:09Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        19e7c2ed866babcb7391f9889bd64868f2e2dba2
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+19e7c2e P1-G: the evidence file, committed ahead of close-block.ps1
+c66da10 P1-G: the UI lane opens, a page served at /ui, decision 0028
+3c706d5 P1-G: author the block brief (row was spec:-); execution owed to a fresh session
+eeace07 P1-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+acf6bc1 P1-F: real /ingest through the executor, /graph/* wired to the store, decision 0027
+e9ad6d6 P1-F: author the block brief (row was spec:-); execution owed to a fresh session
+b6e61a1 P1-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9b0297 P1-E: decision 0026 freezes the five journey envelopes, plus the pins
+0d0940c P1-E: author the block brief (row was spec:-); execution owed to a fresh session
+93f2d5a CLAUDE.md: record the two PowerShell text-encoding traps carried since W5-F
+f3258e8 P1-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b36dcc2 P1-D: incremental.py composes the frozen change-detection surfaces, plus the 0016 Q6 recompute proof
+ba8faf2 P1-C: append section 11 to the close evidence - the guard, the obligations, the negative control
+38dc223 P1-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e91acc1 P1-C: the 0025 Q1 guard in _merge, plus the four Q5 proof obligations
+b3d697c P1-A2: append the probe transcripts, correct the test count 19 -> 20, unblock P1-C
+0c1c863 P1-A2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8f5cf05 P1-A2: decision 0025 amends 0016 Q10 - the ST return-value idiom
+1de4f93 P1-C: HALT at brief 3.5 - Q10 prediction fails (5 declares, 1 phase-2); builder+0024 methods landed green
+65ded11 P1-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a564281 P1-B: schema-gap evidence - census, classification, B2 answers, B3, B4
+baee9dc P1-B: author the block brief (row was spec:-); execution owed to a fresh session
+dd3e2f5 P1-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+52861c7 P1-A: close evidence - probe transcripts, preflight, and the RESULT stanza
+7e74631 P1-A: cite probe 4 by its assertion lines, not by wall-clock timestamps
+ab14eb6 P1-A: scoped W5-F addendum so P1-C may implement decision 0024
+06c91cd P1-A: decision 0024 amends 0016 - the alias-capture read and the builder warning channel
+b6b26f4 P1-A: author the block brief (row was spec:-); execution owed to a fresh session
+f65d560 P0-J: append the pin transcripts, the real stdin capture, and the DEF-30 resolution to the close evidence
+e5b61fe P0-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+645804c P0-J: CLAUDE.md hooks bullet describes the blocking guard; DEF-30 resolved in the register
+e019ccd P0-J: flip the Stop guard to blocking behind two pinned valves (DEF-30 resolved in the brief's favor)
+c0d440f P0-J: resume from blocked - place the capture-only stdin probe on the Stop guard (DEF-30, operator-authorized)
+a2012d3 P0-J: halt at B0 - the brief's hook-contract facts fail live re-verification (DEF-30)
+065fadf P0-L: append the pin transcripts, and correct the success-token count from 31 to 30 of 38
+fa403ed P0-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+952c4dd P0-L: register DEF-29 and retire the promoted candidate note
+bd897cf P0-L: implement the block-scoped OPEN-ledger rule, drop the success-conclusion rule from the spec (0023)
+4c64fe3 P0-L: decision 0023 - dispose of both -Check rules its spec requires and the script never had
+ec82380 P0-K: append the pin transcripts and the sweep record to the close evidence
+b9a1452 P0-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2ddd464 P0-K: delete the stale root handoff files and sweep every reference
+41ac8b8 P0-K: board.ps1 -State derives the four handoff sections live
+c05b611 P0 plan: promote the board.ps1 -Check rule-set divergence to P0-L, before P0-J
+4b3cf68 P0-I: append the pin transcripts to the close evidence
+747f15b P0-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+18d294a P0-I: render blocked rows on the board (DEF-28) and correct four stale record lines
+14bfc75 P0-I: fix DEF-25 - close-block.ps1 appends a close stanza instead of citing a SHA its evidence cannot contain
+5c63812 P0-I: decision 0022 - close-tooling ownership and the DEF-25 fix shape
+298ed5e P0 plan: author P0-I/P0-J/P0-K briefs for the Phase 0 residue
+5cfc93f P0-C: append the block's substance to its close evidence
+3db1c10 P0-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+8001396 DEF-24: both hooks fire — the wiring fix is proven, not merely committed
+4ed6ca8 DEF-27: name the backend interpreter in the integration tests (decision 0021)
+4ae380b PROGRESS.md: record why P0-C stayed wip instead of going to blocked
+6f45f30 P0-C: fix the Stop hook wiring (DEF-24) and board.ps1's hidden IN PROGRESS (DEF-26)
+91df9a6 P0-F: cross-reference the corpus verification record in the close evidence
+31e6e6c P0-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+cecb545 P0-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+764719f P0-H: retire the Cline Plan/Act/Architect model for Claude Code skills
+bf451cb P0-G: make the ahead-N note in HANDOFF_TO_PLAN.md self-terminating
+3c61314 P0-G: correct the commit tally in HANDOFF_TO_PLAN.md
+39218a9 P0-G: write HANDOFF_TO_PLAN.md (B4.3 final state assertion)
+33cf2f1 P0-G: append local DEF-19 verification detail to evidence
+7992bf3 P0-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b679cac close-block.ps1: fix NativeCommandError in the nested preflight call
+cf3e59d P0-G: halt at B3.2 - close-block.ps1 NativeCommandError in nested preflight call, hand back to Plan
+94678ee P0-G: DEF-19 root-cause fix (Setup .NET ordering, drop --no-restore) + CI path-gating
+acdc7d0 Plan: decide local-only verification (0019), author P0-G brief
+0c161e5 P0-F: write HANDOFF_TO_PLAN.md (B4.5 final state assertion)
+fea7bae P0-F: B4 verification (49/49 files pass), preflight PASS, close under push pause (row stays wip)
+74ee3c3 P0-F: TwinCAT corpus comms, stations, MAIN
+27994c7 P0-F: TwinCAT corpus device and control function blocks
+990989a P0-F: TwinCAT corpus scaffold, DUTs, GVLs, functions
+e4d0fbb Plan: write the P0-F brief (TwinCAT corpus), fill its spec: gap
+6a65ffb P0-C: document both hooks in CLAUDE.md, write evidence
+474f75a P0-C: stage the Stop guard at warn-only
+e9de221 P0-C: harden board.ps1 -Check (SHA-integrity, reverse-drift), seed partial: allowlist
+279a1d1 Ops: pause GitHub pushes, bound CI artifact retention, add local backup
+3598483 P0-B follow-up: fix close-block.ps1 evidence-naming, found by its own first run
+bc29a79 P0-B: record the CI verdict - LOCAL ONLY, do not push, per RC-4

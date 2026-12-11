@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SitlRunRequest",
+  "description": "The request body of POST /sitl/run: one run over a batch of one or more simulation test cases. Declared by decision 0131 (the 4.0.0 envelope record) under 0130 decision 2, which fixed a run as a BATCH because a batch of one is a single case and so this shape never has to be reopened. Mirrors backend.app.routes.sitl.SitlRunRequest field for field. HAND-WRITTEN rather than generated from the model, for the reason 0101 decision 3 gave RequirementSet: `cases` must $ref SitlTestCase.schema.json as a sibling FILE so that the schema decision 0026 section 5 parked becomes consumed for the first time, and model_json_schema() cannot produce a file-level $ref. The cases are carried INLINE rather than named by id: nothing stores a SitlTestCase, so an id field would be one the machine cannot act on. `target_id` names a registered simulation target and is deliberately a bare string, not an address -- what it names is defined by the Production Safety Interlock's own record (P16-B), so an address that was never approved cannot be expressed in a request at all.",
+  "type": "object",
+  "required": [
+    "target_id",
+    "cases"
+  ],
+  "properties": {
+    "target_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Names a registered simulation target. Until a target is registered the route refuses with ERR_SITL_NO_TARGET_REGISTERED, which is also what an empty allowlist produces once the interlock exists"
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "./SitlTestCase.schema.json" },
+      "description": "The cases this run executes, in order, carried inline. At least one; a batch of one is a single case"
+    },
+    "deploy_job_id": {
+      "type": ["string", "null"],
+      "description": "Optional. Names the sitl_deploy job whose verified record bounds this run: every variable a case names must be in that record's resolved inventory. Omitted, the newest verified deploy for this target is used. Added by decision 0144 decision 3 at P16-G as an OPTIONAL property, so every body valid before it stays valid"
+    }
+  },
+  "additionalProperties": false
+}

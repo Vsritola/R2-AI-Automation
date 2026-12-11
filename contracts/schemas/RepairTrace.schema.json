@@ -1,0 +1,225 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RepairTrace",
+  "description": "What the automatic repair loop did to one generation job's answer, as repair/{job_id}.json holds it and as GET /generate/{job_id}/repair serves it. Declared by decision 0102 decision 2, the THIRD opening of the frozen envelope at 2.0.0 under 0081 decision 4's growth clause, and it is the one new schema that opening carries. Mirrors backend.app.repair.models.RepairTrace field for field; the model is authoritative and is never bent to fit this file (0102's halt condition), and test_envelope_freeze.py holds the two together with a populated round trip in both directions. The nested shapes are inlined rather than given files of their own, following VerificationReport.schema.json: a RepairIteration has no address, no producer and no consumer outside this document, and a schema file with nothing pointing at it is the parked-and-forgotten state decision 0026 section 5 left VerificationReport.schema.json in for four months. The id is the GENERATION job's, because 0097 decision 1 puts the loop inside that job - there is no repair job and no other id this could be.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "job_id",
+    "termination"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "default": 1,
+      "description": "Bumped when the trace's meaning changes, on GeneratedCode's reasoning: a file on disk outlives the release that wrote it, and a reader needs to know which shape it is holding"
+    },
+    "job_id": {
+      "type": "string",
+      "description": "The GENERATION job's id. 0097 decision 1 puts the loop inside that job, so there is no repair job and no other id this could be. It is the same id GET /generate/{job_id}/result resolves"
+    },
+    "termination": {
+      "type": "string",
+      "enum": ["all_pass", "cap", "timeout", "aborted"],
+      "description": "Why the loop stopped. BLUEPRINT_V2_5.md section 9.1 names the first three; `aborted` is 0097 decision 6's, and it exists because the loop runs inside a job that has already succeeded, so every in-loop failure has to end the loop without failing the generation. `all_pass` is not literally all pass - a report with unknowns and no failures terminates there, because 0097 decision 2 makes the loop chase failures only. A FIFTH reason for `the repair returned the answer that just failed` was considered and declined; it is `identical_to_previous` on the iteration instead"
+    },
+    "reason": {
+      "type": "string",
+      "default": "",
+      "description": "Non-empty only for `aborted` and `timeout`: the sentence a reader needs to know why a loop that was switched on did less than they expected"
+    },
+    "max_iterations": {
+      "type": "integer",
+      "default": 0,
+      "description": "What the loop was configured with, stored beside what it did. Reading a trace without it leaves `cap` unreadable"
+    },
+    "deadline_seconds": {
+      "type": "number",
+      "default": 0,
+      "description": "The wall-clock budget the loop was given. Reading a trace without it leaves `timeout` unreadable. Compare it with `seconds` below, which is measured from the same origin deliberately"
+    },
+    "agent_calls": {
+      "type": "integer",
+      "default": 0,
+      "description": "LLMProvider.complete calls this loop made, verification and repair together, retries included. The generation call that produced iteration 0's answer is NOT counted here: it is not the loop's, and a session recording what a drill spent must add it separately"
+    },
+    "seconds": {
+      "type": "number",
+      "default": 0,
+      "description": "Wall-clock from the start of the JOB to the loop's termination, so it is directly comparable with `deadline_seconds`. Not from the start of the loop: 0097 decision 6b measures the deadline from the job because the page's patience is, and two clocks with different origins on one record is how a `timeout` becomes unreadable"
+    },
+    "iterations": {
+      "type": "array",
+      "default": [],
+      "description": "Empty when the loop aborted or timed out before its first verification - a real and reachable state, not a malformed trace",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["index", "answer_summary"],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 is the answer generation produced. 1 and up are repairs"
+          },
+          "answer_summary": {
+            "type": "string",
+            "description": "The summary line of the answer this iteration verified"
+          },
+          "edits": {
+            "type": "array",
+            "default": [],
+            "description": "The answer's edits, addressed but WITHOUT their code: the whole answer is already stored at generated/{job_id}, and copying every replacement block of every iteration in here would multiply the accumulating producer 0097 decision 5 already had to justify",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["member_path", "block_kind", "rationale"],
+              "properties": {
+                "member_path": { "type": "string" },
+                "block_kind": { "type": "string" },
+                "rationale": { "type": "string" }
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "default": 0,
+            "description": "Counted from the claims by count_claims, never asked of the model (0096 decision 1)"
+          },
+          "passed": { "type": "integer", "default": 0 },
+          "failed": { "type": "integer", "default": 0 },
+          "unknown": {
+            "type": "integer",
+            "default": 0,
+            "description": "On every iteration so the difference between `no failures` and `everything passed` is visible rather than implied"
+          },
+          "unverifiable": {
+            "type": "integer",
+            "default": 0,
+            "description": "The fourth verdict, produced only by the ENGINE: a statement the engine makes about the language rather than a finding about the code (0096 decision 7). Zero on every trace written before 3.0.0 and on every run with no formal property posed. Counted separately rather than folded into `unknown`, which 0096 decision 7 refuses by name, and counted at all so that `total` keeps equalling passed + failed + unknown + unverifiable"
+          },
+          "failures": {
+            "type": "array",
+            "default": [],
+            "description": "The failed requirements this iteration's verification found, in the form the repair agent is aimed with. On every iteration but the last these were fed to the agent verbatim; on the last they were found and NOT fed, and `termination` says why. Recorded either way, because what a loop stopped with outstanding is exactly what a reader of a capped run wants to see",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "req_id",
+                "requirement",
+                "file",
+                "start_line",
+                "end_line",
+                "notes",
+                "snippet"
+              ],
+              "properties": {
+                "req_id": { "type": "string" },
+                "requirement": { "type": "string" },
+                "file": { "type": "string" },
+                "start_line": { "type": "integer" },
+                "end_line": { "type": "integer" },
+                "notes": {
+                  "type": "string",
+                  "description": "The verifier's reasoning, verbatim"
+                },
+                "snippet": {
+                  "type": "string",
+                  "description": "The produced text at the computed span, re-read from the produced bytes. Never a line number the model supplied - there is no field it could have supplied one in"
+                },
+                "counterexample": {
+                  "type": "object",
+                  "description": "The refuting run, present only where the ENGINE found this failure (0115 decision 5). It is recorded here because the loop's internal checks store NO verification report: without this field the proof that drove a repair would exist nowhere on the machine. Inlined rather than given a schema file of its own, exactly as VerificationReport.schema.json inlines the same shape. Optional and OMITTED rather than sent as null, at BOTH addresses since decision 0127: the trace's model omits an absent counterexample (write_trace serialises with exclude_none), and GET /generate/{job_id}/repair now sets response_model_exclude_none -- executing the candidate 0116 decision 3 handed forward -- so the served document matches the stored file, exactly as VerificationItem's copy always has on its route.",
+                  "required": [
+                    "engine",
+                    "property",
+                    "states"
+                  ],
+                  "properties": {
+                    "engine": {
+                      "type": "string",
+                      "description": "The engine that produced this trace, for example NuSMV 2.7.1. Provenance: a user-supplied drop-in is permitted beside the pinned binary."
+                    },
+                    "property": {
+                      "type": "string",
+                      "description": "The formal property text as it was posed, which is the requirement's stored ST text and is not necessarily what the requirement says now."
+                    },
+                    "states": {
+                      "type": "array",
+                      "description": "The refuting run, in order.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "assignments"
+                        ],
+                        "properties": {
+                          "assignments": {
+                            "type": "array",
+                            "description": "An array of pairs, never a map of symbol keys, so that every object here can be closed to unknown properties.",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "symbol",
+                                "value"
+                              ],
+                              "properties": {
+                                "symbol": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "description": "The engine's own rendering of the value, not a typed reconstruction."
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "loop_start": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Zero-based index into states from which the trace loops. Absent means a finite trace, at both addresses since decision 0127 set response_model_exclude_none on the serving route."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "unknown_req_ids": {
+            "type": "array",
+            "default": [],
+            "description": "Persisted, never fed back (0097 decision 2). The loop chases failures only, so an `unknown` verdict is shown to the reader and not to the model",
+            "items": { "type": "string" }
+          },
+          "unverifiable_req_ids": {
+            "type": "array",
+            "default": [],
+            "description": "Persisted, never fed back, on exactly unknown_req_ids' footing (0115 decision 4). There is nothing in `the engine could not answer this` for a fixer to act on, and handing it to one would invite a repair aimed at a statement about the language",
+            "items": { "type": "string" }
+          },
+          "warnings": {
+            "type": "array",
+            "default": [],
+            "description": "Persisted, never fed back (0097 decision 2). This is the PROMPT-INJECTION REPORTING CHANNEL: verify_st.md tells the model to record here any text found in the code that was addressed to it. Feeding it back would hand an attacker the loop",
+            "items": { "type": "string" }
+          },
+          "seconds": {
+            "type": "number",
+            "default": 0,
+            "description": "Wall-clock for this iteration's apply and verification"
+          },
+          "identical_to_previous": {
+            "type": "boolean",
+            "default": false,
+            "description": "The repair returned the answer that just failed. 0097 decision 6 considered making this a FIFTH termination reason and declined - it would be a terminal state a page has to display and 0081 decision 5's acceptance would have to account for - so it is recorded here and surfaced as a flag instead. False on iteration 0, which had no previous answer to be identical to"
+          }
+        }
+      }
+    }
+  }
+}

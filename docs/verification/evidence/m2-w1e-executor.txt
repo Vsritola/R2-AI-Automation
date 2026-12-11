@@ -1,0 +1,195 @@
+M2 W1-E — Job Queue & Executor v1 Implementation (S2-1) — Evidence Archive
+=============================================================================
+
+Provenance (hand-written): all output below is pasted verbatim from commands
+actually executed in this session, on this machine, in the order shown. No
+line in this file is an OBSERVED: line — this block was not designated
+hardware-gated or UI-observed by HANDOFF_TO_ACT.md, so none is permitted.
+Base commit for this block: 05091f1 (W1-C, CI run 30856880823 success).
+Code-push head commit: 46dd8fd. Session date: 2026-08-03 / 2026-08-04 UTC.
+
+-----------------------------------------------------------------------------
+1. Commit sequence (Steps 1-8), from `git --no-pager log --oneline -8`
+-----------------------------------------------------------------------------
+
+46dd8fd W1-E Step 8: record W1 sign-off (2026-08-03, 34/34 items) and W1-E delivery - W1 exits (outline SS4 W1 row, SS3.1 O2 row, SS3.2 S2-1 row); commit the governing W1-E HANDOFF_TO_ACT.md
+
+b076faa W1-E Step 7: flip decision 0011 to implemented, record Exceptions A/B/C implementation notes, and add the CHANGELOG entry
+414ea06 W1-E Step 6: crash recovery, migration idempotence/rebuild, lease-lost-at-checkpoint, terminal-row immutability, and lifespan wiring proofs
+ad8560a W1-E Step 5: exit-gate proofs 1 and 2 - one-at-a-time write lease, read-class parallelism, configurable read concurrency cap, and real cancellation that interrupts live work
+7673b77 W1-E Step 4: bind JobExecutor.start()/stop() to the FastAPI ASGI lifespan (Exception B)
+06a84e3 W1-E Step 1-3: implement JobExecutor (migrate/submit/lease/run/cancel/reclaim/start/stop) and Exception A additive create_job_async(task_name, payload)
+05091f1 W1-C Steps 12-13: evidence archive, governing handoff, and the W1 interface sign-off request (HARD STOP)
+672bff0 W1-C Step 11: outline amendments (O1/O2 delivered, H2/H3 scope reduced, DEF-16, assumption (f) discharged) + changelog
+
+-----------------------------------------------------------------------------
+2. Pre-flight gate (Step 9) — full run, this session, post-Step-8 commit
+   Command: powershell -ExecutionPolicy Bypass -File ./scripts/preflight.ps1
+   Result: PASSED on the first attempt — no retry required.
+-----------------------------------------------------------------------------
+
+=== R2-AI Pre-Flight Gate ===
+
+[1/8] .NET SDK Band Assertion... PASS
+[2/8] Interpreter Assertion (Python 3.11.15, venv-scoped)... PASS
+[3/8] Hashed Dependency Install (backend, hash-locked)... PASS
+[4/8] Ruff Linter (backend/)... PASS - clean
+[5/8] Mypy Type Check (backend/, 45 source files)... PASS - no issues found
+[6/8] Pytest Unit Tests (backend/tests)... PASS - 191 passed in 5.69s
+[7/8] .NET Format Verify (frontend/AutomationAI.sln)... PASS
+[8/8] .NET Build + .NET Tests (frontend/AutomationAI.sln)... PASS - Build succeeded; Tests: 16 passed, 0 failed
+
+ALL PRE-FLIGHT GATES PASSED SUCCESSFULLY!
+
+-----------------------------------------------------------------------------
+3. Fresh pytest re-run, this session, immediately before writing this file
+   Command: .venv\Scripts\python.exe -m pytest backend/tests -q
+-----------------------------------------------------------------------------
+
+........................................................................ [ 37%]
+........................................................................ [ 75%]
+...............................................                          [100%]
+191 passed in 5.67s
+
+Test count discipline: base commit 05091f1 (W1-C) shipped 174 backend tests.
+This block adds the new modules test_executor_queue.py, test_executor_recovery.py
+and test_executor_lifespan.py (Steps 5-6) with no modification to any existing
+test file (checked: no diff touches backend/tests/test_executor_contract.py,
+backend/tests/test_jobs.py, or any W1-C test module). 191 - 174 = 17 new tests,
+all authored this block, all green.
+
+-----------------------------------------------------------------------------
+4. Push and CI (Step 10)
+-----------------------------------------------------------------------------
+
+Command: git push origin main
+Output: 05091f1..46dd8fd  main -> main
+
+Command: gh run watch 30865076536 --exit-status
+Result: command completed with exit code 0 (success) — this is the one
+authorized blocking call; no polling loop was used.
+
+Command: gh run view 30865076536 --json status,conclusion,headSha,jobs
+Output (verbatim, reformatted for readability only — no field added/removed):
+
+{
+  "status": "completed",
+  "conclusion": "success",
+  "headSha": "46dd8fdb5d07eda7ca072748d0bdf60da6ec512f",
+  "jobs": [
+    {
+      "name": "Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (ubuntu-latest)",
+      "databaseId": 91855022540,
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-08-04T00:17:06Z",
+      "completedAt": "2026-08-04T00:17:34Z"
+    },
+    {
+      "name": "Tier-1 Handoff Gate: Frontend C# (Build + Unit Tests)",
+      "databaseId": 91855022572,
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-08-04T00:17:00Z",
+      "completedAt": "2026-08-04T00:18:46Z"
+    },
+    {
+      "name": "Tier-1 Handoff Gate: Backend (Build + Lint + Type Check + Tests) (windows-latest)",
+      "databaseId": 91855022583,
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-08-04T00:17:01Z",
+      "completedAt": "2026-08-04T00:18:09Z"
+    },
+    {
+      "name": "Release Installer & SHA-256 Manifest Generation",
+      "databaseId": 91855313062,
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-08-04T00:18:49Z",
+      "completedAt": "2026-08-04T00:21:33Z"
+    }
+  ]
+}
+
+CI run URL: https://github.com/Vsritola/R2-AI/actions/runs/30865076536
+All 4 jobs: success. Run conclusion: success. headSha confirmed == 46dd8fd
+(the Step 8 commit, HEAD of the code push).
+
+-----------------------------------------------------------------------------
+5. Exit-gate proofs — cross-reference to test modules (what each observes)
+-----------------------------------------------------------------------------
+
+Proof 1 (one-at-a-time write lease / read-class parallelism / read concurrency
+cap): backend/tests/test_executor_queue.py — asserts recorded start/end
+intervals for two write-class jobs do not overlap; a read-class job's interval
+overlaps a concurrent write-class job's interval; three read-class jobs under
+max_concurrent_read_jobs=2 show peak observed concurrency of exactly 2.
+Sequenced with asyncio.Event, no reliance on sleep-based timing races.
+
+Proof 2 (real cancellation): backend/tests/test_executor_queue.py — a
+checkpointing loop task is cancelled mid-flight; asserts the loop counter
+stopped short of its target (the work actually stopped) AND the row reads
+`cancelled`; a handler that catches JobCancelled and re-raises still lands on
+`cancelled`; cancel from `queued` never invokes the handler at all.
+
+Proof 3 (state machine against a live jobs.db): backend/tests/test_executor_contract.py
+(pre-existing, W1-C, unmodified — still green) plus queue-level exercises in
+test_executor_queue.py; a terminal row is immutable — request_cancel on
+succeeded/failed/cancelled raises InvalidTransition with code == ERR_JOB_TERMINAL
+and the row is byte-for-byte unchanged afterward.
+
+Proof 4 (crash recovery): backend/tests/test_executor_recovery.py — a running
+row with an expired lease returns to queued with attempt incremented; at
+MAX_ATTEMPTS it becomes failed with ERR_JOB_ATTEMPTS_EXHAUSTED;
+reclaim_expired_leases() returns the correct reclaimed count; a row whose
+lease is still valid is untouched.
+
+Proof 5 (migration): backend/tests/test_executor_recovery.py — migrate() on a
+fresh DB adds exactly the frozen queue columns (verified via PRAGMA table_info)
+and stamps JOBS_SCHEMA_VERSION; a second call is a no-op (no
+"duplicate column name"); a stamp of 999 triggers rebuild rather than a write
+against an unrecognised layout.
+
+Proof 6 (lifespan wiring): backend/tests/test_executor_lifespan.py — uses
+`with TestClient(app) as client:` (the context-manager form that actually
+runs the ASGI lifespan), asserting the executor starts on entry and stops
+cleanly on exit.
+
+-----------------------------------------------------------------------------
+6. Dummy-path invariant — unaffected, verified unmodified
+-----------------------------------------------------------------------------
+
+`git --no-pager diff 05091f1..46dd8fd -- backend/app/routes/jobs.py`
+Output: (empty — zero diff; the file is byte-identical to the W1-C base)
+
+`.venv\Scripts\python.exe -m pytest backend/tests/test_jobs.py -q` (included
+in the full 191-test run above) — all test_jobs.py assertions, including the
+synchronous "cancelled" response body and the 409 ERR_JOB_TERMINAL rejection
+of a second cancel, remain green, unmodified.
+
+-----------------------------------------------------------------------------
+7. Scope conformance
+-----------------------------------------------------------------------------
+
+Files touched across Steps 1-8 (code + docs), confirmed by
+`git --no-pager diff --stat 05091f1..46dd8fd`:
+
+ backend/app/executor.py                              | large, additive implementation
+ backend/app/jobs.py                                   | Exception A only
+ backend/app/main.py                                    | Exception B only
+ backend/tests/test_executor_queue.py                  | new
+ backend/tests/test_executor_recovery.py               | new
+ backend/tests/test_executor_lifespan.py               | new
+ docs/decisions/0011-job-queue-and-executor-v1-design.md | status flip + notes
+ CHANGELOG.md                                           | new entry
+ MILESTONE_2_MASTER_OUTLINE.md                          | SS4/SS3.1/SS3.2 rows only
+ HANDOFF_TO_ACT.md                                      | governing handoff (this block)
+
+No route module, no contracts/schemas file, no ci.yml, no frontend/ file, no
+installer/ file, no lock file, and no W1-C-frozen graph/parsers file appears
+in this diff. Zero scope contradictions.
+
+-----------------------------------------------------------------------------
+End of evidence archive.
+-----------------------------------------------------------------------------

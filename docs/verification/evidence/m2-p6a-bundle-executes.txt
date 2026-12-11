@@ -1,0 +1,409 @@
+P6-A - DEF-43: THE PACKAGED BACKEND HAS NEVER CONTAINED THE FILES IT NEEDS - BLOCK EVIDENCE
+
+Brief: docs/plans/v1-slice/P6-A.md
+Governing record: docs/decisions/0055 decision 6 (created the row and required
+that the fix is not complete without a check that EXECUTES the bundle).
+Base commit (pre-block HEAD): 7bb02da
+Operator gate, 2026-08-18: block P6-A, helpers "Solo", model "Opus 5".
+
+== SECTION 1: Purpose and moments ==
+
+Each command below prints its own exit code. Where a command's ABSENCE of
+output is the claim, the exit-code semantics are stated inline.
+
+Moment labels matter in this file, and more than usual: this block REBUILDS
+the artifact it is measuring. The pre-fix bundle no longer exists on disk by
+the time this file is assembled, because Phase 3 overwrote it -- so the RED
+in Section 5 is NOT re-derived here. It is the verbatim output captured when
+it was produced, earlier in this same session, replayed from the scratchpad
+files it was written to at that moment. Those files' modification times are
+printed alongside so the ordering is checkable rather than asserted.
+
+Every pre-block claim about the repository is asked of the base commit via
+git show / git ls-tree, never of the working directory.
+
+Sections 2-9 are written BEFORE the push. The CLOSE STANZA is appended by
+scripts/close-block.ps1, which also opens the ledger entry (RC-3), pushes
+once, and performs the single blocking gh run watch (RC-2).
+
+== SECTION 2: Pre-block state, derived from git (not memory) ==
+$ date -u
+Tue Aug 18 13:20:43 UTC 2026
+[exit: 0]
+
+$ git log --oneline -1 7bb02da
+7bb02da Record hygiene: close DEF-19 on proof, correct a false CLAUDE.md line, halt P5-B
+[exit: 0]
+
+$ git ls-remote origin refs/heads/main
+da3bb0612f866c01655848826a45cac27384a54d	refs/heads/main
+[exit: 0]
+
+board.ps1 -Check, captured BEFORE this evidence file was created. The moment
+is the point: from the instant this file lands on disk, the board correctly
+reports reverse drift against the P6-A row -- an evidence file present for a
+row still marked 'todo' -- and goes on reporting it until close-block.ps1
+ticks the row. A board check re-run at assembly time would therefore answer
+about a state this block itself produced, which is the wrong question. The
+first run below is the real pre-block answer; the second demonstrates the
+window rather than hiding it. The post-close board state is in the CLOSE
+STANZA.
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/board-preblock.txt
+PASS: 59 rows, board is internally consistent.
+[board.ps1 -Check exit: 0  -- captured pre-block; the bare [exit:] line
+ below it belongs to the cat that replays this capture]
+[exit: 0]
+
+$ powershell.exe -ExecutionPolicy Bypass -File ./scripts/board.ps1 -Check
+FAIL: 1 issue(s) found:
+  - Line 154 [P6-A]: evidence file 'm2-p6a-bundle-executes.txt' exists on disk but the row's status is 'todo', not done -- reverse drift. Either close the block for real, or add '- partial: m2-p6a-bundle-executes.txt | owner:P6-A | reason:<why>' under PROGRESS.md's Known-partial evidence section.
+[exit: 1]
+
+EXPECTED FAILURE above, and it is not a defect: exit 1 with the reverse-drift
+message is board.ps1 doing the job P0-C added it for. It is shown rather than
+suppressed because an evidence file that quietly omitted a failing gate would
+be the exact failure shape this repository's evidence rules exist to prevent.
+== SECTION 3: Phase 0 -- the three facts, re-derived at the base commit ==
+
+Fact 1: build_backend.py passed ZERO --add-data arguments. This is an ABSENCE
+claim, so the exit code carries it: grep -c prints 0 and exits 1 when it
+matches nothing. EXIT 1 WITH COUNT 0 IS THE PASSING RESULT here. The file is
+read out of the base commit's tree, not the working directory, because this
+block edits it.
+$ git show 7bb02da:installer/build_backend.py | grep -c -e add-data
+0
+[exit: 1]
+
+$ git show 7bb02da:installer/build_backend.py | grep -n -e 'command.extend'
+78:        command.extend(["--hidden-import", hidden_import])
+[exit: 0]
+
+Fact 2: UI_DIR is defined at main.py:126 and mounted at main.py:165, where
+StaticFiles validates the directory in __init__ -- at import.
+$ git show 7bb02da:backend/app/main.py | grep -n -e 'UI_DIR =' -e 'app.mount'
+126:UI_DIR = Path(__file__).resolve().parent / "ui"
+165:app.mount("/ui", _DeterministicStaticFiles(directory=UI_DIR), name="ui")
+[exit: 0]
+
+Fact 3: PROMPTS_DIR at structured.py:45 resolves via parents[2].
+$ git show 7bb02da:backend/app/llm/structured.py | grep -n -e 'PROMPTS_DIR:'
+45:PROMPTS_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "prompts"
+[exit: 0]
+
+$ .venv/Scripts/python.exe -c "import PyInstaller; print('PyInstaller', PyInstaller.__version__)"
+PyInstaller 6.21.0
+[exit: 0]
+
+== SECTION 4: The pre-fix bundle built successfully and was incomplete ==
+
+This is the whole reason DEF-43 survived to v1.0: the build EXITS 0. The
+bundle is not built wrongly, it is built incompletely, and no static check
+can tell those apart. Captured at build time; scratchpad mtimes below.
+$ ls -l --time-style=full-iso C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/build-before.log C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/verify-red.log C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/red-stderr.txt
+-rw-r--r-- 1 maddv 197609 12245 2026-08-18 06:11:12.598423100 -0700 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/build-before.log
+-rw-r--r-- 1 maddv 197609   331 2026-08-18 06:12:18.672468400 -0700 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/red-stderr.txt
+-rw-r--r-- 1 maddv 197609  1139 2026-08-18 06:13:51.805984200 -0700 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/verify-red.log
+[exit: 0]
+
+$ grep -E 'BUILD_EXITCODE|bundle built successfully' C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/build-before.log
+Backend bundle built successfully: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+BUILD_EXITCODE=0
+[exit: 0]
+
+== SECTION 5: THE RED -- the packaged backend executed, and died at import ==
+
+Replayed verbatim from the capture files listed in Section 4. The bundle that
+produced this no longer exists on disk (Phase 3 rebuilt it), which is exactly
+why it was captured rather than re-run at assembly time.
+
+Executed as:
+  AUTOMATIONAI_IPC_TOKEN=test-token PORT=0 ./backend/dist/AutomationAIBackend/AutomationAIBackend.exe
+Exit code was 1. STDOUT WAS EMPTY -- no bootstrap handshake line at all,
+because the process dies before it binds a port. An empty stdout is the claim
+here, so it is shown with a byte count rather than left to be inferred.
+$ wc -c C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/red-stdout.txt
+0 C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/red-stdout.txt
+[exit: 0]
+
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/red-stderr.txt
+Traceback (most recent call last):
+  File "main.py", line 165, in <module>
+  File "starlette\staticfiles.py", line 59, in __init__
+RuntimeError: Directory 'C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\_internal\ui' does not exist
+[PYI-14224:ERROR] Failed to execute script 'main' due to unhandled exception!
+[exit: 0]
+
+== SECTION 6: The check, proven RED on the broken bundle ==
+
+installer/verify_bundle.py starts the packaged executable and asserts against
+the running process. It was run against the PRE-FIX bundle first, on purpose:
+a check that passes on a broken bundle is precisely 0054's assertion, and
+adding another one would have closed nothing. Exit code was 1.
+
+Only 3 of the 5 assertions are reachable when the process dies at import --
+GET /ui and the prompt-template request need a live server. That is correct
+behaviour and the failure is unambiguous, but it is stated here so the
+5-versus-3 count in Section 8 is not misread as assertions appearing later.
+$ cat C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/verify-red.log
+Bundle:     C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend
+Executable: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+--- child stderr ---
+Traceback (most recent call last):
+  File "main.py", line 165, in <module>
+  File "starlette\staticfiles.py", line 59, in __init__
+RuntimeError: Directory 'C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\_internal\ui' does not exist
+[PYI-5392:ERROR] Failed to execute script 'main' due to unhandled exception!
+--- end child stderr ---
+
+=== verify_bundle results ===
+[FAIL] ui/ shipped in bundle
+        no index.html anywhere under C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend
+[FAIL] prompts/ shipped in bundle
+        no generate_st.md anywhere under C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend
+[FAIL] process starts and emits handshake
+        no bootstrap handshake line was emitted; the process had already exited with code 1. stdout so far: ''
+
+FAILED: 3 of 3 assertions -- ['ui/ shipped in bundle', 'prompts/ shipped in bundle', 'process starts and emits handshake']
+[exit: 0]
+
+== SECTION 7: The fix ==
+
+Two --add-data entries. Each destination is the path the FROZEN code
+computes, not a chosen layout: a correct --add-data aimed at the wrong
+destination ships the file and the bundle still fails. The separator is
+os.pathsep, because a literal ":" is mis-parsed on Windows into a
+differently-shaped bundle rather than rejected.
+$ git diff 7bb02da -- installer/build_backend.py
+diff --git a/installer/build_backend.py b/installer/build_backend.py
+index 39e2265..256c3db 100644
+--- a/installer/build_backend.py
++++ b/installer/build_backend.py
+@@ -12,10 +12,16 @@ PyInstaller analysis path so the backend.app.* absolute imports used throughout
+ the codebase resolve correctly during static analysis.
+ 
+ Output layout: backend/dist/AutomationAIBackend/AutomationAIBackend.exe plus
+-its dependency DLLs and pre-compiled Python bytecode, all in one folder that
+-IT can whitelist by directory hash once per release.
++its dependency DLLs, pre-compiled Python bytecode and the runtime data
++directories declared in DATA_DIRS below, all in one folder that IT can
++whitelist by directory hash once per release.
++
++A successful exit from this script does NOT mean the bundle can run --
++PyInstaller succeeds on an incomplete bundle. `installer/verify_bundle.py`
++starts the executable and is the only check that can tell the difference.
+ """
+ 
++import os
+ import shutil
+ import subprocess
+ import sys
+@@ -46,6 +52,43 @@ HIDDEN_IMPORTS = [
+     "uvicorn.lifespan.on",
+ ]
+ 
++# PyInstaller collects imported *modules*. It does not collect data files that
++# are only ever opened at runtime, and nothing here declared any -- so two
++# directories the backend reads were absent from every bundle ever built, and
++# the exe died at import (`DEF-43`, block `P6-A`, decision `0055` decision 6).
++#
++# Each destination below is the path the *frozen* code computes, not a tidy
++# layout chosen here. That distinction is the whole trap: a correct --add-data
++# aimed at the wrong destination ships the file and the bundle still fails, with
++# the file sitting right there in the tree.
++#
++#   backend/app/ui  ->  "ui"
++#       `main.py:126` sets UI_DIR = Path(__file__).resolve().parent / "ui".
++#       The frozen entrypoint's __file__ sits directly under _internal, so
++#       UI_DIR resolves to _internal/ui. `main.py:165` hands that to
++#       StaticFiles, which validates the directory in __init__ -- at import,
++#       before a port is bound -- so a miss is instant and total rather than a
++#       404 at request time.
++#
++#   backend/prompts ->  "backend/prompts"
++#       `structured.py:45` sets PROMPTS_DIR =
++#       Path(__file__).resolve().parents[2] / "prompts". PyInstaller gives a
++#       frozen module a __file__ under _internal mirroring its dotted name, so
++#       backend.app.llm.structured resolves to
++#       _internal/backend/app/llm/structured.pyc and parents[2] is
++#       _internal/backend. This one has no symptom until the ui/ miss above is
++#       fixed, which is why both had to be found at once.
++#
++# The separator is os.pathsep -- ";" on Windows, ":" on POSIX. A hardcoded ":"
++# is not rejected on Windows; it is mis-parsed into a differently shaped bundle,
++# so the value is taken from the platform rather than written out. Verified by
++# `installer/verify_bundle.py`, which starts the exe -- no static check can see
++# any of this, because the build succeeds either way.
++DATA_DIRS = [
++    (REPO_ROOT / "backend" / "app" / "ui", "ui"),
++    (REPO_ROOT / "backend" / "prompts", "backend/prompts"),
++]
++
+ 
+ def clean_previous_build() -> None:
+     """Remove any prior build/dist output so each build starts from a known state."""
+@@ -76,6 +119,14 @@ def run_pyinstaller() -> None:
+     ]
+     for hidden_import in HIDDEN_IMPORTS:
+         command.extend(["--hidden-import", hidden_import])
++    for source_dir, destination in DATA_DIRS:
++        if not source_dir.is_dir():
++            raise SystemExit(
++                f"Expected data directory not found: {source_dir}. The bundle "
++                "would build successfully without it and die at runtime, so the "
++                "build stops here instead."
++            )
++        command.extend(["--add-data", f"{source_dir}{os.pathsep}{destination}"])
+     command.append(str(BACKEND_ENTRYPOINT))
+ 
+     print("Running PyInstaller:")
+[exit: 0]
+
+The arguments PyInstaller actually received on the rebuild -- read from the
+build log, not from the source, because the source proves only what was
+intended:
+$ grep -o -e '--add-data [^ ]*' C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/build-after.log
+--add-data C:\Users\maddv\Projects\R2-AI\backend\app\ui;ui
+--add-data C:\Users\maddv\Projects\R2-AI\backend\prompts;backend/prompts
+[exit: 0]
+
+== SECTION 8: THE GREEN -- rebuilt, executed, all five assertions hold ==
+
+Re-run live at assembly time against the bundle currently on disk. Both
+destinations below are MEASURED from the built tree, not predicted: the
+_internal/ui and _internal/backend/prompts paths are what the check found.
+$ grep -E 'BUILD_EXITCODE|bundle built successfully' C:/Users/maddv/AppData/Local/Temp/claude/C--Users-maddv-Projects-R2-AI/d374ec88-6f0b-4b88-bbbe-8e020745b979/scratchpad/build-after.log
+Backend bundle built successfully: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+BUILD_EXITCODE=0
+[exit: 0]
+
+$ .venv/Scripts/python.exe installer/verify_bundle.py
+Bundle:     C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend
+Executable: C:\Users\maddv\Projects\R2-AI\backend\dist\AutomationAIBackend\AutomationAIBackend.exe
+  found index.html: ['_internal\\ui\\index.html']
+  found generate_st.md: ['_internal\\backend\\prompts\\generate_st.md']
+  handshake: {'port': 55276, 'pid': 9616, 'api_version': '1.0.0'}
+
+=== verify_bundle results ===
+[PASS] ui/ shipped in bundle
+[PASS] prompts/ shipped in bundle
+[PASS] process starts and emits handshake
+[PASS] GET /ui serves the packaged page
+[PASS] prompt template resolves inside the bundle
+
+OK: all 5 assertions hold against the running bundle.
+[exit: 0]
+
+$ find backend/dist -name index.html -o -name generate_st.md
+backend/dist/AutomationAIBackend/_internal/backend/prompts/generate_st.md
+backend/dist/AutomationAIBackend/_internal/ui/index.html
+[exit: 0]
+
+RESULT (Section 8): "OK: all 5 assertions hold against the running bundle."
+and exit 0, restated from the verify_bundle.py output above. Section 6's run
+of the same script on the pre-fix bundle exited 1 with 3 failures. Red then
+green, same check, same script.
+
+== SECTION 9: Where the check runs, and what reaches an installed machine ==
+
+The check is wired into CI's installer-manifest-build job immediately after
+the bundle build. No local gate covers a workflow change -- none of
+preflight's nine gates reads .github/workflows/** -- so THE WATCHED RUN IS
+THE ONLY PROOF of the CI leg, and it is recorded in the CLOSE STANZA below.
+$ git diff 7bb02da -- .github/workflows/ci.yml
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index e3dd3d3..824694b 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -130,6 +130,22 @@ jobs:
+       - name: Build backend PyInstaller onedir bundle
+         run: python installer/build_backend.py
+ 
++      # DEF-43 (block P6-A, decision 0055 decision 6). The step above exits 0 on
++      # a bundle that cannot start: PyInstaller genuinely succeeds, the bundle is
++      # simply incomplete. Every check that existed passed on exactly that --
++      # 0054's "outputs exist and are non-empty" assertion passes on an 8.1 MB
++      # executable that dies at import, and preflight's nine gates never read
++      # installer/** at all. So this step starts the packaged executable and
++      # asserts against the running process: it stays alive past import, emits
++      # the bootstrap handshake, serves GET /ui, and resolves its prompt template
++      # off disk. It makes no model call and needs no credential.
++      #
++      # This runs here, immediately after the build, rather than after packaging:
++      # a backend that cannot start makes the Inno Setup compile and the manifest
++      # below pointless, and failing early says which artifact is at fault.
++      - name: Verify the packaged backend starts and serves
++        run: python installer/verify_bundle.py
++
+       - name: Build C# Frontend Solution (Release)
+         run: dotnet build frontend/AutomationAI.sln --configuration Release -p:RestoreLockedMode=true
+ 
+[exit: 0]
+
+$ .venv/Scripts/python.exe -c "import yaml; d=yaml.safe_load(open('.github/workflows/ci.yml')); print([s.get('name') for s in d['jobs']['installer-manifest-build']['steps']])"
+[None, 'Setup .NET', 'Set up Python', 'Install backend runtime dependencies and PyInstaller', 'Build backend PyInstaller onedir bundle', 'Verify the packaged backend starts and serves', 'Build C# Frontend Solution (Release)', 'Publish self-contained C# Frontend (win-x64)', 'Install Inno Setup', 'Compile installer with ISCC', 'Generate Release SHA-256 Manifest', 'Assert installer and manifest were produced']
+[exit: 0]
+
+installer.iss copies the bundle with recursesubdirs, so the two new
+directories reach an installed machine with no installer change. Verified
+rather than assumed -- if it enumerated files, this block would have shipped
+a fixed bundle into an installer that skipped the fix:
+$ grep -n -A 3 '\[Files\]' installer/installer.iss
+20:[Files]
+21-Source: "..\frontend\AutomationAI\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+22-Source: "..\backend\dist\AutomationAIBackend\*"; DestDir: "{app}\backend"; Flags: ignoreversion recursesubdirs
+23-
+[exit: 0]
+
+== SECTION 10: Working tree and staged set at close ==
+$ git status --porcelain
+ M .github/workflows/ci.yml
+ M MILESTONE_2_MASTER_OUTLINE.md
+ M PROGRESS.md
+ M installer/build_backend.py
+?? docs/verification/evidence/m2-p6a-bundle-executes.txt
+?? installer/verify_bundle.py
+[exit: 0]
+
+$ git diff --cached --name-only
+[exit: 0]
+
+$ git check-ignore -v backend/dist backend/build
+.gitignore:12:dist/	backend/dist
+.gitignore:10:build/	backend/build
+[exit: 0]
+
+NOTE on the line above: backend/dist and backend/build are gitignored, so
+git status --porcelain says NOTHING about the bundle. The bundle is a build
+artifact and is deliberately not committed; the check that proves it is.
+
+== SECTION 11: What this block did NOT do ==
+
+- DEF-17b is NOT closed. It reserved the bundle worry for tree-sitter GRAMMAR
+  imports -- compiled extension modules behind an import that does not yet
+  exist -- which is a different collection problem. Still open.
+- --onefile was NOT adopted. build_backend.py:1-6 records why: it extracts to
+  %TEMP% at runtime and dies under default-deny whitelisting.
+- No gate was weakened. No skip, xfail, noqa or type: ignore was added.
+- No file under backend/app/graph/** or routes/ingest.py was touched (lane
+  L1, strictly serial), and nothing under frontend/**.
+- P5-B, DEF-38, the version drift and the /settings stub are untouched and
+  remain unowned.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P6-A closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P6-A
+- Appended (UTC):      2026-08-18T13:29:20Z
+- Close mode:          PUSH
+- Cited commit:        ad591a93629c0016e676d4ef6d14b88f5092fd25
+- Pre-flight:          scripts/preflight.ps1 exit 0, all nine gates
+
+Commits this close covers:
+
+972abc0 P6-A: DEF-43 - the packaged backend now contains the files it needs to start
+7bb02da Record hygiene: close DEF-19 on proof, correct a false CLAUDE.md line, halt P5-B
+a77fe32 P6-C: record the CI verdict - LOCAL ONLY, do not push, per RC-4

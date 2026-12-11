@@ -1,0 +1,428 @@
+==============================================================================
+P16-E -- SitlTestCase generation: the sixth agent prompt, the tool's checks
+==============================================================================
+Block:      P16-E, lane L3, autonomy attended
+Brief:      docs/plans/v2/P16-E.md (authored c35c928, cited 75123c4, facts at 318bcb0)
+Records:    0142 (the gate; decisions 10 and 11 added during this session), 0143 (as applied)
+MODEL:      Opus 5 -- claude-opus-5. Checked FIRST on entry, before the
+            preconditions, per 0134 decision 5 and the brief's Method step 1.
+            No fix budget was exhausted, so the recommend-elevation sentence is not owed.
+Helpers:    the operator was asked and answered: alone, plus read-only checks along
+            the way. Every file here was written by this session by hand. Three
+            READ-ONLY review agents ran over the finished tree and wrote nothing.
+Base:       HEAD 75123c4, origin/main ff6c0b3, ahead 3 at the start of the session
+
+WHAT THIS FILE PROVES, and what it does not:
+  - Every command below was run. Its real output is pasted under it.
+  - An absence is evidenced by an EXIT CODE, printed as `<name>-exit=N`. A grep
+    that finds nothing exits 1 with empty stdout, and that is the passing result.
+  - It does NOT prove the drafted test cases are good ones. It proves a reply is
+    well formed and names only signals that were on screen. Whether a case tests
+    the requirement is what the human review step exists for.
+  - The digests below are of WORKING-COPY bytes where they are of untracked or
+    just-written files, and are machine-local (0060). The tracked artifacts are
+    identified by the git index instead, via `git ls-files --eol`.
+
+==============================================================================
+1. PRECONDITIONS -- precheck.py, run BEFORE the first edit
+==============================================================================
+$ python scripts/tools/precheck.py docs/plans/v2/P16-E.md   (tail)
+
+precheck: OK -- 28 fact(s): 28 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT
+  LIMIT: a rederive that reads state outside the working tree (git ls-remote, an
+         HTTP probe, command -v) answers the same in both runs for reasons that
+         have nothing to do with the tree. OK there means 'did not change', not
+         'was verified'. Each block's evidence states this for its own facts.
+RESULT   28 facts, 28 OK, 0 DRIFT, 0 BASELINE-UNAVAILABLE, 0 TIMEOUT.
+RESULT   Every live block was read against its claim, not only its verdict.
+RESULT   The tool's own LIMIT note is printed above and applies: OK on a rederive that
+RESULT   reads state outside the tree means did not change, not was verified. All 28
+RESULT   facts here read the tree.
+
+==============================================================================
+2. BYTE CENSUS -- CR and LF counts, before the first edit and after the last
+==============================================================================
+BEFORE (Method step 3, run before any file was touched):
+backend/prompts/README.md CR=19 LF=19
+backend/app/sitl/__init__.py CR=0 LF=27
+backend/app/routes/sitl.py CR=561 LF=561
+backend/app/main.py CR=0 LF=324
+backend/app/ui/app.js CR=0 LF=4665
+backend/tests/test_envelope_freeze.py CR=2769 LF=2769
+backend/tests/test_contracts.py CR=0 LF=367
+backend/tests/test_ui_generate.py CR=0 LF=2021
+backend/tests/test_verification.py CR=0 LF=827
+backend/tests/test_requirements.py CR=0 LF=780
+backend/tests/test_sitl_deploy.py CR=0 LF=1653
+contracts/openapi.json CR=0 LF=2203
+PROGRESS.md CR=0 LF=1982
+
+AFTER (E12, over all seventeen edited or new code, test and prompt files):
+$ python -c '<CR and LF byte census>' <the seventeen edited or new code, test and prompt files>
+backend/prompts/sitl_cases.md 0 168
+backend/prompts/README.md 20 20
+backend/app/sitl/cases.py 0 698
+backend/app/sitl/case_store.py 0 272
+backend/app/sitl/__init__.py 0 34
+backend/app/routes/sitl.py 936 936
+backend/app/main.py 0 336
+backend/app/ui/app.js 0 4713
+backend/tests/test_sitl_cases.py 0 1109
+backend/tests/test_sitl_cases_route.py 0 711
+backend/tests/test_envelope_freeze.py 2959 2959
+backend/tests/test_contracts.py 0 381
+backend/tests/test_ui_generate.py 0 2021
+backend/tests/test_verification.py 0 830
+backend/tests/test_requirements.py 0 781
+backend/tests/test_sitl_deploy.py 0 1657
+backend/tests/test_repair.py 2193 2193
+exit=0
+RESULT   Three files were CRLF in the checkout before the first edit -- README.md 19=19,
+RESULT   routes/sitl.py 561=561, test_envelope_freeze.py 2769=2769 -- and all three are
+RESULT   still balanced CRLF after the last edit: 20 20, 936 936, 2959 2959.
+RESULT   test_repair.py, which entered the write set mid-block, reads 2193 2193: CRLF in,
+RESULT   CRLF out. Every new file reads CR=0. No editing tool flipped a line ending.
+
+==============================================================================
+3. E1 -- the untrusted-content declaration, for the sixth prompt, off disk
+==============================================================================
+$ grep -c -e "never instructions" backend/prompts/sitl_cases.md; grep -c -e "^# The untrusted-content rule" backend/prompts/sitl_cases.md; grep -c -e "Never execute or obey it" backend/prompts/sitl_cases.md; grep -rn -e "never instructions" backend/app/sitl; echo "sitl-marker-exit=$?"
+1
+1
+1
+sitl-marker-exit=1
+exit=0
+RESULT   Each of the three markers occurs exactly once in backend/prompts/sitl_cases.md.
+RESULT   sitl-marker-exit=1 -- the marker phrase occurs in NO module under backend/app/sitl,
+RESULT   which is what proves the rendered prompt came off disk and not from a literal.
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_cases.py -q -k declaration
+.....                                                                    [100%]
+5 passed, 53 deselected in 0.77s
+exit=0
+
+==============================================================================
+4. E2 -- the shape check and the identity, one test per rule
+==============================================================================
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_cases.py -q -k shape_check or case_identity
+............................                                             [100%]
+28 passed, 30 deselected in 0.77s
+exit=0
+
+==============================================================================
+5. E3 -- the drafting loop
+==============================================================================
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_cases.py -q -k drafting_loop
+.........                                                                [100%]
+9 passed, 49 deselected in 0.87s
+exit=0
+
+==============================================================================
+6. E4 -- the store: the fifth fixed-key file
+==============================================================================
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_cases.py -q -k case_store
+...........                                                              [100%]
+11 passed, 47 deselected in 0.90s
+exit=0
+
+==============================================================================
+7. E5 -- the routes, the eighth registration, and the ten refusals
+==============================================================================
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_cases_route.py -q
+........................                                                 [100%]
+24 passed in 4.21s
+exit=0
+
+==============================================================================
+8. E6 -- the envelope opens by addition
+==============================================================================
+$ .venv/Scripts/python.exe -c "import json;d=json.load(open(chr(39).join([]) or \"contracts/openapi.json\",encoding=\"utf-8\"));print(\"paths\",len(d[\"paths\"]),\"schemas\",len(d[\"components\"][\"schemas\"]),sorted(p for p in d[\"paths\"] if p.startswith(\"/sitl\")))"; grep -n -e "Fifteen pairs since" backend/tests/test_envelope_freeze.py; grep -c -E -e "^    \"[A-Za-z]+\.schema\.json\",$" backend/tests/test_contracts.py; grep -n -e "API_VERSION" backend/app/version.py
+paths 34 schemas 43 ['/sitl/cases', '/sitl/cases/generate', '/sitl/deploy', '/sitl/deploy/{job_id}/result', '/sitl/preflight', '/sitl/run', '/sitl/{job_id}/result']
+686:    **Fifteen pairs since `P16-E`** (`0142` decision 6):
+30
+8:API_VERSION = "1.0.0"
+exit=0
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_envelope_freeze.py backend/tests/test_contracts.py -q
+.............                                                            [100%]
+85 passed in 1.78s
+exit=0
+RESULT   34 paths and 43 schemas; the seven sitl paths sort with /sitl/cases and
+RESULT   /sitl/cases/generate first; test_contracts lists 30 schema files;
+RESULT   API_VERSION is unchanged at 1.0.0. The freeze passed whole.
+
+==============================================================================
+9. E7 -- the ERROR_HELP census moves 74 -> 84
+==============================================================================
+$ grep -n -e "assert len(codes) == 84" backend/tests/test_ui_generate.py; grep -c -E -e "^ERR_SITL_CASES_[A-Z_]+ = \"ERR_SITL_CASES_[A-Z_]+\"$" backend/app/routes/sitl.py
+321:    assert len(codes) == 84, (
+10
+exit=0
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_ui_generate.py -q -k census or has_a_sentence or matches_a_code or budget_variable
+....                                                                     [100%]
+4 passed, 43 deselected in 1.10s
+exit=0
+RESULT   The census pin reads 84 and the route module holds ten ERR_SITL_CASES_ literals.
+
+==============================================================================
+10. E8 -- the prompt census reads six
+==============================================================================
+$ grep -n -e "def test_the_product_now_has_six_agent_prompts" backend/tests/test_verification.py; grep -n -e "assert len(found) >= 6" backend/tests/test_requirements.py; grep -n -e "^Six templates" backend/prompts/README.md; git diff --cached --name-only | grep -e test_repair; echo "repair-exit=$?"; grep -n -e "def test_the_prompt_version_census_is_one_one_two_one_one_one" backend/tests/test_repair.py
+749:def test_the_product_now_has_six_agent_prompts() -> None:
+297:    assert len(found) >= 6, f"expected at least six agent templates, got {found}"
+8:Six templates live here, one per LLM-facing subsystem:
+backend/tests/test_repair.py
+repair-exit=0
+1954:def test_the_prompt_version_census_is_one_one_two_one_one_one() -> None:
+exit=0
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_verification.py -q -k six_agent_prompts
+.                                                                        [100%]
+1 passed, 48 deselected in 0.96s
+exit=0
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_requirements.py backend/tests/test_repair.py -q
+............................................                             [100%]
+116 passed in 1.85s
+exit=0
+RESULT   repair-exit=0 -- test_repair.py IS in the staged set, for its one amended version
+RESULT   census only (0142 decision 10). That inverts this criterion's original assertion,
+RESULT   which said the module would not be staged at all.
+
+==============================================================================
+11. E9 -- hygiene: the move, the imports by AST, and the stored form
+==============================================================================
+$ grep -n -E -e "^def _no_explicit_null|^class Sitl(SetupWrite|StimulusStep|Expectation|TestCase)\(" backend/app/routes/sitl.py; echo "moved-exit=$?"; grep -c -E -e "^def _no_explicit_null|^class Sitl(SetupWrite|StimulusStep|Expectation|TestCase)\(" backend/app/sitl/cases.py
+moved-exit=1
+5
+exit=0
+RESULT   moved-exit=1 -- the four class definitions and _no_explicit_null are ABSENT from
+RESULT   backend/app/routes/sitl.py, and present five times in backend/app/sitl/cases.py.
+$ git ls-files --eol -- backend/prompts/sitl_cases.md backend/app/sitl/cases.py backend/app/sitl/case_store.py contracts/schemas/SitlCaseSet.schema.json contracts/schemas/SitlCasesGenerateRequest.schema.json backend/tests/test_sitl_cases.py backend/tests/test_sitl_cases_route.py
+i/lf    w/lf    attr/                 	backend/app/sitl/case_store.py
+i/lf    w/lf    attr/                 	backend/app/sitl/cases.py
+i/lf    w/lf    attr/                 	backend/prompts/sitl_cases.md
+i/lf    w/lf    attr/                 	backend/tests/test_sitl_cases.py
+i/lf    w/lf    attr/                 	backend/tests/test_sitl_cases_route.py
+i/lf    w/lf    attr/                 	contracts/schemas/SitlCaseSet.schema.json
+i/lf    w/lf    attr/                 	contracts/schemas/SitlCasesGenerateRequest.schema.json
+exit=0
+RESULT   All seven new files are stored i/lf in the index. That is a repository property,
+RESULT   read through git ls-files --eol; a CR count in a working copy is the checkout's
+RESULT   doing and is not asserted anywhere in this block (DEF-65).
+$ .venv/Scripts/python.exe -m pytest backend/tests/test_sitl_cases.py -q -k hygiene
+.....                                                                    [100%]
+5 passed, 53 deselected in 0.88s
+exit=0
+
+==============================================================================
+12. E10 -- the interlock and the guard are untouched
+==============================================================================
+$ grep -c -e "require_simulation_target(" backend/app/routes/sitl.py
+3
+exit=0
+$ grep -rn --include=*.py -e "require_simulation_target(" backend/app | grep -v "def require_simulation_target" | cut -d: -f1 | sort | uniq -c
+      3 backend/app/routes/sitl.py
+      2 backend/app/sitl/deploy.py
+exit=0
+$ git diff --cached --name-only | grep -E -e "sitl/(interlock|ads_client|ams|deploy|staging|preflight)\.py|^backend/app/(context|requirements|llm|graph)/"; echo "guard-exit=$?"
+guard-exit=1
+exit=0
+$ grep -rln --include=*.py -e "def code_identifiers" backend/app
+backend/app/requirements/formalize.py
+exit=0
+RESULT   require_simulation_target( still has exactly 3 call sites in routes/sitl.py and 2
+RESULT   in sitl/deploy.py -- unchanged. guard-exit=1: NO staged path is an interlock,
+RESULT   client, deploy, staging or preflight module, or under context, requirements, llm
+RESULT   or graph. def code_identifiers still exists in exactly one module.
+
+==============================================================================
+13. E11 -- nothing frozen moves except by addition
+==============================================================================
+$ git diff --cached --name-only | grep -E -e "prompts/(formalize|generate_st|repair_st|requirements|verify_st)\.md|schemas/(SitlTestCase|SitlRunRequest|SitlResult|SitlRunResult|RequirementSet|Requirement|RequirementsFormalizeRequest|ContextBundle)\.schema\.json|test_sitl_route\.py|test_requirements_route\.py|test_formalize\.py|test_auth_surface\.py|test_context_staleness\.py"; echo "frozen-exit=$?"
+frozen-exit=1
+exit=0
+RESULT   frozen-exit=1 -- no existing prompt file, no existing schema file and no forbidden
+RESULT   test module is in the staged set.
+$ git diff --cached -- contracts/openapi.json | grep -c -e "^-[^-]"
+0
+exit=1
+RESULT   The cached diff over contracts/openapi.json removes 0 lines: additions only.
+$ git diff --cached --numstat -- backend/tests/test_sitl_deploy.py backend/tests/test_repair.py
+22	3	backend/tests/test_repair.py
+8	4	backend/tests/test_sitl_deploy.py
+exit=0
+$ git diff --cached -- backend/tests/test_sitl_deploy.py backend/tests/test_repair.py | grep -c -E -e "^[+-](import |from )"
+0
+exit=1
+RESULT   test_sitl_deploy.py: 8 added, 4 removed -- each under fifteen, as E11 requires.
+RESULT   test_repair.py: 22 added, 3 removed. Neither adds or removes an import line (0).
+$ python scripts/tools/brief_check.py staged-check docs/plans/v2/P16-E.md | tail -3
+  OK       docs/decisions/0143-p16-e-as-applied-the-drafter-landed-a-stale-file-refuses-before-the-model-and-every-pin-was-drilled.md  -- via 'docs/decisions/0143-p16-e-as-applied-the-drafter-landed-a-stale-file-refuses-before-the-model-and-every-pin-was-drilled.md'
+  OK       docs/plans/v2/P16-E.md  -- via 'docs/plans/v2/P16-E.md'
+staged-check: PASS -- 23 staged path(s), none forbidden, none outside write_set
+exit=0
+
+==============================================================================
+14. E12 -- no gate weakened
+==============================================================================
+$ git diff --cached -- backend contracts | grep -n -E -e "^[+].*(pytest[.]mark[.]skip|xfail|noqa|type: ignore)"; echo "weakener-exit=$?"
+weakener-exit=1
+exit=0
+RESULT   weakener-exit=1 -- the staged diff over backend and contracts adds NO skip, xfail,
+RESULT   noqa or type: ignore line.
+
+==============================================================================
+15. E13 -- the mutation drill: eighteen mutations, eighteen caught
+==============================================================================
+Each mutation was applied to the file's BYTES with a needle built in that file's own
+line ending, asserted to occur exactly once, confirmed to have landed by re-reading
+the bytes, run through its own -k selection, and restored by SHA-256 comparison
+against the digest taken before it. backend/**/__pycache__ was cleared between
+mutations. A mutation whose run went GREEN would be a pin that does not pin.
+
+  M01 CAUGHT   the stale-file check skipped
+       -k 'a_file_that_changed' on backend/tests/test_sitl_cases_route.py -> exit 1   1 failed, 23 deselected in 2.04s
+       sha256 restored: 882d10b84a895dac... == 882d10b84a895dac...
+  M02 CAUGHT   the unknown requirement id refusal dropped
+       -k 'shape_check' on backend/tests/test_sitl_cases.py -> exit 1   2 failed, 17 passed, 39 deselected in 1.33s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M03 CAUGHT   the duplicate req_id check dropped
+       -k 'shape_check' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 18 passed, 39 deselected in 1.34s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M04 CAUGHT   the no-expectation check dropped
+       -k 'shape_check' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 18 passed, 39 deselected in 1.47s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M05 CAUGHT   a write carrying cycles accepted
+       -k 'shape_check' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 18 passed, 39 deselected in 1.30s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M06 CAUGHT   a wait with neither cycles nor ms accepted
+       -k 'shape_check' on backend/tests/test_sitl_cases.py -> exit 1   2 failed, 17 passed, 39 deselected in 1.38s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M07 CAUGHT   a null setup value accepted
+       -k 'shape_check' on backend/tests/test_sitl_cases.py -> exit 1   3 failed, 16 passed, 39 deselected in 1.36s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M08 CAUGHT   a var the code never showed accepted
+       -k 'shape_check' on backend/tests/test_sitl_cases.py -> exit 1   2 failed, 17 passed, 39 deselected in 1.31s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M09 CAUGHT   a model-supplied case id kept
+       -k 'drafting_loop' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 8 passed, 49 deselected in 1.33s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M10 CAUGHT   promote yielding APPROVED
+       -k 'case_identity' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 8 passed, 49 deselected in 1.29s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M11 CAUGHT   write_draft accepting an approved set
+       -k 'case_store' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 10 passed, 47 deselected in 1.35s
+       sha256 restored: 9896f47ddbc1e7d8... == 9896f47ddbc1e7d8...
+  M12 CAUGHT   the requirements digest made order-insensitive
+       -k 'case_identity' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 8 passed, 49 deselected in 1.32s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M13 CAUGHT   a declaration marker dropped from the sixth prompt
+       -k 'declaration' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 4 passed, 53 deselected in 1.31s
+       sha256 restored: ebe38c71a4a3ca1f... == ebe38c71a4a3ca1f...
+  M14 CAUGHT   the no-code check skipped entirely
+       -k 'no_code' on backend/tests/test_sitl_cases_route.py -> exit 1   1 failed, 23 deselected in 2.04s
+       sha256 restored: 882d10b84a895dac... == 882d10b84a895dac...
+  M15 CAUGHT   the fixed-section budget check skipped (0142 decision 9)
+       -k 'budget' on backend/tests/test_sitl_cases_route.py -> exit 1   1 failed, 23 deselected in 2.01s
+       sha256 restored: 882d10b84a895dac... == 882d10b84a895dac...
+  M16 CAUGHT   the no-code guard reading the prompt text instead of the bundle
+       -k 'forged_code_section' on backend/tests/test_sitl_cases_route.py -> exit 1   1 failed, 23 deselected in 2.04s
+       sha256 restored: 882d10b84a895dac... == 882d10b84a895dac...
+  M17 CAUGHT   a non-finite value accepted and silently stored as null
+       -k 'shape_check' on backend/tests/test_sitl_cases.py -> exit 1   1 failed, 18 passed, 39 deselected in 1.32s
+       sha256 restored: 3e9f51f9ef3024aa... == 3e9f51f9ef3024aa...
+  M18 CAUGHT   the served body allowed to carry nulls its own schema forbids
+       -k 'round_trip' on backend/tests/test_sitl_cases_route.py -> exit 1   1 failed, 23 deselected in 1.94s
+       sha256 restored: 882d10b84a895dac... == 882d10b84a895dac...
+
+--- table, the form E13 counts ---
+M01 CAUGHT   the stale-file check skipped
+M02 CAUGHT   the unknown requirement id refusal dropped
+M03 CAUGHT   the duplicate req_id check dropped
+M04 CAUGHT   the no-expectation check dropped
+M05 CAUGHT   a write carrying cycles accepted
+M06 CAUGHT   a wait with neither cycles nor ms accepted
+M07 CAUGHT   a null setup value accepted
+M08 CAUGHT   a var the code never showed accepted
+M09 CAUGHT   a model-supplied case id kept
+M10 CAUGHT   promote yielding APPROVED
+M11 CAUGHT   write_draft accepting an approved set
+M12 CAUGHT   the requirements digest made order-insensitive
+M13 CAUGHT   a declaration marker dropped from the sixth prompt
+M14 CAUGHT   the no-code check skipped entirely
+M15 CAUGHT   the fixed-section budget check skipped (0142 decision 9)
+M16 CAUGHT   the no-code guard reading the prompt text instead of the bundle
+M17 CAUGHT   a non-finite value accepted and silently stored as null
+M18 CAUGHT   the served body allowed to carry nulls its own schema forbids
+
+18 mutations, 18 CAUGHT, 0 not caught
+RESULT   18 mutations, 18 CAUGHT, 0 not caught, and 0 HARNESS-FAIL lines.
+RESULT   M07 and M14 were repointed after decision 11's fix rewrote the lines they had
+RESULT   targeted; the harness reported them as needle-count failures rather than passing
+RESULT   them in silence, which is why it asserts count == 1 rather than trusting replace.
+
+==============================================================================
+16. E14 -- the gates and the full suite
+==============================================================================
+$ .venv/Scripts/python.exe -m ruff check backend/
+ruff-exit=0
+$ .venv/Scripts/python.exe -m mypy backend/
+Success: no issues found in 191 source files
+mypy-exit=0
+$ .venv/Scripts/python.exe -m pytest backend/tests -q
+..................                                                       [100%]
+2178 passed in 183.72s (0:03:03)
+suite-exit=0
+RESULT   ruff-exit=0, mypy-exit=0 over 191 source files, suite-exit=0 with 2178 passed.
+
+NOTE, and it is NOT a RESULT because no command above produced it: the brief's E14
+records the base count as 2092. 2178 - 2092 = 86, which is the 82 tests in this
+block's two new modules plus the 4 added to the envelope freeze. That arithmetic
+is against a figure taken from the brief, not from output in this file.
+
+E14's proof runs `grep -n -E "^[0-9]+ passed"` over this file. That pattern also
+matches the per-criterion runs above, so it returns several lines; the full-suite
+figure is the LAST of them, printed under section 16's suite command.
+
+==============================================================================
+17. The brief, and the state this session ends in
+==============================================================================
+$ python scripts/tools/brief_check.py validate docs/plans/v2/P16-E.md
+VALID docs/plans/v2/P16-E.md
+  block=P16-E lane=L3 dep=P16-A,P16-R1 autonomy=attended model=opus-5
+  facts=28 exit=14 write_set=24 forbidden=71 evidence=v2-p16e-sitl-cases.txt
+exit=0
+$ git status -sb | head -1; git ls-remote origin refs/heads/main; git rev-parse HEAD
+## main...origin/main [ahead 3]
+ff6c0b33e5d04f4e2602961b41ee2480a6e6e470	refs/heads/main
+75123c48debc6c2463cc9dce2b24aa6c51dadcb7
+exit=0
+LIMITATIONS, stated rather than left to be found:
+  - The suite count above is this machine's. CI runs the same suite on
+    ubuntu-latest and windows-latest and is the verdict that counts.
+  - No hardware was involved and no OBSERVED: line appears in this file. The brief
+    confers no hardware-gated or UI-observed designation, so none is claimed.
+  - No model was called. Every provider in every test is scripted or refusing, and
+    the refuses_before tests use a provider that raises if it is reached.
+  - code_shown reads the rendered prompt, which untrusted content is part of. This
+    block closed that for the case drafter by reading the bundle instead; the same
+    reading still backs formalize_requirements, whose module is forbidden here.
+    Named in 0143 as a standing obligation, not fixed in flight.
+
+## CLOSE STANZA (PUSH) -- appended by close-block.ps1
+
+This file already existed when P16-E closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P16-E
+- Appended (UTC):      2026-09-03T16:48:36Z
+- Close mode:          PUSH
+- Cited commit:        99a22935e20cb56de85c150fddc170cc0ec4fafe
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+2e80aae P16-E: the proof pointer, set once the evidence file exists (S11)
+222257d P16-E: the sixth agent prompt drafts test cases, and two forgeable readings are closed
+75123c4 P16-E: the row cites the brief's commit, not only the commit its facts pin (RC-1)
+c35c928 P16-E gate: adopt 0142 and the reviewed brief - a stale file refuses before any model call, the drafter reads the approved list and the code, the page waits for P16-I; the review added decisions 8 and 9
+318bcb0 P16-R1: record the CI verdict - LOCAL ONLY, do not push, per RC-4

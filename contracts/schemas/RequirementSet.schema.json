@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RequirementSet",
+  "description": "The stored requirement document: the response of GET /requirements, the request body and the response of POST /requirements, and what an extraction job leaves at the fixed key for the page to read. Declared by decision 0101 decision 3, the second opening of the frozen envelope at 2.0.0 under 0081 decision 4's growth clause. Mirrors backend.app.requirements.models.RequirementSet field for field, and is the FIRST consumer of Requirement.schema.json, which had sat on disk with no schema pointing at it since decision 0026 section 5 parked it - which is what makes this a growth of the declared surface rather than an addition beside it. `approval` is a two-valued string and not a boolean, deliberately: Pydantic coerces both \"yes\" and 1 to true, so a hand-edited file carrying either would approve itself by accident in the one direction that matters. Nothing the model produces ever carries `approved` - write_draft refuses such a document and is the only writer the extractor may call (0094 decision 3, kept at the level that mattered by 0101 decision 4); the approved state reaches this store only through POST /requirements, which a person on the served page is the only thing that reaches.",
+  "type": "object",
+  "required": [
+    "source"
+  ],
+  "properties": {
+    "approval": {
+      "type": "string",
+      "enum": ["draft", "approved"],
+      "default": "draft",
+      "description": "Whether a human has read this set and accepted it. `draft` until a person approves it; load_approved() refuses anything that is not `approved`, and that refusal is the human review step BLUEPRINT_V2_5.md section 9.2 requires"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where the text these requirements were drafted from came from. Stamped by the tool and never by the model (0094 decision 5), so a requirement cannot claim an origin the tool did not give it. An extraction job stamps a locator built from its own job id: GET /jobs/{job_id} resolves the row, and the specification text it was submitted with is held in that row's stored payload"
+    },
+    "requirements": {
+      "type": "array",
+      "items": { "$ref": "./Requirement.schema.json" },
+      "default": [],
+      "description": "The requirements themselves. Empty is a real and reachable state - a document a person has begun and not filled in"
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [],
+      "description": "What the extraction agent reported about the specification text, including any instruction addressed to the assistant that it was told to record rather than obey. This is the prompt-injection reporting channel the untrusted-content declaration in backend/prompts/requirements.md writes into, and it is SHOWN to the reviewing engineer and never fed back to a model (0097 decision 2)"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,3215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutomationAI - Workspace</title>
+<!--
+  P1-G built this page; P3-A made it drive the backend; P3-B added the browse pane.
+  Decisions 0028, 0039 and 0040:
+    - served unauthenticated (0028 decision 1), and carries no session token value
+      (0028 decision 2, as re-expressed by 0039 decision 3);
+    - the operator pastes the token into the field below and the script sends it as a
+      bearer header (0039 decision 1). It is held for this tab only (0039 decision 2);
+    - one page that grows sections, never a second document (0039 decision 4);
+    - the browse pane reads the real graph endpoints and the source-window endpoint
+      (0040). P1-G's committed fixtures stay in the repository, where they are pinned
+      as real response bodies, but the page no longer renders them (0040, fact 14).
+  Asset paths are ROOT-RELATIVE on purpose. This document is served at /ui with no
+  trailing slash, so a bare "app.js" would resolve against / and 404.
+  Offline-first (0018 constraint 2, which 0017 did not descope): nothing here may
+  reference a network origin.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --fg: #1a1d21;
+    --muted: #5c6570;
+    --line: #d8dde3;
+    --panel: #f6f8fa;
+    --panel-2: #eef1f5;
+    --accent: #14507d;
+    --accent-soft: #e3eefa;
+    --warn-bg: #fff4d6;
+    --warn-line: #d9a406;
+    --warn-fg: #6b4e00;
+    --target-bg: #fff2a8;
+    --target-line: #c9a227;
+    --add-bg: #e4f7e8;
+    --add-fg: #14532d;
+    --del-bg: #fdeaea;
+    --del-fg: #7a1c1c;
+    --ok-bg: #e8f6ec;
+    --ok-line: #2f8f4e;
+    --ok-fg: #14532d;
+    --danger: #a02020;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171a;
+      --fg: #e8eaed;
+      --muted: #9aa4b0;
+      --line: #2c3238;
+      --panel: #1c2024;
+      --panel-2: #22272c;
+      --accent: #7fb4e0;
+      --accent-soft: #1b2c3c;
+      --warn-bg: #3a2f0c;
+      --warn-line: #d9a406;
+      --warn-fg: #f0d68a;
+      --target-bg: #40370f;
+      --target-line: #d9a406;
+      --add-bg: #17301f;
+      --add-fg: #9ae6b4;
+      --del-bg: #33191b;
+      --del-fg: #f5a3a3;
+      --ok-bg: #16301f;
+      --ok-line: #3f9d63;
+      --ok-fg: #a7e0bb;
+      --danger: #e06a6a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2rem 1.5rem 4rem;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 76rem; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  h2 {
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+    margin: 0 0 .75rem;
+  }
+  h3 {
+    font-size: .72rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--muted);
+    margin: 0 0 .5rem;
+  }
+  .lede { color: var(--muted); margin: 0 0 1.75rem; }
+  section {
+    border-top: 1px solid var(--line);
+    padding-top: 1.25rem;
+    margin-bottom: 1.75rem;
+  }
+  .help {
+    color: var(--muted);
+    font-size: .88rem;
+    margin: 0 0 .9rem;
+    max-width: 46rem;
+  }
+  .help code, code {
+    font-family: Consolas, "Courier New", monospace;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0 .25rem;
+    color: var(--fg);
+  }
+  label {
+    display: block;
+    font-size: .82rem;
+    font-weight: 600;
+    margin-bottom: .3rem;
+  }
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    max-width: 34rem;
+    padding: .45rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--fg);
+    font: inherit;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .9rem;
+  }
+  .field { margin-bottom: .9rem; }
+  button {
+    font: inherit;
+    font-weight: 600;
+    padding: .45rem 1.1rem;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: var(--accent);
+    color: #ffffff;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: progress; }
+  #progress-track, #generate-progress-track, #requirements-progress-track,
+  #formalize-progress-track, #verify-progress-track,
+  #sitl-deploy-progress-track, #sitl-cases-progress-track,
+  #sitl-run-progress-track, #sitl-replay-progress-track {
+    max-width: 34rem;
+    height: .5rem;
+    margin: .9rem 0 .6rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+  #progress-bar, #generate-progress-bar, #requirements-progress-bar,
+  #formalize-progress-bar, #verify-progress-bar,
+  #sitl-deploy-progress-bar, #sitl-cases-progress-bar,
+  #sitl-run-progress-bar, #sitl-replay-progress-bar {
+    width: 0;
+    height: 100%;
+    background: var(--accent);
+    transition: width .2s linear;
+  }
+  #job-status, #generate-status, #requirements-status, #formalize-status,
+  #verify-status, #repair-trace-status, #sitl-deploy-status,
+  #sitl-cases-status, #sitl-run-status, #sitl-replay-status {
+    margin: 0;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  #browse-banner, #graph-banner {
+    display: none;
+    margin: 0 0 1rem;
+    padding: .75rem 1rem;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    border-left-width: 4px;
+    border-radius: 4px;
+    color: var(--warn-fg);
+  }
+  #browse-banner.shown, #graph-banner.shown { display: block; }
+  #browse-error, #job-error, #generate-error, #diff-error, #apply-error,
+  #requirements-error, #formalize-error, #verify-error, #sitl-deploy-error,
+  #sitl-cases-error, #sitl-run-error, #sitl-replay-error {
+    display: none;
+    border: 1px solid var(--warn-line);
+    border-radius: 4px;
+    padding: .75rem 1rem;
+    color: var(--warn-fg);
+    background: var(--warn-bg);
+  }
+  #browse-error.shown, #job-error.shown, #generate-error.shown,
+  #diff-error.shown, #apply-error.shown,
+  #requirements-error.shown, #formalize-error.shown,
+  #verify-error.shown, #sitl-deploy-error.shown,
+  #sitl-cases-error.shown, #sitl-run-error.shown,
+  #sitl-replay-error.shown { display: block; }
+  #job-error, #generate-error, #diff-error, #apply-error, #requirements-error,
+  #formalize-error, #verify-error, #sitl-deploy-error,
+  #sitl-cases-error, #sitl-run-error, #sitl-replay-error {
+    margin: .9rem 0 0;
+    max-width: 46rem;
+  }
+  #browse-error { margin: 0 0 1rem; }
+
+  /* ---- the browse pane (P3-B) ---------------------------------------- */
+
+  .toolbar {
+    display: flex;
+    align-items: flex-end;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+  }
+  .toolbar .field { margin-bottom: 0; }
+  .toolbar input[type="number"] {
+    width: 6rem;
+    padding: .45rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--fg);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  #browse-summary {
+    color: var(--muted);
+    font-size: .88rem;
+    font-variant-numeric: tabular-nums;
+    padding-bottom: .5rem;
+  }
+  .panes {
+    display: grid;
+    grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  @media (max-width: 60rem) {
+    .panes { grid-template-columns: minmax(0, 1fr); }
+  }
+  .pane {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    padding: .75rem;
+    min-height: 6rem;
+  }
+  #tree {
+    max-height: 32rem;
+    overflow: auto;
+    font-size: .9rem;
+  }
+
+  /* ---- the diagram (P3-B2, decision 0041) ---------------------------- */
+
+  /* The tree is the default view, so the diagram ships hidden and only the
+     toggle reveals it. When it is on the tree stays on screen beside it
+     (P8-C): three tracks, and the room goes to the diagram. Selecting a file
+     in the tree re-seeds the diagram where it stands, so exploring no longer
+     costs toggle-off, select, toggle-on. */
+  #graph {
+    height: 32rem;
+    padding: 0;
+    overflow: hidden;
+  }
+  #graph[hidden] { display: none; }
+  .panes.diagram {
+    grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr) minmax(14rem, 20rem);
+  }
+  /* This has to sit after the rule above rather than inside the sheet's
+     existing 60rem block: a media query adds no specificity, so an equally
+     specific rule declared later wins at every width. Three tracks on a
+     narrow window would be worse than the single pane they replace. */
+  @media (max-width: 60rem) {
+    .panes.diagram { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* ---- the legend (P8-C) --------------------------------------------- */
+
+  /* Markup and CSS only. 0041 pins the vendor directory by digest, so a
+     legend shipping an icon file would fail the registry test; the swatches
+     are plain boxes. Every colour below is the diagram's own, and
+     test_ui_graphview.py reads both sides out of the source, so the legend
+     cannot drift from what is drawn. */
+  #graph-legend { padding: 0 0 .75rem; }
+  #graph-legend[hidden] { display: none; }
+  #graph-legend h3 {
+    margin: 0 0 .35rem;
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  #graph-legend ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem 1.1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: .82rem;
+    color: var(--muted);
+  }
+  #graph-legend li { display: flex; align-items: center; gap: .4rem; }
+  #graph-legend .swatch { flex: none; }
+  #graph-legend .edge { width: 1.1rem; height: .2rem; border-radius: 1px; }
+  #graph-legend .node { width: .95rem; height: .7rem; border-radius: 3px; }
+  #graph-legend .node.round { width: .8rem; height: .8rem; border-radius: 50%; }
+  #graph-legend [data-legend="node-file"] { background: #e0af68; }
+  #graph-legend [data-legend="node-pou"] { background: #bb9af7; }
+  #graph-legend [data-legend="edge-declares"] { background: #3b4261; }
+  #graph-legend [data-legend="edge-calls"] { background: #9ece6a; }
+  #graph-legend [data-legend="edge-reads"] { background: #7dcfff; }
+  #graph-legend [data-legend="edge-writes"] { background: #f7768e; }
+  .toolbar .toggle {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    padding-bottom: .5rem;
+    white-space: nowrap;
+  }
+  .toolbar .toggle input { margin: 0; }
+  .tree-group { margin: 0; padding: 0; list-style: none; }
+  .tree-group .tree-group { padding-left: .9rem; }
+  .tree-row {
+    display: flex;
+    align-items: baseline;
+    gap: .4rem;
+    width: 100%;
+    padding: .25rem .4rem;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    font-weight: 400;
+    text-align: left;
+    cursor: pointer;
+  }
+  .tree-row:hover { background: var(--panel-2); }
+  .tree-row.selected {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  /* The twisty and the breadcrumb separator are drawn HERE rather than written
+     into app.js. This document declares utf-8 and is served as
+     text/html; charset=utf-8, whereas /ui/app.js is served as
+     application/javascript with NO charset parameter -- so a glyph in the
+     script would be decoded by browser fallback rather than by declaration.
+     app.js is pure ASCII and pinned that way. */
+  .twisty {
+    width: .9rem;
+    flex: 0 0 auto;
+    color: var(--muted);
+    font-size: .7rem;
+  }
+  .tree-row.expandable .twisty::before { content: "\25B8"; }
+  .tree-row.expandable[aria-expanded="true"] .twisty::before { content: "\25BE"; }
+  .crumb-part + .crumb-part::before {
+    content: "\203A";
+    margin: 0 .35rem;
+    color: var(--line);
+  }
+  .tree-name { overflow-wrap: anywhere; }
+  .tree-where {
+    color: var(--muted);
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .72rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kind {
+    font-size: .68rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0 .45rem;
+    color: var(--muted);
+    flex: 0 0 auto;
+  }
+  .crumb {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    margin: 0 0 .6rem;
+  }
+  .inspector-name {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin: 0 0 .3rem;
+    overflow-wrap: anywhere;
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .2rem .8rem;
+    margin: 0 0 1rem;
+    font-size: .86rem;
+  }
+  .facts dt { color: var(--muted); }
+  .facts dd {
+    margin: 0;
+    font-family: Consolas, "Courier New", monospace;
+    overflow-wrap: anywhere;
+  }
+  #source {
+    margin-top: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #source-caption {
+    padding: .45rem .7rem;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+  }
+  #source-lines {
+    margin: 0;
+    max-height: 30rem;
+    overflow: auto;
+    background: var(--bg);
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .84rem;
+    line-height: 1.45;
+  }
+  .src-row { display: flex; }
+  .src-row.target {
+    background: var(--target-bg);
+    box-shadow: inset 3px 0 0 var(--target-line);
+  }
+  .src-num {
+    flex: 0 0 4rem;
+    padding: 0 .7rem 0 .5rem;
+    text-align: right;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+    border-right: 1px solid var(--line);
+  }
+  .src-row.target .src-num { color: var(--fg); font-weight: 600; }
+  .src-text {
+    padding: 0 .7rem;
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+  .placeholder { color: var(--muted); font-size: .88rem; margin: 0; }
+
+  /* ---- the prompt box (P3-C, decision 0042) -------------------------- */
+
+  textarea {
+    width: 100%;
+    max-width: 46rem;
+    min-height: 6rem;
+    padding: .45rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--fg);
+    font: inherit;
+    font-size: .95rem;
+    resize: vertical;
+  }
+  select {
+    padding: .45rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--fg);
+    font: inherit;
+    font-size: .9rem;
+  }
+  #generate-selection {
+    color: var(--muted);
+    font-size: .88rem;
+    padding-bottom: .5rem;
+  }
+  /* The provider notice. It reads as a statement about where your code goes,
+     so it is set apart from the ordinary help text rather than blending into
+     it. Until P13-B it named the DEFAULT and the variable and never a live
+     value, because the provider was a server-side setting the page had no way
+     to read. Record 0090 closes gap 18, so it now points at the panel below,
+     which fetches the live configuration and says which layer each value came
+     from. */
+  #generate-notice {
+    max-width: 46rem;
+    margin: 0 0 1rem;
+    padding: .6rem .85rem;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 4px;
+    background: var(--panel-2);
+    color: var(--fg);
+    font-size: .88rem;
+  }
+  /* The provider panel (P13-B, record 0090). Closed by default: it is a
+     setting, not a step, and section 4's flow is prompt-then-generate. It
+     borrows the notice's framing above it rather than introducing a new one. */
+  #provider-panel {
+    max-width: 46rem;
+    margin: 0 0 1rem;
+    padding: .6rem .85rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel-2);
+    font-size: .88rem;
+  }
+  #provider-panel > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #provider-panel .help { font-size: .88rem; }
+  #provider-effective {
+    border-collapse: collapse;
+    margin-top: .5rem;
+    font-size: .88rem;
+  }
+  #provider-effective th,
+  #provider-effective td {
+    border: 1px solid var(--line);
+    padding: .25rem .55rem;
+    text-align: left;
+  }
+  #provider-effective th { color: var(--muted); font-weight: 600; }
+  /* The overridden case is the one the panel exists to make visible, so it is
+     marked rather than left to be read out of a table cell. */
+  #provider-effective td.source-environment { color: var(--warn-fg); }
+  #answer { margin-top: 1rem; }
+  .answer-summary { margin: 0 0 .75rem; font-size: .98rem; }
+  .answer-warning {
+    margin: 0 0 .6rem;
+    padding: .5rem .8rem;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    border-left-width: 4px;
+    border-radius: 4px;
+    color: var(--warn-fg);
+    font-size: .88rem;
+  }
+  .edit {
+    margin-top: .9rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .edit-head {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+    margin: 0;
+    padding: .45rem .7rem;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .edit-path {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .88rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .edit-rationale {
+    margin: 0;
+    padding: .55rem .7rem;
+    color: var(--muted);
+    font-size: .88rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .edit-code {
+    margin: 0;
+    padding: .55rem .7rem;
+    max-height: 24rem;
+    overflow: auto;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .84rem;
+    line-height: 1.45;
+    white-space: pre;
+  }
+
+  /* ---- review and apply (P3-C2, decision 0043) ----------------------- */
+
+  #diff-status, #apply-note {
+    color: var(--muted);
+    font-size: .88rem;
+    padding-bottom: .5rem;
+  }
+  #diff { margin-top: 0; }
+  #apply-bar { margin-top: 1rem; }
+  #apply-bar[hidden], #apply-confirm[hidden], #applied[hidden] { display: none; }
+
+  /* One container's comparison. Same card vocabulary as .edit above, so the
+     answer in section 4 and the comparison here read as the same kind of
+     object seen twice. */
+  .container-diff {
+    margin-top: .9rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .container-diff:first-child { margin-top: 0; }
+  .container-head {
+    display: flex;
+    align-items: baseline;
+    gap: .6rem;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: .45rem .7rem;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .container-file {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .88rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .container-counts {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  /* The lossy warning sits with the container it describes, never as a
+     footnote (0043 decision 7). */
+  .container-lossy {
+    margin: 0;
+    padding: .5rem .7rem;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    border-bottom: 1px solid var(--warn-line);
+    font-size: .85rem;
+  }
+  .diff-body {
+    margin: 0;
+    padding: .55rem 0;
+    max-height: 30rem;
+    overflow: auto;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .84rem;
+    line-height: 1.45;
+  }
+  .diff-line {
+    display: block;
+    padding: 0 .7rem;
+    white-space: pre;
+  }
+  .diff-line.add { background: var(--add-bg); color: var(--add-fg); }
+  .diff-line.del { background: var(--del-bg); color: var(--del-fg); }
+  .diff-line.hunk {
+    background: var(--panel-2);
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .diff-line.meta { color: var(--muted); }
+  .diff-empty {
+    margin: 0;
+    padding: .55rem .7rem;
+    color: var(--muted);
+    font-size: .88rem;
+  }
+
+  /* The confirmation gate. Deliberately heavier than the rest of the page:
+     it is the last screen before the tool writes into a real project. */
+  #apply-confirm {
+    margin-top: 1rem;
+    max-width: 46rem;
+    padding: .9rem 1.1rem;
+    border: 1px solid var(--warn-line);
+    border-left-width: 4px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+  }
+  #apply-confirm h3 { color: inherit; margin-bottom: .5rem; }
+  .confirm-lede { margin: 0 0 .7rem; font-size: .9rem; }
+  #apply-confirm-files {
+    margin: 0 0 .9rem;
+    padding-left: 1.2rem;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .86rem;
+  }
+  #apply-confirm-files li { margin-bottom: .2rem; overflow-wrap: anywhere; }
+  #apply-confirm .toolbar { margin-bottom: 0; }
+  button.danger { background: var(--danger); border-color: var(--danger); }
+  button.secondary {
+    background: none;
+    color: var(--fg);
+    border-color: var(--line);
+  }
+
+  /* ---- the requirements list (P13-H, record 0101 decision 7) ---------- */
+
+  #requirements-pane {
+    margin: 0 0 1.25rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+  #requirements-list {
+    max-height: 22rem;
+    overflow: auto;
+    background: var(--bg);
+    margin-bottom: .9rem;
+  }
+  .requirement { padding: .4rem 0; border-bottom: 1px solid var(--line); }
+  .requirement:last-child { border-bottom: none; }
+  .requirement-id {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    color: var(--muted);
+    margin-right: .5rem;
+  }
+  .requirement-kind {
+    font-size: .74rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--accent);
+    margin-left: .5rem;
+  }
+  #requirements-editor { min-height: 12rem; font-size: .88rem; }
+
+  /* The formal property on the row (P14-H, record 0114 decision 1). It is the
+     human review step section 9.2 of the blueprint asks for: read it here,
+     change it in the editor below, approve it with the button under that --
+     three verbs on machinery that already existed.
+
+     On its OWN line under the requirement text, because it is code rather
+     than prose and a monospace run inside a wrapped sentence is unreadable.
+     Null until a drafter has run, which is the ORDINARY opening state and not
+     a failure (0035 decision 5's rule, one pane over), so the empty case says
+     so in words instead of rendering nothing at all. */
+  .requirement-property {
+    margin: .25rem 0 0;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+  .requirement-property-none, .requirement-not-formalizable {
+    margin: .25rem 0 0;
+    font-size: .82rem;
+    color: var(--muted);
+  }
+
+  /* The fifth journey's own block (P14-H, record 0114 decision 6). A step
+     INSIDE the requirements pane, not a pane of its own and certainly not a
+     sixth section -- 0101 decision 7's convention, inherited a third time. */
+  #formalize-block {
+    margin: 0 0 .9rem;
+    padding: .75rem .9rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--bg);
+  }
+  #formalize-block h3 { margin-top: 0; }
+
+  /* ---- the report and the repair trace (P13-H2, records 0102 and 0103) --
+     Inside section 5, styled as the requirements pane above is, so the two
+     read as the same kind of thing: a bordered pane INSIDE a numbered
+     section rather than a section of its own (0101 decision 7's convention,
+     inherited). */
+
+  #verification-pane, #repair-trace-pane {
+    margin: 0 0 1.25rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel-2);
+  }
+  #verification-report, #repair-trace {
+    max-height: 24rem;
+    overflow: auto;
+    background: var(--bg);
+  }
+  /* The two verification settings (P14-F2, record 0111 decision 4). Closed by
+     default, exactly as #provider-panel is and for the same reason: it is a
+     setting, not a step, and section 5's flow is check-then-compare.
+
+     Its status and error paragraphs are DELIBERATELY not the boxed-error
+     idiom. #browse-error and its six siblings are hidden by the three id
+     selector lists near the top of this file, and an element added to the
+     markup but omitted from those lists has no display:none rule at all --
+     it renders as an empty bordered box on every load, forever, and no test
+     in this repository can see it (0018 constraint 3: there is no JavaScript
+     runner). #provider-error is already outside those lists and is styled as
+     an ordinary paragraph, so copying it inherits the safe shape rather than
+     the trap. #verification-settings-status and #verification-settings-error
+     appear in none of the three lists, by design. */
+  #verification-settings {
+    max-width: 46rem;
+    margin: 0 0 1rem;
+    padding: .6rem .85rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--bg);
+    font-size: .88rem;
+  }
+  #verification-settings > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #verification-settings .help { font-size: .88rem; }
+  #verification-settings-status, #verification-settings-error {
+    margin: .5rem 0 0;
+  }
+  #verification-settings-error { color: var(--warn-fg); }
+  #verification-effective {
+    border-collapse: collapse;
+    margin-top: .5rem;
+    font-size: .88rem;
+  }
+  #verification-effective th,
+  #verification-effective td {
+    border: 1px solid var(--line);
+    padding: .25rem .55rem;
+    text-align: left;
+  }
+  #verification-effective th { color: var(--muted); font-weight: 600; }
+  .verify-summary { margin: 0 0 .7rem; font-weight: 600; }
+  .verify-item, .repair-iteration {
+    padding: .5rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .verify-item:last-child, .repair-iteration:last-child { border-bottom: none; }
+  .verify-head, .repair-head {
+    margin: 0 0 .3rem;
+    display: flex;
+    gap: .6rem;
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+  .verify-req, .repair-index {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    color: var(--muted);
+  }
+  .verify-notes, .repair-summary { margin: .2rem 0; }
+  .verify-where {
+    margin: .2rem 0;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .78rem;
+    color: var(--muted);
+  }
+  .verify-snippet {
+    margin: .3rem 0 .5rem;
+    padding: .4rem .6rem;
+    background: var(--panel);
+    border-radius: 4px;
+    font-size: .82rem;
+    overflow-x: auto;
+  }
+  /* The refuting run (P14-H, records 0114 decision 2 and 0110 decision 5).
+
+     The fold is a <details> and NOT a preference: the browser owns the open
+     state, so this adds no browser-storage key and 0042 decision 6's census
+     is unchanged. Closed by default because the measured trace is 66 rows --
+     always open it would push the diff pane, the apply pane and the repair
+     trace off the screen. #verification-settings one pane up is the same
+     idiom for the same reason.
+
+     The summary, the property and the note about repeated signals are ABOVE
+     the fold, because a reader decides whether to open it from those. */
+  .verify-producer { margin: .2rem 0; font-size: .82rem; color: var(--muted); }
+  .counterexample-summary { margin: .3rem 0 .2rem; font-weight: 600; }
+  .counterexample-property {
+    margin: .2rem 0;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    overflow-wrap: anywhere;
+  }
+  .counterexample-note { margin: .2rem 0 .3rem; color: var(--muted); font-size: .82rem; }
+  .counterexample {
+    margin: .2rem 0 .4rem;
+    padding: .4rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+    font-size: .88rem;
+  }
+  .counterexample > summary { cursor: pointer; font-weight: 600; }
+  .counterexample-state { margin: .5rem 0 0; }
+  .counterexample-state-head {
+    margin: 0 0 .2rem;
+    font-weight: 600;
+    font-size: .82rem;
+  }
+  .counterexample-row {
+    margin: 0;
+    display: flex;
+    gap: .5rem;
+    flex-wrap: wrap;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .78rem;
+  }
+  .counterexample-symbol { color: var(--muted); overflow-wrap: anywhere; }
+  /* The three lines below are the ones a reader must not miss. `repair-warning`
+     is the prompt-injection reporting channel (0097 decision 2) -- text an
+     attacker put in a project file hoping it would be acted on -- so it is the
+     loudest thing in the pane and is never fed back to the model. */
+  .repair-failure { margin: .2rem 0; color: var(--danger); }
+  .repair-unknown { margin: .2rem 0; color: var(--muted); }
+  .repair-identical { margin: .2rem 0; font-style: italic; color: var(--muted); }
+  .repair-warning {
+    margin: .3rem 0;
+    padding: .35rem .6rem;
+    border-left: 3px solid var(--accent);
+    background: var(--panel);
+  }
+  #requirements-warnings {
+    margin: 0 0 .9rem;
+    max-width: 46rem;
+    font-size: .88rem;
+    color: var(--warn-fg);
+  }
+  #requirements-warnings:empty { display: none; }
+  #requirements-confirm {
+    margin-top: 1rem;
+    max-width: 46rem;
+    padding: .9rem 1.1rem;
+    border: 1px solid var(--warn-line);
+    border-left-width: 4px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+  }
+  #requirements-confirm h3 { color: inherit; margin-bottom: .5rem; }
+  #requirements-confirm .help { color: inherit; }
+  #requirements-confirm .toolbar { margin-bottom: 0; }
+  #requirements-confirm-body {
+    max-height: 20rem;
+    overflow: auto;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: .6rem .75rem;
+    margin: 0 0 .9rem;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* What was written. A result, not a warning -- the only green on the page. */
+  #applied {
+    margin-top: 1rem;
+    max-width: 46rem;
+    padding: .9rem 1.1rem;
+    border: 1px solid var(--ok-line);
+    border-left-width: 4px;
+    border-radius: 6px;
+    background: var(--ok-bg);
+    color: var(--ok-fg);
+  }
+  .applied-files {
+    margin: .3rem 0 .9rem;
+    padding-left: 1.2rem;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .86rem;
+  }
+  .applied-files li { overflow-wrap: anywhere; }
+  .applied-note { margin: 0 0 .6rem; font-size: .9rem; }
+  .applied-note:last-child { margin-bottom: 0; }
+
+  /* ---- 6 -- the simulator setup panel (P16-I, record 0146) ------------ */
+
+  /* The registered-target panel is a <details> and collapsed by default,
+     matching #provider-panel in section 4 and #verification-settings in
+     section 5, and for the reason both of those give: it is set once and
+     then not looked at.
+
+     #sitl-status, #sitl-error, #sitl-preflight-status and
+     #sitl-preflight-error follow #provider-error's plain-textContent idiom
+     and appear in NONE of the three boxed-error selector lists near the top
+     of this stylesheet, by design: nothing here is a journey, so no
+     errorId reaches showBox and nothing toggles a .shown class. They are
+     styled here so that "absent from those lists" reads as a different
+     idiom deliberately chosen rather than as an element somebody forgot.
+
+     The two error rules are kept SEPARATE from each other on purpose. A
+     single selector naming two ids that end in "error" would be counted as
+     a fourth shared boxed-error rule by test_every_journey_error_box_joins
+     _all_three_boxed_error_rules, which asserts there are exactly three. */
+  #sitl-targets {
+    max-width: 52rem;
+    margin: 0 0 1rem;
+    padding: .6rem .85rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel-2);
+    font-size: .88rem;
+  }
+  #sitl-targets > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #sitl-targets .help { font-size: .88rem; }
+  #sitl-status, #sitl-preflight-status { margin: .5rem 0 0; }
+  #sitl-error { margin: .5rem 0 0; color: var(--warn-fg); }
+  #sitl-preflight-error { margin: .5rem 0 0; color: var(--warn-fg); }
+  #manual-error { margin: .5rem 0 0; color: var(--warn-fg); }
+  #rlm-error { margin: .5rem 0 0; color: var(--warn-fg); }
+  #manuals-panel, #rlm-studio, #rlm-routing-panel {
+    margin: 1rem 0 0;
+    padding: .75rem .95rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel-2);
+    font-size: .9rem;
+  }
+  #manuals-panel > summary, #rlm-routing-panel > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .manual-card, .rlm-cit-item {
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: .45rem .65rem;
+    margin: .4rem 0;
+    background: var(--panel);
+    font-size: .85rem;
+  }
+  .rlm-stats-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin: .5rem 0;
+  }
+  .rlm-badge {
+    display: inline-block;
+    padding: .18rem .5rem;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    font-size: .8rem;
+  }
+  #rlm-answer {
+    white-space: pre-wrap;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: .65rem .8rem;
+    background: var(--panel);
+    font-family: inherit;
+    font-size: .9rem;
+    margin: .5rem 0;
+  }
+  .rlm-tree-node {
+    margin: .35rem 0 .35rem .9rem;
+    padding: .35rem .55rem;
+    border-left: 2px solid var(--accent);
+    background: var(--panel);
+    border-radius: 4px;
+    font-size: .84rem;
+  }
+  .rlm-tree-node > summary { cursor: pointer; font-weight: 600; }
+  #sitl-registered, #sitl-editor {
+    border-collapse: collapse;
+    margin-top: .5rem;
+    width: 100%;
+    font-size: .88rem;
+  }
+  #sitl-registered th, #sitl-registered td,
+  #sitl-editor th, #sitl-editor td {
+    border: 1px solid var(--line);
+    padding: .25rem .55rem;
+    text-align: left;
+    vertical-align: middle;
+  }
+  #sitl-registered th, #sitl-editor th { color: var(--muted); font-weight: 600; }
+  #sitl-registered td { font-family: Consolas, "Courier New", monospace; }
+  #sitl-editor input {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .84rem;
+  }
+  .sitl-transport { color: var(--muted); }
+  /* The default-deny sentence, and the sentence about an editor that would
+     save an empty list. Both are ordinary prose, not warning boxes: an
+     empty allowlist is the correct state of a fresh install and drawing it
+     as a failure would make every first run look broken. */
+  #sitl-registered-empty, #sitl-editor-empty {
+    margin: .5rem 0 0;
+    color: var(--muted);
+  }
+  /* The second confirmation, on #requirements-confirm's shape. */
+  #sitl-confirm {
+    margin-top: 1rem;
+    padding: .9rem 1.1rem;
+    border: 1px solid var(--warn-line);
+    border-left-width: 4px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+  }
+  #sitl-confirm h3 { color: inherit; margin-bottom: .5rem; }
+  #sitl-confirm .confirm-lede { color: inherit; }
+  #sitl-confirm .toolbar { margin-bottom: 0; }
+  #sitl-confirm h4 {
+    margin: .6rem 0 .2rem;
+    font-size: .92rem;
+    color: inherit;
+  }
+  .sitl-change-list {
+    margin: 0 0 .4rem;
+    padding-left: 1.2rem;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .84rem;
+  }
+  .sitl-change-list li { overflow-wrap: anywhere; }
+  /* The pre-flight report. A report and never an error box: POST
+     /sitl/preflight answers 200 whatever it met, and a target that could
+     not be reached is the report's CONTENT. Drawing it as a refusal would
+     hide the one thing the engineer needs -- which of the four steps failed
+     and what to do about it. */
+  #sitl-report { margin-top: 1rem; max-width: 52rem; }
+  #sitl-report:empty { display: none; }
+  .sitl-verdict {
+    margin: 0 0 .5rem;
+    font-weight: 600;
+  }
+  .sitl-verdict-ok { color: var(--ok-fg); }
+  .sitl-verdict-bad { color: var(--warn-fg); }
+  .sitl-guidance {
+    margin: 0 0 .7rem;
+    padding: .5rem .8rem;
+    border-radius: 4px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+  }
+  .sitl-report-table, .sitl-steps {
+    border-collapse: collapse;
+    margin-bottom: .7rem;
+    width: 100%;
+    font-size: .88rem;
+  }
+  .sitl-report-table th, .sitl-report-table td,
+  .sitl-steps th, .sitl-steps td {
+    border: 1px solid var(--line);
+    padding: .25rem .55rem;
+    text-align: left;
+  }
+  .sitl-report-table th, .sitl-steps th { color: var(--muted); font-weight: 600; }
+  .sitl-report-table td { font-family: Consolas, "Courier New", monospace; }
+  .sitl-step-ok { color: var(--ok-fg); }
+  .sitl-step-failed { color: var(--warn-fg); }
+  .sitl-step-skipped { color: var(--muted); }
+  /* Explicit, on #apply-bar's precedent one section up. The user-agent rule
+     for [hidden] is display:none, but `table` carries display:table from the
+     same sheet, and this page has always written the rule out by id rather
+     than relying on which one wins. */
+  #sitl-registered[hidden], #sitl-editor[hidden],
+  #sitl-registered-empty[hidden], #sitl-editor-empty[hidden],
+  #sitl-confirm[hidden], #sitl-deploy-cancel[hidden] { display: none; }
+  .sitl-heading { margin: 1rem 0 .25rem; }
+
+  /* The deploy control (P16-I2, record 0151).
+
+     #sitl-deploy-error is a JOURNEY error box and therefore has no choice of
+     idiom: its id is DEPLOY_JOB.errorId, which goes to setJobError, which
+     calls showBox, which toggles .shown. So it joins all three shared
+     boxed-error lists near the top of this stylesheet, and does NOT get a
+     rule of its own here -- the opposite of #sitl-error and
+     #sitl-preflight-error two panels up, which are plain textContent
+     paragraphs and are deliberately absent from those lists. Both directions
+     are pinned: test_ui_generate.py requires every journey error box to be
+     IN all three, and test_ui_sitl.py requires the setup panel's four to be
+     OUT of them.
+
+     #sitl-deploy-progress-track and -bar join the two progress rules at the
+     top for the same reason, and until this block NOTHING asserted that any
+     journey's track and bar were styled at all (0151 decision 6). A track
+     left out of that rule has no size, no border and no background, and
+     renders as an invisible nothing while every gate passes. */
+  #sitl-deploy-record { margin-top: 1rem; max-width: 52rem; }
+  #sitl-deploy-record:empty { display: none; }
+  #sitl-deploy-record table {
+    border-collapse: collapse;
+    margin-top: .5rem;
+    width: 100%;
+  }
+  #sitl-deploy-record th, #sitl-deploy-record td {
+    border-bottom: 1px solid var(--line);
+    padding: .35rem .5rem;
+    text-align: left;
+    vertical-align: top;
+    font-size: .9rem;
+  }
+  #sitl-deploy-record th { color: var(--muted); font-weight: 600; }
+  #sitl-deploy-record td { font-family: Consolas, "Courier New", monospace; }
+  #sitl-deploy-record ol, #sitl-deploy-record ul {
+    margin: .5rem 0 0;
+    padding-left: 1.4rem;
+  }
+  #sitl-deploy-record li { margin: .2rem 0; }
+  .sitl-deploy-verdict { margin: .75rem 0 0; font-weight: 600; }
+  .sitl-deploy-empty { margin: .5rem 0 0; color: var(--muted); }
+
+  /* ---- the cases pane, the run and the results (P16-I3, record 0152) ---- */
+
+  /* THE DEPLOY'S OWN [hidden] RULE IS NOT TOUCHED, and that is a decision
+     rather than an accident (0153 decision 2). test_ui_sitl_deploy.py asserts
+     the LITERAL selector text of the deploy Cancel's display rule, so
+     appending this block's ids to that list would have destroyed the
+     substring and broken a pin this row did not open -- a red run in a file
+     nobody meant to touch, blamed on anything but the comma that caused it.
+     A rule of its own costs nothing and cannot do that.
+
+     #sitl-cases-error and #sitl-run-error get NO rule here, for the reason
+     #sitl-deploy-error gets none: they are JOURNEY error boxes, so their ids
+     reach setJobError -> showBox -> .shown, and they join all three shared
+     boxed-error lists at the top of this sheet instead. Both directions are
+     pinned. Their tracks and bars join the two progress rules up there for
+     the same reason. */
+  #sitl-run-cancel[hidden] { display: none; }
+  #sitl-cases-confirm[hidden], #sitl-run-confirm[hidden] { display: none; }
+
+  #sitl-cases-list {
+    max-height: 22rem;
+    overflow: auto;
+    background: var(--bg);
+    margin-bottom: .9rem;
+  }
+  .sitl-case { padding: .4rem 0; border-bottom: 1px solid var(--line); }
+  .sitl-case:last-child { border-bottom: none; }
+  .sitl-case-id {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    color: var(--muted);
+    margin-right: .5rem;
+  }
+  .sitl-case-reqs {
+    font-size: .74rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--accent);
+    margin-left: .5rem;
+  }
+  .sitl-case-line {
+    margin: .2rem 0 0;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+  }
+  #sitl-cases-editor { min-height: 12rem; font-size: .88rem; }
+  #sitl-cases-warnings {
+    margin: 0 0 .9rem;
+    max-width: 46rem;
+    font-size: .88rem;
+    color: var(--warn-fg);
+  }
+  #sitl-cases-warnings:empty { display: none; }
+  #sitl-cases-confirm, #sitl-run-confirm {
+    margin-top: 1rem;
+    max-width: 46rem;
+    padding: .9rem 1.1rem;
+    border: 1px solid var(--warn-line);
+    border-left-width: 4px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+  }
+  #sitl-cases-confirm h3, #sitl-run-confirm h3 {
+    color: inherit;
+    margin-bottom: .5rem;
+  }
+  #sitl-cases-confirm .help, #sitl-run-confirm .help { color: inherit; }
+  #sitl-cases-confirm .confirm-lede, #sitl-run-confirm .confirm-lede {
+    color: inherit;
+  }
+  #sitl-cases-confirm .toolbar, #sitl-run-confirm .toolbar { margin-bottom: 0; }
+  #sitl-cases-confirm-body {
+    max-height: 20rem;
+    overflow: auto;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: .6rem .75rem;
+    margin: 0 0 .9rem;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .82rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #sitl-run-results { margin-top: 1rem; max-width: 52rem; }
+  #sitl-run-results:empty { display: none; }
+  #sitl-run-results table {
+    border-collapse: collapse;
+    margin-top: .5rem;
+    width: 100%;
+  }
+  #sitl-run-results th, #sitl-run-results td {
+    border-bottom: 1px solid var(--line);
+    padding: .35rem .5rem;
+    text-align: left;
+    vertical-align: top;
+    font-size: .9rem;
+  }
+  #sitl-run-results th { color: var(--muted); font-weight: 600; }
+  #sitl-run-results td { font-family: Consolas, "Courier New", monospace; }
+  .sitl-result-pass { color: var(--ok-fg); }
+  .sitl-result-fail { color: var(--warn-fg); }
+  .sitl-result-error { color: var(--danger); }
+  .sitl-result-heading { margin: .9rem 0 .25rem; }
+  .sitl-result-note { margin: .25rem 0 0; font-size: .88rem; }
+  /* A path to SHOW and never a link (0145, and 0026's rule). Nothing resolves
+     timeline_ref -- there is no read address for it -- so it is printed and
+     that is all. */
+  .sitl-result-path {
+    margin: .25rem 0 0;
+    font-size: .82rem;
+    color: var(--muted);
+    font-family: Consolas, "Courier New", monospace;
+  }
+  .sitl-result-empty { margin: .5rem 0 0; color: var(--muted); }
+  /* ---- the folder editor and the import panel (P16-I4, records 0152 and
+         0155) ------------------------------------------------------------- */
+
+  /* THE OTHER TWO CANCEL RULES ARE NOT TOUCHED, and that is 0153 decision 2
+     applied a second time rather than an accident. test_ui_sitl_deploy.py
+     asserts the LITERAL selector text of the deploy Cancel's display rule and
+     test_ui_sitl_cases.py asserts the run's, so appending this block's id to
+     either list would have destroyed the substring and broken a pin this row
+     did not open. A rule of its own costs nothing and cannot do that.
+
+     #sitl-replay-error and #sitl-replay-status get NO rule here, for the reason
+     #sitl-cases-error gets none: they belong to a JOURNEY, so the error box's
+     id reaches setJobError -> showBox -> .shown and both join the shared lists
+     at the top of this sheet instead. #sitl-roots-error and #sitl-roots-status
+     are the opposite case and get their own rules below: they follow
+     #provider-error's plain textContent idiom, exactly as #sitl-error two
+     panels up does, and are deliberately absent from those shared lists. Both
+     directions are pinned. */
+  #sitl-replay-cancel[hidden] { display: none; }
+
+  #sitl-roots-panel {
+    max-width: 52rem;
+    margin: 0 0 1rem;
+    padding: .6rem .85rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel-2);
+    font-size: .88rem;
+  }
+  #sitl-roots-panel > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #sitl-roots-status { margin: .5rem 0 0; }
+  #sitl-roots-error { margin: .5rem 0 0; color: var(--warn-fg); }
+  #sitl-roots-registered, #sitl-roots-editor {
+    border-collapse: collapse;
+    margin-top: .5rem;
+    width: 100%;
+    font-size: .88rem;
+  }
+  #sitl-roots-registered th, #sitl-roots-registered td,
+  #sitl-roots-editor th, #sitl-roots-editor td {
+    border-bottom: 1px solid var(--line);
+    padding: .3rem .45rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  #sitl-roots-registered th, #sitl-roots-editor th {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  #sitl-roots-registered td { font-family: Consolas, "Courier New", monospace; }
+  #sitl-roots-editor input { width: 100%; }
+  /* Explicit, on the interlock panel's precedent: the user-agent rule for
+     [hidden] is display:none, but `table` carries display:table from this same
+     sheet, and this page has always written the rule out by id rather than
+     relying on which one wins. */
+  #sitl-roots-registered[hidden], #sitl-roots-editor[hidden],
+  #sitl-roots-registered-empty[hidden], #sitl-roots-editor-empty[hidden],
+  #sitl-roots-confirm[hidden] { display: none; }
+
+  .sitl-roots-list {
+    margin: .25rem 0 .9rem;
+    padding-left: 1.4rem;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .85rem;
+  }
+  .sitl-roots-list li { margin: .15rem 0; }
+  .sitl-roots-list .placeholder { font-family: inherit; color: var(--muted); }
+
+  /* The registered MySQL connections (P17-E4, record 0187), in step 2.
+     #mysql-status and #mysql-error follow #provider-error's plain
+     textContent idiom and are deliberately absent from the three boxed-error
+     selector lists at the top of this stylesheet: nothing in the panel is a
+     journey, so no errorId reaches showBox. Their two rules are kept apart
+     from each other, as the target panel's are. */
+  #mysql-panel {
+    max-width: 52rem;
+    margin: 0 0 1rem;
+    padding: .6rem .85rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel-2);
+    font-size: .88rem;
+  }
+  #mysql-panel > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #mysql-status { margin: .5rem 0 0; }
+  #mysql-error { margin: .5rem 0 0; color: var(--warn-fg); }
+  #mysql-registered, #mysql-editor {
+    border-collapse: collapse;
+    margin-top: .5rem;
+    width: 100%;
+    font-size: .88rem;
+  }
+  #mysql-registered th, #mysql-registered td,
+  #mysql-editor th, #mysql-editor td {
+    border-bottom: 1px solid var(--line);
+    padding: .3rem .45rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  #mysql-registered th, #mysql-editor th {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  #mysql-registered td { font-family: Consolas, "Courier New", monospace; }
+  #mysql-editor input { width: 100%; }
+  #mysql-registered-empty, #mysql-editor-empty {
+    margin: .5rem 0 0;
+    color: var(--muted);
+  }
+  .mysql-heading { margin: 1rem 0 .25rem; }
+  #mysql-confirm {
+    margin-top: 1rem;
+    padding: .9rem 1.1rem;
+    border: 1px solid var(--warn-line);
+    border-left-width: 4px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+  }
+  #mysql-confirm h3 { color: inherit; margin-bottom: .5rem; }
+  #mysql-confirm .confirm-lede { color: inherit; }
+  #mysql-confirm .toolbar { margin-bottom: 0; }
+  #mysql-confirm h4 {
+    margin: .6rem 0 .2rem;
+    font-size: .92rem;
+    color: inherit;
+  }
+  .mysql-change-list {
+    margin: 0 0 .4rem;
+    padding-left: 1.2rem;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: .84rem;
+  }
+  .mysql-change-list li { overflow-wrap: anywhere; }
+  #mysql-registered[hidden], #mysql-editor[hidden],
+  #mysql-registered-empty[hidden], #mysql-editor-empty[hidden],
+  #mysql-confirm[hidden] { display: none; }
+
+  .sitl-replay-warnings {
+    margin: .9rem 0 0;
+    padding: .6rem 1rem .6rem 2rem;
+    max-width: 52rem;
+    border: 1px solid var(--warn-line);
+    border-radius: 4px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    font-size: .88rem;
+  }
+  .sitl-replay-warnings[hidden] { display: none; }
+  .sitl-replay-warnings li { margin: .2rem 0; }
+  .sitl-replay-heading { margin: 1rem 0 .25rem; font-size: 1rem; }
+  #sitl-replay-mapping, #sitl-replay-unmapped {
+    border-collapse: collapse;
+    margin-top: .5rem;
+    max-width: 52rem;
+    width: 100%;
+    font-size: .88rem;
+  }
+  #sitl-replay-mapping th, #sitl-replay-mapping td,
+  #sitl-replay-unmapped th, #sitl-replay-unmapped td {
+    border-bottom: 1px solid var(--line);
+    padding: .3rem .45rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  #sitl-replay-mapping th, #sitl-replay-unmapped th {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  #sitl-replay-mapping td:first-child,
+  #sitl-replay-unmapped td:first-child {
+    font-family: Consolas, "Courier New", monospace;
+  }
+  #sitl-replay-mapping input, #sitl-replay-unmapped input { width: 100%; }
+  .sitl-replay-how { color: var(--muted); }
+  #sitl-replay-mapping[hidden], #sitl-replay-unmapped[hidden],
+  #sitl-replay-mapping-empty[hidden], #sitl-replay-unmapped-empty[hidden] {
+    display: none;
+  }
+  .sitl-replay-source {
+    margin: .5rem 0 0;
+    font-size: .82rem;
+    color: var(--muted);
+    font-family: Consolas, "Courier New", monospace;
+  }
+  .sitl-replay-source:empty { display: none; }
+  #sitl-replay-cases {
+    max-height: 22rem;
+    overflow: auto;
+    background: var(--bg);
+    margin-bottom: .9rem;
+  }
+
+</style>
+</head>
+<body>
+<main>
+  <h1>AutomationAI &mdash; workspace</h1>
+  <p class="lede">
+    Runs on your machine only. Paste the session token, point at a project, watch the
+    ingest run, then browse what it found.
+  </p>
+
+  <section id="connect">
+    <h2>1 &mdash; Connect</h2>
+    <p class="help">
+      This page is served without a password so you can open it; the API behind it is not.
+      Paste the value you set in <code>AUTOMATIONAI_IPC_TOKEN</code> when you started the
+      backend. It is held for this browser tab only &mdash; it survives a reload and is
+      discarded when you close the tab &mdash; and it is never written into any file this
+      server serves.
+    </p>
+    <div class="field">
+      <label for="token">Session token</label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false"
+             placeholder="the value of AUTOMATIONAI_IPC_TOKEN">
+    </div>
+  </section>
+
+  <section id="workspace">
+    <h2>2 &mdash; Ingest a project</h2>
+    <p class="help">
+      The project path is <strong>relative to the folder named by
+      <code>AUTOMATIONAI_PROJECTS_DIR</code></strong>, uses forward slashes, and is never
+      absolute. A Windows path such as <code>C:\Users\me\MyProject</code> is refused for
+      three separate reasons: it is absolute, it names a drive letter, and it contains
+      backslashes. Worked example: start the backend with
+      <code>AUTOMATIONAI_PROJECTS_DIR=testdata</code> and enter <code>project</code> below.
+    </p>
+    <div class="field">
+      <label for="project-path">Project path</label>
+      <input id="project-path" type="text" spellcheck="false" value="project"
+             placeholder="project">
+    </div>
+    <button id="ingest" type="button">Ingest project</button>
+    <div id="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+         aria-valuenow="0" aria-labelledby="job-status">
+      <div id="progress-bar"></div>
+    </div>
+    <p id="job-status" role="status">Not started.</p>
+    <p id="job-error" role="alert"></p>
+    <p id="ingest-findings" role="status"></p>
+
+    <!-- The registered MySQL connections (P17-E4, record 0187): the list P17-A
+         declared (0177 decision 7), edited here. Folded, on #provider-panel's
+         and #sitl-targets' precedent: it is set once and then not looked at.
+         In step 2 by 0187 Q1, because a registered database reaches the graph
+         as a project, the same as an ingested folder; nothing is renumbered.
+
+         NOTHING HERE CONNECTS TO A DATABASE. A registered connection is read
+         by the introspection command typed at a command prompt, which is the
+         only door (0186 decision 1).
+
+         POST /config/mysql replaces the list WHOLE, so Save is DISABLED in
+         these served bytes and is enabled only by a successful read (0146
+         decision 3, 0152 decision 5), and it opens a confirmation naming every
+         connection being added, removed or changed (0187 Q2).
+
+         The port box's prefill is written here and nowhere in app.js (0177
+         determination 4). The credential box takes a NAME only and there is no
+         password field (0090 decision 5). The introspected address is described
+         in words and never spelled (0187 Q3). -->
+    <details id="mysql-panel">
+      <summary>Which MySQL databases can be read into the graph</summary>
+
+      <p class="help">
+        <strong>Nothing on this page connects to a database.</strong> A connection
+        registered here is read by a command typed at a command prompt,
+        <code>python -m backend.app.mysql introspect &lt;name&gt;</code>. It only reads:
+        it asks the database what its tables, views, columns and routines are, and puts
+        them into the graph as a project named after the connection, filed under the
+        connection's name and the database's name rather than under a file on disk.
+      </p>
+
+      <p class="help">
+        That command, and the credential command below, need Python 3.11 and a copy of
+        this tool's source on this PC. <strong>The installed product cannot run them
+        yet.</strong>
+      </p>
+
+      <p class="help">
+        The command connects only over TLS it can verify: the server must present a
+        certificate for the host name given here, from a certificate authority this PC
+        trusts, or the command refuses to connect. Register a MySQL user that can only
+        read.
+      </p>
+
+      <p class="help">
+        Saving replaces the whole list with what is on screen, so <strong>a connection
+        you delete here is deleted by saving</strong> &mdash; there is no separate
+        remove. Saving an empty list is allowed and means the command has no connection
+        to read. Renaming a connection does not rename what it has already put in the
+        graph; those entries stay under the old name.
+      </p>
+
+      <div class="toolbar">
+        <button id="mysql-load" type="button">Read the registered connections</button>
+        <button id="mysql-save" type="button" disabled>Save this list</button>
+      </div>
+
+      <p id="mysql-status" role="status">Not loaded yet.</p>
+      <p id="mysql-error" role="alert"></p>
+
+      <h3 class="mysql-heading">Registered now</h3>
+      <p id="mysql-registered-empty" hidden>
+        No connection is registered, so the command has nothing to read. Add one below
+        and save the list to change that.
+      </p>
+      <table id="mysql-registered" hidden>
+        <thead>
+          <tr>
+            <th>Name</th><th>Host</th><th>Port</th><th>Database</th><th>User</th>
+            <th>Stored credential name</th>
+          </tr>
+        </thead>
+        <tbody id="mysql-registered-body"></tbody>
+      </table>
+
+      <h3 class="mysql-heading">What saving would store</h3>
+      <p id="mysql-editor-empty" hidden>
+        This list is empty. Saving it now would remove every registered connection.
+      </p>
+      <table id="mysql-editor" hidden>
+        <thead>
+          <tr>
+            <th>Name</th><th>Host</th><th>Port</th><th>Database</th><th>User</th>
+            <th>Stored credential name</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="mysql-editor-body"></tbody>
+      </table>
+
+      <div class="toolbar">
+        <div class="field">
+          <label for="mysql-new-name">Name</label>
+          <input id="mysql-new-name" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="what the command will be given">
+        </div>
+        <div class="field">
+          <label for="mysql-new-host">Host</label>
+          <input id="mysql-new-host" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="the server's name, as its certificate gives it">
+        </div>
+        <div class="field">
+          <label for="mysql-new-port">Port</label>
+          <input id="mysql-new-port" type="text" autocomplete="off" spellcheck="false"
+                 value="3306">
+        </div>
+        <div class="field">
+          <label for="mysql-new-database">Database</label>
+          <input id="mysql-new-database" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="the database to read">
+        </div>
+        <div class="field">
+          <label for="mysql-new-user">User</label>
+          <input id="mysql-new-user" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="a MySQL user that can only read">
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="field">
+          <label for="mysql-new-credential">Stored credential name</label>
+          <input id="mysql-new-credential" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="the name the password was stored under">
+        </div>
+        <button id="mysql-add" type="button">Add this connection to the list</button>
+      </div>
+
+      <p class="help">
+        <strong>Never type a password here.</strong> This box takes the <em>name</em> of a
+        credential the tool already holds, not the password itself. A password is put in
+        once, from a command prompt, with
+        <code>python -m backend.app.llm.credentials set &lt;name&gt;</code> &mdash; it asks
+        for an API key, and the database password is what you type there. It is stored by
+        Windows for your account only and never travels through this page.
+      </p>
+
+      <p class="help">
+        Adding puts the connection on the list above. <strong>Nothing is saved until you
+        press Save</strong>, and Save asks you to confirm what is changing first.
+      </p>
+
+      <div id="mysql-confirm" hidden>
+        <h3>Change which MySQL databases can be read?</h3>
+        <p class="confirm-lede">
+          This replaces the whole list. Everything named below changes; everything not
+          named stays as it is.
+        </p>
+        <h4>Being added</h4>
+        <ul id="mysql-confirm-added" class="mysql-change-list"></ul>
+        <h4>Being removed</h4>
+        <ul id="mysql-confirm-removed" class="mysql-change-list"></ul>
+        <h4>Being changed in place</h4>
+        <ul id="mysql-confirm-changed" class="mysql-change-list"></ul>
+        <div class="toolbar">
+          <button id="mysql-confirm-yes" type="button" class="danger">
+            Yes, save this list
+          </button>
+          <button id="mysql-confirm-no" type="button" class="secondary">Cancel</button>
+        </div>
+      </div>
+    </details>
+
+    <details id="manuals-panel">
+      <summary>Engineering manuals &amp; multimodal PDF/OCR library</summary>
+      <p class="help">
+        Ingest redistributable PDF or Markdown reference specs into the hierarchical
+        Section ToC, FTS5 BM25, vector index, and cross-domain code linker
+        (<code>manual_mentions</code>). Scanned schematics automatically cascade from
+        fast layout OCR to the configured Multimodal Vision LLM when yield is low.
+      </p>
+      <div class="toolbar">
+        <div class="field">
+          <label for="manual-preset">Sample pack</label>
+          <select id="manual-preset">
+            <option value="">Custom relative path...</option>
+            <option value="testdata/manuals/FANUC_R30iB_Alarm_Troubleshooting_Ref.pdf">FANUC R-30iB Alarm Ref (PDF)</option>
+            <option value="testdata/manuals/PlantLine_Conveyor_Functional_Spec.pdf">PlantLine Conveyor Functional Spec (PDF + Diagram OCR)</option>
+            <option value="testdata/manuals/Beckhoff_TwinCAT3_ADS_Drive_Manual.pdf">Beckhoff TwinCAT3 ADS &amp; Drive Manual (PDF)</option>
+            <option value="testdata/manuals/InTouch_MES_SQL_Tag_Spec.md">InTouch HMI &amp; MES SQL Tag Spec (Markdown)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="manual-path">Manual file path</label>
+          <input id="manual-path" type="text" autocomplete="off" spellcheck="false"
+                 value="testdata/manuals/FANUC_R30iB_Alarm_Troubleshooting_Ref.pdf">
+        </div>
+        <div class="field">
+          <label for="manual-title">Optional title</label>
+          <input id="manual-title" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="leave blank to derive from filename">
+        </div>
+        <label class="toggle" for="manual-prefer-docling">
+          <input id="manual-prefer-docling" type="checkbox">
+          Prefer Docling (optional)
+        </label>
+        <button id="manual-ingest-btn" type="button">Ingest manual</button>
+        <button id="manual-refresh-btn" type="button" class="secondary">Refresh library</button>
+      </div>
+      <p id="manual-status" role="status">Open to list ingested engineering manuals.</p>
+      <p id="manual-error" role="alert"></p>
+      <div id="manuals-list"></div>
+    </details>
+  </section>
+
+  <section id="browse">
+    <h2>3 &mdash; Browse the code</h2>
+    <p class="help">
+      Expand a file to see the program organisation units inside it, and a unit to see its
+      methods, actions and properties. Selecting one shows where it lives and the real
+      lines of the original file around it &mdash; for a
+      <code>.TcPOU</code> that is the line in the XML container itself, not in the
+      extracted code, so what you see is what your editor would show you.
+    </p>
+
+    <div class="toolbar">
+      <button id="load-graph" type="button">Load graph</button>
+      <div class="field">
+        <label for="window-size">Context lines</label>
+        <input id="window-size" type="number" min="0" max="200" step="5" value="25">
+      </div>
+      <label class="toggle" for="graph-view">
+        <input id="graph-view" type="checkbox">
+        Diagram view
+      </label>
+      <button id="graph-whole-project" type="button" hidden>Whole project</button>
+      <span id="browse-summary">Not loaded.</span>
+    </div>
+
+    <p id="browse-banner" role="status">
+      <strong>Partial answer.</strong>
+      This result was capped before the whole graph was returned, so some files are
+      missing from the tree below.
+    </p>
+
+    <p id="graph-banner" role="status">
+      <strong>Partial picture.</strong>
+      This diagram was capped before the whole graph was returned, so some nodes and
+      links are missing from it.
+    </p>
+
+    <div id="graph-legend" hidden>
+      <h3>What the diagram shows</h3>
+      <ul>
+        <li><span class="swatch node" data-legend="node-file"></span>file &mdash; a source file or TwinCAT container</li>
+        <li><span class="swatch node round" data-legend="node-pou"></span>pou &mdash; a program organisation unit inside a file</li>
+        <li><span class="swatch edge" data-legend="edge-declares"></span>declares &mdash; what is defined inside what</li>
+        <li><span class="swatch edge" data-legend="edge-calls"></span>calls &mdash; one unit calls another</li>
+        <li><span class="swatch edge" data-legend="edge-reads"></span>reads &mdash; a unit reads that variable</li>
+        <li><span class="swatch edge" data-legend="edge-writes"></span>writes &mdash; a unit writes that variable</li>
+      </ul>
+    </div>
+
+    <p id="browse-error" role="alert"></p>
+
+    <div class="panes" id="browse-panes">
+      <div id="tree" class="pane" role="tree" aria-label="Files and program organisation units">
+        <p class="placeholder">Load the graph to see what was ingested.</p>
+      </div>
+      <div id="graph" class="pane" hidden aria-label="Code graph diagram"></div>
+      <div class="pane">
+        <div id="inspector">
+          <p class="placeholder">Select something in the tree.</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="rlm-studio">
+      <h3>RLM Research Studio (Tri-Modal Hybrid + Recursive Execution Tree)</h3>
+      <p class="help">
+        Queries are never stuffed blindly into a flat prompt. The Root Controller plans
+        ToC lookups, FTS5 + sqlite-vec + Personalized PageRank hybrid search, and
+        spawns isolated sub-readers within strict depth and sub-call bounds.
+      </p>
+      <div class="toolbar">
+        <div class="field">
+          <label for="rlm-question">Engineering question</label>
+          <input id="rlm-question" type="text" autocomplete="off"
+                 value="How do I recover SRVO-062 BZAL safely across FANUC manual, FB_AlarmManager, and alarm_log?">
+        </div>
+        <div class="field">
+          <label for="rlm-max-depth">Max depth</label>
+          <input id="rlm-max-depth" type="number" min="1" max="3" value="2">
+        </div>
+        <div class="field">
+          <label for="rlm-max-subcalls">Max sub-calls</label>
+          <input id="rlm-max-subcalls" type="number" min="1" max="12" value="6">
+        </div>
+        <button id="rlm-run-btn" type="button">Run bounded RLM</button>
+      </div>
+
+      <details id="rlm-routing-panel">
+        <summary>Split RLM Sub-Reader &amp; Tier-3 Vision Routing</summary>
+        <div class="toolbar">
+          <div class="field">
+            <label for="rlm-sub-provider">Sub-reader provider</label>
+            <select id="rlm-sub-provider">
+              <option value="">Same as Root LLM</option>
+              <option value="ollama">Local Ollama</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="anthropic">Anthropic Messages</option>
+              <option value="openai">OpenAI</option>
+              <option value="deepseek">DeepSeek</option>
+              <option value="openai_compatible">OpenAI-compatible</option>
+              <option value="anthropic_cli">Claude CLI</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="rlm-sub-model">Sub-reader model</label>
+            <input id="rlm-sub-model" type="text" autocomplete="off" placeholder="e.g. qwen2.5-coder:7b">
+          </div>
+          <div class="field">
+            <label for="rlm-sub-endpoint">Sub-reader address</label>
+            <input id="rlm-sub-endpoint" type="text" autocomplete="off" placeholder="optional custom endpoint">
+          </div>
+          <div class="field">
+            <label for="rlm-sub-credential">Sub credential name</label>
+            <input id="rlm-sub-credential" type="text" autocomplete="off" placeholder="optional DPAPI key name">
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="field">
+            <label for="rlm-vision-provider">Tier-3 Vision provider</label>
+            <select id="rlm-vision-provider">
+              <option value="">Use Root LLM / Disabled</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="anthropic">Anthropic Messages</option>
+              <option value="openai">OpenAI</option>
+              <option value="ollama">Local Ollama (Vision)</option>
+              <option value="openai_compatible">OpenAI-compatible</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="rlm-vision-model">Vision model</label>
+            <input id="rlm-vision-model" type="text" autocomplete="off" placeholder="e.g. gemini-2.5-flash">
+          </div>
+          <div class="field">
+            <label for="rlm-vision-endpoint">Vision address</label>
+            <input id="rlm-vision-endpoint" type="text" autocomplete="off" placeholder="optional custom endpoint">
+          </div>
+          <div class="field">
+            <label for="rlm-vision-credential">Vision credential name</label>
+            <input id="rlm-vision-credential" type="text" autocomplete="off" placeholder="optional DPAPI key name">
+          </div>
+          <button id="rlm-routing-save" type="button">Save split routing</button>
+        </div>
+        <p id="rlm-routing-status" role="status">Open to inspect saved or env split routing.</p>
+      </details>
+
+      <p id="rlm-status" role="status">Ready to inspect indexed code and manuals.</p>
+      <p id="rlm-error" role="alert"></p>
+      <div id="rlm-stats" class="rlm-stats-bar"></div>
+      <pre id="rlm-answer"></pre>
+      <div id="rlm-citations" class="rlm-citations"></div>
+      <div id="rlm-tree"></div>
+    </div>
+  </section>
+
+  <section id="generate">
+    <h2>4 &mdash; Ask for a change</h2>
+    <p class="help">
+      Describe the change you want in your own words. The tool gathers the relevant code
+      out of the graph, asks the configured model for it, and shows you the answer here.
+      <strong>Nothing is written to your files by this step</strong> &mdash; reviewing a
+      change against your files, and applying it, come next.
+    </p>
+
+    <div class="field">
+      <label for="prompt">What should change?</label>
+      <textarea id="prompt" spellcheck="false"
+                placeholder="Add a rung to the pump interlock so it also stops on a high-level alarm."></textarea>
+    </div>
+
+    <!-- The requirements list (P13-H, record 0101 decisions 3, 4 and 7).
+
+         INSIDE section 4 and above the Generate button, and nothing is
+         renumbered. That placement is the record's, and the reason is the
+         loop rather than layout taste: 0097 decision 1 puts the repair loop
+         INSIDE the generation job, and the loop reads the approved set. So an
+         approved set has to exist BEFORE Generate is pressed, or a run with
+         the loop switched on terminates aborted at once. A new section placed
+         after this one would read as a later step while having to be acted on
+         earlier -- the page would teach the journey in the wrong order.
+
+         Approve is a SEPARATE ACTION from save, and the confirmation shows
+         the whole document as it will be stored. Both are 0101 decision 4's
+         obligations, and they are what bounds the cost of approval becoming
+         one click where it used to be a deliberate edit to a JSON file. -->
+    <div id="requirements-pane">
+      <h3>The requirements this change must satisfy</h3>
+
+      <p class="help">
+        The tool checks the code it writes against a list of requirements, and
+        <strong>nothing checks anything until a person has approved that list</strong>.
+        Draft one from the text above, correct it, and approve it. You can also
+        write the whole list by hand &mdash; drafting is the only part that needs a
+        model configured.
+      </p>
+
+      <div class="toolbar">
+        <button id="requirements-draft" type="button">Draft them from the text above</button>
+        <button id="requirements-load" type="button">Reload the stored list</button>
+        <label class="toggle" for="requirements-replace">
+          <input id="requirements-replace" type="checkbox">
+          Replace a list I have already approved
+        </label>
+      </div>
+
+      <div id="requirements-progress-track" role="progressbar" aria-valuemin="0"
+           aria-valuemax="100" aria-valuenow="0" aria-labelledby="requirements-status">
+        <div id="requirements-progress-bar"></div>
+      </div>
+      <p id="requirements-status" role="status">Not loaded yet.</p>
+      <p id="requirements-error" role="alert"></p>
+
+      <p id="requirements-warnings" role="status"></p>
+
+      <div id="requirements-list" class="pane">
+        <p class="placeholder">No requirements loaded yet.</p>
+      </div>
+
+      <!-- The formal properties (P14-H, record 0114 decisions 1, 3 and 6).
+
+           INSIDE section 4's requirements pane, between the list and the
+           editor, and nothing is renumbered -- 0101 decision 7's convention,
+           inherited a third time. The placement IS the reading order: a
+           drafted property appears on the list above, is corrected in the box
+           below, and is accepted by the Approve button under that. Section
+           9.2 of the blueprint asks for a human review step before a formal
+           specification is executed, and those three controls are it.
+
+           Its five elements are ITS OWN -- status, error, progress track,
+           progress bar and button. 0114 decision 6: reusing the extraction
+           journey's descriptor would re-enable the EXTRACTION button when
+           this job finished, and sharing its ids fails the collision check in
+           test_ui_generate.py. #formalize-error appears in all three
+           boxed-error id lists near the top of this file; left out of the
+           first it would render as an empty warning box on every page load,
+           forever, and no test in this repository could see it. -->
+      <div id="formalize-block">
+        <h3>The formal properties the checker proves</h3>
+
+        <p class="help">
+          A formal property is the same requirement written so that a proof engine
+          can check it exactly, instead of a model reading the code and giving an
+          opinion. The tool drafts one for every requirement the extraction marked
+          as formalizable, and shows it on the row above.
+          <strong>Read each one and correct it before you approve the list</strong>
+          &mdash; a property that says the wrong thing is proved or refuted just as
+          confidently as one that says the right thing.
+        </p>
+
+        <p class="help">
+          <strong>The drafter is shown the code you have already picked.</strong> It
+          sends what you selected in section 3, ordered by the scope dropdown
+          underneath this pane &mdash; the same code the Generate button would send.
+          Pick the unit your requirements are about before you draft, or the
+          properties will name signals the checker cannot find in the model.
+        </p>
+
+        <p class="help">
+          <strong>Drafting properties stores a draft.</strong> If the list above is
+          already approved, drafting replaces it and that approval is dropped, so
+          you read the new properties and approve again. That needs the
+          &ldquo;Replace a list I have already approved&rdquo; box above to be
+          ticked; without it the tool refuses before it spends anything.
+        </p>
+
+        <div class="toolbar">
+          <button id="requirements-formalize" type="button">Draft formal properties</button>
+        </div>
+
+        <div id="formalize-progress-track" role="progressbar" aria-valuemin="0"
+             aria-valuemax="100" aria-valuenow="0" aria-labelledby="formalize-status">
+          <div id="formalize-progress-bar"></div>
+        </div>
+        <p id="formalize-status" role="status">No formal properties drafted yet.</p>
+        <p id="formalize-error" role="alert"></p>
+      </div>
+
+      <div class="field">
+        <label for="requirements-editor">The list as it will be stored</label>
+        <textarea id="requirements-editor" spellcheck="false"></textarea>
+      </div>
+
+      <p class="help">
+        <strong>Saving always stores a draft.</strong> Editing the text means whatever
+        was approved no longer describes what is there, so the approval is dropped and
+        you approve again once you have read it. Approving is the other button, and it
+        shows you the whole list first.
+      </p>
+
+      <div class="toolbar">
+        <button id="requirements-save" type="button">Save as a draft</button>
+        <button id="requirements-approve" type="button">Approve this list</button>
+      </div>
+
+      <div id="requirements-confirm" hidden>
+        <h3>Approve these requirements?</h3>
+        <p class="help">
+          This is the whole list exactly as it will be stored. Everything the tool
+          checks from now on is checked against this, and against nothing else.
+        </p>
+        <pre id="requirements-confirm-body"></pre>
+        <div class="toolbar">
+          <button id="requirements-confirm-yes" type="button">Yes, approve this list</button>
+          <button id="requirements-confirm-no" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="help">
+      <strong>How much of your project the model is shown.</strong>
+      &ldquo;Around my selection&rdquo; sends what you picked in section 3 together with
+      the code it connects to, most-connected first. &ldquo;My selection first&rdquo; sends
+      the same set, but guarantees what you picked into the budget and lets the neighbours
+      fill whatever is left. &ldquo;The whole project&rdquo; sends every unit, most-connected
+      first, trimmed to the budget. There is no option that sends only the one thing you
+      selected: whatever you pick, the code it directly connects to is eligible too.
+    </p>
+
+    <div class="toolbar">
+      <div class="field">
+        <label for="generate-scope">How much of your project the model sees</label>
+        <select id="generate-scope">
+          <option value="around" selected>Around my selection</option>
+          <option value="selection-first">My selection first</option>
+          <option value="whole">The whole project</option>
+        </select>
+      </div>
+      <button id="generate-run" type="button">Generate</button>
+      <span id="generate-selection">Nothing selected in section 3.</span>
+    </div>
+
+    <!-- 0097 decision 6a left P13-H the obligation to surface the switch, and
+         0101 decision 7 discharges it with a SENTENCE rather than an address:
+         a read endpoint whose only content is a boolean is a fourth operation,
+         and 0081 decision 4's growth clause does not open the envelope for a
+         convenience. The variable is NAMED, because a sentence that says a
+         feature is off without saying what turns it on is not actionable. -->
+    <p class="help" id="repair-switch-note">
+      <strong>The automatic repair loop is off unless it has been switched on.</strong>
+      When it is on, a generation that fails its own verification is re-asked and
+      re-checked a bounded number of times before you see it. It is enabled by setting
+      <code>AUTOMATIONAI_REPAIR_ENABLED</code> in the environment the backend was
+      started in, and it needs an approved requirement list above to have anything to
+      check against.
+    </p>
+
+    <p id="generate-notice">
+      Generating <strong>sends the selected code to an AI provider</strong>. Unless it has
+      been configured otherwise that is the Claude CLI installed on this machine, which
+      needs an internet connection. Point it instead at a model on your own network and
+      nothing leaves your premises. <strong>What is actually in force is shown below</strong>,
+      read from the backend rather than guessed at, and you can change it there.
+    </p>
+
+    <!-- In-product provider configuration (P13-B, record 0090 decision 7).
+         This is gap 18: BackendSupervisor.cs forwards none of the five
+         AUTOMATIONAI_LLM_* variables, so on the packaged product there was no
+         way to configure a provider from inside the tool at all, and the
+         notice above used to end by conceding that it had no way to read the
+         setting -- true when it was written and false now.
+
+         Closed WITHOUT touching frontend/**, which is frozen (0018): the
+         served page is reachable from the packaged product, so the control
+         belongs here. No new substrate -- the same fetch and authHeaders
+         idiom every other section uses (0081 decision 7).
+
+         There is deliberately NO field for a key VALUE, and there will not be
+         one under this record: 0029 decision 2 puts an outbound provider
+         credential on the safety-critical list, so it halts and takes its own
+         record. The name of a stored credential is a plain string and is all
+         that moves through here. -->
+    <details id="provider-panel">
+      <summary>Which AI provider this sends to</summary>
+
+      <p class="help">
+        Blank means &ldquo;leave it alone&rdquo;. Anything set in the machine&rsquo;s
+        environment &mdash; <code>AUTOMATIONAI_LLM_PROVIDER</code>,
+        <code>AUTOMATIONAI_LLM_MODEL</code>, <code>AUTOMATIONAI_LLM_ENDPOINT</code>,
+        <code>AUTOMATIONAI_LLM_CREDENTIAL</code>,
+        <code>AUTOMATIONAI_LLM_CONTEXT_LENGTH</code> &mdash; <strong>wins over what you
+        save here</strong>, one value at a time. The table underneath says which one won
+        for each, so a setting that is being overridden says so instead of appearing to
+        have had no effect.
+      </p>
+
+      <p class="help">
+        The <strong>address</strong> is only used by the OpenAI-compatible option. Type it
+        exactly as you would open it in a browser &mdash; including the scheme at the front
+        and whatever version path your model server expects at the end.
+      </p>
+
+      <div class="toolbar">
+        <div class="field">
+          <label for="provider-kind">Provider</label>
+          <select id="provider-kind">
+            <option value="">Leave unset</option>
+            <option value="anthropic_cli">The Claude CLI on this machine</option>
+            <option value="openai_compatible">An OpenAI-compatible address</option>
+            <option value="ollama">Local Ollama runtime</option>
+            <option value="gemini">Google Gemini API</option>
+            <option value="anthropic">Anthropic Messages API</option>
+            <option value="openai">OpenAI REST API</option>
+            <option value="deepseek">DeepSeek REST API</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="provider-model">Model</label>
+          <input id="provider-model" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="leave blank for the default">
+        </div>
+        <div class="field">
+          <!-- Described rather than exemplified. `test_ui_skeleton.py`'s
+               network-origin guard refuses any scheme in a served asset, and
+               that bluntness is what makes it reliable -- so no served byte
+               of this page spells one, placeholder text included. The old
+               provider notice named the variable the same way and for the
+               same reason. -->
+          <label for="provider-endpoint">Address (OpenAI-compatible only)</label>
+          <input id="provider-endpoint" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="the address your model server listens on">
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="field">
+          <label for="provider-credential">Stored credential name</label>
+          <input id="provider-credential" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="leave blank if the address needs no key">
+        </div>
+        <div class="field">
+          <label for="provider-context">Context length (tokens)</label>
+          <input id="provider-context" type="number" min="1" autocomplete="off"
+                 placeholder="leave blank for the default">
+        </div>
+        <button id="provider-save" type="button">Save these settings</button>
+      </div>
+
+      <p class="help">
+        <strong>Never type a key here.</strong> This box takes the <em>name</em> of a
+        credential the tool already holds, not the credential itself. A key is put in once,
+        from a command prompt, with
+        <code>python -m backend.app.llm.credentials set &lt;name&gt;</code> &mdash; it is
+        stored by Windows for your account only and never travels through this page.
+      </p>
+
+      <p id="provider-status" role="status">Not loaded yet.</p>
+      <p id="provider-error" role="alert"></p>
+
+      <table id="provider-effective">
+        <thead>
+          <tr><th>Setting</th><th>In force now</th><th>Where that came from</th></tr>
+        </thead>
+        <tbody id="provider-effective-body"></tbody>
+      </table>
+    </details>
+
+    <div id="generate-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+         aria-valuenow="0" aria-labelledby="generate-status">
+      <div id="generate-progress-bar"></div>
+    </div>
+    <p id="generate-status" role="status">Not started.</p>
+    <p id="generate-error" role="alert"></p>
+    <!-- What the budget left out (P8R-D). role=status, not alert: it
+         arrives asynchronously after a click and a screen-reader user
+         would otherwise never learn their code was truncated. Two polite
+         regions in this section is acceptable; silence is not. -->
+    <p id="generate-context" role="status"></p>
+
+    <!-- Seeing the exact text (P9-G4, record 0075 decision 4). The notice
+         above tells the truth about how much fits; this shows what it is.
+         Fetched on demand rather than with every keystroke, because the
+         response is the whole selected body of code and the engineer should
+         ask for it deliberately. The panel is emptied and a staleness line
+         shown whenever the settings it was fetched under change, because a
+         panel that keeps displaying text the current settings would no
+         longer send is a display that lies, which 0075 decision 4 declined
+         by name. -->
+    <div class="toolbar">
+      <button id="context-text-run" type="button">Show the exact text that will be sent</button>
+      <span id="context-text-status"></span>
+    </div>
+    <pre id="context-text" hidden></pre>
+
+    <div id="answer" class="pane">
+      <p class="placeholder">Nothing generated yet.</p>
+    </div>
+
+    <!-- The automatic-check control (P13-H2, record 0102 decision 3).
+
+         BESIDE THE ANSWER, which is where that decision puts it in so many
+         words, and which is here: #answer is the last thing section 4 shows.
+         It is deliberately NOT in the verification pane it governs, and the
+         reason is a safety pin rather than layout taste. Section 5 contains
+         no input of any kind (0043 decision 8, test_ui_apply.py) -- an id or
+         a path typed there could reach an apply the engineer never reviewed,
+         and that assertion is deliberately stronger than the property so that
+         the defect is "a field exists" rather than "a field is named wrongly".
+         A checkbox cannot carry a string, but weakening a pin that guards the
+         apply gate to fit a preference control is the wrong trade in a
+         repository where that gate is safety-critical. The control moved
+         instead; the pin did not.
+
+         The cost is stated beside it and not hidden: this answer went to a
+         model, and checking it sends a second request. -->
+    <div class="toolbar">
+      <label class="toggle" for="verify-auto">
+        <input id="verify-auto" type="checkbox" checked>
+        Check every generated change automatically
+      </label>
+    </div>
+
+    <p class="help" id="verify-note">
+      <strong>Checking asks the model a second time.</strong> With this left on,
+      every change you generate costs at least two requests to whichever provider is
+      configured &mdash; including the ones you would have read and thrown away. Turn
+      it off to check only when you ask for it in section 5. The choice is remembered
+      on this machine.
+    </p>
+  </section>
+
+  <section id="review">
+    <h2>5 &mdash; Review and apply</h2>
+    <p class="help">
+      Compare the change above against the files in your project, then write it in.
+      <strong>Comparing is not free</strong> &mdash; the tool redoes the whole change and
+      saves a verified copy in its own folder before it can show you anything &mdash; so
+      nothing happens until you press Compare. Applying overwrites the files it names, all
+      of them together; every original is copied into the tool&rsquo;s own folder first, so
+      an unwanted change is recoverable even with no version control.
+    </p>
+
+    <!-- The verification report and the repair trace (P13-H2, records 0102
+         and 0103).
+
+         INSIDE section 5 and nothing is renumbered -- 0101 decision 7's
+         convention, inherited rather than re-decided (0102, and this block's
+         F10). ABOVE the Compare toolbar deliberately: this is the check on
+         the answer, and a reader should meet it before they compare that
+         answer against their files and write it in. Section 5 already
+         displays the answer being checked, which is why the record put these
+         here rather than in a sixth section.
+
+         The check RUNS BY DEFAULT after a generation succeeds (0102
+         decision 3) and the control below turns that off. That answer went
+         AGAINST the recommendation at the gate: the question offered "only
+         when asked" and "automatically", and the operator took the second
+         together with the opt-out the question had itself recorded as the
+         missing piece. The cost is stated beside the control rather than
+         hidden, because every generation now costs at least two model calls. -->
+    <div id="verification-pane">
+      <h3>Whether this change does what you asked for</h3>
+
+      <p class="help">
+        The tool re-reads the change above against the requirements you approved in
+        section 4 and reports, one requirement at a time, whether it can find the code
+        that satisfies it. <strong>Nothing here writes to your files.</strong> A
+        requirement it cannot decide either way is reported as
+        <em>unknown</em> rather than guessed at.
+      </p>
+
+      <!-- The two numbers the check runs against (P14-F2, record 0111). Until
+           this panel they were constants in the backend, and an engineer whose
+           PLC scans at some other rate had no way to say so.
+
+           Placed HERE -- in section 5, above the check results -- because the
+           control belongs with the thing it changes (0111 decision 4). A
+           setting far from its effect is the exact shape that made the
+           provider panel need a "where this came from" table before it was
+           honest. Nothing is renumbered and no sixth section is created;
+           0101 decision 7's convention, inherited.
+
+           The page holds NO copy of either default. Both arrive in the
+           response's `effective` half, because either default typed into
+           app.js would be the same constant in two places with no gate
+           between them (0111 decision 3). -->
+      <details id="verification-settings">
+        <summary>How long the check may take, and how fast this PLC scans</summary>
+
+        <p class="help">
+          Blank means &ldquo;leave it alone&rdquo; &mdash; the tool&rsquo;s own measured
+          value is used, and the table underneath says so. Both boxes take whole
+          numbers greater than zero. Nothing here changes what your code does; it
+          changes what the checker is allowed to assume and how long it may spend.
+        </p>
+
+        <p class="help">
+          <strong>Lowering the time limit has a cost.</strong> Three of the models
+          in the examples that ship with this tool did not finish inside sixty
+          seconds. A requirement whose check runs out of time is reported as
+          <em>couldn&rsquo;t be checked</em> &mdash; which looks like the tool
+          failing and is in fact this setting.
+        </p>
+
+        <p class="help">
+          The <strong>scan time</strong> is an assumption, not something the tool
+          can read: nothing in a TwinCAT project file it opens says how often the
+          program runs. It only matters for requirements about timing &mdash; and
+          when it is wrong, every timer in the check is out in proportion. If your
+          PLC scans at a different rate from the one in the table below, say so
+          here.
+        </p>
+
+        <div class="toolbar">
+          <div class="field">
+            <label for="verification-timeout">Time limit per requirement (seconds)</label>
+            <input id="verification-timeout" type="number" min="1" autocomplete="off"
+                   placeholder="leave blank for the measured default">
+          </div>
+          <div class="field">
+            <label for="verification-scan-time">Scan time (milliseconds)</label>
+            <input id="verification-scan-time" type="number" min="1" autocomplete="off"
+                   placeholder="leave blank for the measured default">
+          </div>
+          <button id="verification-settings-save" type="button">Save these settings</button>
+        </div>
+
+        <p id="verification-settings-status" role="status">Not loaded yet.</p>
+        <p id="verification-settings-error" role="alert"></p>
+
+        <table id="verification-effective">
+          <thead>
+            <tr><th>Setting</th><th>In force now</th><th>Where that came from</th></tr>
+          </thead>
+          <tbody id="verification-effective-body"></tbody>
+        </table>
+      </details>
+
+      <div class="toolbar">
+        <button id="verify-run" type="button">Check this change</button>
+      </div>
+
+      <div id="verify-progress-track" role="progressbar" aria-valuemin="0"
+           aria-valuemax="100" aria-valuenow="0" aria-labelledby="verify-status">
+        <div id="verify-progress-bar"></div>
+      </div>
+      <p id="verify-status" role="status">Nothing checked yet.</p>
+      <p id="verify-error" role="alert"></p>
+
+      <div id="verification-report" class="pane">
+        <p class="placeholder">Nothing checked yet.</p>
+      </div>
+    </div>
+
+    <!-- The repair loop's own history (0097 decision 5's trace, given its
+         first reader here). The ORDINARY case is that no trace exists: the
+         loop is off unless AUTOMATIONAI_REPAIR_ENABLED is set, which the
+         notice at the end of section 4 already says. So the empty state is
+         written as an ordinary state and never as a failure (E2).
+
+         Warnings and `unknown` claims are SHOWN and never fed back -- 0097
+         decision 2 makes `warnings` the prompt-injection reporting channel,
+         so it is exactly the thing a person must see and the model must not.
+         `identical_to_previous` is displayed as a flag on the iteration
+         rather than collapsed into a termination state: 0097 decision 6
+         considered making it a fifth termination reason and declined. -->
+    <div id="repair-trace-pane">
+      <h3>What the automatic repair loop did</h3>
+
+      <p class="help">
+        When the repair loop is switched on, a generation that fails its own check is
+        re-asked and re-checked a bounded number of times before you ever see it. This
+        is the record of that, for the change above.
+      </p>
+
+      <p id="repair-trace-status" role="status">Nothing generated yet.</p>
+
+      <div id="repair-trace" class="pane">
+        <p class="placeholder">Nothing generated yet.</p>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button id="diff-run" type="button">Compare against my files</button>
+      <span id="diff-status">Generate a change in section 4 first.</span>
+    </div>
+
+    <p id="diff-error" role="alert"></p>
+
+    <div id="diff" class="pane">
+      <p class="placeholder">Nothing compared yet.</p>
+    </div>
+
+    <div class="toolbar" id="apply-bar" hidden>
+      <button id="apply-run" type="button">Apply to my files</button>
+      <span id="apply-note">This overwrites the files listed in the comparison above.</span>
+    </div>
+
+    <!-- The confirmation gate (0043 decision 1). Hidden until Apply is pressed,
+         because a second deliberate act on a control that did not exist a moment
+         before is what distinguishes this from the button that only reads. The
+         list inside it is built from the diff response's own file array and is
+         the same array that goes into the request body. -->
+    <div id="apply-confirm" hidden>
+      <h3>Overwrite these files?</h3>
+      <p class="confirm-lede">
+        The tool is about to replace the contents of the files below with the change you
+        just compared. It applies a change <strong>whole or not at all</strong> &mdash;
+        there is no way to pick some of these files and not others.
+      </p>
+      <ul id="apply-confirm-files"></ul>
+      <div class="toolbar">
+        <button id="apply-go" type="button" class="danger">Yes, overwrite these files</button>
+        <button id="apply-cancel" type="button" class="secondary">Cancel</button>
+      </div>
+    </div>
+
+    <p id="apply-error" role="alert"></p>
+
+    <div id="applied" hidden></div>
+  </section>
+
+  <!-- 6 -- Run it against a simulator (P16-I, record 0146 decisions 2 and 3).
+
+       The SIXTH numbered section, and the first one this page has gained.
+       0101 decision 7's convention -- a new pane goes INSIDE an existing
+       step and nothing is renumbered -- is not weakened here, it is
+       applied. That convention's argument was entirely about ORDER: a pane
+       that has to be acted on BEFORE the step it sits after would teach the
+       journey backwards. Running an applied change against a simulator is
+       genuinely LATER than reviewing and applying it, so the same reasoning
+       produces this exception. Putting it inside section 5 would have put a
+       different job inside "Review and apply", which already carries the
+       verification report, the repair trace, the verification settings, the
+       diff and the apply confirmation.
+
+       Nothing above is renumbered and no existing section id moves. 0146
+       decision 2 owns the reversal; the renamed test in
+       backend/tests/test_ui_generate.py is where a later reader meets it. -->
+  <section id="simulate">
+    <h2>6 &mdash; Run it against a simulator</h2>
+    <p class="help">
+      A <strong>simulation target</strong> is a TwinCAT runtime this tool is allowed to
+      write to &mdash; normally the simulator running on this machine. The tool refuses
+      to touch any controller that is not on the list below, and that list is empty until
+      you put something on it on purpose. Register a target here and check that it
+      answers; deploying to it and running test cases against it are the rest of this
+      step and arrive with the panels that follow this one.
+    </p>
+
+    <!-- The registered-target panel (0146 decision 3). Collapsed, on
+         #provider-panel's and #verification-settings' precedent and for the
+         reason both give: it is set once and then not looked at.
+
+         THIS IS A WRITE CONTROL ON THE PRODUCTION SAFETY INTERLOCK. The list
+         it edits is what require_simulation_target consults before any route
+         may write to a controller. POST /config/sitl replaces the list WHOLE
+         -- there is no add-one and no remove-one (0132 decision 1) -- so
+         removing a target is saving the list without it, and an empty list
+         is a valid body meaning "deny everything".
+
+         Two properties follow from that and are drawn here rather than left
+         to the script:
+
+           - Save is DISABLED in these served bytes and is enabled only by a
+             successful read. Because the POST replaces the list whole, a
+             page that rendered nothing because its read failed and then
+             saved what was on screen would post an empty list and silently
+             revoke every registered target (0146 decision 3).
+           - Save opens a confirmation that names every entry being added,
+             removed or changed, by id, before anything is sent. The same
+             two-step #apply-confirm and #requirements-confirm already use.
+
+         The port and host boxes in the "add a target" row carry 851 and
+         127.0.0.1 as FORM PREFILLS. They are not defaults: AdsTarget.port
+         and AdsTarget.host are both required with no default, and a body
+         missing either is a 422. A prefilled value the engineer leaves alone
+         is a value the engineer accepted; a defaulted value is one nobody
+         chose (0132, 0133, 0136 decision 3). They are written HERE, in the
+         markup, and nowhere in app.js, so there is no constant to drift. -->
+    <details id="sitl-targets">
+      <summary>Which simulators this tool is allowed to write to</summary>
+
+      <p class="help">
+        Nothing is written to any controller unless it is on this list. Saving replaces
+        the whole list with what is on screen, so <strong>a row you delete here is
+        deleted by saving</strong> &mdash; there is no separate remove. Saving an empty
+        list is allowed and means &ldquo;write to nothing&rdquo;.
+      </p>
+
+      <p class="help">
+        The <strong>AMS Net ID</strong> is six numbers separated by dots and is TwinCAT&rsquo;s
+        own name for the runtime; it does not say where the machine is. The
+        <strong>router address</strong> is the four-number address of the AMS router that
+        serves it &mdash; the loopback address when TwinCAT runs on this machine, the
+        controller&rsquo;s own address otherwise.
+      </p>
+
+      <div class="toolbar">
+        <button id="sitl-load" type="button">Read the registered targets</button>
+        <button id="sitl-save" type="button" disabled>Save this list</button>
+      </div>
+
+      <p id="sitl-status" role="status">Not loaded yet.</p>
+      <p id="sitl-error" role="alert"></p>
+
+      <h3 class="sitl-heading">Registered now</h3>
+      <p id="sitl-registered-empty" hidden>
+        Nothing is registered, so nothing can be written to. Add a target below and save
+        the list to change that.
+      </p>
+      <table id="sitl-registered" hidden>
+        <thead>
+          <tr>
+            <th>Name</th><th>Connection</th><th>AMS Net ID</th><th>ADS port</th>
+            <th>Router address</th>
+          </tr>
+        </thead>
+        <tbody id="sitl-registered-body"></tbody>
+      </table>
+
+      <h3 class="sitl-heading">What saving would store</h3>
+      <p id="sitl-editor-empty" hidden>
+        This list is empty. Saving it now would remove every registered target and the
+        tool would write to nothing.
+      </p>
+      <table id="sitl-editor" hidden>
+        <thead>
+          <tr>
+            <th>Name</th><th>AMS Net ID</th><th>ADS port</th><th>Router address</th>
+            <th>Connection</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="sitl-editor-body"></tbody>
+      </table>
+
+      <div class="toolbar">
+        <div class="field">
+          <label for="sitl-new-id">Name</label>
+          <input id="sitl-new-id" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="what a deploy or run will ask for">
+        </div>
+        <div class="field">
+          <label for="sitl-new-ams">AMS Net ID</label>
+          <input id="sitl-new-ams" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="six numbers separated by dots">
+        </div>
+        <div class="field">
+          <label for="sitl-new-port">ADS port</label>
+          <input id="sitl-new-port" type="text" autocomplete="off" spellcheck="false"
+                 value="851">
+        </div>
+        <div class="field">
+          <label for="sitl-new-host">Router address</label>
+          <input id="sitl-new-host" type="text" autocomplete="off" spellcheck="false"
+                 value="127.0.0.1">
+        </div>
+        <button id="sitl-add" type="button">Add this target to the list</button>
+      </div>
+
+      <p class="help">
+        Adding puts the row on the list above. <strong>Nothing is written until you press
+        Save</strong>, and Save asks you to confirm what is changing first.
+      </p>
+
+      <!-- The second deliberate act (0043 decision 1's shape, applied to the
+           interlock). Hidden until Save is pressed, and built from the list
+           that will be sent rather than re-read afterwards: re-reading would
+           let an edit made while this panel was open be saved without ever
+           having been shown. -->
+      <div id="sitl-confirm" hidden>
+        <h3>Change which controllers this tool may write to?</h3>
+        <p class="confirm-lede">
+          This replaces the whole list. Everything named below changes; everything not
+          named stays as it is.
+        </p>
+        <h4>Being added</h4>
+        <ul id="sitl-confirm-added" class="sitl-change-list"></ul>
+        <h4>Being removed</h4>
+        <ul id="sitl-confirm-removed" class="sitl-change-list"></ul>
+        <h4>Being re-pointed at a different address</h4>
+        <ul id="sitl-confirm-changed" class="sitl-change-list"></ul>
+        <div class="toolbar">
+          <button id="sitl-confirm-yes" type="button" class="danger">
+            Yes, save this list
+          </button>
+          <button id="sitl-confirm-no" type="button" class="secondary">Cancel</button>
+        </div>
+      </div>
+    </details>
+
+    <!-- The registered telemetry-log folders (P16-I4, records 0152 decision 5
+         and 0155 decision 3). Collapsed, beside the interlock's panel above and
+         for the same reason: it is set once and then not looked at.
+
+         THIS IS A WRITE CONTROL ON A PATH GUARD, which run-block section 5
+         names alongside the interlock. The list it edits is what
+         resolve_replay_log consults before a byte of any log is read, and that
+         guard is default-deny -- with nothing registered no import can happen
+         at all.
+
+         IT IS A PANEL OF ITS OWN AND NOT A SECOND TABLE INSIDE THE ONE ABOVE,
+         and the separation is the safety property rather than a filing
+         preference. routes/config.py keeps these two allowlists on two paths
+         and in two files for a stated reason: sitl-config.json says which
+         controllers this tool may WRITE to, and folding the log folders in as a
+         field would mean an engineer editing where fault logs are read from
+         posts a body that also decides which PLCs may be written to. The page
+         keeps them apart in the same way and for the same reason, so that no
+         one save can mean both things.
+
+         POST /config/replay replaces the list WHOLE -- there is no add-one and
+         no remove-one -- so removing a folder is saving the list without it,
+         and an empty list is a valid body meaning "import from nowhere". Two
+         properties follow and are drawn here rather than left to the script:
+
+           - Save is DISABLED in these served bytes and is enabled only by a
+             successful read. A page that rendered nothing because its read
+             failed and then saved what was on screen would post an empty list
+             and silently un-register every folder -- a person's deliberate list
+             destroyed by a page (0152 decision 5).
+           - Save opens a confirmation naming every folder being added and
+             removed before anything is sent. There is no third list: a root is
+             a bare string, so it cannot be re-pointed the way a target can.
+
+         Its elements are sitl-roots-* and NOT sitl-replay-* (0155 decision 3).
+         test_ui_sitl.py derives the setup panel's element set by excluding the
+         journey prefixes, so sharing the import journey's prefix would have
+         excluded this editor from a pin whose whole subject is that these
+         elements belong to no journey -- leaving it green while covering less
+         than it did before. -->
+    <details id="sitl-roots-panel">
+      <summary>Which folders telemetry logs may be imported from</summary>
+
+      <p class="help">
+        No log is read from anywhere unless it is inside one of these folders.
+        Saving replaces the whole list with what is on screen, so <strong>a folder you
+        delete here is deleted by saving</strong> &mdash; there is no separate remove.
+        Saving an empty list is allowed and means no log can be imported at all.
+      </p>
+
+      <p class="help">
+        Registering a folder <strong>is</strong> the decision. The tool does not look
+        inside one on its own and does not go looking anywhere else; it checks that the
+        log you name resolves inside a folder on this list, and refuses otherwise.
+        Give the whole path, starting from the drive.
+      </p>
+
+      <div class="toolbar">
+        <button id="sitl-roots-load" type="button">Read the registered folders</button>
+        <button id="sitl-roots-save" type="button" disabled>Save this list</button>
+      </div>
+
+      <p id="sitl-roots-status" role="status">Not loaded yet.</p>
+      <p id="sitl-roots-error" role="alert"></p>
+
+      <h3 class="sitl-heading">Registered now</h3>
+      <p id="sitl-roots-registered-empty" hidden>
+        No folder is registered, so no telemetry log can be imported. Add one below and
+        save the list to change that.
+      </p>
+      <table id="sitl-roots-registered" hidden>
+        <thead>
+          <tr><th>Folder</th></tr>
+        </thead>
+        <tbody id="sitl-roots-registered-body"></tbody>
+      </table>
+
+      <h3 class="sitl-heading">What saving would store</h3>
+      <p id="sitl-roots-editor-empty" hidden>
+        This list is empty. Saving it now would remove every registered folder and no
+        log could be imported.
+      </p>
+      <table id="sitl-roots-editor" hidden>
+        <thead>
+          <tr><th>Folder</th><th></th></tr>
+        </thead>
+        <tbody id="sitl-roots-editor-body"></tbody>
+      </table>
+
+      <div class="toolbar">
+        <div class="field">
+          <label for="sitl-roots-new">Folder to add</label>
+          <input id="sitl-roots-new" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="the whole path of a folder holding logs">
+        </div>
+        <button id="sitl-roots-add" type="button">Add this folder to the list</button>
+      </div>
+
+      <p class="help">
+        Adding puts the folder on the list above. <strong>Nothing is registered until you
+        press Save</strong>, and Save asks you to confirm what is changing first.
+      </p>
+
+      <!-- The second deliberate act (0043 decision 1's shape, applied to the log
+           guard). Hidden until Save is pressed, and built from the list that
+           will be sent rather than re-read afterwards: re-reading would let an
+           edit made while this panel was open be saved without ever having been
+           shown. -->
+      <div id="sitl-roots-confirm" hidden>
+        <h3>Change which folders logs may be imported from?</h3>
+        <p class="confirm-lede">
+          This replaces the whole list. Everything named below changes; everything not
+          named stays as it is.
+        </p>
+        <h4>Being added</h4>
+        <ul id="sitl-roots-confirm-added" class="sitl-change-list"></ul>
+        <h4>Being removed</h4>
+        <ul id="sitl-roots-confirm-removed" class="sitl-change-list"></ul>
+        <div class="toolbar">
+          <button id="sitl-roots-confirm-yes" type="button" class="danger">
+            Yes, save this list
+          </button>
+          <button id="sitl-roots-confirm-no" type="button" class="secondary">Cancel</button>
+        </div>
+      </div>
+    </details>
+
+    <!-- The connection test (P16-D, records 0136 and 0137). Synchronous:
+         POST /sitl/preflight answers the report itself, so this control adds
+         no journey descriptor and touches no polling machinery.
+
+         It reads nothing and writes nothing on the controller. Its only two
+         refusals are the interlock guard's -- an empty list and an
+         unregistered id -- and both reach the reader through the ERROR_HELP
+         sentences already in the script. Everything else, INCLUDING a target
+         that could not be reached at all, comes back as a 200 and is drawn
+         as a report. -->
+    <div class="toolbar">
+      <div class="field">
+        <label for="sitl-target">Which target to test</label>
+        <select id="sitl-target"></select>
+      </div>
+      <button id="sitl-test" type="button">Test this connection</button>
+    </div>
+
+    <p class="help">
+      This opens a connection, asks the runtime what it is and what state it is in, and
+      says so. It writes nothing and changes nothing.
+    </p>
+
+    <p id="sitl-preflight-status" role="status">Not tested yet.</p>
+    <p id="sitl-preflight-error" role="alert"></p>
+    <div id="sitl-report"></div>
+
+    <!-- The deploy control (P16-I2, record 0151). BELOW the setup panel and
+         deliberately NOT inside a <details>: this is the step, not a setting.
+
+         It is the page's first control over a LONG-RUNNING job. Deploy stages
+         the project's PLC containers into a per-job folder, then waits up to
+         fifteen minutes FOR THE ENGINEER to activate the configuration in
+         TwinCAT XAE, watching the runtime come up. Everything else this page
+         starts finishes in seconds.
+
+         Two consequences are drawn here rather than left to the script:
+
+           - The record arrives WHILE YOU WAIT. GET /sitl/deploy/{job_id}/
+             /result answers from the end of staging onward, not only at
+             succeeded (0138 decision 6), so the six checklist sentences --
+             the instructions for the very action the job is waiting on -- are
+             fetched at the first tick reporting staging complete and are on
+             screen for the whole wait (0151 decision 4). They arrive already
+             substituted; the page renders them and never formats a template.
+
+           - This is the page's FIRST Cancel button, and it is hidden until a
+             deploy is actually running. Cancelling is harmless: the watch is
+             a loop of read-only pre-flights, the staging folder and its
+             manifest are already written, and the record still reads back
+             with status "staged" afterwards. A cancelled RUNNING job is
+             still running until it reaches a checkpoint, so the button says
+             Stopping and the page KEEPS POLLING rather than believing its own
+             request's answer -- which is DEF-66 moved from the backend to the
+             page, and is what 0151 decision 3 refuses.
+
+         The project is not typed here. It comes from resolveGraphProject,
+         the same resolver every other page action uses, and inherits its two
+         refusals: no graph loaded, and a solution holding more than one
+         project. -->
+    <h3 class="sitl-heading">Deploy this project to a target</h3>
+
+    <p class="help">
+      This copies the project&rsquo;s PLC files into a folder on this machine and gives
+      you a numbered checklist for activating them in TwinCAT XAE. It then watches the
+      target for up to fifteen minutes and records what it found. <strong>It writes
+      nothing to the controller</strong> &mdash; activating the configuration is
+      something you do yourself, in XAE, and this waits for you.
+    </p>
+
+    <div class="toolbar">
+      <div class="field">
+        <label for="sitl-deploy-target">Which target to deploy to</label>
+        <select id="sitl-deploy-target"></select>
+      </div>
+      <button id="sitl-deploy" type="button">Stage and watch</button>
+      <button id="sitl-deploy-cancel" type="button" class="secondary" hidden>
+        Stop this deploy
+      </button>
+    </div>
+
+    <div id="sitl-deploy-progress-track" role="progressbar" aria-valuemin="0"
+         aria-valuemax="100" aria-valuenow="0" aria-labelledby="sitl-deploy-status">
+      <div id="sitl-deploy-progress-bar"></div>
+    </div>
+    <p id="sitl-deploy-status" role="status">Nothing deployed yet.</p>
+    <p id="sitl-deploy-error" role="alert"></p>
+    <div id="sitl-deploy-record"></div>
+
+    <!-- The telemetry-log import panel (P16-I4, records 0152 and 0155). BELOW
+         the deploy control, ABOVE the cases pane it feeds, and outside any
+         <details>: this is a step, not a setting.
+
+         P16-H built the whole import behind the token -- the path guard, the
+         CSV reader, the column matcher, the model prompt, the case builder and
+         twenty error sentences -- and no page control reached any of it until
+         this block.
+
+         THE LOG PATH IS TYPED AND NOT PICKED (0152 decision 6). log_path is an
+         ABSOLUTE path and a browser cannot produce one: a file input yields a
+         basename behind a fabricated prefix, a drop event yields the same, and
+         the File System Access API yields a handle with a name and no path. So
+         the box takes a whole path on #project-path's precedent, and the
+         registered folders are rendered beside it, read from the same
+         GET /config/replay the editor above uses. THE PAGE SHOWS AND DOES NOT
+         GATE: nothing here compares the typed path against that list, because
+         resolve_replay_log reads the registered folders fresh on every call and
+         refuses default-deny, and a page that pre-checked would be a second
+         guard able to disagree with the first.
+
+         THE TIME UNIT AND THE WINDOW ARE ON THE PANEL AND A DEADBAND IS NOT
+         (0155 decision 1). Two of the backend's refusals tell the engineer to
+         import a window and one of them names the millisecond figure to type,
+         so without these boxes those sentences would instruct a person to do
+         something the page gives them no way to do. And when the log's own
+         header does not name a unit, the request's time unit is what decides
+         how every bare number in the time column is read -- a silent factor of
+         a thousand on the one axis this feature exists to get right. A deadband
+         is keyed by CSV column header, which nobody knows until an import has
+         already succeeded, so there is no honest place to type one here.
+
+         THE WHOLE MAPPING IS CONFIRMED IN ONE ACTION, AND NOTHING MAY BE
+         PROMOTED UNTIL IT IS (0149 decision 2, 0152 decision 3). This is the
+         safety-critical half. `how` says how each column was bound -- the
+         tool's own exact or normalized match, a model's proposal, or the
+         engineer's own confirmation -- and THE BACKEND ENFORCES NOTHING ABOUT
+         IT. Confirming re-submits the same log path, window and time unit with
+         the whole table attached, which is the only way a confirmed binding can
+         be produced, and it costs no model call: a fully confirmed table leaves
+         no residual and the model half is gated behind one.
+
+         THE STOP IS ONE CLICK (0155 decision 2). A cancelled import has written
+         nothing to a controller, nothing to the stored cases, and not even its
+         own result file -- that is written at the last step -- so there is
+         nothing for a confirmation to warn about, and one of the five
+         checkpoints sits immediately before the model is called. -->
+    <h3 class="sitl-heading">Import a telemetry log and build cases from it</h3>
+
+    <p class="help">
+      This reads a CSV of what the machine actually did, binds each column to a variable
+      in the code you picked in section 3, and builds a test case that replays it.
+      <strong>An imported case asserts nothing</strong> &mdash; it reproduces the inputs
+      and you add what the machine should read back before you run it.
+    </p>
+
+    <div class="toolbar">
+      <div class="field">
+        <label for="sitl-replay-path">The log file to import</label>
+        <input id="sitl-replay-path" type="text" autocomplete="off" spellcheck="false"
+               placeholder="the whole path of a CSV inside a registered folder">
+      </div>
+      <div class="field">
+        <label for="sitl-replay-time-unit">What a bare number in the time column means</label>
+        <select id="sitl-replay-time-unit">
+          <option value="ms">milliseconds</option>
+          <option value="s">seconds</option>
+          <option value="us">microseconds</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="sitl-replay-window-start">Import from (ms)</label>
+        <input id="sitl-replay-window-start" type="text" autocomplete="off"
+               spellcheck="false" placeholder="empty means the first row">
+      </div>
+      <div class="field">
+        <label for="sitl-replay-window-end">Import to (ms)</label>
+        <input id="sitl-replay-window-end" type="text" autocomplete="off"
+               spellcheck="false" placeholder="empty means the last row">
+      </div>
+      <button id="sitl-replay-import" type="button">Import this log</button>
+      <button id="sitl-replay-cancel" type="button" class="secondary" hidden>
+        Stop this import
+      </button>
+    </div>
+
+    <p class="help">
+      The time unit is used only when the log&rsquo;s own header does not say. The window
+      is counted in milliseconds from the log&rsquo;s first row, whatever unit its column
+      is in, and is how you cure a log the tool refuses for spanning too long a gap or
+      needing too many steps.
+    </p>
+
+    <p class="help">
+      Logs can only be read from a folder you have registered above. These are the
+      folders that are registered now:
+    </p>
+    <ul id="sitl-replay-roots" class="sitl-roots-list">
+      <li class="placeholder">Nothing read yet. Open the panel above to read the list.</li>
+    </ul>
+
+    <div id="sitl-replay-progress-track" role="progressbar" aria-valuemin="0"
+         aria-valuemax="100" aria-valuenow="0" aria-labelledby="sitl-replay-status">
+      <div id="sitl-replay-progress-bar"></div>
+    </div>
+    <p id="sitl-replay-status" role="status">Nothing imported yet.</p>
+    <p id="sitl-replay-error" role="alert"></p>
+
+    <ul id="sitl-replay-warnings" class="sitl-replay-warnings" hidden></ul>
+
+    <h4 class="sitl-replay-heading">Which column is which variable</h4>
+
+    <p class="help">
+      <strong>Read every row.</strong> A binding marked <em>model</em> is a guess a
+      language model made about which column of your log is which variable in your code,
+      and one marked <em>exact</em> or <em>normalized</em> is a guess the tool made from
+      the names. Correct any of them, then confirm the whole table &mdash; the cases
+      cannot be promoted until every row says <em>confirmed</em>, because a case built on
+      a guess is run against your controller as confidently as one built on an answer.
+    </p>
+
+    <p id="sitl-replay-mapping-empty" hidden>No column has been bound yet.</p>
+    <table id="sitl-replay-mapping" hidden>
+      <thead>
+        <tr><th>Column in the log</th><th>Variable in the code</th><th>How it was bound</th></tr>
+      </thead>
+      <tbody id="sitl-replay-mapping-body"></tbody>
+    </table>
+
+    <p id="sitl-replay-unmapped-empty" hidden>Every column was bound to something.</p>
+    <table id="sitl-replay-unmapped" hidden>
+      <thead>
+        <tr><th>Column bound to nothing</th><th>Variable in the code</th></tr>
+      </thead>
+      <tbody id="sitl-replay-unmapped-body"></tbody>
+    </table>
+
+    <div class="toolbar">
+      <button id="sitl-replay-confirm" type="button">Confirm this whole mapping</button>
+      <button id="sitl-replay-promote" type="button" disabled>
+        Add these cases to the set below
+      </button>
+    </div>
+
+    <p class="help">
+      Confirming imports the log again with your answers attached, using the same file,
+      window and time unit as before. It costs nothing: a table you have confirmed leaves
+      the tool nothing to ask a model about.
+    </p>
+
+    <p id="sitl-replay-source" class="sitl-replay-source"></p>
+
+    <div id="sitl-replay-cases" class="pane">
+      <p class="placeholder">Nothing imported yet.</p>
+    </div>
+
+    <!-- The cases pane, the run control and the results view (P16-I3, records
+         0152 and 0153). BELOW the deploy control and outside any <details>,
+         on the deploy's own precedent: this is the step, not a setting.
+
+         Draft, edit, approve, run and read are ONE lifecycle and are drawn
+         together, because a set of cases nothing can execute is half a
+         feature. Two journey descriptors come with them -- the seventh and
+         the eighth -- through the same poller every other journey uses.
+
+         THERE IS NO APPROVE ROUTE AND NONE IS OWED (0101 decision 3, 0146
+         standing obligation 2). Approval is a FIELD on a document a person
+         composed, posted through the one operation in the product that may
+         store an approved set. So Save always sends a draft whatever the
+         editor says, and Approve shows the whole document as it will be
+         stored and posts only what was shown -- held in a variable, so an
+         edit made while the panel is open cannot be approved unseen.
+
+         NOTHING DRAFTED YET IS THE ORDINARY OPENING STATE (0143). The read
+         answers 404 on a fresh install and that renders in the status line,
+         never in the error box; its sibling refusal is also a 404 and IS an
+         error a person must act on. The two are told apart BY CODE and not by
+         status (0032 decision 1), exactly as the requirements pane already
+         tells its own two apart.
+
+         THE RUN POSTS THE STORED CASES, never the editor's contents. The
+         executor compares every posted case against the stored approved set
+         by value down the whole tree (0144 decision 2), so an unsaved edit
+         would be accepted as a job and then refused as unapproved -- a
+         refusal that arrives AFTER the 202, which is the worst place for it.
+
+         The run's Cancel is CONFIRMED rather than one-click, and the
+         difference from the deploy's is real rather than stylistic (0152
+         decision 4): the executor's checkpoint sits at the TOP of the
+         per-case loop, so a cancel takes effect BETWEEN cases and the
+         controller is left holding whatever the last completed case wrote.
+         The confirmation says that in words. -->
+    <h3 class="sitl-heading">Draft the test cases and approve them</h3>
+
+    <p class="help">
+      A <strong>test case</strong> says what to write to the machine, what to do next, and
+      what the machine should read back. The tool drafts them from the requirements you
+      approved in section 4 and the code you picked in section 3 &mdash; the same code the
+      Generate button would send. <strong>Read every case and correct it before you approve
+      it</strong>: a case that says the wrong thing is run against your controller just as
+      confidently as one that says the right thing.
+    </p>
+
+    <p class="help">
+      <strong>Drafting stores a draft.</strong> If a set is already approved, drafting
+      replaces it and that approval is dropped, so you read the new cases and approve
+      again. That needs the box below ticked; without it the tool refuses before it spends
+      anything.
+    </p>
+
+    <div class="toolbar">
+      <button id="sitl-cases-draft" type="button">Draft cases from the approved requirements</button>
+      <button id="sitl-cases-load" type="button">Reload the stored cases</button>
+      <label class="toggle" for="sitl-cases-replace">
+        <input id="sitl-cases-replace" type="checkbox">
+        Replace a set I have already approved
+      </label>
+    </div>
+
+    <div id="sitl-cases-progress-track" role="progressbar" aria-valuemin="0"
+         aria-valuemax="100" aria-valuenow="0" aria-labelledby="sitl-cases-status">
+      <div id="sitl-cases-progress-bar"></div>
+    </div>
+    <p id="sitl-cases-status" role="status">Not loaded yet.</p>
+    <p id="sitl-cases-error" role="alert"></p>
+
+    <p id="sitl-cases-warnings" role="status"></p>
+
+    <div id="sitl-cases-list" class="pane">
+      <p class="placeholder">No cases loaded yet.</p>
+    </div>
+
+    <div class="field">
+      <label for="sitl-cases-editor">The cases as they will be stored</label>
+      <textarea id="sitl-cases-editor" spellcheck="false"></textarea>
+    </div>
+
+    <p class="help">
+      <strong>Saving always stores a draft.</strong> Editing the text means whatever was
+      approved no longer describes what is there, so the approval is dropped and you
+      approve again once you have read it. Approving is the other button, and it shows you
+      the whole set first.
+    </p>
+
+    <p class="help">
+      <strong>Two cases may not share an id.</strong> A run keeps one recording per case
+      id, so a set carrying the same id twice would quietly lose one of the two recordings
+      while reporting both results. Saving a set like that is refused here, and the
+      repeated id is named.
+    </p>
+
+    <div class="toolbar">
+      <button id="sitl-cases-save" type="button">Save as a draft</button>
+      <button id="sitl-cases-approve" type="button">Approve these cases</button>
+    </div>
+
+    <div id="sitl-cases-confirm" hidden>
+      <h3>Approve these test cases?</h3>
+      <p class="help">
+        This is the whole set exactly as it will be stored. Running writes these values to
+        the controller you pick below, and nothing else is written.
+      </p>
+      <pre id="sitl-cases-confirm-body"></pre>
+      <div class="toolbar">
+        <button id="sitl-cases-confirm-yes" type="button">Yes, approve these cases</button>
+        <button id="sitl-cases-confirm-no" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <h3 class="sitl-heading">Run the approved cases against a target</h3>
+
+    <p class="help">
+      <strong>This writes to the controller you pick.</strong> It runs the cases you
+      approved above &mdash; <strong>the stored ones, not what is in the box</strong>
+      &mdash; and reads back what the machine did. Save and approve your edits first, or
+      the run is refused after it has already been accepted.
+    </p>
+
+    <p class="help">
+      Leave the deploy box empty and the newest verified deploy for that target is used.
+      Fill it in only when you mean to check these cases against one particular deploy.
+    </p>
+
+    <div class="toolbar">
+      <div class="field">
+        <label for="sitl-run-target">Which target to run against</label>
+        <select id="sitl-run-target"></select>
+      </div>
+      <div class="field">
+        <label for="sitl-run-deploy-job">Which deploy to check against</label>
+        <input id="sitl-run-deploy-job" type="text" autocomplete="off" spellcheck="false"
+               placeholder="empty means the newest verified one">
+      </div>
+      <button id="sitl-run" type="button">Run the approved cases</button>
+      <button id="sitl-run-cancel" type="button" class="secondary" hidden>
+        Stop this run
+      </button>
+    </div>
+
+    <div id="sitl-run-progress-track" role="progressbar" aria-valuemin="0"
+         aria-valuemax="100" aria-valuenow="0" aria-labelledby="sitl-run-status">
+      <div id="sitl-run-progress-bar"></div>
+    </div>
+    <p id="sitl-run-status" role="status">Nothing run yet.</p>
+    <p id="sitl-run-error" role="alert"></p>
+
+    <!-- The second deliberate act, and its text IS the decision (0152
+         decision 4). A run stops BETWEEN cases, so what it leaves behind is
+         whatever the last completed case wrote. Saying that is the whole
+         reason this one is confirmed while the deploy's Cancel is one click:
+         cancelling a deploy leaves the staging folder and changes nothing on
+         the controller, and cancelling a run does not. -->
+    <div id="sitl-run-confirm" hidden>
+      <h3>Stop this run?</h3>
+      <p class="confirm-lede">
+        The run stops <strong>between cases</strong> and never in the middle of one, so the
+        simulator keeps whatever the last completed case wrote to it. Nothing is
+        half-written and <strong>nothing is put back</strong>. Cases that have not started
+        will not run.
+      </p>
+      <div class="toolbar">
+        <button id="sitl-run-confirm-yes" type="button" class="danger">
+          Yes, stop this run
+        </button>
+        <button id="sitl-run-confirm-no" type="button" class="secondary">
+          Keep running
+        </button>
+      </div>
+    </div>
+
+    <div id="sitl-run-results"></div>
+  </section>
+</main>
+<!-- Cytoscape.js 3.34.1, MIT, vendored per 0018 constraint 2 and decision 0041.
+     Loaded before app.js, which calls cytoscape(...) once the DOM is ready.
+     The bytes are pinned by SHA-256 in backend/tests/test_ui_graphview.py. -->
+<script src="/ui/vendor/cytoscape.min.js"></script>
+<script src="/ui/app.js"></script>
+</body>
+</html>

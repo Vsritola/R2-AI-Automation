@@ -1,0 +1,647 @@
+P15-D evidence: review of LLM transport, prompts, requirements, the repair loop
+Block: P15-D (docs/plans/v2/P15-D.md)  Baseline: 56147ff  Mode: read-only review
+Machine-written by scratchpad/assemble_p15d.sh; the only hand-written content is
+this header and the RESULT block at the end, which restates values present
+verbatim above it. Absences below are load-bearing, so every command records
+its exit code. No probe was run this block; every finding is by read, quoted
+source, and grep with captured exit codes.
+
+=== SECTION 1: baseline - tree state and the backend/contracts freeze ===
+
+$ git status -sb
+## main...origin/main [ahead 113]
+ M PROGRESS.md
+ M docs/verification/review-p15/FINDINGS.md
+?? docs/verification/evidence/v2-p15d-review-llm-repair.txt
+EXIT=0
+
+$ git rev-parse HEAD
+c89c2de00438073ad4ae883b55d40711875b9a08
+EXIT=0
+
+$ git diff --stat 56147ff..HEAD -- backend/ contracts/
+EXIT=0
+
+(the empty diff with EXIT=0 above IS the result: backend/ and contracts/ are
+byte-identical to the 56147ff baseline every ledger cite uses)
+
+$ git status --porcelain -- backend/ contracts/
+EXIT=0
+
+(empty with EXIT=0: this session wrote no product surface; this command proves
+nothing about gitignored paths, none of which are cited here)
+
+=== SECTION 2: brief facts F1-F5 rederived ===
+
+$ wc -l backend/app/llm/*.py
+   16 backend/app/llm/__init__.py
+  344 backend/app/llm/credentials.py
+  552 backend/app/llm/provider.py
+  480 backend/app/llm/structured.py
+ 1392 total
+EXIT=0
+
+$ wc -l backend/app/requirements/extract.py backend/app/requirements/models.py backend/app/requirements/review.py backend/app/requirements/__init__.py
+  160 backend/app/requirements/extract.py
+  157 backend/app/requirements/models.py
+  253 backend/app/requirements/review.py
+  123 backend/app/requirements/__init__.py
+  693 total
+EXIT=0
+
+$ wc -l backend/app/repair/*.py
+   40 backend/app/repair/__init__.py
+  701 backend/app/repair/coordinator.py
+  280 backend/app/repair/models.py
+  263 backend/app/repair/repair.py
+  156 backend/app/repair/store.py
+ 1440 total
+EXIT=0
+
+$ wc -l backend/prompts/*.md
+    9 backend/prompts/README.md
+  142 backend/prompts/formalize.md
+  118 backend/prompts/generate_st.md
+  218 backend/prompts/repair_st.md
+  131 backend/prompts/requirements.md
+  157 backend/prompts/verify_st.md
+  775 total
+EXIT=0
+
+$ wc -l backend/app/context/*.py
+   15 backend/app/context/__init__.py
+  355 backend/app/context/budget.py
+  441 backend/app/context/sources.py
+  811 total
+EXIT=0
+
+=== SECTION 3: derivations behind the findings ===
+
+--- P15D-01: the stdout discard site (0119 D3), quoted at the baseline ---
+$ sed -n '490,498p' backend/app/llm/provider.py
+        returncode, stdout, stderr = await self._runner(
+            argv, stdin_text, self.timeout_seconds
+        )
+        if returncode != 0:
+            raise ProviderUnavailableError(
+                f"{CLI_EXECUTABLE_NAME} exited {returncode}: "
+                f"{stderr.strip() or 'no stderr'}"
+            )
+        return _extract_cli_text(stdout)
+EXIT=0
+
+--- P15D-02: the unhandled response.json() decode in the retry loop ---
+$ sed -n '277,296p' backend/app/llm/provider.py
+            for attempt in range(self.max_attempts):
+                try:
+                    response = await client.post(url, json=payload, headers=headers)
+                except httpx.TransportError as exc:
+                    # Connect failures and timeouts are the transient class
+                    # blueprint 115 asks to retry.
+                    last_error = exc
+                else:
+                    if response.status_code < 400:
+                        return _extract_openai_text(response.json())
+                    if response.status_code < 500:
+                        # A 4xx will not become a 2xx by being repeated.
+                        raise ProviderResponseError(
+                            f"{self.profile.endpoint} refused the request with "
+                            f"HTTP {response.status_code}"
+                        )
+                    last_error = ProviderUnavailableError(
+                        f"{self.profile.endpoint} returned HTTP "
+                        f"{response.status_code}"
+                    )
+EXIT=0
+
+--- P15D-04: the budget floor (gt=0 only), the unchecked system send, and the template cost ---
+$ grep -n 'budget: int | None = Field' backend/app/routes/generate.py backend/app/routes/context.py
+backend/app/routes/generate.py:257:    budget: int | None = Field(default=None, gt=0)
+backend/app/routes/context.py:69:    budget: int | None = Field(default=None, gt=0)
+EXIT=0
+
+$ sed -n '585,596p' backend/app/routes/generate.py
+    await ctx.report_progress(0.35, "Asking the model")
+
+    try:
+        answer = await generate_structured(
+            provider, payload_text.prompt, system=payload_text.system
+        )
+    except ProviderNotConfiguredError as exc:
+        raise GenerateFailure(ERR_NOT_CONFIGURED, str(exc)) from exc
+    except ProviderError as exc:
+        raise GenerateFailure(ERR_PROVIDER_UNAVAILABLE, str(exc)) from exc
+    except StructuredOutputError as exc:
+        raise GenerateFailure(ERR_INVALID_ANSWER, str(exc)) from exc
+EXIT=0
+
+$ python -c "import math,pathlib; t=pathlib.Path('backend/prompts/generate_st.md').read_text(encoding='utf-8'); print('chars:', len(t)); print('est_tokens:', math.ceil(len(t)/3.5*1.15))"
+chars: 5621
+est_tokens: 1847
+EXIT=0
+
+--- P15D-05: the 200-node id-ordered cap and the discarded truncated flag ---
+$ grep -n 'DEFAULT_QUERY_LIMIT = ' backend/app/graph/store.py
+73:DEFAULT_QUERY_LIMIT = 200
+EXIT=0
+
+$ grep -n 'ORDER BY id LIMIT' backend/app/graph/store.py
+1234:            "ORDER BY id LIMIT ?"
+EXIT=0
+
+$ grep -n 'truncated' backend/app/context/sources.py
+EXIT=1
+
+(EXIT=1 with no output above IS the finding: sources.py never reads the
+truncated flag the store returns)
+
+--- P15D-06: content_hash exists in the store and is never consulted by context ---
+$ grep -n 'content_hash' backend/app/graph/store.py
+110:    content_hash: str = Field(min_length=64, max_length=64)
+755:            "path, project, content_hash, parser_name, parser_version, "
+760:            "content_hash = excluded.content_hash, "
+769:                result.content_hash,
+1351:                        "SELECT content_hash, parser_name, parser_version "
+1362:                if row[0] != candidate.content_hash:
+EXIT=0
+
+$ grep -rn --include='*.py' 'content_hash' backend/app/context/
+EXIT=1
+
+(EXIT=1 with no output above IS the finding: the context read boundary never
+compares the stored hash against the file it excerpts)
+
+--- 0116 D7 confirmed current: no checkpoint inside the loop; one before it ---
+$ grep -n 'checkpoint' backend/app/repair/coordinator.py
+283:    never called `checkpoint()` -- it has no context -- so a loop-on generation
+293:    async def checkpoint(self) -> None:
+EXIT=0
+
+$ grep -n 'await ctx.checkpoint' backend/app/routes/generate.py
+561:    await ctx.checkpoint()
+584:    await ctx.checkpoint()
+617:        await ctx.checkpoint()
+EXIT=0
+
+--- prompt-vs-code claims re-derived TRUE: casefold; no unverifiable in the agent parser ---
+$ grep -n 'casefold' backend/app/apply.py backend/app/parsers/serializer_twincat.py
+backend/app/apply.py:25:  `LineMapBlock.key`, i.e. `(member_path.casefold(), block_kind)`, and
+backend/app/apply.py:163:        return (self.member_path.casefold(), self.block_kind)
+backend/app/apply.py:339:        holders = index.get((edit.member_path.casefold(), edit.block_kind), [])
+backend/app/apply.py:424:        key: EditKey = (member_path.casefold(), block_kind)
+backend/app/apply.py:468:        if (sub.member_path.casefold(), sub.block_kind) not in keys
+backend/app/parsers/serializer_twincat.py:224:        key: EditKey = (member_path.casefold(), block_kind)
+EXIT=0
+
+$ grep -n 'VerdictStatus = ' backend/app/verification/models.py
+46:VerdictStatus = Literal["pass", "fail", "unknown"]
+EXIT=0
+
+(the three-valued Literal above IS the passing result: the agent-reply status
+vocabulary is exactly pass/fail/unknown, so verify_st.md line 126-127 - "there is
+no unverifiable at this version" - holds for the model reply; unverifiable
+appears in models.py only as the summary COUNT field the engine feeds,
+models.py:154, and the engine mints the verdict alone, engine.py:223)
+
+--- credentials split holds: load_api_key has one product caller ---
+$ git grep -n 'load_api_key' -- backend/app
+backend/app/llm/credentials.py:223:def load_api_key(name: str) -> str:
+backend/app/llm/credentials.py:272:    module for `load_api_key` never pulls in terminal machinery.
+backend/app/llm/credentials.py:341:    "load_api_key",
+backend/app/llm/provider.py:41:    load_api_key,
+backend/app/llm/provider.py:226:            return {"Authorization": f"Bearer {load_api_key(self.credential_name)}"}
+EXIT=0
+
+=== SECTION 4: the ledger P15-D section, verbatim (exit X1) ===
+
+$ awk '/^## P15-D /{f=1} /^## P15-E /{f=0} f' docs/verification/review-p15/FINDINGS.md
+## P15-D — LLM, requirements, repair
+
+- [P15D-01] S1 bug | backend/app/llm/provider.py:496@56147ff | safety-critical: no
+  Claim: `0119` D3 confirmed unchanged, with the seam pinned: `AnthropicCliProvider.complete`
+  discards stdout on every non-zero exit, so a CLI that reports its failure in its own
+  JSON envelope on stdout surfaces as `claude exited N: no stderr`, and the reason is gone.
+  Seen: `if returncode != 0: raise ProviderUnavailableError(f"{CLI_EXECUTABLE_NAME} exited
+  {returncode}: {stderr.strip() or 'no stderr'}")` (provider.py:493-497); `stdout` is in
+  scope at :490 and unused on that path. The seam is exactly there and nowhere lower:
+  `_run_cli` returns stdout faithfully on a non-zero exit, and
+  `test_llm_cli_transport.py:72-88` pins `stdout == "partial output"` beside
+  `returncode == 3`. The timeout path (:392-398) loses both streams, differently and
+  acceptably — the child was killed.
+  Expected: the change `0119` D3 already weighed — carry a truncated stdout into the error
+  when stderr is empty — so an abort of this shape becomes diagnosable instead of costing a
+  re-run to characterise (it cost `P14-J` 10 of 12 fixtures and 5 live calls).
+  How found: read with `0119` D3 open beside it; the transport test file read whole.
+  Suggested disposition: fix-now at the fix wave (already in the known-items intake; this
+  entry is the precise seam). The test pin is P15D-11.
+
+- [P15D-02] S1 bug | backend/app/llm/provider.py:286@56147ff | safety-critical: no
+  Claim: a 2xx response whose body is not JSON escapes `complete` as a raw
+  `json.JSONDecodeError`, not a `ProviderError`, so a misconfigured OpenAI-compatible
+  endpoint answering 200 with HTML fails the generation job unclassified instead of drawing
+  the typed refusal this layer promises.
+  Seen: `return _extract_openai_text(response.json())` sits in the retry loop's `else`
+  branch with no handler for the decode (provider.py:284-286). `_extract_openai_text`
+  guards shape only, and its own docstring names exactly this hazard class — "a `KeyError`
+  escaping this layer would reach a caller as something other than a `ProviderError`"
+  (:307-313). `generate_task` catches `ProviderError` and `StructuredOutputError` only
+  (routes/generate.py:587-596), so the decode error rides the generic job-failure path.
+  The repair loop's blanket except absorbs it as `aborted` `JSONDecodeError: ...` — the one
+  caller that survives it.
+  Expected: `LLMProvider.complete`'s contract: "Return the model's completion, or raise a
+  `ProviderError`" (provider.py:159-160).
+  How found: read; `test_llm_provider.py:344-358` cross-checked — its "malformed response"
+  is well-formed JSON of the wrong shape (`json={"choices": []}`), so the decode path has
+  no pin.
+  Suggested disposition: fix-now (route the decode into `ProviderResponseError`; one test).
+
+- [P15D-03] S5 smell | backend/app/llm/provider.py:289@56147ff | safety-critical: no
+  Claim: the HTTP transport shares `0119` D3's discard family — both non-2xx paths report
+  only the status code and drop the response body, where an OpenAI-compatible endpoint
+  puts its actual reason (`error.message`). This answers the brief's "does any other
+  transport path share the pattern": yes, both of them.
+  Seen: 4xx raises `ProviderResponseError(f"... refused the request with HTTP {status}")`
+  (provider.py:287-292); 5xx becomes `ProviderUnavailableError(f"... returned HTTP
+  {status}")`, retried then wrapped (:293-304). Neither path reads the body.
+  Expected: parity with whatever P15D-01 gets — carry a truncated body when one exists.
+  How found: read, prompted by the `0119` D3 question.
+  Suggested disposition: candidate (fix beside P15D-01 in one pass).
+
+- [P15D-04] S1 bug | backend/app/routes/generate.py:588@56147ff | safety-critical: yes
+  Claim: a small `budget` silently strips the generation agent's entire system prompt —
+  the untrusted-content declaration included — while the untrusted project content is
+  still sent: the bundle records `agent_instructions` as excluded and the generation
+  proceeds anyway.
+  Seen: `GenerateRequest.budget` is `Field(default=None, gt=0)` — any value >= 1 is legal
+  (routes/generate.py:257) and `AUTOMATIONAI_CONTEXT_BUDGET` reaches the same resolver.
+  `assemble` funds the fixed sections first but may exclude them — "the tool may report
+  that they do not fit" (budget.py:321-328); `PromptPayload.system` is then `""` by
+  documented design (sources.py:322-324); `generate_task` sends
+  `system=payload_text.system` unchecked (routes/generate.py:587-590); and both transports
+  degrade an empty system to a prompt-only call (provider.py:256,488). The rendered
+  generate_st.md is 5,621 chars, an estimated 1,847 tokens, so any budget under ~2,053
+  (fillable is 90% of total) strips it; a budget that fits the instructions but not the
+  question sends a generation carrying no `user_prompt` the same way. No test covers a
+  fixed-section exclusion on the generation path (companion S4, folded here).
+  Expected: `run-block` §5 lists "the untrusted-content declaration in the system prompt"
+  as safety-critical (`0031` D5); a declaration silently not delivered on a reachable
+  input is that surface failing open. The route should refuse — or floor the budget —
+  when a FIXED section is excluded; the bundle already knows.
+  How found: read of the assemble -> build_prompt_payload -> generate_task chain; the
+  template's token cost measured (command in evidence).
+  Suggested disposition: fix-now at the fix wave, through a record — the surface is
+  safety-critical, so the fix is not in-flight latitude (`0020` D6).
+
+- [P15D-05] S1 bug | backend/app/context/sources.py:224@56147ff | safety-critical: no
+  Claim: the no-selection candidate pool is the first 200 nodes by id, not the project:
+  nodes beyond `DEFAULT_QUERY_LIMIT` are invisible to the bundle — in neither `included`
+  nor `excluded` — and the CONNECTED strategy's documented promise ("leads with the code
+  the rest of the project depends on most") does not hold above 200 nodes, because the
+  degree sort runs after an id-ordered cap.
+  Seen: `select_pool` builds `GraphQuery(projects=...)` with no limit argument
+  (sources.py:224), so `DEFAULT_QUERY_LIMIT = 200` applies (store.py:73,139) over
+  `ORDER BY id LIMIT ?` (store.py:1233-1236); `truncated` comes back and is dropped —
+  `select_pool` reads `.nodes`/`.edges` only (:219-233; the seeded path drops it the same
+  way, cap `MAX_SUBGRAPH_NODES` 2000). `ContextBundle`'s class docstring claims the
+  opposite: "A node dropped because the store capped a read is reported the only way the
+  envelope allows, and the honest one: it appears in `excluded`" (budget.py:189-192) — no
+  mechanism exists; nothing maps a store-capped drop into any section.
+  Expected: either the docstring's sentence made true (the dropped ids cannot be listed,
+  but the fact of the cap can be — the store hands back `truncated`), or the pool read
+  raised to the real project size. As it stands a >200-member project previews as complete.
+  How found: read plus store cross-check; no context test builds a >200-node store
+  (companion S4, folded here).
+  Suggested disposition: DEF-nn.
+
+- [P15D-06] S1 bug | backend/app/context/sources.py:167@56147ff | safety-critical: no
+  Claim: the read boundary has no staleness check: a file edited after ingest yields
+  excerpts sliced by stale spans and shown — and sent to the model — as "the node's own
+  source", though the hash that would detect the drift is already in the store.
+  Seen: `_node_text` slices the live file by the stored span (sources.py:167-185);
+  `_read_lines` reads whatever the file holds now (:147-164). The store keeps a per-file
+  `content_hash` (store.py:110) consulted only by incremental re-ingest (store.py:1362).
+  Nothing on the preview or generation path compares them.
+  Expected: an excerpt attributed to a node is that node's text, or is flagged. Bounded
+  downstream — the apply gate's stale-map refusals (P15-C's section) keep a wrong write
+  from landing — so the cost is generation, verification and repair budget spent against
+  text that is not the code, with nothing on the page saying so.
+  How found: read; the `content_hash` producer/consumer trail grepped (in evidence).
+  Suggested disposition: candidate (compare `content_hash` at the read boundary; exclude
+  or warn on mismatch).
+
+- [P15D-07] S3 record-drift | backend/prompts/README.md:6@56147ff | safety-critical: no
+  Claim: the prompts README says the directory "is intentionally empty as of Milestone 1:
+  no route yet issues a real prompt" — beside five agent prompts, in a product that
+  renders and sends them from four adapters.
+  Seen: README.md:5-9, unchanged since Milestone 1; the directory holds generate_st.md,
+  requirements.md, verify_st.md, repair_st.md and formalize.md (F4's census, 775 lines).
+  Expected: a README that names what the directory holds, or at least does not claim it
+  holds nothing.
+  How found: read (the whole prompt set is this block's F4).
+  Suggested disposition: fix-now (doc lines).
+
+- [P15D-08] S3 record-drift | backend/app/repair/__init__.py:12@56147ff | safety-critical: no
+  Claim: the repair package's face says "models.py — the trace shapes. Pure, and served
+  nowhere" and "Nothing here is on the wire... the trace has no fetch address until
+  `P13-H` adds one" — false since `P13-H2`, and the module it describes says so itself.
+  Seen: __init__.py:12 and :36-39 against models.py:6-14, which opens with the
+  correction: "These models ARE served, and the line above this one used to say they were
+  not" — `GET /generate/{job_id}/repair` returns `RepairTrace`, the schema mirrors the
+  models field for field, and a pydantic class docstring on them is wire-visible. The same
+  face also carries the stale "the `ERROR_HELP` census stays at 46" (:30-31).
+  Expected: the package face agreeing with the package. This is CLAUDE.md's
+  carried-forward-false shape: a reader who trusts the face concludes these docstrings are
+  not wire-visible and edits one freely.
+  How found: read of both files.
+  Suggested disposition: fix-now (doc paragraphs).
+
+- [P15D-09] S3 record-drift | backend/app/requirements/__init__.py:6@56147ff | safety-critical: no
+  Claim: the requirements package's face opens "**There is no HTTP route, and that is the
+  decision, not an omission**" — false since `P13-H`: `backend/app/routes/requirements.py`
+  drafts, reads, replaces and formalizes the set on the wire.
+  Seen: __init__.py:6-13, written before `0101`; the module count below it was updated
+  when formalize.py landed, the route claim was not.
+  Expected: as P15D-08.
+  How found: read.
+  Suggested disposition: fix-now (doc paragraph).
+
+- [P15D-10] S5 smell | backend/app/llm/provider.py:17@56147ff | safety-critical: no
+  Claim: both llm module docstrings claim in present tense that no route reaches them —
+  "Nothing here is wired to a route. `/generate` is `P2-D`" (provider.py:17-18) and
+  "Nothing here is imported by a route. `/generate` wiring is `P2-D`" (structured.py:25-27)
+  — while routes/generate.py imports and drives both.
+  Seen: routes/generate.py:49 imports from both packages, renders the template at :580,
+  drives `generate_structured` at :588 and maps the provider errors at :591-596.
+  Expected: the era framing rewritten as past tense, as models.py did for its own.
+  How found: read plus grep.
+  Suggested disposition: record-only, or fix beside P15D-08/09.
+
+- [P15D-11] S4 test-gap | backend/tests/test_llm_provider.py:574@56147ff | safety-critical: no
+  Claim: no test covers the exact `0119` D3 failure shape — non-zero exit, empty stderr,
+  envelope on stdout — so the `no stderr` message is neither pinned nor contradicted; the
+  suite is silent about the discard, not blessing it.
+  Seen: `test_non_zero_exit_is_unavailable_not_a_response` supplies `stderr="not logged
+  in"` and asserts it appears (:574-586); `test_llm_cli_transport.py` pins the stdout
+  round-trip at the runner seam only (:72-88).
+  Expected: P15D-01's fix lands with a pin: empty stderr plus a stdout envelope produces a
+  message carrying the stdout head.
+  How found: read of both test files against `0119` D3.
+  Suggested disposition: fix wave, beside P15D-01.
+
+- [P15D-12] S5 smell | backend/app/repair/coordinator.py:655@56147ff | safety-critical: no
+  Claim: the `0119` D2 question — what would have caught the whole-budget spend earlier —
+  answered: nothing detects stagnation. Consecutive iterations failing the same
+  requirement with an unchanged counterexample run to cap by design;
+  `identical_to_previous` catches an identical answer, never an identical failure.
+  Seen: the loop terminates on all_pass/cap/timeout/abort only (coordinator.py:625-641);
+  `identical = current == previous` (:655) compares answers. `0119` D2's run: 4
+  iterations, 7 model calls, on code the checking agent judged correct.
+  Expected: nothing recorded requires more — `0119` D2 places the control at the review
+  screen. Logged because a cheap stagnation signal (failing req_id set and counterexample
+  states unchanged across consecutive rounds -> surface or stop) is what would have turned
+  a spent budget into one iteration and a sentence.
+  How found: read with `0119` D2 open.
+  Suggested disposition: candidate.
+
+- [P15D-13] S5 smell | backend/app/repair/repair.py:102@56147ff | safety-critical: no
+  Claim: suspected seam mismatch with P15-F's surface: `repair_st.md` tells the model the
+  refuting run's symbols "come out of the engineer's own project" and that the property is
+  shown "in the engineer's own symbol names" (repair_st.md:194-201), while `0116` D6
+  records that the translator does not map every DEFINE back to an ST symbol — so a run
+  can carry a name the prompt claims is the engineer's and is not.
+  Seen: `_refuting_run` renders `counterexample.property` (the stored ST text per `0116`
+  D8 — engineer's names, consistent) and every `assignment.symbol` verbatim
+  (repair.py:102,114-119); the assignment symbols are whatever the trace carries.
+  Expected: either every rendered symbol maps back (P15-F's read decides) or the prompt
+  hedges its claim.
+  How found: prompt read against `0116` D6; the translator itself is P15-F's read —
+  logged-and-merged per this ledger's header rule.
+  Suggested disposition: record-only pending P15-F; `P15-M` merges.
+
+**Confirmed clean — stated so absence reads as a check rather than silence.**
+
+- `credentials.py`, read whole (safety-critical surface): no environment fallback
+  anywhere — the only environment read is the data-dir location; no secret in any message,
+  repr or log (`CredentialError` carries no value by construction); the
+  name-on-the-wire/secret-in-console split holds product-wide — `load_api_key` has exactly
+  one product caller, the Bearer-header build (provider.py:226), and everything else
+  traffics in `credential_name` only (sweep in evidence); `_credential_path` refuses
+  separators so no store write can be steered; current-user DPAPI scope with app-scoped
+  entropy; the setup command never echoes and never takes the key as an argument. One
+  noted asymmetry, not a finding: `store_api_key` writes directly where review.py's
+  writers go through tmp+`os.replace` — a torn ciphertext reads back as `CredentialError`
+  ("store present but broken"), the safe direction.
+- `0116` D7 confirmed to current state: `run_repair_loop` still takes no context
+  (coordinator.py:437-451); `_NoProgress.checkpoint()` returns None (:274-298); the one
+  live checkpoint sits before the loop (routes/generate.py:617). What a death or cancel
+  mid-iteration actually does to the store and trace: `mark_loop_started`'s placeholder
+  survives (repair/store.py:85-108), `write_trace` never runs, and the trace address
+  serves `ERR_REPAIR_TRACE_INCOMPLETE` by the witness design (routes/generate.py:1031-1044)
+  — but the already-valid answer_0 is discarded, because `_write_result` runs only after
+  the loop returns (routes/generate.py:659): with the loop on, a mid-loop cancel or crash
+  loses a generation the loop-off path would have stored. A task-level cancel propagates —
+  `CancelledError` is deliberately not caught (coordinator.py:457-459). The fix seam is
+  the one `0116` D7 names: a context kwarg threaded from `generate_task`, plus checkpoint
+  calls at the iteration boundary.
+- Prompt-vs-code claims re-derived TRUE: `member_path` "matching is case-insensitive"
+  (generate_st.md:71-72, repair_st.md:119-121) — `casefold` at apply.py:163,339,424,468
+  and serializer_twincat.py:224; verify_st.md's "there is no `unverifiable` at this
+  version" (:126-127) — the agent-reply parser allows exactly pass/fail/unknown
+  (verification/models.py `VerdictStatus`; `unverifiable` is minted only by the engine,
+  engine.py:223). The declaration census stands at five prompts, all carrying the
+  untrusted-content rule, floor `>=5` (test_requirements.py:259-307).
+- extract.py/review.py/models.py against `0101`: `write_draft` still refuses approval
+  (review.py:111-116); `write_reviewed` is the only approved-writer, with one caller;
+  `load_approved(_at)` the one consuming path; the D5 replace-guard fires before the model
+  call (routes/requirements.py:362,463 -> `approved_already()`); the model decides exactly
+  text/kind/formalizable and a forged tool field is refused (`extra="forbid"`,
+  models.py:80-96); atomic tmp+`os.replace` writes; every failure raises, none reads as
+  empty.
+- The trace store's four on-disk shapes all classify at the route: no file / torn bytes /
+  placeholder / wrong object -> four named refusals (routes/generate.py:1001-1055, pinned
+  by test_repair_trace_route.py:417), so the non-atomic `write_trace` degrades to a
+  refusal, never a 500.
+- Structured output: the retry budget is bounded at 3, rebuilt from the original prompt
+  each time, never nested with the transport retry (test_structured_output.py:486-539);
+  a truncated reply retries at full size — the missing shrink-and-retry is stated in the
+  module docstring as owned by no block (structured.py:21-23) and is left as the recorded
+  state.
+
+**Coverage.** Full read_set at the brief's stated depths, cited at `56147ff` (backend/
+re-verified byte-identical `56147ff..HEAD` in the evidence): the llm package whole
+(4 modules, 1392 lines); the five prompts plus README whole (775); the requirements
+package minus formalize.py whole (693); the repair package whole (5 modules, 1440); the
+context package whole (3 modules, 811); `test_llm_cli_transport.py`,
+`test_context_read_boundary.py` and `test_context_budget.py` whole;
+`test_llm_provider.py`, `test_structured_output.py`, `test_requirements.py`,
+`test_repair.py` (by symbol, never linearly), `test_repair_trace_route.py`,
+`test_context_preview_route.py`, `test_context_text_route.py` and
+`test_context_node_text.py` targeted by symbol list with excerpt reads at the decision
+points. Read-only cross-checks outside the read_set where a seam had to be confirmed:
+routes/generate.py (payload consumption :560-604, loop drive :605-660, trace route
+:995-1055, the budget field :257), routes/requirements.py (the replace guard),
+verification/models.py and engine.py (status vocabularies), verification/store.py
+(`write_report`), graph/store.py (the query SQL and caps), apply.py and
+serializer_twincat.py (casefold), contracts/schemas/ContextBundle.schema.json. NOT read:
+formalize.py (P15-F's by the brief), verification/verify.py beyond the status grep
+(P15-F), the eval harness (P15-H), app.js (P15-G). No fix was applied; no probe was run;
+backend/ is untouched.
+
+EXIT=0
+
+=== SECTION 5: the ledger status row (exit X2) and the findings count ===
+
+$ grep -F '| P15-D |' docs/verification/review-p15/FINDINGS.md
+| P15-D | LLM, requirements, repair | DONE | full read_set at brief depths; 13 findings (5×S1 — one safety-critical, 3×S3, 1×S4, 4×S5); test_repair.py by symbol per brief; NOT-read remainder named in section |
+EXIT=0
+
+$ grep -c '^- \[P15D-' docs/verification/review-p15/FINDINGS.md
+13
+EXIT=0
+
+=== SECTION 6: the staged set (exit X3) ===
+
+$ git diff --cached --name-only
+PROGRESS.md
+docs/verification/evidence/v2-p15d-review-llm-repair.txt
+docs/verification/review-p15/FINDINGS.md
+EXIT=0
+
+(the evidence file itself is in the staged set above; it is re-added after this
+append, so the committed blob is this final form)
+
+RESULT: 13 findings written to the ledger's P15-D section (grep -c above: 13);
+RESULT: status row reads DONE (quoted verbatim in SECTION 5);
+RESULT: 0119 D3 confirmed unchanged at provider.py:493-497 (quoted in SECTION 3);
+RESULT: staged set is exactly PROGRESS.md, the ledger, and this evidence file
+        (SECTION 6 above); no product surface staged.
+
+## CLOSE STANZA (LOCAL-ONLY) -- appended by close-block.ps1
+
+This file already existed when P15-D closed, so the close did not
+rewrite it -- every section above is unchanged. This stanza is appended
+by the close itself so the file names the commit its board proof
+pointer cites (DEF-25, decision 0022).
+
+- Block id:            P15-D
+- Appended (UTC):      2026-08-29T15:21:03Z
+- Close mode:          LOCAL-ONLY
+- Cited commit:        84caaff154de222fbc9aec9cb803928f75eb5213
+- Pre-flight:          scripts/preflight.ps1 exit 0, all ten gates
+
+Commits this close covers:
+
+84caaff P15-D: where the model meets the product, read end to end - 13 findings, none fixed
+c89c2de P15-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+88e2d86 P15-C: the spine and safety surfaces read end to end - 7 findings, none fixed
+919d57f P15-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a03d619 P15-B: the wire surface read against its own envelope - 12 findings, none fixed
+deb5466 P15-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a9da0d2 P15-A: the L1 lane read end to end - 12 findings, none fixed
+502ff43 P15 gate amendment: the sufficiency check's findings, closed before execution
+3050f43 P15 gate: record 0121, the ledger, thirteen briefs, and P14R-A resequenced
+56147ff P14-K: the v3.0.0 tag's proof, appended after the close
+46483a4 P14-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e3e9455 P14-K: the 3.0.0 cut - three declarations, the regression on the changelog's face, eight blueprint corrections
+9859ff9 P14-K gate: record 0120, the brief, and the row's four answers
+c64a8f5 0119: what the acceptance drill measured, and the four findings it leaves unowned
+bbb1dd4 P14-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7083def P14-J: the 3.0.0 acceptance drill, both arms measured, the engine shipped
+2240f85 P14-J: the formalizer harness, record 0118, and twelve approved property sets
+20fad55 P14-J gate: record 0117, the brief, and the row's four answers
+7ff9548 P14-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+c9e5003 P14-I: the prover joins the repair loop, and the page learns to wait
+321d242 P14-I gate: record 0115, the brief, and the row's five answers
+fb6faad P14-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ea0619c P14-H: the review screen, the fifth journey, and the run folded away
+093697e P14-H gate: record 0114, the brief, and the row's six answers
+9b3b1d6 P14-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+a5e9344 P14-G: the requirement formalizer, the fifth prompt, and smv_name_for
+65d1077 P14-G gate: record 0113, the brief, and the row's five answers
+977ba37 DEF-60: the engine-digest test fails intermittently and blocks a close
+39c13fd P14-F2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4f2afc4 P14-F2 row: point proof at the evidence file, and record the halt (RC-1)
+c1eb983 P14-F2: the two verification settings, and the pin that had to be narrowed
+506c614 P14-F2 row: cite the gate SHA b5d3f05 (RC-1), and correct two now-false clauses
+b5d3f05 P14-F2 gate: record 0111, the brief, and the row stops being spec:-
+6ef62b9 P14-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+7da35d0 P14-F: the engine runs - the second spawn site, the counterexample in ST names
+fd5df03 0109: the record stated an ahead-count and it went stale in-session
+05f336b P14-F/P14-F2 rows: cite the brief SHA f442bca (RC-1)
+f442bca P14-F gate: the brief, record 0109, and the settings take their own row
+5a72e19 P14-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+da112dc P14-E: the bounded discrete clock - the preset survives the call tree
+ebf2327 P14-E row: cite the brief SHA and carry four answers; P14-F takes the scan time
+6cb1651 P14-E: brief authored - the preset survives the call tree, and the clock replaces a constraint that had to be measured
+9606756 P14-D: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+75debae P14-D row: point proof at the block's evidence file, before the close
+7cad8b1 P14-D: the ST to SMV translator - it follows the calls, and its fairness constraint is measured
+d1ab96a P14-D row: cite the brief SHA and carry four answers; P14-F takes the timeout
+d473319 P14-D: brief authored - the translator follows the calls, and its fairness constraint is measured
+1c0e329 P14-C: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4687b5a P14-C: the subset classifier - it reports what is outside, it does not rule out
+02658ae P14-C row: cite the brief's SHA, and carry the four gate answers
+3a8d7cd P14-C: brief authored - the subset classifier reports, it does not rule
+775a225 P14-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+982c645 P14-B: ship NuSMV - the first PINNED_ASSETS entry, and its resolver
+c0607af P14-B row: the boundary going IN is a context reset, not a fresh process
+fb77f89 P14-B row: cite the brief's SHA, and carry the two gate answers
+28451a0 P14-B: brief authored - ship NuSMV, two gate answers, four determinations
+7092240 P14-A: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+e889dc0 P14-A: point the row's proof field at the evidence file its brief names
+a317997 P14-A: the 3.0.0 envelope opens by two optional properties, and nothing else
+7bd58fb P14-A row: cite the brief's SHA, and name the boundary it does not open
+6ee4e0c P14-A: brief authored - the 3.0.0 envelope record, four determinations
+77f5335 P14 gate: correct 0107's helper-agent line - the question was never put
+29773e8 P14 gate: adopt 0107, open Phase 14 - 3.0.0 scoped by defect class
+55824ad P13-M: the v2.0.0 tag's proof, appended after the close
+d235f82 P13-M: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+315ce52 P13-M: cut 2.0.0 - three declarations move, the fourth is the contract
+88ea92c P13-H3: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b3418be P13-H3: the trace file becomes its own witness, and two refusals become reachable
+ce9c707 P13-M: the row carries its brief, a third dependency, and a fork that is now settled
+e732e75 P13-M gate: record 0106 and the brief - three declarations move, the fourth is halt-grade
+a404ebe P13-L: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+aa65712 P13-L: the 2.0.0 acceptance drill - both arms measured, the loop run in the box
+e2d540e P13-L: the nine task requirement sets, drafted then approved by hand
+9fe6228 P13-L: correct the public-corpus count 0105 and the brief both got wrong
+fae4c3e P13-L: the row cites the brief's SHA and carries the three binding gate answers
+41f63e7 P13-L gate: record 0105 and the brief - two arms, and the half already paid for
+cbc5106 P13-H3: the row cites the brief's SHA and carries the binding gate answer
+fffa4cb P13-H3 gate: record 0104 and the brief - the trace file becomes its own witness
+649545b P13-K: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+41c98b2 P13-K: the number 3.0.0 gets scheduled on, and the finding that number hides
+061f648 P13-H2: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+284425f P13-H2: the report and the repair trace on the page, and record 0103 for the two facts 0102 had wrong
+1c1943e P13-H2: the brief P13-H's close owed, and record 0102 that carries its three gate answers
+f4c4a78 P13-H: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ecbeb04 P13-H: the requirements list on the page, and the first writer the product ever had
+752458e P13-H: the row cites the brief's SHA and carries the four binding gate answers
+ee377df P13-H: the requirements-page brief, and record 0101 that splits the row
+9b5075d P13-J: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+2aab0b9 P13-J: criterion 7 discharged - the fixture, the drill, and the wiring that made the scanner reachable
+379ed56 P13-J: the row cites the brief's SHA and carries the four binding gate answers
+6f81d6e P13-J: the criterion-7 brief, and record 0099 that assigns the wiring
+c3ef4a4 P13-I: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+578f2b5 P13-I: the network_exchange scanner, built from the empty module
+20ddb2e P10-B: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+92b14ae P10-B: evidence, and the two P11-A standing obligations discharged
+70f326d P10-B: the two-page overview, and the assembler learns --installer-ref
+e4d7d3f P10-B gate: record 0098 and the brief - the payload comes from the tag, the paper from main
+d8dc079 P13-P: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+4e1dff3 P13-P: DEF-59 closed in the register, evidence, and the duplicate-row candidate
+d299f8e P13-P: DEF-59 - the walker degrades on an unreadable path
+9ee0b6c P13-G: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b92f83a P13-G: the repair loop, the fourth agent prompt, and the fifth producer
+5cd7d60 P13-G gate: record 0097 and the brief - the repair loop lives inside generation
+ff05788 CLAUDE.md: the two Edit-tool measurements disagree, and say so
+8c6f867 Correct CLAUDE.md's Edit/CRLF claim, and name P13-F's corpus findings
+00692e9 P13-F: carry the recall finding forward to P13-G's row
+8632e52 P13-F: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+ad89035 P13-F: the evidence, the first precision number, and what it does not mean
+17079ed P13-F: the verification agent, and the twelve approved requirement sets
+1d05bcf P13-F gate: the verification agent brief, and decision 0096
+0819a32 P13-E: remove the reverse-drift exemption at the tick, as the rule requires
+664a9fb P13-E: close LOCAL-ONLY - preflight + evidence, no CI run (decision 0019)
+b63c77f 0095: pause cloud pushes again - the limit this time is Actions MINUTES
+a8f5cc4 P13-E: clear push 2 by hand, and hold the tick - LOCAL ONLY, do not push
