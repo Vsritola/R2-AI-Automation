@@ -13,6 +13,7 @@ from __future__ import annotations
 import ctypes
 import os
 import sqlite3
+import sys
 from pathlib import Path
 
 _MINGW_DLL_CANDIDATES: tuple[str, ...] = (
@@ -66,7 +67,7 @@ def ensure_sqlite_vec_runtime() -> bool:
     global _RUNTIME_READY
     if _RUNTIME_READY:
         return True
-    if os.name != "nt":
+    if sys.platform != "win32":
         _RUNTIME_READY = True
         return True
 
